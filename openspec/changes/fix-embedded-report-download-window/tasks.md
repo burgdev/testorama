@@ -13,7 +13,7 @@ An item that needs another file RETURNS to the master by name.
 
 ## 1. Read before the first edit
 
-- [ ] 1.1 The proposal, the design and the two deltas of this change;
+- [x] 1.1 The proposal, the design and the two deltas of this change;
   the landed letters they cite, by name: `web-ui-reports` "Embedded
   Allure viewer" and "Missing attachments follow the registry"; `storage`
   "A registered-but-absent blob is flagged, never probed for"; `ingest`
@@ -23,7 +23,8 @@ An item that needs another file RETURNS to the master by name.
   (`add-trace-blocked-notice`, `fix-trace-missed-journey-under-trust`).
   Evidence: the letters read in the root specs; the change read whole
   before the first edit.
-- [ ] 1.2 The code by symbol (read, never edit beyond the zone):
+  Evidence (the lane, logs under `/home/tobias/.tmp-ci/window-impl-logs/`): the letters located in the root specs (`01-read-letters-and-bundle-roads.log`); the change read whole before the first edit
+- [x] 1.2 The code by symbol (read, never edit beyond the zone):
   `reports.ShellHTML`, `openGuardScript`, `openGuardBody`,
   `traceNoticeStyle`, `traceNoticeDialog`, `traceNoticeBody`,
   `traceNoticeScript`, `ShellOptions.Nonce`; `TestShellMirrorsReference`
@@ -40,10 +41,11 @@ An item that needs another file RETURNS to the master by name.
   function as the design's §1 names them (the fetch shape, the download,
   the three button sites, the preview loader's `ok` read, the trace
   opener's early return).
+  Evidence (the lane, logs under `/home/tobias/.tmp-ci/window-impl-logs/`): the bundle's roads re-read by module and function (`01b-read-bundle-roads.log`); the Go symbols read
 
 ## 2. The shell: D8 and the refused state
 
-- [ ] 2.1 D8's script: a constant beside `openGuardBody` and
+- [x] 2.1 D8's script: a constant beside `openGuardBody` and
   `traceNoticeBody`, written by `ShellHTML` after `traceNoticeScript`
   and before the bundle's tags, nonce'd where the shell carries one (D3:
   six inline scripts) and bare in the export. The body wraps
@@ -59,7 +61,8 @@ An item that needs another file RETURNS to the master by name.
   neither `window.open` with the host, nor `tor-trace-notice`, nor a
   script's closing tag.
   Evidence: the unit pins of 2.3 green; the standing pins untouched.
-- [ ] 2.2 The notice's refused state: four spans in `traceNoticeDialog`
+  Evidence (the lane, logs under `/home/tobias/.tmp-ci/window-impl-logs/`): RED at the base `10-RED-base-reports-shell-pins.log`; GREEN `23-GREEN-cure-p24a-coupling-tightened.log`, `22-GREEN-cure-reports-shell-pins-v2.log`; the rendered guard probed in Node (`20-probe-guard-node.log`)
+- [x] 2.2 The notice's refused state: four spans in `traceNoticeDialog`
   (`refused-title`, `refused-text`, `failed-title`, `failed-text`, the
   copy verbatim as the design's §4), the `is-refused` and
   `is-refused-failed` rules in `traceNoticeStyle` (selectors over the
@@ -70,7 +73,8 @@ An item that needs another file RETURNS to the master by name.
   `aria-describedby` naming the text alone, the primary hidden, a
   refusal while open or closing shown again never.
   Evidence: the wording pin's four strings; the cells green (§4).
-- [ ] 2.3 The records: `ShellHTML`'s shell comment says eight deviations
+  Evidence (the lane, logs under `/home/tobias/.tmp-ci/window-impl-logs/`): GREEN `22-GREEN-cure-reports-shell-pins-v2.log`; the cells `72-final-fresh-whole-file.log`, `73-final-kept-whole-file.log`. DECISION RETURNED BY NAME: the refused state keeps Escape to itself (a window-capture stop) when the viewer has no dialog of its own mounted — the vendored viewer's global Escape shortcut else leaves the result (measured: `51-debug-escape-probe.log`); the handoff names it
+- [x] 2.3 The records: `ShellHTML`'s shell comment says eight deviations
   (D8 after D7); `ShellOptions.Nonce`'s comment counts six;
   `serveShell`'s comment counts six (the comment alone; the header
   byte-identical); `VENDORED.md` carries D8 beside D1 to D7, D3's count
@@ -79,10 +83,11 @@ An item that needs another file RETURNS to the master by name.
   (`testruns.md`, the Open-in-Allure bullet) names the refusal.
   Evidence: the diff of each; no byte moved in the CSP header
   (`TestReportViewerOpenGuard`'s standing read).
+  Evidence (the lane, logs under `/home/tobias/.tmp-ci/window-impl-logs/`): the diffs of `shell.go`, `routes_reports.go`, `VENDORED.md`, `testruns.md`; the CSP header byte-identical (`22-GREEN-cure-server-offline-pins-v2.log`: TestReportViewerOpenGuard green); the docs build cold green `91-docs-build-cold.log`
 
 ## 3. The unit pins (Go; the implementer names the tests)
 
-- [ ] 3.1 P24a, the guard's script in the shell: both shapes
+- [x] 3.1 P24a, the guard's script in the shell: both shapes
   (`ShellHTML` with and without a nonce); present exactly once by its
   marker; after the notice's script and before the bundle's `<script
   src>`; nonce'd where the shell carries one, none where it has none; the
@@ -93,29 +98,34 @@ An item that needs another file RETURNS to the master by name.
   the notice's script carries the event's name too (the coupling leg).
   Evidence: the test green; red under MF1 (the script dropped), MF7
   (placed after the bundle), MF9 (the name drifted in one script).
-- [ ] 3.2 P24b, the mirror: `stripOursDeviations` strips the guard's
+  Evidence (the lane, logs under `/home/tobias/.tmp-ci/window-impl-logs/`): RED at the base `10-RED-base-reports-shell-pins.log`; GREEN `23-GREEN-cure-p24a-coupling-tightened.log`; red under MF1 `mutants/MF1.log`, MF7 `mutants/MF7.log`, MF9 `mutants/MF9.log` (the coupling leg reads the quoted literal: the first MF9 run showed the bare name passes vacuously)
+- [x] 3.2 P24b, the mirror: `stripOursDeviations` strips the guard's
   script by its marker, REQUIRED PRESENT; D3's nonce count equals the
   inline scripts (six).
   Evidence: `TestShellMirrorsReference` green; red under MF1.
-- [ ] 3.3 P24c, the wording law: the four new strings verbatim in the
+  Evidence (the lane, logs under `/home/tobias/.tmp-ci/window-impl-logs/`): RED at the base `10-RED-base-reports-shell-pins.log` (D8 REQUIRED PRESENT); GREEN `22-GREEN-cure-reports-shell-pins-v2.log`; red under MF1 `mutants/MF1.log`
+- [x] 3.3 P24c, the wording law: the four new strings verbatim in the
   `<dialog>`'s markup, the standing four unchanged, the banned list
   finding nothing in the markup alone.
   Evidence: `TestShellTraceNoticeWording` green; red under MF3 and MF10's
   copy leg (a failed string dropped).
-- [ ] 3.4 P24d, the counts: the served shell's nonce on six inline
+  Evidence (the lane, logs under `/home/tobias/.tmp-ci/window-impl-logs/`): RED at the base `10-RED-base-reports-shell-pins.log` (the four strings); GREEN `22-GREEN-cure-reports-shell-pins-v2.log`; red under MF3 `mutants/MF3.log` and MF10's copy leg `mutants/MF10c.log`
+- [x] 3.4 P24d, the counts: the served shell's nonce on six inline
   scripts and seven script tags (`it_reports_test.go`); the export's
   script order (the guard after the notice's, before the bundle's) and
   count (`export_test.go`); the notice's parts pin and the hooks pin
   untouched and green (the guard's body adds no test id).
   Evidence: the three files green; red under MF1 and MF7.
-- [ ] 3.5 P23's diff read: `git diff --stat` over `internal/server`
+  Evidence (the lane, logs under `/home/tobias/.tmp-ci/window-impl-logs/`): RED at the base `10-RED-base-server-offline-pins.log`, `10-RED-base-offline-pins.log`; GREEN `21-GREEN-cure-server-pins.log`, `21-GREEN-cure-offline-pins.log`; red under MF1 `mutants/MF1.log`, MF7 `mutants/MF7.log`; a third count pin the zone did not name moved with them: `internal/reports/metrics_slice2_test.go` (the handoff names it)
+- [x] 3.5 P23's diff read: `git diff --stat` over `internal/server`
   names `routes_reports.go`'s one comment line and the count pin alone;
   no envelope, route, flag or CSP byte moved.
   Evidence: the diff in the handoff.
+  Evidence (the lane, logs under `/home/tobias/.tmp-ci/window-impl-logs/`): `git diff --stat -- internal/server`: `routes_reports.go` its comment alone (five lines re-wrapped to six), `it_reports_test.go` the counts and D8's leg; no envelope, route, flag or CSP byte moved
 
 ## 4. The journey: the fixture, the staging, the cells
 
-- [ ] 4.1 The fixture `journey-trace#4` (the window's; idempotent by
+- [x] 4.1 The fixture `journey-trace#4` (the window's; idempotent by
   ref; the file's project): ONE failed result (`trace/window`) carrying
   the padded trace-typed zip and a padded `text/plain` (`console.log`),
   each of the fixture's OWN bytes and at or above the pack ceiling (the
@@ -130,7 +140,8 @@ An item that needs another file RETURNS to the master by name.
   the cells read the hashes and the viewer URLs from the listing.
   Evidence: the helper's log lines on a fresh and on a kept world (the
   twice-run law of the missed cells).
-- [ ] 4.2 The cell `attachment-download-refused` (P20, P21, P23, P25;
+  Evidence (the lane, logs under `/home/tobias/.tmp-ci/window-impl-logs/`): the helper's staging lines on a fresh world `72-final-fresh-whole-file.log` (made: true) and on the kept one `73-final-kept-whole-file.log` (repaired, pruned again)
+- [x] 4.2 The cell `attachment-download-refused` (P20, P21, P23, P25;
   the design's §7, cell 1): the witness and the counter reset; the
   staging; the mount opened BEFORE any flag, both rows read present with
   their downloads enabled, the before-flag clips (the standing
@@ -154,7 +165,8 @@ An item that needs another file RETURNS to the master by name.
   Evidence: the cell green on a fresh and on a kept world; red under
   MF1, MF2, MF3, MF4, MF5, MF9, MF10 (each a byte-recorded edit, run,
   logged red, restored byte for byte; the final green LAST).
-- [ ] 4.3 The cell `attachment-refused-in-modal` (P22, P25): the witness;
+  Evidence (the lane, logs under `/home/tobias/.tmp-ci/window-impl-logs/`): GREEN fresh and kept (`72-`, `73-final-…`); red under MF1, MF2, MF3, MF4, MF5, MF9, MF10 (`mutants/MF*.log`), each restored byte for byte; the base's run with the harm's record `84-before-base-cell1.log`
+- [x] 4.3 The cell `attachment-refused-in-modal` (P22, P25): the witness;
   the staging; the mount opened in the window; the text row's expand (the
   viewer's own modal, `attachment-modal`, visible; the overlay with no
   inline style; the preview's read refused: the notice above it, the
@@ -166,7 +178,8 @@ An item that needs another file RETURNS to the master by name.
   lines by name, no download; the API lists the text attachment missed;
   the counter empty; `clean` never called.
   Evidence: the cell green on both worlds; red under MF5 and MF6.
-- [ ] 4.4 The cell `attachment-guard-scope` (P26, P25): the witness; the
+  Evidence (the lane, logs under `/home/tobias/.tmp-ci/window-impl-logs/`): GREEN fresh and kept; red under MF5 and MF6 (`mutants/MF5.log`, `mutants/MF6.log`)
+- [x] 4.4 The cell `attachment-guard-scope` (P26, P25): the witness; the
   staging; the mount opened in the window; script-made calls through the
   page's `window.fetch`, each caught inside the page (no unhandled
   rejection of the cell's own): the removed text attachment's URL WITHOUT
@@ -179,11 +192,13 @@ An item that needs another file RETURNS to the master by name.
   Evidence: the cell green on both worlds; red under MF11 (the scope
   keyed on the query: the first call passes; keyed on a substring: the
   last is refused).
-- [ ] 4.5 The header of the journey file: the `journey-trace#4` entry
+  Evidence (the lane, logs under `/home/tobias/.tmp-ci/window-impl-logs/`): GREEN fresh and kept; red under MF11 in both forms (`mutants/MF11a.log`, `mutants/MF11b.log`)
+- [x] 4.5 The header of the journey file: the `journey-trace#4` entry
   (the window's fixture; its own bytes; the three cells) and the mutants
   list gains MF1 to MF11 with their pins; the standing entries untouched.
   Evidence: the diff.
-- [ ] 4.6 The before side of the pair: the base's tree (alpha.7,
+  Evidence (the lane, logs under `/home/tobias/.tmp-ci/window-impl-logs/`): the file's header: the `journey-trace#4` entry and the MF1 to MF11 list (the diff)
+- [x] 4.6 The before side of the pair: the base's tree (alpha.7,
   `80774641`) in a second clone or a stash of the shell change, the SAME
   cell run once, its log carrying the harm's record (the saved file's
   name and sha256 equal to the envelope's) and its clips of the row
@@ -194,10 +209,11 @@ An item that needs another file RETURNS to the master by name.
   every shot's sha256.
   Evidence: the two logs and the shots under the lane's logs dir (never
   committed); the idle pairs byte-identical.
+  Evidence (the lane, logs under `/home/tobias/.tmp-ci/window-impl-logs/`): before `84-before-base-cell1.log` (the harm's record; the cell reds at its first assertion), after `72-final-fresh-whole-file.log` and `73-final-kept-whole-file.log`; the manifest `_work/shots/fix-embedded-report-download-window/MANIFEST.md` (untracked); the idle pair byte-identical in its two row clips, the page clip differing in the footer's generation time alone
 
 ## 5. The gates (the lane's; logs under the lane's logs dir)
 
-- [ ] 5.1 The focused Go pins through the devtool (`dev test <Focus>
+- [x] 5.1 The focused Go pins through the devtool (`dev test <Focus>
   internal/reports`, `internal/server`, `internal/offline`); `dev build`;
   the journey file twice on ONE world (the fresh and the kept run), by
   the recipe's own config from `web/` (`TOR_JOURNEY_BASE=... pnpm exec
@@ -205,35 +221,39 @@ An item that needs another file RETURNS to the master by name.
   tests/journey/awesome-trace-opener.e2e.ts`), ONE worker.
   Evidence: the logs; the world's facts (port, pid, cwd, exe, fresh or
   kept).
-- [ ] 5.2 The mutants MF1 to MF11 each alone: the shell's by a
+  Evidence (the lane, logs under `/home/tobias/.tmp-ci/window-impl-logs/`): the focused Go pins (`21-`, `22-`, `23-…`); the whole packages of the zone once at the end (`98-whole-pkg-reports-once.log`, `98-whole-pkg-offline-once.log`, `98-whole-pkg-server-once.log`); `dev build` `90-dev-build.log`; the journey file twice on one world (`72-`, `73-…`; the world's facts `71-final-world-facts-fresh.txt`)
+- [x] 5.2 The mutants MF1 to MF11 each alone: the shell's by a
   byte-recorded edit and the pin that reds (3.1 to 3.4, the cells); the
   journey's (MF2's byte edit is the shell's too: the scope keyed on
   `.zip`) with the world rebuilt from the scratch edit and the final
   green on the clean binary LAST; MF8 is the reviewers' by mutation (A9).
   Evidence: each edit's diff and sha256s, the red, the restore, the
   green after.
-- [ ] 5.3 `bash scripts/token-lint.sh` (the change touches `web/`; the
+  Evidence (the lane, logs under `/home/tobias/.tmp-ci/window-impl-logs/`): MF1 to MF7, MF9 to MF11 each alone, every edit's diff and sha256s, the red, the restore (`mutants/MF*.log`); the final green on the clean binary LAST (`72-`, `73-…`); MF8 the reviewers'
+- [x] 5.3 `bash scripts/token-lint.sh` (the change touches `web/`; the
   master's landing check runs it too) and the LAW specs by file are the
   master's; `dev lint` ONCE at the end; `openspec validate
   fix-embedded-report-download-window --strict` if a record line moved.
   Evidence: the logs.
-- [ ] 5.4 Stop the world you started: the recipe's own exe-checked stop;
+  Evidence (the lane, logs under `/home/tobias/.tmp-ci/window-impl-logs/`): `dev lint` once `92-dev-lint-once.log` (0 issues); `openspec validate --strict` `93-openspec-validate.log`; the assembler `94-assembler-check.log` (rc 0, 0 lost words); the docs build cold `91-docs-build-cold.log`; the vocabulary `95-check-vocabulary.log`; `devtool typos` `95-devtool-typos.log`; `token-lint.sh` `95-token-lint.log`
+- [x] 5.4 Stop the world you started: the recipe's own exe-checked stop;
   confirm no process of yours remains under the clone (the second clone's
   server too).
   Evidence: the stop log.
+  Evidence (the lane, logs under `/home/tobias/.tmp-ci/window-impl-logs/`): `96-world-stop.log`
 
 ## 6. The handoff (the lane-worker skill's report)
 
-- [ ] 6.1 The files touched, COMPLETE (the master's pathspec), with the
+- [x] 6.1 The files touched, COMPLETE (the master's pathspec), with the
   gates' logs, the mutants' reds, the two final green runs and the
   before/after pair's logs.
-- [ ] 6.2 What the spec was silent on and your decision (the pin's names,
+- [x] 6.2 What the spec was silent on and your decision (the pin's names,
   the class names' exact form, the settle times, the routed leg's
   envelope), recorded for the review; any pre-existing failing attributed
   with proof (an A/B at HEAD, never vibes); the measured readings that
   differ from the design's expectations (the focus target on the primary
   road; the vendored modal's Escape) RETURN to the master by name.
-- [ ] 6.3 The web surfaces named for the master's landing check: the
+- [x] 6.3 The web surfaces named for the master's landing check: the
   journey battery (the file's three cells), `bash scripts/token-lint.sh`
   and the LAW specs by file (`designSystemLaw.spec.ts`,
   `glyphLaw.spec.ts`, `reportTypeFloor.spec.ts`); the UI review is owed

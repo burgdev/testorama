@@ -105,7 +105,7 @@ type ShellOptions struct {
 
 	// Nonce is the per-request CSP nonce for the shell's inline boot
 	// scripts (options, base-URL, the window.open guard, the trace notice,
-	// data-ready flag — five of them, D3). The
+	// the attachment fetch guard, data-ready flag — six of them, D3). The
 	// caller mints one per response and echoes it in the CSP header
 	// (script-src 'self' 'nonce-…'): 'self' alone blocked the inline boot
 	// in real browsers (review F2), and 'unsafe-inline' would re-open the
@@ -118,7 +118,7 @@ type ShellOptions struct {
 // design §4). ShellHTML renders the shell the vendored release's CLI writes — the
 // template of @allurereport/plugin-awesome@<VendoredVersion>'s dist/generators.js
 // (generateStaticFiles) over @allurereport/core-api@<VendoredVersion>'s static.js
-// fragments — with exactly seven recorded deviations and no others:
+// fragments — with exactly eight recorded deviations and no others:
 //
 //	D1  no analytics tags (the CLI's gtag loader and its config script are omitted);
 //	D2  the brand.css stylesheet link in the head (our palette and type stack);
@@ -140,7 +140,18 @@ type ShellOptions struct {
 //	    trace action is refused. The script carries the nonce (the fifth inline
 //	    script) and names neither window.open nor the host, so the mirror's D6
 //	    predicate still finds the guard alone; the three parts are ours and
-//	    never the release's: read as found by the mirror and stripped whole.
+//	    never the release's: read as found by the mirror and stripped whole;
+//	D8  the attachment fetch guard after the notice's script (openspec
+//	    fix-embedded-report-download-window, design §2): the shell's own
+//	    window.fetch wrapper by which an error answer on the mount's attachment
+//	    path never becomes a file — the vendored download reads no status and
+//	    would save a 404's body as the attachment's file — written in the boot
+//	    slot right after the trace notice's script and before the bundle's tags
+//	    (the sixth inline script), and the notice's refused state it raises
+//	    (design §3). The script names neither window.open nor the host nor the
+//	    notice's marker, so the mirror's D6 and D7 predicates still find their
+//	    scripts alone; ours and never the release's: read as found and stripped
+//	    whole.
 //
 // Everything else — the document's doctype, indentation and whitespace, the
 // loader's markup and styles, the favicon, the base-URL script's text, the
@@ -244,6 +255,10 @@ func ShellHTML(o ShellOptions) []byte {
 	// after the guard's script and before the bundle's tags.
 	b.WriteString(traceNoticeDialog)
 	b.WriteString(traceNoticeScript(nonce))
+	// D8: the attachment fetch guard, its own script after the notice's (the
+	// notice's script hears its event; both exist before any of the viewer's
+	// code runs) and before the bundle's tags.
+	b.WriteString(attachmentFetchGuardScript(nonce))
 	b.WriteString("    " + strings.Join(bodyTags, "\n") + "\n") // {{{ bodyTags }}}, the same join
 	// D1: the analytics block (the template's {{#if analyticsEnable}}) is not written.
 	b.WriteString("    \n      <script async" + nonce + ">\n        window.allureReportDataReady = true;\n      </script>\n    \n")
@@ -652,6 +667,27 @@ const traceNoticeStyle = `  <style>
     .tor-trace-notice.is-missed .tor-trace-notice-cmd {
       display: none;
     }
+    /* THE REFUSED STATE (D7 extended by openspec fix-embedded-report-download-window,
+       design §3): an error answer on the mount's attachment path — the storage's
+       not-found envelope (the refused copy), or any other answer that is not ok
+       (the failed copy, is-refused-failed): that copy's title and text, the
+       standing, the missed and the other refused copy hidden, the command and
+       the primary hidden; selectors over the standing declarations, no token */
+    .tor-trace-notice:not(.is-refused) [data-notice-copy='refused-title'],
+    .tor-trace-notice:not(.is-refused) [data-notice-copy='refused-text'],
+    .tor-trace-notice:not(.is-refused) [data-notice-copy='failed-title'],
+    .tor-trace-notice:not(.is-refused) [data-notice-copy='failed-text'],
+    .tor-trace-notice.is-refused [data-notice-copy='title'],
+    .tor-trace-notice.is-refused [data-notice-copy='text'],
+    .tor-trace-notice.is-refused [data-notice-copy='missed-title'],
+    .tor-trace-notice.is-refused [data-notice-copy='missed-text'],
+    .tor-trace-notice.is-refused.is-refused-failed [data-notice-copy='refused-title'],
+    .tor-trace-notice.is-refused.is-refused-failed [data-notice-copy='refused-text'],
+    .tor-trace-notice.is-refused:not(.is-refused-failed) [data-notice-copy='failed-title'],
+    .tor-trace-notice.is-refused:not(.is-refused-failed) [data-notice-copy='failed-text'],
+    .tor-trace-notice.is-refused .tor-trace-notice-cmd {
+      display: none;
+    }
     .tor-trace-notice-text {
       margin: 0;
       font-family: inherit;
@@ -746,16 +782,19 @@ const traceNoticeStyle = `  <style>
 
 // traceNoticeDialog is D7's second part: the notice's closed <dialog>, written in
 // the body before its script. A modal alertdialog named by its title and described
-// by its text and its command; both copies (the standing one and the no-download
-// one for a trace attachment whose blob was pruned) live in the markup — the script's
-// is-missed class hides the one that does not apply — so the wording law reads both.
-// Closed, it renders nothing (dialog:not([open]) is display: none in the UA sheet).
+// by its text and its command; every copy lives in the markup as static text — the
+// standing one and the no-download one for a trace attachment whose blob was
+// pruned (add-trace-blocked-notice), and the refused and the failed ones for an
+// error answer on the mount's attachment path (fix-embedded-report-download-window,
+// design §4, verbatim) — and the script's classes hide those that do not apply,
+// so the wording law reads all of them. Closed, it renders nothing (dialog:not([open])
+// is display: none in the UA sheet).
 // THE BAR CARRIES NO × (design §6, a recorded difference from the oracle's dialog):
 // one exit verb, the footer's "Close".
 const traceNoticeDialog = `    <dialog class="tor-trace-notice" id="tor-trace-notice" role="alertdialog" aria-modal="true" aria-labelledby="tor-trace-notice-title" aria-describedby="tor-trace-notice-text tor-trace-notice-cmd" data-testid="tor-trace-notice">
-      <h2 class="tor-trace-notice-title" id="tor-trace-notice-title"><span data-notice-copy="title">This trace stays on the instance</span><span data-notice-copy="missed-title">This trace is no longer on the instance</span></h2>
+      <h2 class="tor-trace-notice-title" id="tor-trace-notice-title"><span data-notice-copy="title">This trace stays on the instance</span><span data-notice-copy="missed-title">This trace is no longer on the instance</span><span data-notice-copy="refused-title">This attachment is not available right now</span><span data-notice-copy="failed-title">This attachment could not be loaded</span></h2>
       <div class="tor-trace-notice-body">
-        <p class="tor-trace-notice-text" id="tor-trace-notice-text"><span data-notice-copy="text">Testorama keeps attachments on this instance and does not open the hosted Playwright trace viewer. To view the trace, download the file, then open it with Playwright's trace viewer:</span><span data-notice-copy="missed-text">The attachment was pruned from this instance by retention, so there is no file to download or open.</span></p>
+        <p class="tor-trace-notice-text" id="tor-trace-notice-text"><span data-notice-copy="text">Testorama keeps attachments on this instance and does not open the hosted Playwright trace viewer. To view the trace, download the file, then open it with Playwright's trace viewer:</span><span data-notice-copy="missed-text">The attachment was pruned from this instance by retention, so there is no file to download or open.</span><span data-notice-copy="refused-text">The instance's storage did not give this attachment's file: it was removed, or the storage did not answer. Nothing was saved. Reload the page and try again; if the file was removed, the report shows it as not found after a reload (the browser keeps a finished test run's data for five minutes). To get it back, upload it again, or ask the test run's owner to.</span><span data-notice-copy="failed-text">Nothing was saved. Try again; if it still fails, ask the test run's owner to.</span></p>
         <code class="tor-trace-notice-cmd" id="tor-trace-notice-cmd">npx playwright show-trace &lt;file&gt;</code>
       </div>
       <div class="tor-trace-notice-actions">
@@ -767,10 +806,17 @@ const traceNoticeDialog = `    <dialog class="tor-trace-notice" id="tor-trace-no
 
 // traceNoticeBody is D7's third part: the notice's script, between the <script> tags
 // the way openGuardBody is. It contains neither window.open nor the host's name, so
-// the mirror's D6 predicate finds the guard alone. THE TRIGGER is the vendored
+// the mirror's D6 predicate finds the guard alone. THE TRIGGERS are two: the vendored
 // [data-testid="pw-trace-popup-blocked"] dialog entering the DOM — the viewer renders
 // it for ONE action, the refused trace opener — read by a MutationObserver; never the
-// guard's refusal (a script's refused window.open raises nothing). THE HOOKS are the
+// guard's refusal (a script's refused window.open raises nothing); and, since
+// fix-embedded-report-download-window (design §3), the attachment fetch guard's
+// event on the document (tor:attachment-refused, D8's script sends it when an error
+// answer on the mount's attachment path is refused), which opens the refused state
+// through the standing machinery: the same dialog, its trigger memo, its closes and
+// its focus return, and no vendored overlay hidden or clicked (there is no blocked
+// dialog under a refusal; the viewer's own attachment modal stays as the viewer
+// left it). THE HOOKS are the
 // package's own test ids (attachment-modal, pw-trace-popup-blocked,
 // attachment-download-button, test-result-attachment), never its CSS-module class
 // names, whose suffixes are content hashes that churn between builds; P19 pins all
@@ -835,6 +881,8 @@ const traceNoticeBody = `    (() => {
         // blob pruned): the no-download state, its own copy
         const missed = Boolean(download && download.disabled);
         dialog.classList.toggle('is-missed', missed);
+        // the refused state is never kept into the standing one (the copies are the state's)
+        dialog.classList.remove('is-refused', 'is-refused-failed');
         dialog.setAttribute('aria-describedby', missed ? 'tor-trace-notice-text' : 'tor-trace-notice-text tor-trace-notice-cmd');
         rowDownload = download && !download.disabled ? download : null;
         downloadButton.hidden = !rowDownload;
@@ -845,9 +893,68 @@ const traceNoticeBody = `    (() => {
         dialog.showModal();
       };
 
+      // THE REFUSED STATE (openspec fix-embedded-report-download-window, design
+      // §3): the attachment fetch guard's event — an error answer on the mount's
+      // attachment path — opens the same dialog in its refused state, a sibling
+      // of the missed one, through the standing machinery: the trigger memo (the
+      // capture-phase click record) names the element to return the focus to —
+      // the button the refused action was pressed on, the row's download, the
+      // modal's, the row's expand, or the row's download this script clicked for
+      // the reader on the primary road (a programmatic click dispatches through
+      // the document, and the memo records it) — with the element focused at the
+      // show as the fallback, as the standing show reads them. The detail carries
+      // 'unavailable' (true for the storage's not-found envelope alone: the refused
+      // copy; any other answer that is not ok is the failed copy), the status and
+      // the file's name. Described by the text alone, the command and the primary
+      // hidden, Close the one control (the platform's focusing steps skip the
+      // hidden primary). NOTHING of the viewer's is hidden and none is clicked at
+      // the close: there is no blocked dialog under a refusal, and the viewer's
+      // own attachment modal, when the refusal rose inside it, stays as the viewer
+      // left it. A refusal that arrives while the notice is open or closing shows
+      // nothing again (the page is inert under a modal dialog; the reader has the
+      // message). THE ESCAPE KEY is the notice's own while this state is open
+      // (keepsEscape, below: the viewer's Escape shortcut would else leave the
+      // result under the notice).
+      const showRefused = (detail) => {
+        if (dialog.open || closing) return;
+        const failed = !(detail && detail.unavailable === true);
+        dialog.classList.remove('is-missed');
+        dialog.classList.add('is-refused');
+        dialog.classList.toggle('is-refused-failed', failed);
+        dialog.setAttribute('aria-describedby', 'tor-trace-notice-text');
+        const active = document.activeElement;
+        const focused = active && active !== document.body;
+        returnFocusTo = lastTrigger && lastTrigger.isConnected ? lastTrigger : (focused ? active : null);
+        rowDownload = null;
+        downloadButton.hidden = true;
+        downloadRequested = false;
+        keepsEscape = true;
+        dialog.showModal();
+      };
+      document.addEventListener('tor:attachment-refused', (event) => showRefused(event.detail));
+
       const finishClose = () => {
         if (dialog.open) dialog.close();
       };
+
+      // THE NOTICE KEEPS ESCAPE TO ITSELF in the refused state, and only when the
+      // viewer has no dialog of its own mounted (a reading fix-embedded-report-
+      // download-window's design did not carry): the vendored hotkeys listen on the
+      // document in the CAPTURE phase, and their Escape leaves the result whenever
+      // none of the viewer's own dialogs is shown — the standing notice rides with
+      // the blocked dialog mounted and is shielded by it, and the viewer's own
+      // attachment modal shields the result and closes itself by its own key
+      // listener; the refused state has no vendored dialog, and an Escape on it
+      // would close the notice AND throw the reader out of the result (measured:
+      // the route back to the results, the rows gone, the focus on the body). While
+      // the refused state is open the notice keeps the key: a capture-phase listener
+      // on the window (before the document's) stops the keydown's propagation — the
+      // platform's own close request (the cancel event) is the key's default action
+      // and still runs, so the close and the focus return are the standing ones.
+      let keepsEscape = false;
+      window.addEventListener('keydown', (event) => {
+        if (keepsEscape && event.key === 'Escape' && !document.querySelector(overlaySelector)) event.stopPropagation();
+      }, true);
 
       const requestClose = () => {
         if (!dialog.open || closing) return;
@@ -862,6 +969,7 @@ const traceNoticeBody = `    (() => {
       dialog.addEventListener('close', () => {
         dialog.classList.remove('is-closing');
         closing = false;
+        keepsEscape = false;
         if (hiddenOverlay) {
           if (hiddenOverlay.isConnected) hiddenOverlay.style.display = '';
           hiddenOverlay = null;
@@ -898,8 +1006,112 @@ const traceNoticeBody = `    (() => {
 `
 
 // traceNoticeScript is D7's script element: the nonce attribute where the shell
-// carries one (D3: the fifth inline script), bare in the offline export's
-// index.html — the same two shapes as openGuardScript.
+// carries one (D3: the shell's inline scripts are six), bare in the offline
+// export's index.html — the same two shapes as openGuardScript.
 func traceNoticeScript(nonce string) string {
 	return "  <script" + nonce + ">\n" + traceNoticeBody + "  </script>\n"
 }
+
+// attachmentFetchGuardScript is D8's script element (openspec
+// fix-embedded-report-download-window): the nonce attribute where the shell
+// carries one, bare in the offline export's index.html — the same two shapes
+// as openGuardScript and traceNoticeScript. ShellHTML writes it after the
+// notice's script and before the bundle's tags (design §2: after the notice and
+// not between the guard and it, so the standing pins keep reading the notice
+// right after the guard; the order between the two of ours is immaterial at
+// run time — both exist before any of the viewer's code runs).
+func attachmentFetchGuardScript(nonce string) string {
+	return "  <script" + nonce + ">\n" + attachmentFetchGuardBody + "  </script>\n"
+}
+
+// attachmentFetchGuardBody is D8, the shell's eighth recorded deviation (openspec
+// fix-embedded-report-download-window, design §2 and §6): the shell's own wrapper
+// on window.fetch, ours and never the release's. THE HARM: the vendored download
+// (3.34.1: module 6062's iQ, module 1984's v and o) fetches
+// `data/attachments/<id><ext>?attachment` with ONE argument — globalThis.fetch,
+// read at call time — awaits blob() and saves whatever came as the attachment's
+// file, reading no status; its handlers catch nothing. Under the lazy law
+// (fix-storage-trust-registered-blobs) an attachment removed from the storage
+// behind the ledger's back stays listed present until a read flags it, and inside
+// that window a reader's ordinary press saves the 404's JSON body as the file,
+// silently. THE CURE IS A REJECTION THE SHELL CONSUMES: only a rejected await
+// stops the save before createObjectURL (a resolved "marked" response cannot:
+// only an erroring body makes blob() reject, and that hides the envelope), and an
+// unhandled one would be an uncaught error in the page — so the guard tells the
+// notice by an event and throws its marked error, and an unhandledrejection
+// listener prevents the default for the mark alone (a vendored error of another
+// kind stays the browser's own report).
+//
+// THE SCOPE READS WHAT THE CALL NAMES, never a list of roads (a re-vendor that
+// adds a road is covered by construction): the request's URL — a string, a URL
+// or a Request's url — resolved against the document's base URL, in scope when
+// its protocol is http: or https:, its origin is the document's and its
+// pathname ends in /data/attachments/<one segment>; the query is not read (the
+// vendored `?attachment` is not required). Out of scope by construction: a data:
+// URL (the single-file report; the export served from file:), another origin,
+// the synthesized data files, the vendored chunks. THE RULE: the native fetch
+// runs first; an answer that is ok is returned untouched, its body never read
+// here; an answer that is NOT ok on the scoped path is refused, whatever its
+// status. The guard reads the envelope (response.json(); a body that is not
+// JSON reads as none) and sends `tor:attachment-refused` on the document with
+// `unavailable` (true when the envelope's error is report-attachment-
+// unavailable: the one answer the mount's attachment door gives for a gone
+// blob AND for a store that errored — server.serveAttachmentMissing — which the
+// guard cannot tell apart), `status` and the file's name (the path's last
+// segment). THE SERVER MOVES NO BYTE: the refused read is itself a read through
+// the server's store, and its not-found flags the ledger's row as any read does
+// (blobstore.Reader) — the API lists the attachment missed on the next read.
+//
+// THE MARKER is tor-attachment-fetch-guard, the mark's own name: the mirror
+// strips the script by it, REQUIRED PRESENT (TestShellMirrorsReference), and the
+// pin reads the script by it (TestShellAttachmentFetchGuard). The body carries
+// neither window.open with the host (D6's predicate finds the open guard
+// alone), nor tor-trace-notice (D7's finds the notice alone), nor a script's
+// closing tag. A REJECTION THE VIEWER'S OWN CODE HANDLES is unchanged by the
+// guard: a data: URL, a network failure and an abort propagate as before.
+const attachmentFetchGuardBody = `    (() => {
+      // tor-attachment-fetch-guard (D8): the shell's own wrapper on window.fetch — the
+      // scope, the rule and the mark are the constant's comment's, in shell.go
+      const nativeFetch = window.fetch;
+      const MARK = 'tor-attachment-fetch-guard';
+      // the mount's attachment path: /data/attachments/<one segment> at the pathname's end
+      const attachmentPath = new RegExp('/data/attachments/[^/]+$');
+      const scopedUrl = (input) => {
+        try {
+          const named = input && typeof input === 'object' && typeof input.url === 'string' ? input.url : String(input);
+          const u = new URL(named, document.baseURI);
+          if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+          if (u.origin !== location.origin) return null;
+          return attachmentPath.test(u.pathname) ? u : null;
+        } catch {
+          return null;
+        }
+      };
+      const refuse = async (response, u) => {
+        let envelope = null;
+        try {
+          envelope = await response.json();
+        } catch {
+          envelope = null;
+        }
+        document.dispatchEvent(new CustomEvent('tor:attachment-refused', {
+          detail: {
+            unavailable: Boolean(envelope && envelope.error === 'report-attachment-unavailable'),
+            status: response.status,
+            name: u.pathname.slice(u.pathname.lastIndexOf('/') + 1),
+          },
+        }));
+        const refused = new Error('tor:attachment-refused: ' + response.status + ' ' + u.pathname);
+        refused[MARK] = true;
+        throw refused;
+      };
+      window.fetch = (...args) => {
+        const u = scopedUrl(args[0]);
+        if (!u) return nativeFetch.apply(window, args);
+        return nativeFetch.apply(window, args).then((response) => (response.ok ? response : refuse(response, u)));
+      };
+      window.addEventListener('unhandledrejection', (event) => {
+        if (event.reason && typeof event.reason === 'object' && event.reason[MARK] === true) event.preventDefault();
+      });
+    })();
+`

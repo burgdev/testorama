@@ -66,7 +66,7 @@ generation time with `window.allureReportOptions` injected. Testorama
 synthesizes the same shell per test run (`internal/reports/shell.go`), and
 since 3.34.1 it mirrors the release's own CLI shell byte for byte — the
 template of `@allurereport/plugin-awesome@3.34.1`'s `dist/generators.js`
-over `@allurereport/core-api@3.34.1`'s `static.js` — with exactly seven
+over `@allurereport/core-api@3.34.1`'s `static.js` — with exactly eight
 recorded deviations and no others (`TestShellMirrorsReference` compares ours
 with the reference report's `index.html`):
 
@@ -78,9 +78,9 @@ with the reference report's `index.html`):
    slots + the unified type stack, per `DESIGN.md`), served from the
    `reports` package's embedded assets, in the release's own stylesheet-link
    form.
-3. **D3 — the per-request CSP nonce** on every inline script (five of them:
+3. **D3 — the per-request CSP nonce** on every inline script (six of them:
    the options object, the base-URL script, the start-up guard, the trace
-   notice, the data-ready line).
+   notice, the attachment fetch guard, the data-ready line).
 4. **D4 — the `window.allure` shim is omitted.** No viewer bundle reads it
    (zero references in the 3.16.0 and the 3.34.1 bundles alike; the viewer
    reads `allureReportData` in single-file mode only).
@@ -109,11 +109,30 @@ with the reference report's `index.html`):
    entry bundle as `TestShellTraceNoticeHooks`), never its CSS-module class
    names, and the vendored bytes are untouched: it hides the vendored overlay
    while the notice shows and closes the vendored modal through the viewer's
-   own backdrop-tap handler. The script carries the nonce (D3's fifth) and
+   own backdrop-tap handler. The script carries the nonce (D3: one of the
+   six) and
    names neither `window.open` nor the host, so the mirror's D6 predicate
    finds the guard alone; every `--tor-*` line of its style is a synced copy
    of `web/src/styles/tokens.css` (`TestShellNoticeTokensSync`). Ours and
    never the release's: read as found and stripped whole.
+8. **D8 — the attachment fetch guard after the notice's script**
+   (`fix-embedded-report-download-window`), the shell's own `window.fetch`
+   wrapper: the vendored download reads no status and would save an error
+   answer's body (a 404's JSON) as the attachment's file, silently — reachable
+   by a reader's ordinary press while an attachment removed from the storage
+   behind the ledger's back is still listed present (the lazy law). The guard
+   refuses an answer that is not ok on the mount's attachment path (a
+   same-origin `http(s)` URL whose pathname ends in
+   `/data/attachments/<one segment>`, the query not read), tells the trace
+   notice by `tor:attachment-refused` (the notice's refused state, D7's dialog
+   in a new state) and rejects with a marked error the shell consumes
+   itself; an ok answer passes untouched and no server byte moves. The script
+   carries the nonce (D3: one of the six) and names neither `window.open`
+   nor the host nor the notice's marker, so the mirror's D6 and D7 predicates
+   find their scripts alone; the mirror strips it by its own marker
+   (`tor-attachment-fetch-guard`, `TestShellMirrorsReference`'s D8 strip;
+   `TestShellAttachmentFetchGuard` reads its law strings). Ours and never the
+   release's: read as found and stripped whole.
 
 The loader's pixels are the release's (its logo, its `role="status"` /
 `aria-live="polite"` markup, its dark-mode block) and move with the
@@ -313,13 +332,18 @@ a re-vendor moves all four together (P1).
    `static.js` — the loader markup, its styles and logo, the favicon data
    URI, the base-URL script's text, the tag builders — and the template's
    whitespace (the first head tag indented, the rest joined by newlines) into
-   `internal/reports/shell.go`. Keep the seven deviations: D3 the nonce on
+   `internal/reports/shell.go`. Keep the eight deviations: D3 the nonce on
    every inline script, D5 the reduced-motion guard, D6 the start-up
    guard byte for byte (its body is `fix-popup-guard-hardening`'s: the
-   `fix-awesome-trace-popup` guard, hardened) and D7 the trace notice's
+   `fix-awesome-trace-popup` guard, hardened), D7 the trace notice's
    three parts (its style element, its closed dialog, its script — the four
    hooks it reads re-pinned in the new bundle by
-   `TestShellTraceNoticeHooks`, which reds when a re-vendor drops one).
+   `TestShellTraceNoticeHooks`, which reds when a re-vendor drops one) and
+   D8 the attachment fetch guard's script (its marker
+   `tor-attachment-fetch-guard` and its event's name `tor:attachment-refused`
+   kept word for word — the mirror strips it by the marker, the notice's
+   script hears the event: `TestShellAttachmentFetchGuard` reds when either
+   drifts).
 5. **`ShellAssets`:** `main.js` required, `main.css` optional — the
    packaging is the release's to change (3.34.1 carries no stylesheet file).
    The CSP's `font-src` admits `data:` (the build's faces are data URIs);
