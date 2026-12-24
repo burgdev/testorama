@@ -4,7 +4,10 @@
 
 A drain SHALL NOT post a batch while a 429 `storage-slow` wait stands,
 neither from the pending queue nor from the offline journal: it waits the
-throttle out first. A drain is the flush that empties the agent's queues:
+throttle out first. A 429 `storage-slow` answered to a journal batch
+inside a drain SHALL stand as the same throttle: the body is not re-sent
+by the retry loop, the entry stays journaled, and the drain waits the
+`max(Retry-After, 1s)` before its next post of either queue. A drain is the flush that empties the agent's queues:
 `testo run`'s flush after the wrapped command, the watcher's flush at
 shutdown, and `testo watch --once`. A throttled round SHALL
 NOT count as a round without progress: every file the round took and did
@@ -29,6 +32,20 @@ finishing the test run.
   the wait before the round removed reds it with an early post, and a
   throttled round counted as no progress reds `--once` with files never
   sent
+
+#### Scenario: A journal batch's 429 throttles the drain
+- **WHEN** a drain replays a journaled batch and the server answers it
+  429 `storage-slow` with `Retry-After: 2` four times, then 200
+- **THEN** each post comes at least two seconds after the 429 before it
+  and the batch lands; the journal's 429 left to the retry loop reds it
+  with a post sooner than two seconds after the third 429
+
+#### Scenario: A throttled round loses no big file
+- **WHEN** a round of `--once` takes small files and a file above the tus
+  threshold, and its batch answers 429 `storage-slow`
+- **THEN** the big file returns to the pending queue with the small ones
+  and is uploaded before the drain returns; a throttle that returns the
+  batch's files alone reds it with the big file never sent
 
 #### Scenario: A throttle past the budget is reported, not posted
 - **WHEN** the standing wait is longer than the drain's remaining budget

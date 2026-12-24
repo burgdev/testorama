@@ -13,7 +13,7 @@ under `_work/briefs/`, named per item.
 Record: `ui-review-fix-embedded-report-download-window.prereview-glm53.md`,
 Q1 (a parenthetical makes the copy dense) and Q2 (the trailing "ask the
 test run's owner to." reads as cut off). Zone: `internal/reports/shell.go`
-(`traceNoticeBody`'s two text spans).
+(`traceNoticeDialog`'s two text spans).
 
 - The storage's not-found copy (`refused-text`) becomes: "The instance's
   storage did not give this attachment's file: it was removed, or the
@@ -68,8 +68,12 @@ the round-2 re-check's Q3 (the two `serve.go` files, queued). Zone:
 `internal/server/server.go` (`Close`), its tests,
 `cmd/testorama-srv/serve.go`, the worst-case comments in
 `internal/commands/full/serve.go`, the storage page
-`docs-site/docs/self-hosting/database-storage.md`. `ingestDetached` in
-`handlers.go` needs no change. Deltas: `server-ops`, `ingest`.
+`docs-site/docs/self-hosting/database-storage.md`, the worst-case comments
+in `internal/offline/offline.go`, a test file in `cmd/testorama-srv`, the three upload routes' `Desc` in
+`internal/server/openapi.go` with the two artifacts regenerated from them
+(`api/openapi-v1.json`, `docs-site/static/openapi-specs/2026-11-09.json`).
+`ingestDetached` in `handlers.go` changes in its comment alone (`Close`
+cancels it after the grace). Deltas: `server-ops`, `ingest`.
 
 Ruled: a fixed 10 s grace before the cancel. A batch is detached so that it
 lands when its client has gone; such a client (a CI job that ended) may
@@ -84,7 +88,9 @@ The cost to operators: with a batch in flight, a stop can take about 20 s
 before the cancel (HTTP shutdown, then grace). A supervisor that kills
 sooner (a container default of 10 s) gets today's crash outcome: the
 transaction rolls back and a re-send converges. The storage page says so
-and names 30 s as the stop timeout to allow.
+and names 50 s as the stop timeout to allow: the worst case is 47 s (the
+HTTP shutdown's 10 s, the telemetry flush's 2 s, `Close`'s 35 s), and the
+page's rule is to give `docker stop` the worst case.
 
 The server-only binary returns on a late HTTP shutdown without `Close`, so
 the grace would never run there; it now closes on that path too.
@@ -114,8 +120,8 @@ empty diff under `web/src`. No design document is owed.
 
 ## Returned or left out (named, not absorbed)
 
-- The offline journal's own posts re-send on a 429 and do not set the
-  throttle; the watch loop drains the journal while throttled. Outside a
-  drain, so outside item 3: a queue line.
+- In the watch loop, outside a drain, the offline journal's posts re-send
+  on a 429 and are sent while throttled: a queue line. Inside a drain the
+  journal's 429 is item 3's (the `cli` delta).
 - Wide tables that scroll have the same blind spot as code blocks: a queue
   line for item 5's script.

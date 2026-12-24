@@ -38,11 +38,13 @@ release that lands hands the job over at once, one that does not leaves
 the lease to expire and the next boot re-runs it); `Close`
 releases every derived lifecycle, so a closed server holds nothing. A
 server that is never closed keeps its process-exit semantics. A config
-reload that arrives after `Close` has begun, or is in flight when it
-begins, SHALL start no plugin host, spawn no process and attach no
-generation: the rebuild checks the lifecycle under its mutex after
-the previous generation's reap and before anything is written or
-spawned.
+reload that arrives after `Close` has ended the server's lifecycle, or
+is in flight when it ends it, SHALL start no plugin host, spawn no
+process and attach no generation: the rebuild checks the lifecycle under
+its mutex after the previous generation's reap and before anything is
+written or spawned. A reload served inside the shutdown grace (below)
+acts as before the stop, and the generation it attaches is torn down
+with the lifecycle before `Close` returns, under the plane's own bound.
 
 THE SHUTDOWN GRACE: before it ends the server's lifecycle, `Close` SHALL
 wait for the detached ingests in flight, at most 10 s (a fixed bound, the
@@ -90,8 +92,8 @@ detached ingest in flight the grace costs nothing.
 
 #### Scenario: A reload after Close starts nothing
 - **WHEN** a config reload that would enable plugins arrives after
-  `Close` was called, or is blocked reaping the previous generation
-  when `Close` begins
+  `Close` ended the server's lifecycle, or is blocked reaping the
+  previous generation when `Close` ends it
 - **THEN** no host is loaded, no process is spawned and no generation
   is attached, and the plane's teardown has not been undone
 
