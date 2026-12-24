@@ -10,20 +10,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Per-surface changelogs (API, CLI, plugin, web) live in changelogs/ and on the docs site.
 
+## [0.1.0-alpha.7] - 2026-12-24
+
+> Pre-release (alpha) — not the stable cut; the client's archives on the GitHub prerelease v0.1.0-alpha.7, images tagged v0.1.0-alpha.7
+
+> Notes for this pre-release: the storage work a report from the alpha.5 test asked for is complete. Every file under 64 KiB in an upload batch (results and small attachments alike) is stored as one object per batch instead of one per file — on a test against a real S3, 53 objects where the earlier layout wrote 2,404; `limits.pack_ceiling_kb` sets the size and `0` turns packing off, and runs uploaded before this version stay readable. The server limits how many storage writes run at once (`TESTORAMA_STORAGE_MAX_INFLIGHT`, default 8) and how long each may take, retries with back-off, and answers a slow storage with 429 and `Retry-After` instead of failing a batch; an accepted batch now outlives its client's request, and a server shutting down under one answers 503 `shutting-down` with `Retry-After`, never an internal error. `testo-client run` and `testo-client watch` honour both answers and adapt the live batch size: it starts at 50 files, doubles while the server answers within two seconds up to `--batch-files` (now 500 by default, was 50), and halves on a 429. Prometheus metrics per storage operation and per batch, and a warning when the p95 of a minute's S3 requests exceeds one second, are new. Also: an Allure 2 run's set-up and tear-down steps, statuses, messages and attachments now reach the report (the `*-container.json` files are read; pytest included), for live uploads and URL imports alike — for runs uploaded from this version on; earlier runs are not back-filled. Known: an attachment removed from the storage behind the ledger's back stays listed until a read or the nightly sweep flags it, and in that window the embedded Allure report's own download still saves the server's not-found answer as the file without saying so (the app's attachment views do say so; a reload after five minutes shows the row as missed).
+
+#### 🚀 Features
+- Store an upload batch's files as one object instead of one per file
+- Read the Allure 2 container files: a test's set-up and tear-down steps reach the report
+#### 🐛 Fixes
+- Keep a slow object storage from failing uploads: a write limit, per-request budgets, retries and 429 with Retry-After
+[0.1.0-alpha.7]: https://github.com/burgdev/testorama/compare/v0.1.0-alpha.6..v0.1.0-alpha.7
+
 ## [0.1.0-alpha.6] - 2026-12-23
 
 > Pre-release (alpha) — not the stable cut; the client's archives on the GitHub prerelease v0.1.0-alpha.6, images tagged v0.1.0-alpha.6
 
-> Notes for this pre-release: two defects reported from the alpha.5 test are fixed: the links from the app into the documentation now open the documentation site (they opened the app's own 404 page), and `testo-client run` keeps the wrapped command's colour and shows the upload status as a fixed footer on an interactive terminal and prints no status otherwise, the start lines, one summary line and the exit line remaining (`--progress off` for no footer on a terminal too). The storage work a report from the alpha.5 test asked for begins here: the server no longer checks or rewrites content its ledger already holds (a landed blob costs no request; new content is one upload) and the report page no longer checks every attachment against the storage on each refresh; a blob removed from the storage behind the ledger's back is still listed until a read or the nightly sweep flags it; a download of it in that window answers not found. Also in: a job is never started twice on one instance; `projects.yaml` accepts a project's `repo`; the docs build no longer serves a stale page from its cache. Not in this release: the pack layout (one object per upload batch instead of one per file) and the storage backpressure (the concurrency limit, timeouts and 429 answers); both follow in the next pre-release.
-
-#### 🚀 Features
-- Accept a project's `repo` in the projects configuration file
 #### 🐛 Fixes
 - Keep one run of a job on one instance ([#76](https://github.com/burgdev/testorama/pull/76))
-- Open the in-app documentation links on the documentation site
-- Keep the wrapped command's colour and show the upload status as a fixed footer on a terminal
-- Build each docs page from its current include
-- Trust the blob ledger: no storage check or rewrite for content it already holds, and no attachment check per report refresh
 
 [0.1.0-alpha.6]: https://github.com/burgdev/testorama/compare/v0.1.0-alpha.5..v0.1.0-alpha.6
 
