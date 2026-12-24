@@ -557,6 +557,7 @@
           "id": "<scrubbed:id>",
           "lifecycle": "finished",
           "milestone": null,
+          "pinned": false,
           "projectId": "gateproj",
           "properties": {
             "branch": "main",
@@ -609,6 +610,7 @@
             "name": "gate-ms",
             "source": "manual"
           },
+          "pinned": false,
           "projectId": "gateproj",
           "properties": {
             "branch": "main",
@@ -811,6 +813,7 @@
             "hidden": false,
             "id": "<scrubbed:id>",
             "lifecycle": "finished",
+            "pinned": false,
             "projectId": "gateproj",
             "resultSeq": 3,
             "startedAt": 1767139200000,
