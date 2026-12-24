@@ -604,7 +604,7 @@ func corruptAtTheOpen(t *testing.T, e *readEnv, ref string) {
 	}
 	org, hash, _ := storage.BlobKeyParts(ref)
 	path := filepath.Join(e.fs.Root(), org, "blobs", hash[:2], hash)
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: the test's own storage root (the env's temp objects dir) joined with the attachment's sharded path (fix-lint-gosec, R-LG-4)
 	if err != nil {
 		t.Fatal(err)
 	}
