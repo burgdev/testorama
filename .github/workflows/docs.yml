@@ -81,10 +81,22 @@ jobs:
           # shared store
           package-manager-cache: false
       - name: Install just
-        run: >-
-          curl -fsSL
-          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
-          | sudo tar xz -C /usr/local/bin just
+        run: |
+          # just-download-retry: three attempts, five seconds apart, a loud failure after the last.
+          just_url=https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          for attempt in 1 2 3; do
+            status=0
+            (set -o pipefail; curl -fsSL "$just_url" | sudo tar xz -C /usr/local/bin just) || status=$?
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::just: all 3 download attempts failed (last exit $status): $just_url"
+              exit 1
+            fi
+            echo "::warning::just: download attempt $attempt of 3 failed (exit $status); retrying in 5 s: $just_url"
+            sleep 5
+          done
       # The chain release.yml's docs job runs: `just docs build` installs
       # the docs site's own node_modules when missing (_docs-install),
       # materializes the generated trees (changelog pages, schema copies,
