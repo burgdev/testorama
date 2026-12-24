@@ -969,9 +969,20 @@ a docs deploy; pushes to main SHALL update the edge image reporting
 `v1.2.3-rc1`) SHALL be rejected early with a clear error.
 The docs site SHALL track `main`, as the edge image does. A push to
 `main` SHALL deploy the docs built from that commit through the `docs`
-workflow — no path filter, since the docs embed the CLI help and the API
-spec generated from the code. A manual dispatch SHALL re-deploy the ref
-it is given. The deploy SHALL run the same `just docs build` chain
+workflow — no path filter but the ledger, since the docs embed the CLI
+help and the API spec generated from the code (the ledger feeds
+neither). A push that changes only `openspec/FOLLOWUPS.md` SHALL start
+no `main`-tracking workflow: the `push` trigger of each of the five
+that track `main` — `ci`, `docs`, `security`, `dogfood` and `docker` —
+SHALL ignore that one path and nothing else, and GitHub's skip reads
+the whole push (the workflow does not run only when EVERY changed file
+matches the ignore list; a push with one file outside it runs), so a
+landing pushed together with its ledger, as the landing law has it,
+runs everything. The `schedule` and `workflow_dispatch` triggers are
+untouched, and so are `docs-screenshots` (already path-filtered to the
+capture's inputs) and `release` (tag-triggered). A manual dispatch
+SHALL re-deploy the ref it is given. The deploy SHALL run the same
+`just docs build` chain
 as the release workflow's `docs` job, so a red build never deploys. A
 deploy in flight SHALL never be cancelled. A pre-release tag SHALL deploy
 no docs. A stable release's own docs deploy SHALL stay as it is — the
@@ -1020,11 +1031,12 @@ failed job is the remedy for a failed deploy.
   the main CHANGELOG.md to GitHub instead of embedding it
 
 #### Scenario: A push to `main` deploys the docs
-- **WHEN** a commit lands on `main` that touches nothing under `docs-site/`
+- **WHEN** a commit lands on `main` that touches nothing under
+  `docs-site/` and more than the ledger
 - **THEN** the `docs` workflow builds the docs from that commit through
-  `just docs build` (no path filter: the CLI help and the API spec are
-  generated from the code) and deploys `docs-site/build` to the
-  `github-pages` environment
+  `just docs build` (no path filter but the ledger: the CLI help and the
+  API spec are generated from the code, and the ledger feeds neither)
+  and deploys `docs-site/build` to the `github-pages` environment
 
 #### Scenario: A red build never deploys
 - **WHEN** the strict build fails — a broken link, a missing include, a
@@ -1077,6 +1089,15 @@ failed job is the remedy for a failed deploy.
   `just release cut` commit; the workflow parsed as YAML is the document
   it was before (comments alone move); a comment set back to the bare
   form fails the grep, a directive changed fails the comparison
+
+#### Scenario: A ledger-only push starts nothing
+- **WHEN** a push to `main` changes only `openspec/FOLLOWUPS.md`
+- **THEN** no `main`-tracking workflow starts a run: the `ci`, `docs`,
+  `security`, `dogfood` and `docker` workflows' `push` triggers each
+  ignore that one path, their `schedule` and `workflow_dispatch`
+  triggers are untouched, and a landing pushed together with its ledger
+  starts all five as before, since GitHub's skip needs every changed
+  file of the push to match the ignore list
 
 ### Requirement: The docs build is serialized across lanes
 
