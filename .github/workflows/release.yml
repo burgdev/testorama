@@ -123,10 +123,22 @@ jobs:
           skip-cache: true
           skip-save-cache: true
       - name: Install just
-        run: >-
-          curl -fsSL
-          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
-          | sudo tar xz -C /usr/local/bin just
+        run: |
+          # just-download-retry: three attempts, five seconds apart, a loud failure after the last.
+          just_url=https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          for attempt in 1 2 3; do
+            status=0
+            (set -o pipefail; curl -fsSL "$just_url" | sudo tar xz -C /usr/local/bin just) || status=$?
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::just: all 3 download attempts failed (last exit $status): $just_url"
+              exit 1
+            fi
+            echo "::warning::just: download attempt $attempt of 3 failed (exit $status); retrying in 5 s: $just_url"
+            sleep 5
+          done
       # sqlc, the pinned generator of internal/db/queries: `_ci-checks`
       # runs its _sqlc-check leg (sqlc diff on the committed tree; openspec
       # fix-sqlc-generate). Sha256-pinned release tarball.
@@ -183,10 +195,22 @@ jobs:
           go-version: '1.27.5'
           cache: false
       - name: Install just
-        run: >-
-          curl -fsSL
-          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
-          | sudo tar xz -C /usr/local/bin just
+        run: |
+          # just-download-retry: three attempts, five seconds apart, a loud failure after the last.
+          just_url=https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          for attempt in 1 2 3; do
+            status=0
+            (set -o pipefail; curl -fsSL "$just_url" | sudo tar xz -C /usr/local/bin just) || status=$?
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::just: all 3 download attempts failed (last exit $status): $just_url"
+              exit 1
+            fi
+            echo "::warning::just: download attempt $attempt of 3 failed (exit $status); retrying in 5 s: $just_url"
+            sleep 5
+          done
       - name: Run Go sweep shard at -race + coverage
         timeout-minutes: 60
         env:
@@ -235,10 +259,22 @@ jobs:
           go-version: '1.27.5'
           cache: false
       - name: Install just
-        run: >-
-          curl -fsSL
-          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
-          | sudo tar xz -C /usr/local/bin just
+        run: |
+          # just-download-retry: three attempts, five seconds apart, a loud failure after the last.
+          just_url=https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          for attempt in 1 2 3; do
+            status=0
+            (set -o pipefail; curl -fsSL "$just_url" | sudo tar xz -C /usr/local/bin just) || status=$?
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::just: all 3 download attempts failed (last exit $status): $just_url"
+              exit 1
+            fi
+            echo "::warning::just: download attempt $attempt of 3 failed (exit $status); retrying in 5 s: $just_url"
+            sleep 5
+          done
       # internal/db's TestSqlcGeneratedIsCurrent requires pinned sqlc when CI is set.
       - name: Install sqlc (pinned; required by internal/db sqlc pin test)
         if: matrix.pkg == 'internal/db'
@@ -308,10 +344,22 @@ jobs:
           # zizmor cache-poisoning: release workflow — disable cache
           package-manager-cache: false
       - name: Install just
-        run: >-
-          curl -fsSL
-          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
-          | sudo tar xz -C /usr/local/bin just
+        run: |
+          # just-download-retry: three attempts, five seconds apart, a loud failure after the last.
+          just_url=https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          for attempt in 1 2 3; do
+            status=0
+            (set -o pipefail; curl -fsSL "$just_url" | sudo tar xz -C /usr/local/bin just) || status=$?
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::just: all 3 download attempts failed (last exit $status): $just_url"
+              exit 1
+            fi
+            echo "::warning::just: download attempt $attempt of 3 failed (exit $status); retrying in 5 s: $just_url"
+            sleep 5
+          done
       - name: Build embedded web bundle (gen-web-buildinfo + web build + gen-embed)
         timeout-minutes: 10
         run: just web build
@@ -613,10 +661,22 @@ jobs:
       - name: Install docs-site deps
         run: cd docs-site && pnpm install --frozen-lockfile
       - name: Install just
-        run: >-
-          curl -fsSL
-          https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
-          | sudo tar xz -C /usr/local/bin just
+        run: |
+          # just-download-retry: three attempts, five seconds apart, a loud failure after the last.
+          just_url=https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          for attempt in 1 2 3; do
+            status=0
+            (set -o pipefail; curl -fsSL "$just_url" | sudo tar xz -C /usr/local/bin just) || status=$?
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::just: all 3 download attempts failed (last exit $status): $just_url"
+              exit 1
+            fi
+            echo "::warning::just: download attempt $attempt of 3 failed (exit $status); retrying in 5 s: $just_url"
+            sleep 5
+          done
       # just docs build first materializes the generated trees
       # (changelog pages, schema copies, the OpenAPI reference from the
       # spec, the capture registry) — the strict build fails on missing

@@ -22,9 +22,9 @@ smoke-fast loop.
 
 | Gate | What it runs | Timeout | Where it runs |
 | --- | --- | --- | --- |
-| Tier 1, `just test` | the Go sweep of every non-server package (unit and integration, no race), then the serial manifest's packages one at a time, then the server package's unit tests with the smoke manifest, then web vitest | `go test -count=1 -timeout 10m` per package; vitest 20 s per test and hook (`web/vitest.config.ts:17`) | the lane's inner loop, by hand; under 5 minutes on a quiet box; takes no slot |
-| Tier 2, `just check` | format, lint (`scripts/lint-directives.sh`, then the plain `golangci-lint run ./...`), the race battery (every non-server package at `-race` with coverage, the heavy packages of `scripts/test-heavy.txt` alone under their ceilings, the server battery with the slow families carved out), vitest, two builds, the strict docs build, then the skill-links check, the layout check and the quarantine check | `-race -count=1 -p RACE_P -timeout 20m` for the sweep of non-server packages, the manifest's ceiling per heavy package, `SERVER_SHARD_TIMEOUT` (20 m) per server shard | the lane gate and CI's pull-request gate (`.github/workflows/ci.yaml:64`); the sweep in 15 to 20 minutes on a quiet box, a heavy package under its own ceiling; takes a race slot |
-| Tier 3, `just release` | format, lint (`scripts/lint-directives.sh`, then the plain `golangci-lint run ./...`), the builds, the full race suite with every server IT (the sweep at `-p RACE_P`, then the heavy packages of `scripts/test-heavy.txt` alone under their ceilings), the e2e package, the journeys, the dogfood loop, the full web gates, the docs build | the race suite as Tier 2; the e2e package `-timeout 5m` (`just e2e`); each journey 30 s (`web/tests/journey/playwright.config.ts:30`) | the merge-to-main gate and CI's push gate (`.github/workflows/ci.yaml:80`); hours; takes a race slot |
+| Tier 1, `just test` | the Go sweep of every non-server package (unit and integration, no race), then the serial manifest's packages one at a time, then the server package's unit tests with the smoke manifest, then web vitest | `go test -count=1 -timeout 10m` per package; vitest 20 s per test and hook (`testTimeout` and `hookTimeout` in `web/vitest.config.ts`) | the lane's inner loop, by hand; under 5 minutes on a quiet box; takes no slot |
+| Tier 2, `just check` | format, lint (`scripts/lint-directives.sh`, then the plain `golangci-lint run ./...`), the race battery (every non-server package at `-race` with coverage, the heavy packages of `scripts/test-heavy.txt` alone under their ceilings, the server battery with the slow families carved out), vitest, two builds, the strict docs build, then the skill-links check, the layout check and the quarantine check | `-race -count=1 -p RACE_P -timeout 20m` for the sweep of non-server packages, the manifest's ceiling per heavy package, `SERVER_SHARD_TIMEOUT` (20 m) per server shard | the lane gate and CI's pull-request gate (`.github/workflows/ci.yaml`, its `ci` job); the sweep in 15 to 20 minutes on a quiet box, a heavy package under its own ceiling; takes a race slot |
+| Tier 3, `just release` | format, lint (`scripts/lint-directives.sh`, then the plain `golangci-lint run ./...`), the builds, the full race suite with every server IT (the sweep at `-p RACE_P`, then the heavy packages of `scripts/test-heavy.txt` alone under their ceilings), the e2e package, the journeys, the dogfood loop, the full web gates, the docs build | the race suite as Tier 2; the e2e package `-timeout 5m` (`just e2e`); each journey 30 s (`timeout` in `web/tests/journey/playwright.config.ts`) | the merge-to-main gate and CI's push gate (`.github/workflows/ci.yaml`, the `ci` job's push-only leg `release-e2e`); hours; takes a race slot |
 
 Beside the ladder sit the batteries and the lane's own runs:
 
@@ -59,9 +59,9 @@ recipe creates and destroys the resource inside the run.
 | --- | --- | --- | --- | --- |
 | Unit (Go) | `go test`, in process | the package's own code, memory, `t.TempDir()` | the network, child processes, the wall clock, other tests' order | any parallelism |
 | Integration (Go) | `go test`, the server battery, `t.TempDir()` | a SQLite file it owns (every server test environment boots from the template copy; the server test binary hashes at bcrypt's floor, while the cost law stays pinned in `internal/auth`), an `httptest` listener on an ephemeral port, a process it spawned, a container it started | a shared server, a fixed port, the demo's 8670 or `.demo/`, a sibling's state | `t.Parallel()` only when state is owned |
-| Web unit (vitest) | `pnpm run test`, jsdom | fakes, the module graph, `tests/setup.ts` | a server, a browser | 20 s test and hook timeouts (`web/vitest.config.ts:17`); a style-block pin binds selector, media and declaration by a parse of the rules, never a window of characters |
-| Journey (Playwright) | `just journey`, one seeded scratch server (`_journey-serve`) | the scratch server's seeded data, stated by the journey itself | a previous journey's remembered state, a fixed port other than the recipe's | `workers: 1`, `retries: 0`, 30 s (`web/tests/journey/playwright.config.ts:28`) |
-| Visual (Playwright) | `just visual`, the same scratch server (`_journey-serve`) | the frozen clock, reduced motion, UTC and en-US, committed baselines | the host's clock, locale or animations | `maxDiffPixelRatio` 0.001 (`web/tests/visual/playwright.config.ts:40`); baselines refreshed by hand |
+| Web unit (vitest) | `pnpm run test`, jsdom | fakes, the module graph, `tests/setup.ts` | a server, a browser | 20 s test and hook timeouts (`testTimeout`, `hookTimeout` in `web/vitest.config.ts`); a style-block pin binds selector, media and declaration by a parse of the rules, never a window of characters |
+| Journey (Playwright) | `just journey`, one seeded scratch server (`_journey-serve`) | the scratch server's seeded data, stated by the journey itself | a previous journey's remembered state, a fixed port other than the recipe's | `workers: 1`, `retries: 0`, 30 s (`workers`, `retries`, `timeout` in `web/tests/journey/playwright.config.ts`) |
+| Visual (Playwright) | `just visual`, the same scratch server (`_journey-serve`) | the frozen clock, reduced motion, UTC and en-US, committed baselines | the host's clock, locale or animations | `maxDiffPixelRatio` 0.001 (`toHaveScreenshot` in `web/tests/visual/playwright.config.ts`); baselines refreshed by hand |
 | On demand | `just audit-frontend`, `just parity-capture`, the scale family (`just scale`) | a seeded demo, a quiet main thread where the probe says so | nothing waits on them | never a gate |
 
 An integration test boots its own world: when it needs a server, a
@@ -105,14 +105,15 @@ with the test's; the journeys read `scrollTop` after a fixed sleep.
 For journeys the law binds new code and the rows a change names; the
 existing fixed waits are ledgered, not swept.
 
-Precedent: `awaitRetriage` (`internal/triage/matcher_test.go:155`)
+Precedent: `awaitRetriage` (`internal/triage/matcher_test.go`)
 waits until the pass leaves `running`, through the one wait helper,
 and `TestRetriageWaitIsAnchoredOnThePass`
-(`internal/triage/retriage_wait_pin_test.go:229`) pins the anchor, so
+(`internal/triage/retriage_wait_pin_test.go`) pins the anchor, so
 a wait anchored on an earlier fact fails by line. In the journeys,
-`awaitWalkDone` (`web/tests/journey/scale.e2e.ts:64`) waits for the
+`awaitWalkDone` (`web/tests/journey/scale.e2e.ts`) waits for the
 list's loaded count to reach the match set's total, and the scroll
-journey polls the position (`web/tests/journey/ds-runs-live.e2e.ts:132`).
+journey polls the position (`expect.poll` on `mainScrollTop` in
+`web/tests/journey/ds-runs-live.e2e.ts`).
 
 ### L2. No test kills or waits by wall clock alone
 
@@ -126,13 +127,13 @@ Why: an e2e cleanup blocked eight minutes in a channel receive inside
 waiting; eight recipe sites killed whatever pid a stale pidfile named.
 
 Precedent: the one-wait shape, `e2eProc`
-(`cmd/testorama/e2e_test.go:150`): one goroutine waits, a cleanup
+(`cmd/testorama/e2e_test.go`): one goroutine waits, a cleanup
 only observes that wait's return, and `TestE2ECleanupWaitsOnce`
-(`cmd/testorama/e2e_test.go:1617`) names any `Wait()` outside the
+(`cmd/testorama/e2e_test.go`) names any `Wait()` outside the
 helper by its line. Every kill from a pidfile goes through
 `scripts/stop-recorded-pid.sh`, which compares the process's
-executable before it signals (`scripts/stop-recorded-pid.sh:181`).
-The plugin package's `TestMain` (`internal/plugin/host_test.go:32`)
+executable before it signals (`$exe` against `$expected`).
+The plugin package's `TestMain` (`internal/plugin/host_test.go`)
 owns its directory on every exit path.
 
 ### L3. Every timing bound that is added or widened states its margin and what it proves
@@ -148,15 +149,16 @@ Why: `TestStackOracle` widened the result wall and not the job
 budget, so under the rig it read a clock breach where it meant to see
 the call-stack limit.
 
-Precedent: `TestStackOracle` (`internal/script/engine_test.go:446`)
+Precedent: `TestStackOracle` (`internal/script/engine_test.go`)
 carries the job budget beside the wall, with its quiet and rig
 readings in the comment above it; `soakLimits()`
-(`internal/script/worker_test.go:1611`) is a clock wide open on
+(`internal/script/worker_test.go`) is a clock wide open on
 purpose, with the reason; the security suite's 150 s "covers the cold
-leg with margin" (`web/tests/security/playwright.config.ts:45`); the
-import walk's budget header (`internal/importfmt/parallel_perf_test.go:8`)
+leg with margin" (its `timeout` key's comment,
+`web/tests/security/playwright.config.ts`); the
+import walk's budget header (`internal/importfmt/parallel_perf_test.go`)
 measures its shape lane by lane. Through the one wait helper the
-margin lives in the type (`internal/testutil/wait/wait.go:71`).
+margin lives in the type (`wait.Bound` in `internal/testutil/wait/wait.go`).
 
 A product time bar, a latency the product claims, is asserted in the
 build that measures the product: the non-race build (`just test`,
@@ -169,7 +171,7 @@ wider bar. The clause binds bars added or widened from
 `fix-load-class-reds` (2026-11-29) on; the race-build bars already in
 the tree (importfmt's perf smoke, the srv startup budget, the soaks) are
 ledgered, not swept. Precedent: `TestMessageSearchOwnerShapeEvidence`
-(`internal/query/fts_test.go:465`) reads its build from the race pair
+(`internal/query/fts_test.go`) reads its build from the race pair
 (`fts_race_test.go`, `fts_norace_test.go`) and asserts its 100 ms bar
 only where the detector is off.
 
@@ -185,9 +187,9 @@ skipped itself on every host; a walk had a sites floor; the
 vocabulary gate passed on an empty file list until it refused one.
 
 Precedent: `TestPerfSmokeBudgetRedsOnSerialWalk`
-(`internal/importfmt/parallel_perf_test.go:134`) is the import
+(`internal/importfmt/parallel_perf_test.go`) is the import
 budget's teeth; `scripts/check-vocabulary.sh` refuses a walk of fewer
-than ten files (`scripts/check-vocabulary.sh:93`); the static pins of L1 and L2
+than ten files (its `$checked` floor); the static pins of L1 and L2
 each name their mutants in their comments.
 
 ### L5. Fixtures own their resources
@@ -201,12 +203,12 @@ stated bound.
 Why: the e2e binary's build directory leaked on every failed build
 (one directory under `TMPDIR` per run); the e2e cleanup hung.
 
-Precedent: the e2e build (`cmd/testorama/e2e_test.go:45`) records
+Precedent: the e2e build (`e2eBuild` in `cmd/testorama/e2e_test.go`) records
 its directory before the build, and the package `TestMain`
-(`cmd/testorama/sandbox_worker_e2e_test.go:64`) removes it on every
+(`cmd/testorama/sandbox_worker_e2e_test.go`) removes it on every
 exit path, a failed removal failing the run; the plugin `TestMain`
-(`internal/plugin/host_test.go:32`); the rig's traps
-(`scripts/stress-run.sh:194`).
+(`internal/plugin/host_test.go`); the rig's traps
+(`scripts/stress-run.sh`, its `finish` trap).
 
 ### L6. Tier 1 is green on a saturated box
 
@@ -226,7 +228,7 @@ red every time another lane runs.
 
 Precedent: `just test-saturated` runs `just test`
 under the rig, and its report line
-(`scripts/stress-run.sh:188`) is the proof a run was saturated. This
+(`scripts/stress-run.sh`, its `finish` report line) is the proof a run was saturated. This
 change's own before run read the pool tests red under the rig at
 `cpu-busy=99% peak-runnable=98`; after the fixes they were green
 under the same rig.
@@ -243,14 +245,15 @@ A test is never deleted for being red.
 Why: eighteen journey reds with no disposition; four web specs in the
 "long-standing red set".
 
-Precedent: `scripts/check-quarantine.sh` (`scripts/check-quarantine.sh:1`)
+Precedent: `scripts/check-quarantine.sh`
 runs in Tier 2 (`just check`, where `_ci` calls it beside the
 skill-links check), in the web gates (`just check web`, Tier 3's
 `_web-test`), and in the committed-tree battery; it fails on an
 annotation without its reason or its
-owner, and counts them; the quarantined journey at
-`web/tests/journey/audit-cells.e2e.ts:506` carries both, and fails by
-name the day it passes.
+owner, and counts them; the audit's coarse-pointer cell
+(`web/tests/journey/audit-cells.e2e.ts`, "the coarse-pointer floor at
+390 on the defects surface") carried both under its quarantine and was
+lifted with its fix, as the comment above the cell records.
 
 A bulk quarantine is a dated, owned list that only shrinks. When a
 suite carries more reds than one change can disposition one by one,
@@ -366,7 +369,7 @@ What the rig refuses, and what it never does:
   3. A hog checks once a second that the rig is alive and ends itself
   otherwise, so even a KILL of the rig leaves none.
 - A signal sent to the rig's own pid (INT, TERM or HUP) is forwarded
-  to the command's group at once (`scripts/stress-run.sh:221`), and
+  to the command's group at once (`scripts/stress-run.sh`, `forward`), and
   the rig exits 130, 143 or 129 within a stated bound of 5 s; a
   command that outlives the bound is killed by its recorded leader
   pid, in a line.
@@ -383,7 +386,7 @@ row (next section): it is a budget defect to fix.
 
 ## The serial manifest
 
-`scripts/test-serial.txt` (`scripts/test-serial.txt:1`) names Go
+`scripts/test-serial.txt` names Go
 packages that run one at a time after Tier 1's parallel sweep, in the
 file's order. Its header is the contract:
 
@@ -399,8 +402,8 @@ file's order. Its header is the contract:
   under the rig, and is removed by the change that makes it hold. No
   test is skipped by the manifest: the package runs in full, alone.
   The first two rows landed with this change: `internal/auth`
-  (`scripts/test-serial.txt:48`) and `internal/ingest`
-  (`scripts/test-serial.txt:55`), each a fixture that migrates a
+  and `internal/ingest` (their rows in `scripts/test-serial.txt`),
+  each a fixture that migrates a
   fresh database per test, a cost and not a time oracle, cut at 10 m
   in the parallel sweep under the rig and green alone under it, with
   the runs cited above each entry.
@@ -424,7 +427,7 @@ batteries have their own, the next section.
 
 ## The heavy-package manifest
 
-`scripts/test-heavy.txt` (`scripts/test-heavy.txt:1`) names the Go
+`scripts/test-heavy.txt` names the Go
 packages whose cost is a known fixture, so that each runs alone after
 the race batteries' sweep instead of being cut in it (openspec
 fix-race-battery-shape, design 4). It is a dated debt list with an
@@ -509,8 +512,8 @@ box, and the manifest says which budget and why.
 ### The database template fixture
 
 The list's owner is in the tree. The test-only package
-`internal/testutil/dbtemplate` (`internal/testutil/dbtemplate/dbtemplate.go:1`)
-runs the embedded migrations once per test binary and hands every test a
+`internal/testutil/dbtemplate` (`internal/testutil/dbtemplate/dbtemplate.go`,
+its package doc) runs the embedded migrations once per test binary and hands every test a
 byte-identical copy of the migrated file (openspec
 add-db-template-fixture, design 2 to 7). A test that needs a migrated
 SQLite database asks for a copy and opens it as it opened its fresh
@@ -551,20 +554,22 @@ contract, point by point (design 2 to 7):
   the template; every test after it, the `t.Parallel()` ones included,
   copies, and a caller that arrives while the build runs waits on the
   once. The build is `db.Open` and `(*DB).Migrate`
-  (`internal/db/db.go:131`, `internal/db/db.go:273`), the path
+  (`internal/db/db.go`), the path
   production uses, and nothing else: the helper runs no migration logic
   of its own and one statement, the WAL checkpoint before its close; its
   zone test pins both facts on the sources
-  (`internal/testutil/dbtemplate/zone_test.go:41`) and the zone H guard
+  (`internal/testutil/dbtemplate/zone_test.go`,
+  `TestZoneHStaticPinNoMigrationLogicOfItsOwn`) and the zone H guard
   keeps the package out of every product file
-  (`internal/testutil/wait/zone_test.go:37`). The build runs under a
+  (`internal/testutil/wait/zone_test.go`, `TestZoneHNoProductFileImportsTestutil`).
+  The build runs under a
   context of its own, never the first asking test's, since the template
   serves every test in the binary. Nothing is left under `$TMPDIR` for
   another binary or another run to read (a test may use only resources
   it owns), and the price is one migration per binary per run, paid by
   its first asker.
 - The key is the digest of the migrations set
-  (`internal/testutil/dbtemplate/dbtemplate.go:314`): the SHA-256 over
+  (`key` in `internal/testutil/dbtemplate/dbtemplate.go`): the SHA-256 over
   the name, the byte length and the bytes of every file
   `db.MigrationsFS(db.DialectSQLite)` lists, in sorted name order; the
   template is `<root>/template-<digest>.sqlite3`. A migration added,
@@ -573,7 +578,7 @@ contract, point by point (design 2 to 7):
   twin is hidden from the SQLite set. A key that was the largest
   migration number alone would read equal on an edited and on a renamed
   migration: `TestKeyDiffersForEveryChange`
-  (`internal/testutil/dbtemplate/dbtemplate_test.go:60`), fed two
+  (`internal/testutil/dbtemplate/dbtemplate_test.go`), fed two
   in-memory sets, is red under that mutant and green on the digest
   (design 3, L4).
 - A copy is what a fresh `Migrate` leaves a file: the schema, the
@@ -586,7 +591,7 @@ contract, point by point (design 2 to 7):
   foreign writer holding the lock) opens on the copy's path, as it did
   on the fresh file's.
 - The ask fails loudly. `Copy`
-  (`internal/testutil/dbtemplate/dbtemplate.go:115`) fails the test
+  (`internal/testutil/dbtemplate/dbtemplate.go`) fails the test
   naming the reason when `dir/name` exists (nothing is written over it:
   a helper routed onto a restart path fails instead of resetting the
   test's state to an empty copy), when the build failed (the error names
@@ -602,15 +607,15 @@ contract, point by point (design 2 to 7):
   away, and no earlier (a race slot's shape, two sections down). The
   build line is printed once,
   `dbtemplate: root <root> pid <pid>`
-  (`internal/testutil/dbtemplate/dbtemplate.go:204`). The lock guards no
+  (`internal/testutil/dbtemplate/dbtemplate.go`, `buildTemplate`). The lock guards no
   build (the once does): it is the ownership fact the next build's
   sweep reads.
 - Removed on every exit path (L5), by two agents, because `m.Run()` does
   not return on every exit. The routed package's `TestMain` calls
   `dbtemplate.Remove()`
-  (`internal/testutil/dbtemplate/dbtemplate.go:139`) after `m.Run()` and
+  (`internal/testutil/dbtemplate/dbtemplate.go`) after `m.Run()` and
   before `os.Exit`, in the e2e harness's shape
-  (`cmd/testorama/sandbox_worker_e2e_test.go:64`): a failed removal is
+  (`cmd/testorama/sandbox_worker_e2e_test.go`): a failed removal is
   printed to stderr and turns a zero exit code into one. Before any
   build, and twice, `Remove` is a no-op, and it removes the binary's own
   root and no other. A routed package that had no `TestMain` gains one
@@ -618,7 +623,7 @@ contract, point by point (design 2 to 7):
   `internal/triage/plugindetector_main_test.go`) gains the call beside
   its own. The exit the binary cannot run, a `-timeout` panic or a
   SIGKILL, leaves the root until the next build's sweep
-  (`internal/testutil/dbtemplate/dbtemplate.go:352`): a root younger
+  (`internal/testutil/dbtemplate/dbtemplate.go`, `sweepDeadRoots`): a root younger
   than a minute is left whatever its files (its maker may stand anywhere
   between the root's creation and its lock); past that grace, a root
   whose `owner` lock the sweep takes is a dead binary's and is removed,
@@ -639,7 +644,7 @@ subject is the path (the upgrade families' hand-stamped pre-states,
 crash resumes and down walks; `TestMigrateSQLite`, which migrates
 twice), which it needs and not a copy of its result. A no-schema test
 opens a file to test the pool or the one-shot pass that migrates
-(`sqlitePassDB`, `internal/ops/oneshot_test.go:25`). A baseline-copy
+(`sqlitePassDB`, `internal/ops/oneshot_test.go`). A baseline-copy
 test opens a copy of an owner-shape specimen (env-gated by
 `TESTORAMA_SPECIMEN_COPY` and `TESTORAMA_USAGE_SPECIMEN`), whose rows are
 its subject: an empty template in their place would be a different test
@@ -656,8 +661,8 @@ wall, counted over the tests the lanes can reach): db's cluster is
 58.5 percent of its wall but the cycle and the upgrade walks hold it,
 leaving the fixture 2.8 percent, about four migrations against one
 build; no file of the package is edited.
-The serial manifest's two rows (`scripts/test-serial.txt:50`,
-`scripts/test-serial.txt:57`) name this fixture as the real fix and
+The serial manifest's two rows (`internal/auth` and `internal/ingest` in
+`scripts/test-serial.txt`) name this fixture as the real fix and
 leave by their own law, green in Tier 1's parallel sweep under the rig,
 a reading this change does not schedule.
 
@@ -671,13 +676,14 @@ holds that time against a shorter bound goes red on the copy: the ops
 lease tests, stamped from the wall clock under TTLs of 50 and 80 ms,
 were red five runs of five on a copy and green five of five on the
 fresh file, and now take their clock through the product's seam
-(`ClaimJob`'s `now`, `internal/db/jobs.go:44`; `RegistryOptions.Now`,
-`internal/ops/jobs.go:138`), as the steal-margin test beside them
+(`ClaimJob`'s `now` in `internal/db/jobs.go`; `RegistryOptions.Now`
+in `internal/ops/jobs.go`), as the steal-margin test beside them
 always did. A read connection first opened while the write pool held a
 transaction met a product lock on the way, the `auto_vacuum` pragma
 taking the write lock from every connection's DSN; that is fixed in the
 product (the pragma rides the write pool's DSN alone,
-`internal/db/db.go:201`), and the fixture carries no workaround for it.
+`openSQLite` in `internal/db/db.go`), and the fixture carries no
+workaround for it.
 
 A row leaves by its leaving reading, the manifest's own letter above;
 the alone readings below are not it. The leaving reading is taken where
@@ -729,7 +735,8 @@ at `powersave` on every core (the box law A3 unheld), the busy cores at
 400 to 2900 MHz of 4700 under a power limit, and other lanes' compiles
 beside; the probe cannot see a slow clock. CPU busy percent over 200 ms
 of `/proc/stat` read under the house threshold of 50
-(`cmd/testorama-srv/startup_test.go:113`) on both sides of every auth,
+(`srvStartupQuietBusy` in `cmd/testorama-srv/startup_test.go`) on both
+sides of every auth,
 ingest, db, query and ops reading, quiet by the probe, so those logs
 carry a `clock:` line beside each probe line, the largest CPU frequency
 at that moment: 1000 to 4078 MHz of 4700 across them. The walls are this
@@ -747,9 +754,9 @@ its row stays, the honest number.
 ## The one wait helper
 
 A new or widened wait goes through the test-only package
-`internal/testutil/wait` (`internal/testutil/wait/wait.go:172`). This
+`internal/testutil/wait` (`wait.For`, `internal/testutil/wait/wait.go`). This
 is the declaration the tree carries, `retriageWaitBound`
-(`internal/triage/matcher_test.go:115`), its comment shortened:
+(`internal/triage/matcher_test.go`), its comment shortened:
 
 ```go
 // quiet box: 2026-11-28, the shared box at a one-minute load of 2.8 to
@@ -788,8 +795,8 @@ bound, greppable by hand, and no recipe reads it as a verdict. The
 scope is new and widened waits: a non-wait bound (a job budget, a
 pool limit) keeps L3's comment form, and a time oracle stays per
 test. In the tree: `retriageWaitBound`
-(`internal/triage/matcher_test.go:115`) and the e2e cleanup's
-`e2eCleanupBound` (`cmd/testorama/e2e_test.go:103`), both declared with
+(`internal/triage/matcher_test.go`) and the e2e cleanup's
+`e2eCleanupBound` (`cmd/testorama/e2e_test.go`), both declared with
 their quiet readings in the comments above them.
 
 ## The two slots of the heavy race batteries
@@ -896,20 +903,24 @@ Every kill from a pidfile goes through one script,
 `scripts/stop-recorded-pid.sh <pidfile> <expected-exe> [<argv-marker>]`
 (and `scripts/stop-recorded-pid.sh --pid <pid> <expected-exe> [<argv-marker>]`
 for a pid the caller holds without a file, the port-holder branches).
-Eight sites call it: `_demo-live` twice, the SSE stop (`_demo-all`),
+Nine sites call it: `_demo-live` twice, the SSE stop (`_demo-all`),
 `_demo-stop` (its port-holder branch too), `_demo-clean`,
-`dogfood-clean`, `_journey-stop` (its port-holder branch too) and the
-demo seed's reset mode (`web/scripts/demo-seed.sh:58`). Each names its
-own expectation: a
+`dogfood-clean`, `_journey-stop` (its port-holder branch too), the docs
+screenshots' cleanup (`_docs-screenshots`, its server under the scratch
+home) and the demo seed's reset mode (`web/scripts/demo-seed.sh`, its
+`reset` mode, through `just demo stop`); the evidence-pair and CI
+scripts under `scripts/` stop their scratch servers by it too. Each
+names its own expectation: a
 server site its own binary (`$(pwd)/.demo/testorama`,
-`$(pwd)/bin/testorama`, `$(pwd)/.journey/testorama`), the watcher the
-demo binary with the argument `watch`, the SSE capture `curl` with
+`$(pwd)/bin/testorama`, `$(pwd)/.journey/testorama`, the docs
+screenshots' `$home/testorama`), the watcher the demo binary with the
+argument `watch`, the SSE capture `curl` with
 the argument `/api/v1/events`.
 
 The check is the process's executable, read from `/proc/<pid>/exe`
 with a trailing ` (deleted)` stripped (the recipe rebuilds the binary
 over the same path, so a stale server reads as a deleted inode), and
-compared with the site's own expected path (`scripts/stop-recorded-pid.sh:181`).
+compared with the site's own expected path (`$exe` against `$expected`).
 The command line is not the identity: the server runs as
 `./.journey/testorama`, a relative path that names no worktree, so a
 substring of it is true of every worktree's server. There is no
@@ -918,7 +929,7 @@ process started from the worktree root (a shell, an editor, `go test`,
 another lane's recipe). An unreadable executable is somebody else's,
 and the pid is left alone, in a line. On a match the script sends
 TERM, waits a bounded 15 s (the server's own 10 s stream drain plus
-half again; `scripts/stop-recorded-pid.sh:100`), then KILL. It exits
+half again; `BOUND` in `scripts/stop-recorded-pid.sh`), then KILL. It exits
 0 whatever it found, so a recipe with `set -e` continues to its
 port-holder check where one has a verdict.
 
@@ -933,7 +944,7 @@ box, not a product red. The recipe runs three steps:
 1. The floor. `web/tests/journey/scale-floor.mjs` measures the main
    thread's idle floor on the scratch server's own page before
    anything is seeded or run, at 1x and at 4x. The family's bound is
-   the probe's own refusal line, 22 ms (`web/tests/journey/scale.e2e.ts:124`).
+   the probe's own refusal line, 22 ms (`scrollFrameStats` in `web/tests/journey/scale.e2e.ts`).
 2. The seed. `web/tests/journey/seed-journey.sh --scale` seeds the
    family's fixtures idempotently, with a progress line, so no timed
    test waits on a compile; a second run finds nothing to do and says
