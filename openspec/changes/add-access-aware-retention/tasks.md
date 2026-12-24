@@ -47,14 +47,16 @@ not in it never stamps)
   resolves it: `handleTestRunDetail`, `handleTestRunResults`,
   `handleResultsTree`, `handleTestRunFailureGroups`,
   `handleReportStatus`, `handleTestRunCompare` (both runs),
-  `handleRunArtifactList`, and the report viewer family
+  `handleRunArtifactList`, `handleResultDocument`,
+  `handleResultAttachments`, and the report viewer family
   (`handleReportViewer`, `handleResultViewer`, the bare attachment
   shell's data route, `serveAttachment`'s entries). The stamp lands
   BEFORE any cache branch: a memoized snapshot, an ETag 304 and the
   finished-run cache all stamp; a 404 or a refusal stamps nothing; a
   listing stamps nothing. Evidence: design §7.13, §7.14, §7.19.
 - [ ] 3.2 The byte planes stamp the objects they serve beside the run:
-  `serveAttachmentRow` and `handleRunArtifactBody` — the blob row by
+  `serveAttachmentRow`, `handleRunArtifactBody`, the /files plane's
+  `serveFileBytes` and `handleCommentAttachment` — the blob row by
   (org, hash) for a blob-keyed ref, the pack row by the ref's key for a
   packed member (the ref read off the row the handler already resolved).
   Evidence: design §7.7 (the propagation cell), §7.8.
@@ -110,7 +112,10 @@ not in it never stamps)
 
 - [ ] 6.1 The usage envelope: `ops.Ladder`'s new field serializes
   snake_case (the wire contract law); api/openapi-v1.json's usage schema
-  gains `access_grace_days`; the TUI's usage struct gains the field.
+  gains `access_grace_days` — snake_case per the wire law (the schema's
+  standing rung entries document the Go field names, a known staleness;
+  their repair is its own micro-change, never this lane's); the TUI's
+  usage struct gains the field.
 - [ ] 6.2 web/src/api/usage.ts: `UsageRetention` gains
   `access_grace_days: number`; web/src/views/StorageView.vue: the
   `ladderKeys` list gains the one line ("access grace"; 0 renders as the
@@ -122,7 +127,10 @@ not in it never stamps)
 ## 7. The docs (design §2.3)
 
 - [ ] 7.1 docs-site's self-hosting storage page: the access grace (what
-  it holds, the default, 0 off) and the ONE-sentence cache warning (no
+  it holds, the default, 0 off — a row in the Retention table: "Access
+  grace (a hold, not a tier) | 14 d (`0` = off) |
+  `…_ACCESS_GRACE_DAYS`", the table's other rows' shape) and the
+  ONE-sentence cache warning (no
   shared cache or CDN in front that strips `private` or holds a data
   file longer than the access grace). Docs ship with the change.
 

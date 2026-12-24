@@ -5,46 +5,44 @@
 The owner's rulings of Dec 24 (verbatim, the record
 `_work/briefs/ruling-1224-speed-and-pr-flow.md`):
 
-The owner: "Only not accesed data should move to cold. E.g. blob not accessed for 2 weeks .."
+The owner: "Only not accesed data should move to cold. E.g. blob not accessed
+for 2 weeks .."
 
-The owner: "the access metrics should also be used for the dekete retention, dont delete if recently accessed .."
+The owner: "the access metrics should also be used for the dekete retention,
+dont delete if recently accessed .."
 
-The ladder (`Ladder`, internal/ops/retention.go;
-`purgeAttachments`, `purgeRaw`, `purgeResultRows`, `purgeTestRunRows`,
-internal/ops/gc.go) is age-only; the tree tracks no access time. This
-change adds the stamp and the delete grace. The cold tier is the next
-change (`add-cold-storage-tier`); its contract is §6 here.
+The ladder (`Ladder`, internal/ops/retention.go; `purgeAttachments`,
+`purgeRaw`, `purgeResultRows`, `purgeTestRunRows`, internal/ops/gc.go) is
+age-only; the tree tracks no access time. This change adds the stamp and the
+delete grace. The cold tier is the next change (`add-cold-storage-tier`); its
+contract is §6 here.
 
-Everything below that takes a decision the brief did not hand down is
-numbered R1..R11 and named as this change's ruling.
-
+Everything below that takes a decision the brief did not hand down is numbered
+R1..R11 and named as this change's ruling.
 ## 2. The stamp
-
 ### 2.1 The columns and the unit
 
 One column per table, NEW migration (§5): `testruns.last_accessed_at`,
-`blobs.last_accessed_at`, `raw_packs.last_accessed_at`. **R1: the unit is
-unix SECONDS** (BIGINT). Why: it is the stated contract the cold tier
-reads (the owner's "not accessed for N days" is a day-scale question);
-every house timestamp column is unix ms and converts once at the
-comparison seam (divide by 1000) — one convention per plane, stated here
-so `add-cold-storage-tier` adds no migration and no conversion of the
-stamp.
+`blobs.last_accessed_at`, `raw_packs.last_accessed_at`. **R1: the unit is unix
+SECONDS** (BIGINT). Why: it is the stated contract the cold tier reads (the
+owner's "not accessed for N days" is a day-scale question); every house
+timestamp column is unix ms and converts once at the comparison seam (divide
+by 1000) — one convention per plane, stated here so `add-cold-storage-tier`
+adds no migration and no conversion of the stamp.
 
-**R2: the initial value is 0 = never read, read as the row's own write.**
-The sweep compares `MAX(last_accessed_at, creation-seconds)` — a
-never-read object's effective access is its write, so it is deletable at
-its TTL exactly as today (otherwise the grace would spare everything for
-ever). Why 0 and not a backfill: the migration rewrites no data (the
-00066 precedent) and no INSERT writer changes; the meaning "never read
-since write" is exact. The creation column per table: `testruns.created_at`,
-`blobs.stored_at`, `raw_packs.created_at`.
-
+**R2: the initial value is 0 = never read, read as the row's own write.** The
+sweep compares `MAX(last_accessed_at, creation-seconds)` — a never-read
+object's effective access is its write, so it is deletable at its TTL exactly
+as today (otherwise the grace would spare everything for ever). Why 0 and not
+a backfill: the migration rewrites no data (the 00066 precedent) and no INSERT
+writer changes; the meaning "never read since write" is exact. The creation
+column per table: `testruns.created_at`, `blobs.stored_at`,
+`raw_packs.created_at`.
 ### 2.2 The closed list of stamping call sites
 
-**The stamp is taken at the REQUEST HANDLERS, never inside the computed
-path** (the owner's 13:00 question, rule 1). The run-scoped GET family
-stamps the run named in its path:
+**The stamp is taken at the REQUEST HANDLERS, never inside the computed path**
+(the owner's 13:00 question, rule 1). The run-scoped GET family stamps the run
+named in its path:
 
 - `handleTestRunDetail`, `handleTestRunResults`, `handleResultsTree`,
   `handleTestRunFailureGroups`, `handleReportStatus` — the run's pages
@@ -52,6 +50,11 @@ stamps the run named in its path:
 - `handleTestRunCompare` — both runs it reads (the run and the base);
 - `handleRunArtifactList` and `handleRunArtifactBody` — the run's
   artifacts (the body is also a byte plane);
+- `handleResultDocument` and `handleResultAttachments` — the result's
+  document and attachments list on the API plane: run-scoped reads of
+  the run's data (the document is the report mount's synthesized bytes
+  served through the API; the tree's own comments call both run-scoped
+  reads);
 - the report viewer family under `handleReportViewer` and
   `handleResultViewer` (the shell, the style shell and data, the tree
   data, the synthesized data files, the attachment entries
@@ -62,30 +65,38 @@ The byte planes stamp the objects they serve, beside the run:
 - `serveAttachmentRow` — the report viewer's attachment bytes: the blob
   row by (org, hash) for a blob-keyed ref, the pack row by the ref's key
   for a packed member;
-- `handleRunArtifactBody` — the run-artifact body, same rule.
+- `handleRunArtifactBody` — the run-artifact body, same rule;
+- `serveFileBytes` — the /files plane's blob-keyed serves
+  (`handleFiles` on the app plane and the user-content plane behind the
+  signature): the blob row by (org, hash); the plane serves a blob only
+  while a live attachments row carries the hash, so the read is a
+  reader's access to that shared object, and the blob's stamp
+  propagates to every run whose live ref names it (a `p/{project}` ref
+  resolves no object row and stamps nothing);
+- `handleCommentAttachment` — the case-comment attachment's bytes
+  (routes_comments.go): the blob row by (org, hash) — a read through
+  the comment plane is a read of the blob the comment's ref names.
 
-The stamp lands where the handler RESOLVES the run (or the object's row).
-**A request that answers from a server-side cache still stamps** — the
-memoized snapshot (`SnapshotFor`, internal/reports), the ETag memo, the
-tree-response cache, and a conditional request answered 304: the request
-entered the server and resolved the run. A miss (404) or a refusal
-(unauthorized) resolves nothing and stamps nothing. One request stamps
-the run once, whatever it reads.
+The stamp lands where the handler RESOLVES the run (or the object's row). **A
+request that answers from a server-side cache still stamps** — the memoized
+snapshot (`SnapshotFor`, internal/reports), the ETag memo, the tree-response
+cache, and a conditional request answered 304: the request entered the server
+and resolved the run. A miss (404) or a refusal (unauthorized) resolves
+nothing and stamps nothing. One request stamps the run once, whatever it
+reads.
 
-**A listing never stamps** (the runs list answers many runs; a case
-history is the case's surface, not the run's; the dashboards and trend
-reads are aggregates). **The live SSE stream stamps nothing** (a live
-run is TTL-exempt by `lifecycle != 'live'` anyway).
+**A listing never stamps** (the runs list answers many runs; a case history is
+the case's surface, not the run's; the dashboards and trend reads are
+aggregates). **The live SSE stream stamps nothing** (a live run is TTL-exempt
+by `lifecycle != 'live'` anyway).
 
 **Internal reads never stamp** (the owner's 13:00 question, rule 3): the
-sweep's own probes (the verify's `Exists`, the listings), the rebuild's
-reads, the jobs (the usage rollups, the quota reconcile, the defects'
-work), the health checks, the export/import planes, and the computed
-path itself (the report synthesis's reads of attachment bytes inside
-`serveSynthesized`). The stamp's sources are the serving handlers above
-— a closed list; anything not in it never stamps, or everything would
-stay warm for ever.
-
+sweep's own probes (the verify's `Exists`, the listings), the rebuild's reads,
+the jobs (the usage rollups, the quota reconcile, the defects' work), the
+health checks, the export/import planes, and the computed path itself (the
+report synthesis's reads of attachment bytes inside `serveSynthesized`). The
+stamp's sources are the serving handlers above — a closed list; anything not
+in it never stamps, or everything would stay warm for ever.
 ### 2.3 The cache rules (the owner's 13:00 question)
 
 - **Server-side caches count** (rule 1, §2.2): the stamp is at the
@@ -103,15 +114,14 @@ stay warm for ever.
   access grace — such a cache would serve readers without the requests
   entering the server, and the stamps would go cold while the data
   stays hot to its readers.
-
 ### 2.4 The recorder: the touched set, the cadence, the flush
 
-One recorder per server process, constructed at boot, holding an
-in-memory touched set: key (table, id — a run id, an (org, hash), a pack
-key) → the NEWEST read time in seconds. N reads of one key cost one
-entry (the newest wins — a coalesce). **NEVER a write per read**: the
-read paths issue zero DB writes; the stamp's DB cost is the flush alone
-(the writer's time law, add-storage-backpressure).
+One recorder per server process, constructed at boot, holding an in-memory
+touched set: key (table, id — a run id, an (org, hash), a pack key) → the
+NEWEST read time in seconds. N reads of one key cost one entry (the newest
+wins — a coalesce). **NEVER a write per read**: the read paths issue zero DB
+writes; the stamp's DB cost is the flush alone (the writer's time law,
+add-storage-backpressure).
 
 - **R3: the cadence is 60 seconds.** Why: far under any day-scale grace;
   a flush of a bounded set is one short write transaction on the
@@ -135,15 +145,13 @@ read paths issue zero DB writes; the stamp's DB cost is the flush alone
   loses at most one cadence (60 s) of stamps; the affected objects read
   at their previous stamp or their write. Against day-scale graces this
   is noise. Say so and accept it.
-
 ## 3. The grace
-
 ### 3.1 The setting
 
 **`access_grace_days`**, a rung on `Ladder` (json snake_case, the wire
 contract shared by the OpenAPI usage envelope, the web client's
-`UsageRetention` and the TUI). Resolution rides the ladder's own:
-defaults < retention.yaml (`access_grace_days`) < env
+`UsageRetention` and the TUI). Resolution rides the ladder's own: defaults <
+retention.yaml (`access_grace_days`) < env
 (`TESTORAMA_RETENTION_ACCESS_GRACE_DAYS`) < nothing else; the per-project
 override rides `projects/<id>.yaml`'s retention block.
 
@@ -164,24 +172,29 @@ override rides `projects/<id>.yaml`'s retention block.
   or disable the grace (a longer grace holds more data — it extends
   retention); `Ladder.ShortenOnly` gains the key, violations clamp to the
   org default with the loud warning, as every other rung.
-
 ### 3.2 The condition and the effective access
 
-Every TTL tier (`purgeAttachments`, `purgeRaw`'s tombstone and file
-delete, `purgeResultRows`, `purgeTestRunRows`) deletes only when BOTH
-hold: **the layer's age is past the tier's TTL AND the run's effective
-last access is older than the grace**. A run's effective access is the
-newest of: its own row's stamp, the stamps of the blob rows its LIVE
-attachment and run-artifact refs name, and the stamps of its pack rows.
-(The propagation the owner's rule needs: a shared blob read through one
-run's byte plane holds every other run whose live ref names the same
-blob.) A tombstoned ref no longer resolves — not the run's object
-anymore; its stamp stops counting.
+Every TTL tier (`purgeAttachments`, `purgeRaw`'s tombstone and file delete,
+`purgeResultRows`, `purgeTestRunRows`) deletes only when BOTH hold: **the
+layer's age is past the tier's TTL AND the run's effective last access is
+older than the grace**. A run's effective access is the newest of: its own
+row's stamp, the stamps of the blob rows its LIVE attachment and run-artifact
+refs name, and the stamps of its pack rows. (The propagation the owner's rule
+needs: a shared blob read through one run's byte plane holds every other run
+whose live ref names the same blob.) A tombstoned ref no longer resolves — not
+the run's object anymore; its stamp stops counting.
+
+The effective access is computed AT SWEEP TIME — a join over the tier's
+candidate set (the run's stamp, the stamps of its live refs' blob rows, the
+stamps of its pack rows), one pass over candidates the TTL gate already bounds
+— never a maintained max-column: a maintained column would fan one object's
+read out to every run that shares it (a write per read again, the flush
+unbounded), and the join's cost rides the candidate set the sweep already paid
+for.
 
 The guard projection (`guardSweep`, `ttlRunWhere`) MIRRORS the access
-predicate exactly — the confirm token binds the set the enforcing run
-deletes; drift means a changed world and a re-run of the dry run.
-
+predicate exactly — the confirm token binds the set the enforcing run deletes;
+drift means a changed world and a re-run of the dry run.
 ### 3.3 The object sweeps
 
 - `sweepPacks`' unheld-pack delete: past the sweep's grace window AND
@@ -194,17 +207,15 @@ deletes; drift means a changed world and a re-run of the dry run.
 - The orphan tiers (an object with no row) are unchanged: no row, no
   stamp; the sweep's own grace window governs, as today.
 
-**R7: the object-plane conditions are nearly unreachable in the steady
-flow and that is fine — they bite where a non-access-aware lane released
-the object** (the quota tiers, the delete-intent lane), bounding those
-lanes' byte reclamation by one grace. In the TTL flow the reference
-itself is held by the same grace, so the object never reaches the sweep
-unreferenced while recently read. Why take them anyway: "dont delete if
-recently accessed" is about the data, not the rows; the conditions cost
-one column read beside rows already in hand; and the cold tier (the next
-change) inherits the posture "no storage delete of recently read
-objects" as its foundation.
-
+**R7: the object-plane conditions are nearly unreachable in the steady flow
+and that is fine — they bite where a non-access-aware lane released the
+object** (the quota tiers, the delete-intent lane), bounding those lanes' byte
+reclamation by one grace. In the TTL flow the reference itself is held by the
+same grace, so the object never reaches the sweep unreferenced while recently
+read. Why take them anyway: "dont delete if recently accessed" is about the
+data, not the rows; the conditions cost one column read beside rows already in
+hand; and the cold tier (the next change) inherits the posture "no storage
+delete of recently read objects" as its foundation.
 ### 3.4 The lanes the grace does not touch (rulings with the why)
 
 - **R8: the quota tiers stay ACCESS-BLIND.** The quota job
@@ -228,11 +239,10 @@ objects" as its foundation.
 - **The pin stays the stronger exemption** (a pinned run is never swept,
   whatever its access); **the keep-floor and the mass-deletion guard are
   unchanged**; the live-run guard is unchanged.
-
 ## 4. The dry run and the summary
 
-The sweep's summary (the audit row, the job.finished payload, the CLI
-print) gains:
+The sweep's summary (the audit row, the job.finished payload, the CLI print)
+gains:
 
 - `access_grace_days` — the org (global) grace the sweep applied;
 - `access_held_attachments` + `access_held_attachment_bytes` — refs whose
@@ -252,21 +262,19 @@ print) gains:
   held; `access_held_blobs` + `access_held_blob_bytes` — blobs the sweep
   held (the listing knows the size).
 
-**R11: the per-tier bytes overlap by construction** (one run held at
-every tier it stands past counts its bytes at each) — each tier reports
-its OWN held set; within a tier a shared blob counts once (the distinct
-join). The dry run computes and reports all of these without writing
-(the same code path, non-mutating). The operator's question — "why does
-a run past its TTL still stand" — is answered by the counts, the bytes
-and the run's effective access time in the log line.
+**R11: the per-tier bytes overlap by construction** (one run held at every
+tier it stands past counts its bytes at each) — each tier reports its OWN held
+set; within a tier a shared blob counts once (the distinct join). The dry run
+computes and reports all of these without writing (the same code path,
+non-mutating). The operator's question — "why does a run past its TTL still
+stand" — is answered by the counts, the bytes and the run's effective access
+time in the log line.
 
-**The usage view**: the retention band gains ONE line — the ladder's
-rung list (`ladderKeys` in web/src/views/StorageView.vue) gains
-`access_grace_days` ("14d access grace"; 0 renders as the off value) —
-and `UsageRetention` (web/src/api/usage.ts), the OpenAPI usage envelope
-and the TUI's usage struct gain the field, snake_case, the Ladder wire
-contract. No other screen changes.
-
+**The usage view**: the retention band gains ONE line — the ladder's rung list
+(`ladderKeys` in web/src/views/StorageView.vue) gains `access_grace_days`
+("14d access grace"; 0 renders as the off value) — and `UsageRetention`
+(web/src/api/usage.ts), the OpenAPI usage envelope and the TUI's usage struct
+gain the field, snake_case, the Ladder wire contract. No other screen changes.
 ## 5. The migration
 
 ONE new portable file (SQLite AND Postgres, the 00067 single-file law),
@@ -277,15 +285,14 @@ ONE new portable file (SQLite AND Postgres, the 00067 single-file law),
 - `ALTER TABLE raw_packs ADD COLUMN last_accessed_at BIGINT NOT NULL DEFAULT 0;`
 - Down drops the three columns in reverse.
 
-No data rewritten: every existing row reads 0 (never read) and its
-effective access is its write — the ladder's behaviour on existing data
-is exactly today's until a read lands. No index is required by the
-letter (the sweeps drive off the existing candidate indexes and read the
-stamp beside rows already in hand; an index may be added by the
-implementation if a plan demands it). The migration cells: the up/down
-cycle on both engines (the house's migration test family), the default-0
-pin, and the effective-read (0 → the row's creation).
-
+No data rewritten: every existing row reads 0 (never read) and its effective
+access is its write — the ladder's behaviour on existing data is exactly
+today's until a read lands. No index is required by the letter (the sweeps
+drive off the existing candidate indexes and read the stamp beside rows
+already in hand; an index may be added by the implementation if a plan demands
+it). The migration cells: the up/down cycle on both engines (the house's
+migration test family), the default-0 pin, and the effective-read (0 → the
+row's creation).
 ## 6. The next change's contract (`add-cold-storage-tier`)
 
 The cold tier reads THE SAME STAMP, with no migration of it:
@@ -299,16 +306,14 @@ The cold tier reads THE SAME STAMP, with no migration of it:
 - **flushing**: the touched set, the 60 s cadence, the close flush, the
   merge law (§2.4).
 
-The cold rung ("not accessed for N days") and its threshold setting
-belong to that change; the stamp this change builds is the whole of its
-substrate.
-
+The cold rung ("not accessed for N days") and its threshold setting belong to
+that change; the stamp this change builds is the whole of its substrate.
 ## 7. The acceptance (the cells and their mutants)
 
-A4: each cell names what it pins and which mutant reds. The focused
-families: internal/ops (the sweep), internal/server (the stamping
-handlers, the recorder), internal/db (the migration). The mutants are
-byte-recorded edits, run red, restored.
+A4: each cell names what it pins and which mutant reds. The focused families:
+internal/ops (the sweep), internal/server (the stamping handlers, the
+recorder), internal/db (the migration). The mutants are byte-recorded edits,
+run red, restored.
 
 1. **An old run never read dies at its TTL** (grace on): the sweep
    deletes it as the age-only ladder did; the guard projection counts
@@ -372,17 +377,20 @@ byte-recorded edits, run red, restored.
 18. **The migration cells**: the up/down cycle on both engines; the
     columns default 0; the effective read (0 → the row's creation) at
     the sweep's comparison.
-19. **The run-read surfaces**: each family in §2.2's closed list stamps
-    the run (a table-driven cell over the routes); the compare read
-    stamps both runs.
-
+19. **The run-read surfaces and the byte planes**: each family in
+    §2.2's closed list stamps the run (a table-driven cell over the
+    routes, `handleResultDocument` and `handleResultAttachments`
+    included); the compare read stamps both runs; each byte plane stamps
+    its object (the same table over `serveAttachmentRow`,
+    `handleRunArtifactBody`, the /files plane's `serveFileBytes` and
+    `handleCommentAttachment`).
 ## 8. Rulings this change takes (the brief was silent; each with its why)
 
-R1 seconds; R2 zero-reads-as-write; R3 the 60 s cadence; R4 the 65536
-cap and the oldest dropped; R5 the 14-day default; R6 one grace for all
-tiers; R7 the object-plane conditions and their reach; R8 the quota
-tiers access-blind; R9 the delete-intent lane access-blind; R10 the
-held-back bytes are the DB's own figures; R11 the per-tier overlap. The
-cache rules (§2.3) answer the owner's 13:00 question and are carried
-from the master's note as rulings too: the stamp at the handlers, the
-client caches invisible, the internal reads excluded.
+R1 seconds; R2 zero-reads-as-write; R3 the 60 s cadence; R4 the 65536 cap and
+the oldest dropped; R5 the 14-day default; R6 one grace for all tiers; R7 the
+object-plane conditions and their reach; R8 the quota tiers access-blind; R9
+the delete-intent lane access-blind; R10 the held-back bytes are the DB's own
+figures; R11 the per-tier overlap. The cache rules (§2.3) answer the owner's
+13:00 question and are carried from the master's note as rulings too: the
+stamp at the handlers, the client caches invisible, the internal reads
+excluded.

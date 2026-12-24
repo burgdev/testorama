@@ -15,7 +15,10 @@ exactly as before this change); a test run's effective access is the newest of i
 reads and its objects' reads — the run row's stamp, the stamps of the blob rows its
 live attachment and run-artifact refs name, and the stamps of its pack rows. The quota
 tiers and the delete-intent lane stay access-blind (a space trigger and an explicit
-user delete are not the age trigger; the pin's blindness there is the precedent), while
+user delete are not the age trigger; the pin's quota precedent is the
+answer — protected bytes still count, and a quota only protected data
+can meet reports quota-unreachable, an honest defined state, never a
+hang), while
 the object sweeps hold recently read bytes for at most the grace, and the dry run and
 the job summary report what the grace holds back, per tier, as counts and bytes (the
 requirement "The access stamp" carries the stamp's own law). The ladder SHALL carry a

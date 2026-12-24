@@ -7,7 +7,8 @@ Every run-scoped read SHALL stamp the run's access (the storage capability's
 requirement "The access stamp" carries the column, the cadence and the flush):
 the run detail, the result list, the results tree, the failure groups, the
 report status, the compare read (both runs it names), the run's artifacts list
-and body, and the report viewer family — the shell, the style data, the tree
+and body, the result's document and attachments list, and the report
+viewer family — the shell, the style data, the tree
 data, the synthesized data files, the attachment entries and the per-result
 viewer. The stamp SHALL land where the handler resolves the run: a request
 answered from a memoized snapshot, an ETag or a 304 still stamps; a miss or a
