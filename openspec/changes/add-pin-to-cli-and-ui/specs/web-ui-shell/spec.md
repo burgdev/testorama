@@ -9,7 +9,9 @@ attribute holding the whole sentence (the exemption and the quota law), text
 and glyph together so the row's accessible name carries it — the family's own
 law — rendered in every row form the family serves. The card view SHALL NOT
 carry the chip (the card renders neither the hidden flag nor the stability
-tags; the exceptions family is the table row's). The list's live consumer
+tags; the exceptions family is the table row's), and the last-runs strip
+carries no pinned mark under the same law: its cells are the case's
+verdict-colored history, never a run row's exceptions. The list's live consumer
 SHALL patch the row's pinned state in place on the run's pin and unpin events
 (the badge appears or leaves without a refetch).
 

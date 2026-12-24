@@ -33,7 +33,9 @@ reference: one verb on the CLI, one control on the run's screen.
 1. **THE CLI VERB** (the `cli` delta): two run-scoped verbs in the
    runs family — `testorama test runs pin <run>` and `test runs unpin
    <run>` (the house's two-verb grammar for a state flip: the API's
-   own two routes, the mute/unmute precedent). The argument accepts
+   own two routes, the mute/unmute precedent) — fat-binary verbs only:
+   the thin client (testo-client) carries the run/watch/upload family
+   and is untouched. The argument accepts
    the ULID display form (`RUN-` plus the last seven, resolved through
    the project's resolve route) or the full id (passed through). One
    output line on the TTY; the API's document verbatim under `--json`;
