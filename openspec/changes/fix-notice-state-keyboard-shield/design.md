@@ -93,4 +93,7 @@ the landed `window` stop, closes the notice and keeps the result.
 `internal/reports/vendor/awesome/VENDORED.md` (D7's entry; the vendored bytes
 untouched), `web/tests/journey/awesome-trace-opener.e2e.ts`, this change's
 folder. No fixture is added: `journey-trace#1` with a routed 500 on an
-attachment's URL raises the notice over a result and over the tree.
+attachment's URL raises the notice over a result and, the answer held back
+until the reader is at the tree, over the tree. That run has ONE result: `n`
+and a result's vertical arrows load nothing there even without the shield, so
+the legs that read the screen press `1`, which changes the tab.

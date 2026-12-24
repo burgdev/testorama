@@ -59,7 +59,7 @@ new cell, `notice-keeps-the-keyboard`, in `awesome-trace-opener.e2e.ts`.
 |---|---|---|---|
 | P27 | the refused notice open, over a result and over the tree: every key of design §2's table is pressed; a keydown counter on `document` (capture phase) stays at 0; the route, the tab, the layout, the tree's current row and the shortcuts panel do not move | the new cell | MK1, MK2, MK4 |
 | P28 | the notice's own keys, over a result and over the tree: Escape closes; Enter closes from Close, and so does Space; Tab and Shift+Tab reach no element of the page; after each close the focus is on the trigger while the trigger is still on the page | the new cell | MK3; MK1 on the tree's Enter and Space |
-| P29 | the standing notice: Enter on "Download trace" starts the one download; with the fade held open by the cell, a second Escape and an `n` each leave the reader on the same result | the new cell | MK1, MK3, MK6, MK7 |
+| P29 | the standing notice: Enter on "Download trace" starts the one download; with the fade held open by the cell, a second Escape and a `1` each leave the reader on the same result and tab | the new cell | MK1, MK3, MK6, MK7 |
 | P30 | the refused notice over the viewer's own modal: Escape closes the notice alone, the modal open and the focus on its download button; the next Escape closes the modal, the scroll lock released, THE RESULT STAYS | the cell `attachment-refused-in-modal`, its third step re-cut | MK5 |
 | P31 | the notice's script carries exactly one keydown listener, on `window`, in the capture phase, reading the dialog's own open state, stopping immediate propagation; the vendored files register no `keyup` or `keypress` listener by `addEventListener` | Go, `internal/reports` | MK1, MK4, MK9 |
 | P32 | the shield ends with the notice: after the close `?` opens the shortcuts panel; the same key is the cell's WITNESS before the first notice | the new cell | MK8 |
@@ -124,7 +124,7 @@ THE MUTANTS:
 11. **The UI review is owed in the CHEAP form** (A18). Why: no markup, style
     or control moves, but the screen a reader settles on after a key does.
     The pair is the new cell's shots, taken before its assertions (the base's
-    cell reds): the refused notice over a result after `?`, after `n`; over
+    cell reds): the refused notice over a result after `?`, after `1`; over
     the tree after Enter on Close.
 12. **No `journey-battery` delta.** Why: the new cell follows its letters as
     they stand; no law of the battery moves.
