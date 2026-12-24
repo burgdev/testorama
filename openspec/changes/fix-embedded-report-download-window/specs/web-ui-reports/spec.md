@@ -30,13 +30,18 @@ the report's row follows the data files at the page's next fetch of them.
 THE NOTICE on the refusal SHALL be the standing trace notice in a new
 state: a modal alertdialog named by its title and described by its text
 alone, the command and the primary hidden, Close the one control and
-holding the focus; for the storage's not-found the title "This attachment
-is no longer on the instance" and the text "Its file is gone from this
-instance's storage, so there is nothing to download or open. The report
-will show it as not found within a few minutes. To get it back, upload it
-again, or ask the test run's owner to."; for any other answer that is not
-ok the title "This attachment could not be loaded" and the text "Nothing
-was saved. Try again; if it still fails, ask the test run's owner to.";
+holding the focus; for the storage's not-found answer (the one envelope
+for a file removed from the storage and for a storage that did not answer
+alike: the guard cannot tell them apart) the title "This attachment is
+not available right now" and the text "The instance's storage did not
+give this attachment's file: it was removed, or the storage did not
+answer. Nothing was saved. Reload the page and try again; if the file was
+removed, the report shows it as not found after a reload (the browser
+keeps a finished test run's data for five minutes). To get it back,
+upload it again, or ask the test run's owner to."; for any other answer
+that is not ok the title "This attachment could not be loaded" and the
+text "Nothing was saved. Try again; if it still fails, ask the test run's
+owner to.";
 the focus SHALL return to the element the refused action was pressed on;
 the viewer's own attachment modal SHALL be neither hidden nor closed by
 the notice; the standing and the missed copies SHALL NOT show for a
@@ -78,17 +83,17 @@ path and says what happened in Testorama's own words.
 #### Scenario: The vendored attachment modal stays under the refused notice
 - **WHEN** inside the window the reader expands the attachment's row (the
   viewer's own attachment modal opens and its preview's read is refused),
-  presses that modal's own download (refused again), closes the notice by
-  its Close button, presses the modal's download a third time and presses
-  Escape
+  closes the notice by its Close button, presses that modal's own download
+  (refused again), closes the notice by its Close button a second time,
+  presses the modal's download a third time and presses Escape
 - **THEN** the notice shows above the vendored modal with the overlay
-  carrying no inline style; after Close the vendored modal is still open
-  with its own "Failed to load attachment" state and the focus on the
-  expand button; after the third refusal and its Close the modal is still
-  open and the focus on that download button; after Escape the notice and
-  the vendored modal are both closed and the scroll lock is released; no
-  file is saved; with the refused show hiding or closing the vendored
-  modal red
+  carrying no inline style; after the first Close the vendored modal is
+  still open with its own "Failed to load attachment" state and the focus
+  on the expand button; after the second refusal and its Close the modal
+  is still open and the focus on that download button; after Escape the
+  notice and the vendored modal are both closed and the scroll lock is
+  released; no file is saved; with the refused show hiding or closing the
+  vendored modal red
 
 #### Scenario: The refusal's answer that is not the storage's not-found shows the failed copy
 - **WHEN** the mount's attachment path answers a status that is not ok and
@@ -105,8 +110,10 @@ path and says what happened in Testorama's own words.
   data files under a name that does not exist; a URL whose pathname
   carries `data/attachments/` with a segment after the file
 - **THEN** only the first is refused (the notice shows, and the guard's
-  list carries its 404 by name): the `data:` URL passes with its status
-  and no notice, and the other two pass with their own 404 and no notice
+  list carries its 404 by name): the `data:` URL is out of scope (the
+  served mount's CSP, `connect-src 'self'`, refuses it before any answer:
+  a rejected promise the cell's script catches; no notice, no line in the
+  guard's list), and the other two pass with their own 404 and no notice
   (the browser's own fetch, untouched); with the scope keyed on the query
   the first passes (red), with the scope keyed on a substring of the
   pathname the last is refused (red)

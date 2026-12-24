@@ -53,9 +53,11 @@ file, then open it") is false for this reader.
   browser's own fetch (design §2).
 - **THE NOTICE GAINS ITS REFUSED STATE (D7 extended).** The standing
   `<dialog>` carries two more copies in its markup: the refused one for
-  the storage's not-found (the title "This attachment is no longer on the
-  instance", the text naming the file gone from the storage, the row
-  showing as not found within a few minutes, and the way out: upload it
+  the storage's not-found answer (the title "This attachment is not
+  available right now", the text naming what the storage did not give and
+  its two causes the one envelope cannot tell apart, a file removed or a
+  storage that did not answer; the row showing as not found after a
+  reload, never by itself; and the way out: reload and try again, upload it
   again or ask the test run's owner) and the failed one for any other
   answer that is not ok (the title "This attachment could not be loaded",
   the text "Nothing was saved. Try again; ..."). Described by the text
@@ -66,7 +68,8 @@ file, then open it") is false for this reader.
   under the lazy law (`blobstore.Reader` flags the row before the 404
   leaves; the API lists the attachment missed on the next read). The
   guard changes no server byte (design §5); the copy says the row follows
-  within a few minutes, the data files' freshness being what it is.
+  after a reload, never by itself (the open page's rows do not change on
+  their own; the data files' freshness is what it is).
 - **THE RECORDS.** `VENDORED.md` carries D8 beside D1 to D7 and D3's count
   of six; `shell.go`'s shell comment says eight deviations;
   `serveShell`'s comment counts six; the docs guide's sentence names the
@@ -107,7 +110,7 @@ join the standing ones (design §7 has the table).
 | P23 | the refused read is the lawful flag: the API lists the refused attachment `missed: true` and the other one not; the open page's rows unchanged; nothing server-side moves (the diff under `internal/server` is `serveShell`'s one comment and its test's counts) | the cells; the diff | the API still present after the read (MF8) |
 | P24 | the shell carries D8: the script once, by its marker, nonce'd where the shell carries one and bare in the export, after the notice's and before the bundle's, its law strings present, the event's name in both scripts; the mirror strips it REQUIRED PRESENT; the wording law reads the four new strings and the standing four; the nonce count six, the script tags seven | Go: `internal/reports`, `internal/server`, `internal/offline` | MF1, MF7, MF9, MF3 at the unit level |
 | P25 | the guard's list read by name: exactly the designed lines (each refused read's status, method and URL; the routed 500; the passed 404s of cell 3), no PAGEERROR, no NETWORK; `clean` never called in these cells | the three cells | a PAGEERROR line (MF5); any other failure |
-| P26 | the guard reads what the call names: inside the window, a script's fetch of the removed attachment's URL without the query is refused (the notice, a 404 line); a `data:` URL, the mount's nonexistent data file and a path with a segment after the file pass as the browser's own fetch answers them, no notice | the cell `attachment-guard-scope` | the scope keyed on the query (the first passes) or on a substring of the pathname (the last is refused): MF11 |
+| P26 | the guard reads what the call names: inside the window, a script's fetch of the removed attachment's URL without the query is refused (the notice, a 404 line); a `data:` URL, the mount's nonexistent data file and a path with a segment after the file pass to the browser's own fetch (the `data:` URL refused there by the CSP), no notice | the cell `attachment-guard-scope` | the scope keyed on the query (the first passes) or on a substring of the pathname (the last is refused): MF11 |
 | the pairs | before: the row before the flag and the harm's record (the saved file's name and sha256, equal to the envelope's); after: the refused notice at 1440 light, 390 light and 1440 dark, the modal under it, axe, the computed pairs; the idle mount pixel-identical | the cells' clips under `TRACE_NOTICE_PAIRS_DIR`, read by the UI review | a pixel outside the notice; a pair below 4.5:1; an axe violation |
 
 ## Rulings (numbered; each with its why)
@@ -136,10 +139,14 @@ join the standing ones (design §7 has the table).
    Why: the standing pins read the notice right after the guard, and the
    open guard's body is pinned byte for byte; the order between the two
    of ours is immaterial at run time.
-6. The copy says "within a few minutes", never "after the next refresh".
-   Why: a finished run's data files are served `private, max-age=300`;
-   the flag is written at once, the report's row follows the data, and a
-   copy promising a reload would lie for up to five minutes.
+6. The copy says "after a reload": never "within a few minutes" (a change
+   the open page never makes: the viewer fetches a result's data once, and
+   the page's rows do not change by themselves), and never a bare "after
+   the next refresh". Why: the reload is the screen's own road to the
+   change; and a finished run's data files are served `private,
+   max-age=300`, so a copy promising the next refresh would lie for up to
+   five minutes: the copy names the browser's five minutes beside the
+   reload.
 7. A new fixture `journey-trace#4` with a sibling staging helper; #2 and
    its helper are untouched. Why: the standing cells' staging is the
    landed law's pin; #2 extended would red its shape check on every kept
@@ -154,14 +161,27 @@ join the standing ones (design §7 has the table).
 10. The failed copy is added (my ruling, not the brief's). Why: the
     refusal rule is "an answer that is not ok never becomes a file", and
     a 401 of an expired session or a 500 would otherwise be refused
-    silently, or with a copy that lies ("no longer on the instance"). One
-    title and one text, one routed leg; the reviewer may strike it.
+    silently, or with the refused copy, whose words are for the storage's
+    own answer alone. One title and one text, one routed leg; kept by the
+    master's ruling on the spec's review (each failure has its honest
+    words).
 11. The unit pin reads law strings, never the script's size. Why: the
     house's shape (`assertOpenGuardBeforeBundle`); the implementer's
     mechanics stay theirs.
 12. The evidence pair is the cells' own clips. Why: one committed recipe
     for both sides; a capture script that starts a browser would need a
     vocabulary-gate entry, and the journey cell's shots already exist.
+13. The refused copy is true for a removed file and for a storage that
+    did not answer alike (the master's ruling, carried). Why: the server
+    answers the same `report-attachment-unavailable` 404 on any read
+    error (`Synthesizer.AttachmentLive` returns not-found when the store
+    errors), so the guard cannot tell a vanished attachment from an
+    outage, and a copy saying "gone" would lie through one. The title
+    says "not available right now", the text names both causes, and the
+    row's change is conditional ("if the file was removed"). The server's
+    own distinction, a 503 for a failed read against the 404 for a
+    vanished object, is queued by name (`attachment-read-failure-distinction`):
+    not this change's.
 
 ## Queued (returned to the master, not absorbed)
 
@@ -171,11 +191,14 @@ join the standing ones (design §7 has the table).
 - THE OTHER ERROR ANSWERS' COPY: the 404 envelope's guidance ("retention
   removed the underlying object") and the notice's missed text ("pruned
   by retention") for a lifecycle rule or an operator: Q2, already queued.
-- A STORAGE OUTAGE answers the same `report-attachment-unavailable` 404
-  as a gone blob (`Synthesizer.AttachmentLive` returns not-found on any
-  read error): the refused copy would say "gone" through an outage. The
-  envelope's precision is the server's item; named here, not this
-  change's.
+- THE SERVER's DISTINCTION, `attachment-read-failure-distinction` (queued
+  by name): a 503 for a failed read against the 404 for a vanished
+  object. Today a storage outage answers the same
+  `report-attachment-unavailable` 404 as a gone blob
+  (`Synthesizer.AttachmentLive` returns not-found on any read error), so
+  the refused copy is true for both (ruling 13); with the distinction the
+  guard's flag and the copy narrow to the gone file. The server's item,
+  not this change's.
 - FIREFOX AND SAFARI: not measured (no engines on this box). The
   `unhandledrejection` event and `preventDefault` on it are standard; a
   re-check reads both where an engine is.
@@ -188,8 +211,10 @@ join the standing ones (design §7 has the table).
   deviations list names D8 and the mirror scenario strips it; one
   requirement ADDED: "The embedded report never saves an error answer as
   an attachment's file"); `journey-battery` ("The fetch guard judges a
-  failure by its kind" MODIFIED: one scenario appended). No other letter
-  moves.
+  failure by its kind" MODIFIED: one scenario appended; "A journey states
+  its own preconditions" MODIFIED: its staged-fixture scenario names the
+  staging law over every fixture the file stages, its cells never counted,
+  two clauses inserted). No other letter moves.
 - Pixels: a new state of the mount's notice (the refused and the failed
   copy) and nothing else; the diff under `web/src` is empty and the idle
   mount is pixel-identical. THE UI REVIEW IS OWED IN THE FULL FORM (A18:

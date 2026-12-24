@@ -92,9 +92,10 @@ listener prevents the default for that mark alone and for nothing else
 (a vendored error of another kind stays the browser's own report).
 
 THE EVENT: `document.dispatchEvent(new CustomEvent('tor:attachment-refused',
-{ detail }))` with `gone` (the envelope's `error` is
-`report-attachment-unavailable`, the one answer the mount's attachment
-door gives for a blob that is gone: `server.serveAttachmentMissing`),
+{ detail }))` with `unavailable` (true when the envelope's `error` is
+`report-attachment-unavailable`: the one answer the mount's attachment
+door gives for a blob that is gone AND for a store that errored,
+`server.serveAttachmentMissing`; the guard cannot tell them apart),
 `status` and the attachment's file name (the path's last segment). The
 name is pinned in BOTH scripts (`TestShellAttachmentFetchGuard` reads it
 in the guard's body, the notice pin in D7's): a name that drifts between
@@ -116,7 +117,7 @@ rename churns every standing pin for a word). It gains ONE state,
 
 | the state | the title shown | the text shown | hidden |
 |---|---|---|---|
-| `is-refused` (the storage's not-found) | refused-title | refused-text | the standing, missed and failed copies; the command; the primary |
+| `is-refused` (the storage's not-found envelope: a file removed, or a storage that did not answer) | refused-title | refused-text | the standing, missed and failed copies; the command; the primary |
 | `is-refused is-refused-failed` (any other answer that is not ok) | failed-title | failed-text | the standing, missed and refused copies; the command; the primary |
 
 Four spans join the markup (`data-notice-copy="refused-title"`,
@@ -149,10 +150,12 @@ show; a disconnected element returns nothing).
 
 ## 4. The copy (verbatim; the wording law pins it)
 
-- refused-title: "This attachment is no longer on the instance"
-- refused-text: "Its file is gone from this instance's storage, so there
-  is nothing to download or open. The report will show it as not found
-  within a few minutes. To get it back, upload it again, or ask the test
+- refused-title: "This attachment is not available right now"
+- refused-text: "The instance's storage did not give this attachment's
+  file: it was removed, or the storage did not answer. Nothing was saved.
+  Reload the page and try again; if the file was removed, the report shows
+  it as not found after a reload (the browser keeps a finished test run's
+  data for five minutes). To get it back, upload it again, or ask the test
   run's owner to."
 - failed-title: "This attachment could not be loaded"
 - failed-text: "Nothing was saved. Try again; if it still fails, ask the
@@ -163,12 +166,22 @@ viewer's words are echoed where they exist (its missed row's tooltip
 reads "Attachment not found", so the text says "not found", never
 "missed"); errors say what happened and what to do next. The copy never
 reads popup, retry, blocked or allow (the standing banned list holds on
-the whole `<dialog>`). WHY "within a few minutes": the refused read flags
-the row at once (§5), but the report's row follows the DATA files, which
-a finished run serves `private, max-age=300` (`server.serveSynthesized`):
-the browser may answer the viewer's next fetch from its cache for up to
-five minutes, and a live run turns at once. The sentence is true for
-both and promises no reload. WHY these two ways out: the repair door is
+the whole `<dialog>`). WHY "removed, or the storage did not answer": the
+server gives the one `report-attachment-unavailable` envelope for a file
+that is gone and for a store that errored alike
+(`Synthesizer.AttachmentLive` returns not-found on any read error), so
+the guard cannot tell them apart and a copy saying "gone" would lie
+through an outage (the proposal's ruling 13; the server's distinction is
+queued, not this change's): the title says "not available right now" and
+the row's change is conditional ("if the file was removed"). WHY "after
+a reload", never "within a few minutes": the open page never changes by
+itself (§5: the viewer fetches a result's data once), so the copy names
+the reload and promises no change of its own; and the report's row
+follows the DATA files, which a finished run serves `private,
+max-age=300` (`server.serveSynthesized`): the browser may answer the next
+reload from its cache for up to five minutes (the copy's parenthetical),
+and a live run turns at once. The sentence is true for a finished and for
+a live run alike. WHY these two ways out: the repair door is
 the lone re-send of the attachment's own bytes through the ingest (the
 `ingest` letter "Lone re-send of linked attachment bytes is a blob-plane
 noop"), which the uploader or the owner can make; the docs guide names
@@ -254,9 +267,11 @@ THE CELLS (`web/tests/journey/awesome-trace-opener.e2e.ts`):
 3. `attachment-guard-scope`: script-made calls through the mount's
    `window.fetch`, inside the window: the removed attachment's URL
    WITHOUT the query (refused: the notice, a 404 line by name); a `data:`
-   URL (passes with its status, no notice); the mount's nonexistent data
-   file and a path with a segment after the file (pass with their own
-   404, no notice; two 404 lines by name).
+   URL (out of scope, and the served mount's CSP, `connect-src 'self'`,
+   refuses it before any answer: a rejected promise the cell's script
+   catches, no notice, no line in the guard's list); the mount's
+   nonexistent data file and a path with a segment after the file (pass
+   with their own 404, no notice; two 404 lines by name).
 
 THE GUARD READ IS THE CELLS' OWN (`journey-battery`, the delta): the
 `fetchFailures` fixture's live list, asserted equal to the designed
@@ -295,7 +310,7 @@ THE MUTANTS, each with the pin that reds:
 | MF7 | the guard placed after the bundle | P24a (a browser may stay green: the bundle reads `globalThis.fetch` at call time) |
 | MF8 | the reader's not-found flag removed (`blobstore.Reader`) | cell 1: the API still lists the attachment present (the reviewers', by mutation; the landed unit pins hold it) |
 | MF9 | the event's name drifting between the two scripts | P24a's coupling leg; cell 1: no notice |
-| MF10 | the failed copy never shown (every refusal in the gone copy) | cell 1's routed leg |
+| MF10 | the failed copy never shown (every refusal in the refused copy) | cell 1's routed leg |
 | MF11 | the scope keyed on the `?attachment` query, or on a substring of the pathname | cell 3: the query-less URL passes; the longer path is refused |
 
 ## 8. The evidence the UI review reads (A18's full form)
@@ -321,8 +336,7 @@ pairs' law).
 `internal/reports/shell.go` (the guard's constant and its write, the
 shell comment's eighth deviation, `ShellOptions.Nonce`'s count), the
 notice's style, dialog and script in the same file (the refused state);
-`internal/reports/shell_mirror_test.go` (D8's strip), the shell pins
-beside it (the new pin, the wording pin's four strings);
+`internal/reports/shell_mirror_test.go` (D8's strip), `internal/reports/shell_trace_notice_test.go` (the wording pin's four strings; its parts and hooks pins untouched) and the new pin file beside them;
 `internal/server/it_reports_test.go` and `internal/offline/export_test.go`
 (the counts); `internal/server/routes_reports.go` (`serveShell`'s
 comment: "five" to six; the comment alone); `web/tests/journey/
@@ -347,7 +361,10 @@ bundle, nonce'd, mirror-stripped by its marker. L19 (nothing in the URL)
 and L20 (no inventory change) hold. A NEW RULING of this design: the
 guard's scope is the PATH SHAPE and the document's origin, never a list
 of roads (a re-vendor that adds a road is covered by construction); its
-acceptance is the re-vendor's hook pin for the one test id the cells
-read (`attachment-download-button`, `attachment-expand-button`: the
-latter is the cell's hook, not the notice's, and the standing hook pin
-stays at four).
+acceptance is the standing hook pin for `attachment-download-button`
+(already one of its four) and the cell's own locator for
+`attachment-expand-button` (the cell's hook, not the notice's: the bundle
+spells its attribute `data-testId`, which the pin's exact
+`"data-testid":"…"` search cannot carry, and the browser lowercases in
+the DOM, which is why the cell finds it); the standing hook pin stays at
+four.

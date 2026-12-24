@@ -51,8 +51,9 @@ An item that needs another file RETURNS to the master by name.
   request's URL (the protocol, the document's origin, the pathname ending
   in `/data/attachments/<segment>`; the query never read); an ok answer
   returned untouched; a not-ok answer on the scoped path read for its
-  envelope, told to the document by `tor:attachment-refused` (gone, the
-  status, the file name), and rejected with a marked error; an
+  envelope, told to the document by `tor:attachment-refused`
+  (`unavailable`, true for the storage's envelope alone; the status, the
+  file name), and rejected with a marked error; an
   `unhandledrejection` listener preventing the default for the mark
   alone. The body carries the marker `tor-attachment-fetch-guard` and
   neither `window.open` with the host, nor `tor-trace-notice`, nor a
@@ -170,7 +171,8 @@ An item that needs another file RETURNS to the master by name.
   page's `window.fetch`, each caught inside the page (no unhandled
   rejection of the cell's own): the removed text attachment's URL WITHOUT
   the query (the notice in its refused state, a 404 line by name; Close);
-  a `data:` URL (its status passes, no notice); the mount's
+  a `data:` URL (out of scope; the mount's CSP refuses it, a rejected
+  promise caught in the page; no notice, no line); the mount's
   `data/no-such-file.json` (its own 404 passes, no notice, a 404 line by
   name); `data/attachments/<hash>/more` (the same); the counter empty;
   `clean` never called.
