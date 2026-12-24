@@ -75,11 +75,13 @@ streaming batch (`--report-url` adds an external report link).
 
 ### Slow storage
 
-`--batch-files` (default `500`) is the **ceiling** of an adaptive live
+`--batch-files` (default `50`) is the **ceiling** of an adaptive live
 batch size: `testo run` and `testo watch` start at 50 files, double
 after two consecutive batches the server answered within two seconds,
-and never exceed the ceiling. When the server answers `429 storage-slow`
-(the object storage is slow or saturated) the agent does not re-send
+and never exceed the ceiling — so at the default the size stays at
+50; pass a larger `--batch-files` (for example `500`) to let it grow.
+When the server answers `429 storage-slow` (the object storage is slow
+or saturated) the agent does not re-send
 the batch: the files return to the head of the queue, the size halves
 (down to 10), the next flush waits the server's `Retry-After`, and the
 run prints **one** line, `testorama run: the storage is slow; waiting
