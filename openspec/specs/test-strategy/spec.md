@@ -19,9 +19,15 @@ recipe's own name (`just test-saturated`, `_demo-live`) or a
 variable's (`RACE_P`, `RACE_SLOTS`) — never by a `justfile:` line
 number: a line number rots at every edit (by the docs micro of
 2026-12-22 every one of the page's thirty-six `justfile:` citations
-had rotted, none still inside the recipe it named). Its citations to
-other files by line are a queued item of their own, each to be re-cited
-by its test's, script's or key's name.
+had rotted, none still inside the recipe it named). The page SHALL cite
+every other file the same way: by the name of the test, the function,
+the config key, the workflow's job or the cell the sentence names, never
+by a `path:line` (by the docs micro of 2026-12-24 the sixty-two that
+remained were re-cited, each read at the base first: a precedent whose
+quarantine the tree had lifted is written as lifted, in the tense the
+tree shows). A count of callers the page states SHALL be counted from
+the tree at the change: the pidfile script has nine sites (the micro
+found the ninth, `_docs-screenshots`).
 
 #### Scenario: A reader finds the strategy
 - **WHEN** a reader opens the Developers section of the docs site
@@ -40,6 +46,14 @@ by its test's, script's or key's name.
 - **THEN** it is spelled as the justfile spells it (the recipe's own
   name, the variable's own name) and never as a `justfile:` line
   number, and the name exists in the justfile
+
+#### Scenario: A reader follows a citation to a test, a script or a key
+- **WHEN** the page names a test, a helper, a script, a workflow's job
+  or a config key of a file outside the justfile
+- **THEN** the file is cited by the name the tree spells (the test's
+  own name, the function's, the key's, the job's), never by a line
+  number, the name exists in the file, and no `path:number` token
+  remains on the page
 
 ### Requirement: The tiers and what each may depend on
 
