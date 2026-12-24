@@ -63,6 +63,11 @@ export interface TestRunItem {
   hiddenAt?: number
   hiddenReason?: string
   purge?: boolean
+  /** retention pin (add-pin-to-cli-and-ui): the ladder's exemption flag
+   *  — the server populates it on every run row (the hidden block's own
+   *  law); the report's Keep-forever control and tag and the runs row's
+   *  pinned chip read it; grouped rows carry none */
+  pinned?: boolean
 }
 
 export interface TestRunGroup {

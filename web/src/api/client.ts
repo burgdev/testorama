@@ -79,6 +79,12 @@ export interface ApiOptions {
    *  report cache reads Cache-Control to detect finished-run data; it
    *  must never read the body or mutate the response */
   onResponse?: (resp: Response) => void
+  /** the fetch cache mode (add-pin-to-cli-and-ui): 'no-store' bypasses
+   *  the BROWSER's HTTP cache — a read-after-write whose write changed
+   *  a server-stamped max-age answer (the finished-run detail under the
+   *  retention pin) would otherwise serve the pre-write body for the
+   *  stamp's whole window. Undefined = the browser's default. */
+  cache?: RequestCache
 }
 
 /** the request URL builder (fix-report-overview item 6): path +
@@ -116,6 +122,7 @@ async function request(path: string, opts: ApiOptions = {}): Promise<Response> {
       headers,
       body: opts.rawBody,
       signal: opts.signal,
+      cache: opts.cache,
       credentials: 'include',
     })
   }
@@ -125,6 +132,7 @@ async function request(path: string, opts: ApiOptions = {}): Promise<Response> {
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     signal: opts.signal,
+    cache: opts.cache,
     // Cookie sessions (add-security-gates 8.12): the httpOnly
     // __Host-session cookie rides every request — same-origin by
     // default, cross-origin only where the server's UI-origin allowlist

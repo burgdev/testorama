@@ -86,6 +86,10 @@ func runsGroupCmd(args []string) error {
 			return testoTestRunsCmd(args[1:])
 		case "detail":
 			return testoTestRunCmd(args[1:])
+		case "pin":
+			return testoRunPinCmd(args[1:])
+		case "unpin":
+			return testoRunUnpinCmd(args[1:])
 		default:
 			return testoTestRunCmd(args)
 		}
@@ -160,10 +164,12 @@ func DefectGroup(args []string) error {
 // testGroupSpec is the `test` group help page.
 var testGroupSpec = &groupSpec{
 	name:  "test",
-	title: "reads over the v1 API (test runs, cases, results, properties)",
+	title: "reads and run lifecycle actions over the v1 API (test runs, cases, results, properties)",
 	usage: []string{
 		"testorama test runs [list] [flags]",
 		"testorama test runs <id> [--results] [--failed-only] [--open] [flags]",
+		"testorama test runs pin <run> [--reason text] [flags]",
+		"testorama test runs unpin <run> [--reason text] [flags]",
 		"testorama test cases [list] [flags]",
 		"testorama test cases <name> [--history] [--window 30d] [flags]",
 		"testorama test results <id> [--testrun ID] [flags]",
@@ -186,6 +192,29 @@ var testGroupSpec = &groupSpec{
 			examples: []string{
 				"testorama test runs l7f3 --results --failed-only",
 				"testorama test runs l7f3 --open",
+			},
+		},
+		// THE RETENTION PIN (add-pin-to-cli-and-ui): the two-verb grammar
+		// for the ladder's exemption flag — beside the run's other verbs
+		// (its family), each with BOTH argument forms in its examples (the
+		// display form resolves through the project's resolve route; the
+		// full id passes as given)
+		{
+			usage:   "test runs pin <run>",
+			short:   "keep a test run forever: exempt from the retention sweep and quota tiers",
+			flagsFn: func(fs *pflag.FlagSet) { pinFlags(fs) },
+			examples: []string{
+				"testorama test runs pin RUN-2S4RW67 --reason 'release 1.2'",
+				"testorama test runs pin 01JD6KPX7QVR2Y4WZN9MAB2CD3",
+			},
+		},
+		{
+			usage:   "test runs unpin <run>",
+			short:   "stop keeping a test run forever: the retention ladder resumes at the next sweep",
+			flagsFn: func(fs *pflag.FlagSet) { pinFlags(fs) },
+			examples: []string{
+				"testorama test runs unpin RUN-2S4RW67",
+				"testorama test runs unpin 01JD6KPX7QVR2Y4WZN9MAB2CD3",
 			},
 		},
 		{
