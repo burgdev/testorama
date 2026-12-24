@@ -213,7 +213,9 @@ join the standing ones (design §7 has the table).
   an attachment's file"); `journey-battery` ("The fetch guard judges a
   failure by its kind" MODIFIED: one scenario appended; "A journey states
   its own preconditions" MODIFIED: its staged-fixture scenario names the
-  staging law over every fixture the file stages, its cells never counted,
+  staging law for the fixtures the file stages through the prune and the
+  repair (#2's landed clause kept; the sibling `journey-trace#4` by EVERY
+  cell that stages it, whatever their number), its cells never counted,
   two clauses inserted). No other letter moves.
 - Pixels: a new state of the mount's notice (the refused and the failed
   copy) and nothing else; the diff under `web/src` is empty and the idle
