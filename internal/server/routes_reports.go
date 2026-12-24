@@ -27,6 +27,7 @@ import (
 	"github.com/burgdev/testorama/internal/ids"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/reports"
+	"github.com/burgdev/testorama/internal/storage"
 	"github.com/burgdev/testorama/web"
 )
 
@@ -872,22 +873,27 @@ func viewerNonce() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b[:]), nil
 }
 
-// serveAttachment is the APP-PLANE entry (the viewer mounts): the
-// user-content redirect decision rides here (add-security-gates 8.14).
-// When the content domain is configured and the attachment is
-// DOCUMENT-CAPABLE (HTML/XHTML/SVG — declared mime or name), the
-// request redirects to a freshly minted signed URL on the content
+// serveAttachment is the APP-PLANE entry (the viewer mounts and the API's
+// result-scoped stream): the user-content redirect decision rides here
+// (add-security-gates 8.14). When the content domain is configured and the
+// attachment is DOCUMENT-CAPABLE (HTML/XHTML/SVG — declared mime or name),
+// the request redirects to a freshly minted signed URL on the content
 // host; the caller has already passed the viewer's auth + visibility
 // gates, so the mint is a capability grant to a principal who may
 // read the bytes. Non-document bytes and the OFF (default) mode serve
 // same-origin exactly as before. The content plane calls
 // serveAttachmentRow directly — the signature, not this seam,
 // authorizes there.
+//
+// THE READ'S ANSWER BY CAUSE (openspec fix-attachment-read-failure-distinction)
+// is openAttachment's, shared with serveAttachmentRow: the placeholder 404
+// is for an absent object, a corrupt frame at the open and an unknown hash
+// alone — a storage that did not answer is the one error writer's 503
+// storage-slow, never the placeholder.
 func (s *Server) serveAttachment(w http.ResponseWriter, r *http.Request, testRun, id string) {
 	if s.contentActive() {
-		rc, att, ok := s.reports.AttachmentLive(r.Context(), testRun, id)
+		rc, att, ok := s.openAttachment(w, r, testRun, id)
 		if !ok {
-			s.serveAttachmentMissing(w)
 			return
 		}
 		_ = rc.Close() // the redirect does not stream; the content fetch re-resolves
@@ -899,8 +905,55 @@ func (s *Server) serveAttachment(w http.ResponseWriter, r *http.Request, testRun
 	s.serveAttachmentRow(w, r, testRun, id)
 }
 
-// serveAttachmentMissing is the placeholder-404 both attachment
-// entries share (pruned/missing blob — honest, never fabricated bytes).
+// openAttachment is the report's attachment read's ONE classification
+// (openspec fix-attachment-read-failure-distinction): the live read's typed
+// errors are told apart HERE — by the sentinel and the store's own
+// sentinels, never by a status string or a message — and both entries
+// (serveAttachment on the app plane's mount and the API's result-scoped
+// stream, serveAttachmentRow on the user-content plane) answer through it:
+//
+//   - reports.ErrAttachmentNotFound (the testrun carries no attachment of
+//     the hash), storage.ErrNotFound (the storage's: a blob key's, a gone or
+//     short or unverified pack's, a flagged pack's, a purged member's) and
+//     storage.ErrCorrupt (a frame the store's decoder rejects at the open)
+//     answer serveAttachmentMissing — the placeholder 404. The reader's
+//     flags are its own law (a blob key's not-found or rejected frame flags
+//     the ledger row, a pack's failure flags the pack): nothing is flagged
+//     here, and nothing else is a miss.
+//   - a request whose context is done (the caller left) writes nothing and
+//     logs nothing above Debug: the storage gives the caller its own
+//     context error, never a verdict (the storage letter), and an ERROR
+//     line per departure under a slow storage would chase ghosts.
+//   - everything else goes to writeErr: the one error writer classifies the
+//     storage's verdict itself (storage.IsVerdict — the slow kind's 503
+//     storage-slow with Retry-After, never a 500 for a slow storage; the
+//     reader flagged nothing for it), any other error the opaque 500 with
+//     its correlation id and one ERROR line.
+//
+// ok is false once the answer was written here, or deliberately not.
+func (s *Server) openAttachment(w http.ResponseWriter, r *http.Request, testRun, id string) (rc io.ReadCloser, att *reports.AttachmentRow, ok bool) {
+	rc, att, err := s.reports.AttachmentLive(r.Context(), testRun, id)
+	if err == nil {
+		return rc, att, true
+	}
+	switch {
+	case errors.Is(err, reports.ErrAttachmentNotFound), errors.Is(err, storage.ErrNotFound), errors.Is(err, storage.ErrCorrupt):
+		s.serveAttachmentMissing(w)
+	case r.Context().Err() != nil:
+		s.log.Debug("serve report attachment: the caller left", "testRunId", testRun, "hash", id, "err", err.Error())
+	default:
+		s.writeErr(w, err)
+	}
+	return nil, nil, false
+}
+
+// serveAttachmentMissing is the placeholder-404 both attachment entries
+// share (openAttachment's table: an object the storage does not have —
+// pruned or missing, its not-found — a frame the store's decoder rejects
+// at the open, or a hash the testrun carries no attachment of). Honest,
+// never fabricated bytes; and "pruned/missing blob" alone is no longer the
+// whole truth of the 404: a storage that did not answer is the error
+// writer's 503, never this answer. The bytes are the standing ones.
 func (s *Server) serveAttachmentMissing(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -916,8 +969,10 @@ func (s *Server) serveAttachmentMissing(w http.ResponseWriter) {
 // storage layer's contract) — LIVE-STATE (add-ui-complete fix): the row
 // and blob resolve from the CURRENT DB + storage, never a memoized
 // snapshot, so a blob that links to an already-counted result in a later
-// batch serves immediately; the placeholder 404 means the object is
-// genuinely absent NOW.
+// batch serves immediately. The read's answer by cause is openAttachment's
+// (the placeholder 404 is for an absent object, a corrupt frame at the open
+// and an unknown hash; a storage that did not answer is the one error
+// writer's 503 storage-slow; any other error its opaque 500).
 //
 // XSS GUARD (review F1, spec 06 "user HTML is never rendered inline from
 // our origin"): the attachment's declared type is USER INPUT from the
@@ -930,9 +985,8 @@ func (s *Server) serveAttachmentMissing(w http.ResponseWriter) {
 // too: the same laws, another origin — a misrender there can still never
 // execute on the application's site.
 func (s *Server) serveAttachmentRow(w http.ResponseWriter, r *http.Request, testRun, id string) {
-	rc, att, ok := s.reports.AttachmentLive(r.Context(), testRun, id)
+	rc, att, ok := s.openAttachment(w, r, testRun, id)
 	if !ok {
-		s.serveAttachmentMissing(w)
 		return
 	}
 	defer func() { _ = rc.Close() }()

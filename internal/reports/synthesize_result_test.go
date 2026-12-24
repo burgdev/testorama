@@ -17,6 +17,7 @@ import (
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/reports"
+	"github.com/burgdev/testorama/internal/storage"
 )
 
 // attemptsOf returns the fixture's checkout case attempts: the latest
@@ -192,9 +193,9 @@ func TestResultSnapshotGoldenContract(t *testing.T) {
 		t.Errorf("case env group: %v", err)
 	}
 	for _, a := range latest.Attachments {
-		rc, _, ok := syn.AttachmentLive(e.ctx, testRun, a.Hash)
-		if !ok {
-			t.Errorf("attachment %s does not resolve against the per-result snapshot", a.Hash)
+		rc, _, err := syn.AttachmentLive(e.ctx, testRun, a.Hash)
+		if err != nil {
+			t.Errorf("attachment %s does not resolve against the per-result snapshot: %v", a.Hash, err)
 			continue
 		}
 		_ = rc.Close()
@@ -328,8 +329,8 @@ func TestAttachmentsFor(t *testing.T) {
 		t.Fatalf("before any read the ledger still trusts the row: %+v %v", items, err)
 	}
 	synLive := reports.NewSynthesizer(e.db, blobstore.NewReader(e.st, e.db))
-	if _, _, ok := synLive.AttachmentLive(e.ctx, testRun, failed.Attachments[0].Hash); ok {
-		t.Fatal("a removed attachment must not stream")
+	if _, _, err := synLive.AttachmentLive(e.ctx, testRun, failed.Attachments[0].Hash); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("a removed attachment answered %v, want storage.ErrNotFound whole", err)
 	}
 	syn2 := reports.NewSynthesizer(e.db, blobstore.NewReader(e.st, e.db))
 	items2, err := syn2.AttachmentsFor(e.ctx, "", testRun, failed.ID)
@@ -422,9 +423,9 @@ func TestLateAttachmentLinkageIsFresh(t *testing.T) {
 	if snap2.ETag() == snap1.ETag() {
 		t.Error("attachment linkage must move the ETag (stale memo otherwise)")
 	}
-	rc, row, ok := syn.AttachmentLive(e.ctx, testRun, linked.Attachments[0].Hash)
-	if !ok {
-		t.Fatal("live attachment lookup failed for a present blob")
+	rc, row, err := syn.AttachmentLive(e.ctx, testRun, linked.Attachments[0].Hash)
+	if err != nil {
+		t.Fatalf("live attachment lookup failed for a present blob: %v", err)
 	}
 	_ = rc.Close()
 	if row.Mime != "image/png" {
@@ -436,12 +437,12 @@ func TestLateAttachmentLinkageIsFresh(t *testing.T) {
 	if err := e.st.Delete(e.ctx, linked.Attachments[0].Ref); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, ok := syn.AttachmentLive(e.ctx, testRun, linked.Attachments[0].Hash); ok {
-		t.Error("live attachment lookup must fail after the blob is pruned")
+	if _, _, err := syn.AttachmentLive(e.ctx, testRun, linked.Attachments[0].Hash); !errors.Is(err, storage.ErrNotFound) {
+		t.Errorf("a pruned attachment answered %v, want storage.ErrNotFound whole", err)
 	}
 	synLive := reports.NewSynthesizer(e.db, blobstore.NewReader(e.st, e.db))
-	if _, _, ok := synLive.AttachmentLive(e.ctx, testRun, linked.Attachments[0].Hash); ok {
-		t.Error("live attachment lookup must fail after the blob is pruned")
+	if _, _, err := synLive.AttachmentLive(e.ctx, testRun, linked.Attachments[0].Hash); !errors.Is(err, storage.ErrNotFound) {
+		t.Errorf("a pruned attachment answered %v through the verifying reader, want storage.ErrNotFound whole", err)
 	}
 	snap3 := e.build(testRun)
 	if !snap3.Partial() {

@@ -229,7 +229,7 @@ func apiRoutes() []apiRoute {
 			Desc: "The synthesized per-result document (byte-identical to the report mount's data/test-results/{rid}.json — steps tree, stages, parameters, history, retries); ETag from the snapshot, If-None-Match answers 304",
 			Tags: []string{"reports"}, RespRef: "ResultDocument"},
 		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/results/{result}/attachments/{hash}", Summary: "Stream an attachment",
-			Desc: "Stream one result attachment's bytes (content-addressed, scoped to the named result; ETag = blob hash, immutable cache; strict inline allowlist — active types download, never execute)",
+			Desc: "Stream one result attachment's bytes (content-addressed, scoped to the named result; ETag = blob hash, immutable cache; strict inline allowlist — active types download, never execute). The read answers by cause: the bytes; an object the storage does not have (a frame its decoder rejects at the open, an unknown hash alike): the placeholder 404 report-attachment-unavailable; a storage that did not answer: 503 storage-slow with Retry-After (never a 500 for a slow storage)",
 			Tags: []string{"reports"}, Attachment: true},
 		// Run-level artifacts (openspec add-run-artifacts): the Allure-3
 		// globals plane — global errors + global attachments at the RUN

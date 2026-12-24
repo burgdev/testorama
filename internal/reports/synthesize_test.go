@@ -364,9 +364,9 @@ func TestGoldenFetchContract(t *testing.T) {
 	var attHash string
 	for i := range snap.Results {
 		for _, a := range snap.Results[i].Attachments {
-			rc, row, ok := syn.AttachmentLive(e.ctx, testRun, a.Hash)
-			if !ok {
-				t.Errorf("attachment %s (%s) does not resolve", a.Hash, a.Name)
+			rc, row, err := syn.AttachmentLive(e.ctx, testRun, a.Hash)
+			if err != nil {
+				t.Errorf("attachment %s (%s) does not resolve: %v", a.Hash, a.Name, err)
 				continue
 			}
 			_ = rc.Close()
@@ -379,8 +379,8 @@ func TestGoldenFetchContract(t *testing.T) {
 	if attHash == "" {
 		t.Fatal("fixture attachment not found in results")
 	}
-	if _, _, ok := syn.AttachmentLive(e.ctx, testRun, "deadbeef"); ok {
-		t.Error("unknown attachment hash must not resolve")
+	if _, _, err := syn.AttachmentLive(e.ctx, testRun, "deadbeef"); !errors.Is(err, reports.ErrAttachmentNotFound) {
+		t.Errorf("unknown attachment hash answered %v, want ErrAttachmentNotFound", err)
 	}
 
 	// Contract gaps stay honest: an unrecorded/unknown path is the explicit
@@ -944,8 +944,8 @@ func TestPrunedAttachmentDegrades(t *testing.T) {
 		t.Fatal("an object removed behind the ledger's back is not missed until a read or the sweep flags the row")
 	}
 	syn := reports.NewSynthesizer(e.db, blobstore.NewReader(e.st, e.db))
-	if _, _, ok := syn.AttachmentLive(e.ctx, testRun, hash); ok {
-		t.Error("pruned attachment must not stream")
+	if _, _, err := syn.AttachmentLive(e.ctx, testRun, hash); !errors.Is(err, storage.ErrNotFound) {
+		t.Errorf("pruned attachment answered %v, want storage.ErrNotFound whole", err)
 	}
 	snap = e.build(testRun)
 	if !snap.Partial() {
@@ -955,8 +955,8 @@ func TestPrunedAttachmentDegrades(t *testing.T) {
 	if st.SynthesisOK != "partial" {
 		t.Errorf("synthesis_ok = %q, want partial", st.SynthesisOK)
 	}
-	if _, _, ok := syn.AttachmentLive(e.ctx, testRun, hash); ok {
-		t.Error("pruned attachment must not stream")
+	if _, _, err := syn.AttachmentLive(e.ctx, testRun, hash); !errors.Is(err, storage.ErrNotFound) {
+		t.Errorf("pruned attachment answered %v, want storage.ErrNotFound whole", err)
 	}
 	data, err := snap.Data("data/test-results/" + resultID + ".json")
 	if err != nil {
