@@ -51,8 +51,9 @@ retry word, the handbook's row).
   `ApiError`); the TUI's `downloadAttachment` and the apiclient's
   `Retryable`/`RetryAfterSeconds`; `internal/server/openapi.go` (the
   attachment stream entries), `internal/server/openapi_test.go`; the
-  shell's notice in flight (`fix-embedded-report-download-window`: its
-  clone is READ: the guard's two copies and what `unavailable` keys on).
+  shell's notice, landed with the window change
+  (`fix-embedded-report-download-window`: its clone is READ: the
+  guard's two copies and what `unavailable` keys on).
   Record every read under the logs (`reads.md`, the symbols met).
 - [ ] 1.2 THE BASE, READ: is the window change's fetch guard on this
   lane's base? Grep the shell's source (`internal/reports/shell.go`) for

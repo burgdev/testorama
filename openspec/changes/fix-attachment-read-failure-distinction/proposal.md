@@ -295,8 +295,8 @@ THE WEB PINS (no `web/src` change; the pins guard the contract):
 - W2 (journey): the arrival INSIDE the condition: the chip's line under
   the 503 on the composed report, the guard's live list read by name
   (`fetchFailures` carries the 503; `clean` never used for it), the
-  staged answer retired after the read (the window change's in-flight
-  `journey-battery` delta, its scenario "A cell's own staged answer is
+  staged answer retired after the read (the window change's landed
+  `journey-battery` letter, its scenario "A cell's own staged answer is
   read by name, never exempted"; the fixtures on this base are
   `helpers.ts`'s `fetchFailures` and `clean`).
 
@@ -374,12 +374,12 @@ restored to its sha256, or a scratch copy). READ, never edited:
 seam each: `api/openapi-v1.json` and its dated docs
 copy (whoever lands last regenerates both; no in-flight change touches
 them: the window's zone is the shell and the journey);
-`internal/server/routes_reports.go`, shared with the in-flight
-`fix-embedded-report-download-window` (its working tree edits
-`serveShell`'s comment alone; this change's hunks are `serveAttachment`
-and `serveAttachmentRow`, below it: disjoint hunks, one file): the master
-sequences the two landings and the later lane re-reads the file (hard
-rule 3); this change's cells sit in their own new file for that reason.
+`internal/server/routes_reports.go`, carrying the landed
+`fix-embedded-report-download-window`'s hunk (`serveShell`'s comment
+alone; this change's hunks are `serveAttachment` and
+`serveAttachmentRow`, below it: disjoint hunks, one file): the lane
+re-reads the file at its base (hard rule 3); this change's cells sit in
+their own new file for that reason.
 
 ## Decisions the brief was silent on (recorded for the review)
 
