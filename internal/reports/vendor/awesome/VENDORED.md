@@ -113,8 +113,15 @@ with the reference report's `index.html`):
    six) and
    names neither `window.open` nor the host, so the mirror's D6 predicate
    finds the guard alone; every `--tor-*` line of its style is a synced copy
-   of `web/src/styles/tokens.css` (`TestShellNoticeTokensSync`). Ours and
-   never the release's: read as found and stripped whole.
+   of `web/src/styles/tokens.css` (`TestShellNoticeTokensSync`). THE SHIELD
+   (`fix-notice-state-keyboard-shield`): while the notice is open, in any of
+   its states and through its fade, the script stops every `keydown` on the
+   window before the viewer's document listeners, preventing no default, so
+   no shortcut acts behind the notice and Escape over the viewer's own modal
+   closes the notice alone (`TestShellNoticeKeyboardShield`). The why is the
+   viewer's own rule: it switches its shortcuts off while its own attachment
+   modal is open, and it cannot know our dialog. Part of D7, not a deviation
+   of its own. Ours and never the release's: read as found and stripped whole.
 8. **D8 — the attachment fetch guard after the notice's script**
    (`fix-embedded-report-download-window`), the shell's own `window.fetch`
    wrapper: the vendored download reads no status and would save an error
@@ -338,7 +345,9 @@ a re-vendor moves all four together (P1).
    `fix-awesome-trace-popup` guard, hardened), D7 the trace notice's
    three parts (its style element, its closed dialog, its script — the four
    hooks it reads re-pinned in the new bundle by
-   `TestShellTraceNoticeHooks`, which reds when a re-vendor drops one) and
+   `TestShellTraceNoticeHooks`, which reds when a re-vendor drops one; its
+   shield stops `keydown` alone, and `TestShellNoticeKeyboardShield` reds
+   when a re-vendored file adds a `keyup` or `keypress` listener) and
    D8 the attachment fetch guard's script (its marker
    `tor-attachment-fetch-guard` and its event's name `tor:attachment-refused`
    kept word for word — the mirror strips it by the marker, the notice's
