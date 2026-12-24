@@ -16,7 +16,7 @@ import (
 // P3 (openspec update-vendored-allure-report, design §4): the shell equals
 // the release's own — the reference report's index.html IS the matching
 // CLI's shell for the frozen corpus (testdata/conformance/reference, see its
-// PROVENANCE.md) — byte for byte outside the recorded deviations D1–D7 and
+// PROVENANCE.md) — byte for byte outside the recorded deviations D1–D8 and
 // the per-run values; whitespace, case and indentation are mirrored, never
 // normalized; the options objects are compared on keys and order — the
 // nested objects' too, recursively (ci.*, executor.*, runSummary.*,
@@ -29,7 +29,9 @@ import (
 // the trace notice dropped is add-trace-blocked-notice's M19). A
 // fragment changed and not re-copied reds here, not in a browser (M3: the
 // loader or the base-URL script left at the 3.16.0 text; M4: an analytics
-// tag or the window.allure shim emitted — a byte outside D1–D7).
+// tag or the window.allure shim emitted — a byte outside D1–D8). The
+// attachment fetch guard's script dropped is fix-embedded-report-download-
+// window's MF1: REQUIRED PRESENT by its marker (P24b).
 
 const mirrorNonce = "n0nce0123" // the dictionary-admitted nonce of the other shell pins
 
@@ -117,9 +119,11 @@ func TestShellMirrorsReference(t *testing.T) {
 
 // stripOursDeviations removes D2 (the brand.css link), D3 (the nonce
 // attributes), D5 (the reduced-motion guard), D6 (the start-up guard's
-// script) and D7 (the trace notice's style element, closed dialog and
-// script) from our shell, REQUIRING each present exactly as the design
-// records it.
+// script), D7 (the trace notice's style element, closed dialog and
+// script) and D8 (the attachment fetch guard's script,
+// fix-embedded-report-download-window) from our shell, REQUIRING each
+// present exactly as the design records it. D3's count is the equality of
+// the nonce attributes with the inline scripts (six since D8).
 func stripOursDeviations(t *testing.T, page string) string {
 	t.Helper()
 	nonceAttr := ` nonce="` + mirrorNonce + `"`
@@ -179,6 +183,14 @@ func stripOursDeviations(t *testing.T, page string) string {
 	page = stripScriptBlock(t, page, func(body string) bool {
 		return strings.Contains(body, "tor-trace-notice")
 	}, "D7: the trace notice's script")
+
+	// D8: the attachment fetch guard's script (openspec
+	// fix-embedded-report-download-window, design §2), by its marker
+	// (tor-attachment-fetch-guard) the same way as the guard's and the
+	// notice's — a shell without it is the red (MF1), never a pass.
+	page = stripScriptBlock(t, page, func(body string) bool {
+		return strings.Contains(body, attachmentGuardMarker)
+	}, "D8: the attachment fetch guard's script")
 	return page
 }
 

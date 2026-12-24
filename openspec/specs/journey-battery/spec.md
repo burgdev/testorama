@@ -114,7 +114,11 @@ own recipe is a red there: the world is that recipe's to state.
 - **WHEN** the missed trace fixture of `awesome-trace-opener.e2e.ts` (the
   run `journey-trace#2`, idempotent by ref) is found on a kept
   `.journey/` scratch with its ledger row flagged (an earlier run's read
-  or sweep flagged it), by either of the two cells that stage it
+  or sweep flagged it), by either of the two cells that stage it; and
+  when a sibling fixture the same file stages through the public doors
+  (`journey-trace#4`, staged for the lazy law's window, its own bytes, a
+  sibling helper) is found the same way, by EVERY cell that stages it,
+  whatever their number
 - **THEN** the cell's setup restores the state it needs through the
   public doors before it stages the prune: the attachment's own bytes
   are re-sent alone to the fixture's run (the ingest's repair, as the
@@ -125,7 +129,8 @@ own recipe is a red there: the world is that recipe's to state.
   missed; only then is the file removed again; the fixture accumulates
   no run, both cells pass on a clean seed and on a grown one, and with
   the repair skipped the read-back reds (the API still lists the
-  attachment missed)
+  attachment missed); the sibling fixture's cells restore each of its
+  attachments the same way and pass on both worlds, as cells are added
 
 ### Requirement: A journey waits on a stable fact
 
@@ -424,4 +429,19 @@ collector, is counted.
   reports it on `requestfailed` as `net::ERR_ABORTED`
 - **THEN** the guard's list does not name it, while the collector, given
   the same text with a suffix or behind one, records it
+
+#### Scenario: A cell's own staged answer is read by name, never exempted
+- **WHEN** a journey stages a condition whose designed answer is an HTTP
+  status of 400 or more that the PAGE itself fetches (the embedded
+  report's own download of an attachment removed behind the ledger's
+  back, answered by the storage's not-found inside the lazy law's window;
+  `awesome-trace-opener.e2e.ts`, its `attachment-download-refused`,
+  `attachment-refused-in-modal` and `attachment-guard-scope` cells)
+- **THEN** the cell reads the guard's live list (`fetchFailures`) and
+  asserts it equals exactly the lines its staging designed (each refused
+  read's status, method and URL, and the routed status it staged), never
+  `clean`, and `DESIGNED_PROBES` gains no entry for it (the helper's
+  exemptions are the product's standing contracts, never one cell's
+  staged condition); with the shell's refusal leaving an uncaught error
+  in the page the list carries a PAGEERROR line and the cell reds
 

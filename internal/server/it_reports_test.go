@@ -156,17 +156,19 @@ func TestReportViewerShell(t *testing.T) {
 	}
 	// Nonce contract (review F2): script-src 'self' alone blocked the
 	// shell's inline boot scripts in real browsers. Every inline script
-	// must carry the nonce echoed in the CSP header — 5 of them (options,
-	// base-href, the window.open guard, the trace notice, data-ready — the
-	// template's count with D3, D4, D6 and D7: the metric-augment shim was
-	// retired, the CLI's window.allure shim is omitted) plus the src'd bundle.
+	// must carry the nonce echoed in the CSP header — 6 of them (options,
+	// base-href, the window.open guard, the trace notice, the attachment
+	// fetch guard, data-ready — the template's count with D3, D4, D6, D7
+	// and D8: the metric-augment shim was retired, the CLI's window.allure
+	// shim is omitted) plus the src'd bundle. fix-embedded-report-download-
+	// window's P24d: the guard's script dropped reds the count (MF1).
 	nonce := cspShellNonce(t, hdr.Get("Content-Security-Policy"))
 	assertScriptsNonceTagged(t, page, nonce)
-	if got := strings.Count(page, `nonce="`+nonce+`"`); got != 5 {
-		t.Errorf("scripts carrying the nonce = %d, want 5", got)
+	if got := strings.Count(page, `nonce="`+nonce+`"`); got != 6 {
+		t.Errorf("scripts carrying the nonce = %d, want 6", got)
 	}
-	if strings.Count(page, "<script") != 6 {
-		t.Errorf("script tags = %d, want 6 (5 inline + the vendored bundle)", strings.Count(page, "<script"))
+	if strings.Count(page, "<script") != 7 {
+		t.Errorf("script tags = %d, want 7 (6 inline + the vendored bundle)", strings.Count(page, "<script"))
 	}
 	// Fresh nonce per response: a reused nonce would be a cache bug, not a
 	// nonce (and would keep working after the response it was minted for).
@@ -261,11 +263,15 @@ func TestReportViewerOpenGuard(t *testing.T) {
 // on the SERVED shell — the report mount's and the per-result mount's, the
 // two documents serveShell writes for the browser: D7's three parts of ours
 // are there (the style element, the closed <dialog>, the nonce'd script), the
-// script right after the guard's and before the bundle's. The CSP stays the
+// script right after the guard's and before the bundle's; and, since
+// fix-embedded-report-download-window (P24d), D8's script beside it: the
+// attachment fetch guard, exactly once by its marker, right after the notice's
+// and before the bundle's, nonce'd like it. The CSP stays the
 // base's byte for byte (the style rides style-src 'unsafe-inline', the loader's
 // own source; the script rides the nonce: nothing widens —
 // TestReportViewerOpenGuard reads the header). Mutants M19 (a part dropped), a
-// late script and an unnonce'd script red here (the export's leg is
+// late script and an unnonce'd script red here, and MF1 (D8's script dropped)
+// and MF7 (D8 late) on the guard's leg (the export's leg is
 // internal/offline's; the structural read of both shapes is internal/reports').
 func TestReportViewerTraceNotice(t *testing.T) {
 	t.Parallel()
@@ -285,6 +291,57 @@ func TestReportViewerTraceNotice(t *testing.T) {
 			t.Fatalf("%s: shell status = %d: %s", mount.name, status, body)
 		}
 		assertServedTraceNotice(t, mount.name, string(body), cspShellNonce(t, hdr.Get("Content-Security-Policy")))
+		assertServedAttachmentFetchGuard(t, mount.name, string(body), cspShellNonce(t, hdr.Get("Content-Security-Policy")))
+	}
+}
+
+// assertServedAttachmentFetchGuard reads one served shell's D8 (openspec
+// fix-embedded-report-download-window, P24d's served leg): the attachment
+// fetch guard's script — the inline script whose body carries the marker
+// tor-attachment-fetch-guard — exactly once, right after the trace notice's
+// and before the bundle's <script src>, carrying the response's nonce.
+// Mutants MF1 (the script dropped) and MF7 (it placed after the bundle) red
+// here (the structural read of both shapes is internal/reports').
+func assertServedAttachmentFetchGuard(t *testing.T, where, page, nonce string) {
+	t.Helper()
+	ms := shellScriptRe.FindAllStringSubmatchIndex(page, -1)
+	if len(ms) != strings.Count(page, "<script") {
+		t.Fatalf("%s: script elements read = %d, <script tags = %d", where, len(ms), strings.Count(page, "<script"))
+	}
+	notice, fetchGuard, bundle := -1, -1, -1
+	for i, m := range ms {
+		body := page[m[4]:m[5]]
+		if strings.Contains(body, "tor-trace-notice") {
+			notice = i
+		}
+		if strings.Contains(body, "tor-attachment-fetch-guard") {
+			if fetchGuard >= 0 {
+				t.Fatalf("%s: the attachment fetch guard's script appears twice", where)
+			}
+			fetchGuard = i
+		}
+		if strings.Contains(page[m[2]:m[3]], "src=") {
+			bundle = i
+		}
+	}
+	if notice < 0 {
+		t.Fatalf("%s: the served shell carries no trace notice script (D7)", where)
+	}
+	if fetchGuard < 0 {
+		t.Fatalf("%s: the served shell carries no attachment fetch guard script (D8, REQUIRED PRESENT — MF1)", where)
+	}
+	if bundle < 0 {
+		t.Fatalf("%s: the served shell carries no bundle <script src>", where)
+	}
+	if fetchGuard != notice+1 {
+		t.Errorf("%s: the attachment fetch guard's script (script #%d) is not right after the trace notice's (script #%d)", where, fetchGuard, notice)
+	}
+	if fetchGuard > bundle {
+		t.Errorf("%s: the attachment fetch guard's script (script #%d) follows the bundle (script #%d)", where, fetchGuard, bundle)
+	}
+	attrs := strings.TrimSpace(page[ms[fetchGuard][2]:ms[fetchGuard][3]])
+	if !strings.Contains(attrs, `nonce="`+nonce+`"`) {
+		t.Errorf("%s: the attachment fetch guard's script carries no nonce: <script %s>", where, attrs)
 	}
 }
 
