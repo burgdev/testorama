@@ -20,7 +20,7 @@ version: 0.1.0
 # under deploy/helm/; release.yml's tag-guard refuses a tag this line
 # does not name). It is the default image tag: image.tag empty means it,
 # so a default install pulls a tag that exists at every release.
-appVersion: "v0.1.0-alpha.6"
+appVersion: "v0.1.0-alpha.7"
 # No `dependencies`: the chart deploys the server image alone. No `icon`
 # (helm lint --strict reads its absence as an INFO, never a failure), no
 # `kubeVersion` (nothing the templates use is younger than any supported
