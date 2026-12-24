@@ -224,8 +224,11 @@ THE COPY, by reader, with NO client code changed:
   status, the code, the message, the guidance). Each is the thrown
   value's own message, by kind: the standing law that a failed load's
   copy derives from the thrown `ApiError` KEPT WHOLE (the `useErrorCopy`
-  law; `loadFailureCopy`'s table in `errorText.ts` reads the status and
-  the words where a view renders it) makes every copy exact the moment
+  law's kinds: `failureKind` reads a 503 as the server kind and a 404 as
+  the client kind; the attachment views are not `loadFailureCopy`'s
+  surfaces: they render the thrown message itself, where its server kind
+  would read "server error (503)" with the server's guidance and drop
+  the words) makes every copy exact the moment
   the server's two answers differ: a 503 is the server kind, a 404 the
   client kind.
 - the embedded report: in EITHER landing order no new harm. Before the
@@ -292,8 +295,10 @@ THE WEB PINS (no `web/src` change; the pins guard the contract):
 - W2 (journey): the arrival INSIDE the condition: the chip's line under
   the 503 on the composed report, the guard's live list read by name
   (`fetchFailures` carries the 503; `clean` never used for it), the
-  staged answer retired after the read (the fetch-guard letter's "A
-  cell's own staged answer is read by name, never exempted").
+  staged answer retired after the read (the window change's in-flight
+  `journey-battery` delta, its scenario "A cell's own staged answer is
+  read by name, never exempted"; the fixtures on this base are
+  `helpers.ts`'s `fetchFailures` and `clean`).
 
 THE EVIDENCE PAIR (A18, the cheap form, twice; the diff under `web/src`
 is empty and the server's data moves the cell):
@@ -302,7 +307,9 @@ is empty and the server's data moves the cell):
   `error-copy-by-kind` precedent): the before at the base `cd7bd285`
   with the base's own answer to the slow read (the placeholder's bytes,
   recorded by the hole's run), the after at the tip with the 503's bytes
-  (recorded by C2); each side's log names its commit and every shot's
+  (recorded by C2), the cell staging each side's recorded bytes by one
+  variable (task 7.2: the client is identical on both trees, so the
+  routed answer differs, never the build); each side's log names its commit and every shot's
   sha256; the before line reads the placeholder's words, the after the
   503's. The Awesome mount's notice is shot too, in its failed copy under
   the 503, ONLY where the implementation's base carries the window
@@ -348,8 +355,12 @@ placeholder today and after: one widened signature in a later item).
 `synthesize_result_test.go` and `internal/importfmt/synthesize_roundtrip_test.go`
 (the call sites of the signature, whatever shape the implementer picks);
 `internal/server/routes_reports.go` (`serveAttachment`,
-`serveAttachmentRow`, their doc comments), a NEW cell file
-`internal/server/it_reports_attachment_read_test.go` (the cells; the
+`serveAttachmentRow`, their doc comments), NEW cell files
+`internal/server/it_reports_attachment_read_test.go` (package
+`server_test`) and its internal twin
+`internal/server/it_reports_attachment_read_internal_test.go` (package
+`server`: the leg on `newBackpressureEnv`, and any leg that injects a
+store below the verifying reader), (the cells; the
 standing prune leg in `it_reports_test.go`'s `TestReportViewerAttachments`
 is kept where it is and read, not moved), `internal/server/openapi.go`,
 `api/openapi-v1.json`, `docs-site/static/openapi-specs/2026-11-09.json`,
@@ -407,7 +418,8 @@ rule 3); this change's cells sit in their own new file for that reason.
    string.
 5. **The signature is the implementer's; the contract is not.** A
    `(rc, row, err)` shape or a sibling function both satisfy "the error
-   whole plus a typed not-found"; the sixteen call sites follow it.
+   whole plus a typed not-found"; the fifteen test call sites follow it,
+   and the route's two are its readers.
 6. **No `web/src` change.** The standing law keeps the thrown `ApiError`
    whole and the views read it: the chip, the bare view and the loaders
    its message, the TUI its status, code, message and guidance. The

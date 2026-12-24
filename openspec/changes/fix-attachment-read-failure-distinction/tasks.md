@@ -65,8 +65,10 @@ retry word, the handbook's row).
   is the window lane's too (its hunk: `serveShell`'s comment; this
   lane's: `serveAttachment` and `serveAttachmentRow`, below it). At the
   handoff the diff of that file names this change's hunks alone. The
-  cells go in their OWN new file
-  (`internal/server/it_reports_attachment_read_test.go`); the standing
+  cells go in their OWN new files
+  (`internal/server/it_reports_attachment_read_test.go`; the leg on
+  `newBackpressureEnv`, package `server`, in
+  `internal/server/it_reports_attachment_read_internal_test.go`); the standing
   prune leg in `TestReportViewerAttachments` is read, not moved.
 
 ## 2. The hole, on record, BEFORE the cure
@@ -92,11 +94,18 @@ retry word, the handbook's row).
   is folded into a not-found. The signature is the implementer's (a
   `(rc, row, err)` shape or a sibling function); its doc comment states
   the contract and the route's table.
-- [ ] 3.3 The call sites follow the signature (the sixteen under
-  `internal/reports` and `internal/importfmt/synthesize_roundtrip_test.go`):
-  each assertion that read `ok` reads the typed answer (a not-found
-  becomes `errors.Is(err, storage.ErrNotFound)` or
-  `reports.ErrAttachmentNotFound`); none weakens.
+- [ ] 3.3 The call sites follow the signature: the fifteen test sites
+  (fourteen under `internal/reports`, one under
+  `internal/importfmt/synthesize_roundtrip_test.go`), each assertion
+  that read `ok` reading the typed answer (a not-found becomes
+  `errors.Is(err, storage.ErrNotFound)` or
+  `reports.ErrAttachmentNotFound`; a tampered object still opens: no
+  error); none weakens; AND the route's two (`serveAttachment` and
+  `serveAttachmentRow`) adapted MECHANICALLY in the same step, so the
+  tree compiles with the fold intact (every error still answers the
+  placeholder until task 4.1 classifies: the hole stays on record; a
+  sibling function leaves them compiling until 4.1 removes or converts
+  the old one there).
 - [ ] 3.4 C6 (the contract's cell, `internal/reports`): through
   `AttachmentLive`, the store's not-found, a verdict, a corrupt frame and
   an unknown hash are answered as themselves (`errors.Is`/`errors.As`);
@@ -146,14 +155,17 @@ retry word, the handbook's row).
   of the attachment stream carries the placeholder's code and
   `storage-slow` with `Retry-After`. GREEN; the sentence dropped reds it.
 
-## 6. The cells and their mutants (`internal/server/it_reports_attachment_read_test.go`)
+## 6. The cells and their mutants (`internal/server/it_reports_attachment_read_test.go` and its internal twin)
 
 - [ ] 6.1 C1, the absent object: the prune through the store, the
   placeholder's four keys byte-identical to the base's (compare with
   the bytes recorded in task 2.1's log and the standing
   `TestReportViewerAttachments`), `no-store`; `blobs.missing_at` set by
   the read, a second read writes nothing.
-- [ ] 6.2 C2, the storage did not answer: the env's store wrapped so the
+- [ ] 6.2 C2, the storage did not answer: the env's store wrapped BELOW
+  the verifying reader (the store `blobstore.NewReader` wraps:
+  `TestReaderOtherErrorsFlagNothing`'s `erroringStorage` pattern, so the
+  reader's own switch meets the verdict and M2 can red), so the
   attachment's ref answers `&storage.SlowError{Op: "get", Class:
   storage.ClassServer, Err: ...}` (a read's verdict), and a second leg
   for a packed member (`Op: "get range"`); one leg through the REAL
@@ -186,8 +198,9 @@ retry word, the handbook's row).
     removed in both entries): C2 and C4 red on the status.
   - M2 a 503 that flags (`blobstore.Reader.Get`'s switch made to flag on
     `storage.IsVerdict`: a site OUTSIDE the zone, restored by sha256):
-    C2 reds on `missing_at` (and the lazy law's
-    `TestReaderOtherErrorsFlagNothing` reds with it).
+    C2 reds on `missing_at` (C2 is the pin: no standing reader cell
+    stages a verdict; `TestReaderOtherErrorsFlagNothing` stages a
+    cancellation and a closed pipe and stays green under M2).
   - M3 the corrupt kind moved to the 503 or the 500: C3 reds.
   - M4 a departure answered through the error writer (the context test
     removed): C5 reds on the ERROR line.
@@ -210,9 +223,12 @@ retry word, the handbook's row).
   `web/tests/attachmentHtmlRender.spec.ts`.
 - [ ] 7.2 W2 (journey, `web/tests/journey/attachmentReadFailure.e2e.ts`):
   the arrival INSIDE the condition on the composed report: an
-  attachment's read staged to the 503 (the server's envelope bytes: the
-  ones C2 records, mirrored as `error-copy-by-kind.e2e.ts` mirrors the
-  500), the chip expanded, its line read on arrival; the guard's live
+  attachment's read staged to a routed answer the cell chooses by
+  `TOR_JOURNEY_ATTACHMENT_ANSWER` (`slow`: the 503's bytes C2 records;
+  `placeholder`: the placeholder's four keys, the bytes the hole's run
+  records on the base; unset: `slow`), each carried verbatim as
+  `error-copy-by-kind.e2e.ts` carries the 500, so ONE committed cell
+  shoots both sides of the pair), the chip expanded, its line read on arrival; the guard's live
   list read by name (`fetchFailures` carries the 503; `clean` never used
   for it) and the staged answer retired after the read; an existing
   fixture (no seed change: `journey-charts#1` or `journey-html#2`'s
@@ -220,10 +236,14 @@ retry word, the handbook's row).
   attachmentReadFailure`); the battery is the quiet window's.
 - [ ] 7.3 THE PAIR (a), A18's cheap form: the lane's capture script
   drives W2's cell on both builds and takes the chip's shot at arrival:
-  the BEFORE at the base `cd7bd285` under the base's own answer to the
-  slow read (the placeholder's bytes, task 2.1's record: the line reads
-  "pruned or missing"); the AFTER at the tip under the 503's bytes (C2's
-  record: the line names the storage that did not answer). Each side's
+  the BEFORE at the base `cd7bd285` with
+  `TOR_JOURNEY_ATTACHMENT_ANSWER=placeholder` (the base's own answer to
+  the slow read: the placeholder's bytes, task 2.1's record: the line
+  reads "pruned or missing"); the AFTER at the tip with
+  `TOR_JOURNEY_ATTACHMENT_ANSWER=slow` (the 503's bytes, C2's record:
+  the line names the storage that did not answer). Each side's log
+  names the variable's value and the sha256 of the bytes it staged.
+  Each side's
   log names its commit and every shot's sha256. Both servers are started
   in the background with their pids recorded, their standard streams
   closed, and stopped at the stop (exe-checked). EVIDENCE:
@@ -261,7 +281,7 @@ retry word, the handbook's row).
 - [ ] 8.3 THE HANDOFF: per task, what landed with evidence (test tails,
   the sha256 pairs, the logs' names); the files-touched list COMPLETE
   (the master's pathspec: the synthesizer and its tests, the route, the
-  new cell file, the OpenAPI source, the artifact and its dated docs
+  new cell files, the OpenAPI source, the artifact and its dated docs
   copy, the description pin, the two web test files, the change folder);
   zone conflicts flagged (`routes_reports.go` shared with the window
   lane: this change's hunks named); pre-existing failings attributed with
