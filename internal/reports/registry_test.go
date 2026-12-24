@@ -489,7 +489,7 @@ func TestAttachmentLiveAnswersTheStoreErrorsWhole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw[9] |= 1 << 3 // the frame header's reserved bit: the decoder rejects it at the open
+	raw[9] |= 1 << 3                                                     // the frame header's reserved bit: the decoder rejects it at the open
 	if err := os.WriteFile(blobPath(e, a.Ref), raw, 0o600); err != nil { //nolint:gosec // G703: the test's own storage root (the env's temp objects dir) joined with the attachment's sharded path (fix-lint-gosec, R-LG-4)
 		t.Fatal(err)
 	}
