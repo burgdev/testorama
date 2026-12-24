@@ -85,6 +85,10 @@ content hash. The database indexes every member (pack, hash, offset,
 length): it is rebuilt from the packs themselves, which carry each
 member's name, version and hash, so storage stays the source of truth.
 
+A run's storage delete keeps a pack that a live attachment or
+run-artifact row still names a member of, and the response's
+`retained` count tells how many packs were kept.
+
 Set `limits.pack_ceiling_kb` to `0` to turn packing off (new batches
 store every file as its own object again; earlier packs stay readable).
 The ceiling is live: the manager's effective value reaches the ingest
