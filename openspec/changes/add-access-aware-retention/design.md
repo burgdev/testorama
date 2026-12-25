@@ -124,8 +124,10 @@ writes; the stamp's DB cost is the flush alone (the writer's time law,
 add-storage-backpressure).
 
 - **R3: the cadence is 60 seconds.** Why: far under any day-scale grace;
-  a flush of a bounded set is one short write transaction on the
-  serialized writer; 60 s of stamp loss on a hard crash is immaterial
+  a flush of a bounded set is one short write transaction on SQLite's
+  serialized writer (one commit per statement on Postgres: no lock is
+  held across rows, so no cycle with an ingest); 60 s of stamp loss on a
+  hard crash is immaterial
   against 14-day thresholds.
 - **R4: the cap is 65536 entries; an overflow drops the entry with the
   OLDEST recorded read.** Why: the set stays bounded (a few MB at the
@@ -143,7 +145,7 @@ add-storage-backpressure).
   2 s), best-effort — a failure past the bound logs and proceeds.
 - **The failure mode** (stated, acceptable): a crash or a failed flush
   loses at most one cadence (60 s) of stamps; the affected objects read
-  at their previous stamp or their write. Against day-scale graces this
+  at their previous stamp. Against day-scale graces this
   is noise. Say so and accept it.
 ## 3. The grace
 ### 3.1 The setting

@@ -49,8 +49,8 @@ func assertStampColumn00069(t *testing.T, d *db.DB, table string) {
 }
 
 // TestUpgrade00069Shape pins the three columns, their DEFAULT 0 (every
-// pre-existing row reads "never read", its effective access its own
-// write — the migration rewrites no data), the 0 read on seeded rows,
+// pre-existing row reads "never read", which holds nothing — the
+// migration rewrites no data), the 0 read on seeded rows,
 // and the Down round trip dropping exactly the three columns.
 func TestUpgrade00069Shape(t *testing.T) {
 	d, provider := newMigratedDB(t)

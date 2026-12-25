@@ -31,7 +31,8 @@ and web one-liners, the docs sentence. No file outside the zone map.
 - [x] 2.1 The access recorder: the touched set (key = table + id; value
   = the newest read, unix seconds; the newest wins — a coalesce), the
   60 s cadence loop, the merge flush
-  (`last_accessed_at = MAX(last_accessed_at, ?)`, one transaction), the
+  (`last_accessed_at = MAX(last_accessed_at, ?)`, one transaction on SQLite,
+  one commit per statement on Postgres), the
   65536-entry cap dropping the oldest-stamped entry, the WARN-and-retry
   on a failed flush, the bounded close flush (at most 2 s). No write per
   read: the recording call is an in-memory operation only.

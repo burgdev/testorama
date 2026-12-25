@@ -222,10 +222,10 @@ func (r *AccessRecorder) Done() <-chan struct{} {
 	return r.loopDone
 }
 
-// Flush lands the touched set now: one transaction, per-entry
-// MAX-merged UPDATEs, the flushed entries dropped on success (the
-// entries stay on failure for the next tick). A row deleted
-// mid-cadence matches nothing — harmless.
+// Flush lands the touched set now: per-entry MAX-merged UPDATEs (one
+// transaction on SQLite, one commit per statement on Postgres), the
+// flushed entries dropped on success (the entries stay on failure for
+// the next tick). A row deleted mid-cadence matches nothing — harmless.
 func (r *AccessRecorder) Flush(ctx context.Context) error {
 	r.flushMu.Lock()
 	defer r.flushMu.Unlock()

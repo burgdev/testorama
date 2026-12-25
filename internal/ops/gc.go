@@ -436,12 +436,13 @@ type accessGate struct {
 }
 
 // newAccessGate resolves the gate for one ladder's grace at one sweep
-// clock. days <= 0 = OFF.
+// clock. days <= 0 = OFF. The cutoff never drops below 1: a grace longer
+// than the epoch still holds no never-read object (its stamp is 0, R2).
 func newAccessGate(days int, nowSec int64) accessGate {
 	if days <= 0 {
 		return accessGate{off: true, days: days}
 	}
-	return accessGate{days: days, cutoff: nowSec - int64(days)*86400}
+	return accessGate{days: days, cutoff: max(1, nowSec-int64(days)*86400)}
 }
 
 // args is held's parameter list: (project, cutoff) once per arm.

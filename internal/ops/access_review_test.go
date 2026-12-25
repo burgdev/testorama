@@ -65,6 +65,24 @@ func TestAccessGraceNeverReadDiesAtATTLUnderTheGrace(t *testing.T) {
 	})
 }
 
+// TestAccessGraceLongerThanTheEpochHoldsNoNeverReadRun: design R2: 0 holds
+// nothing, whatever the grace; a read run still stands.
+func TestAccessGraceLongerThanTheEpochHoldsNoNeverReadRun(t *testing.T) {
+	e := newGCEnv(t, Ladder{}, nil)
+	e.view.Global.AccessGraceDays = 36500
+	e.seedAccessRun("L1", 400, namedBytes("a.bin", 200))
+	e.seedAccessRun("L2", 400, namedBytes("b.bin", 200))
+	e.seedFloorFillers()
+	e.stampRun("L2", e.fakeNow.Add(-300*24*time.Hour).Unix())
+	e.runGC()
+	if n := e.count(`SELECT COUNT(*) FROM testruns WHERE id = 'L1'`); n != 0 {
+		t.Error("a never-read run past its TTL still stands")
+	}
+	if n := e.count(`SELECT COUNT(*) FROM testruns WHERE id = 'L2'`); n != 1 {
+		t.Error("a read run is gone")
+	}
+}
+
 // TestAccessGraceSparedRunKeepsNoTombstonePostgres: a stamp flushed between the tombstone insert and the run delete.
 func TestAccessGraceSparedRunKeepsNoTombstonePostgres(t *testing.T) {
 	e := newPGGCEnv(t)
