@@ -55,5 +55,8 @@ with a staged signed-in profile (design, "The measured state"):
 
 Ten files outside `openspec/`, no new component, no new dependency. The
 zone map is in the design. The 14 key-view baselines that show the
-anonymous chip move by 872 px each against a tolerance of 1,296, so they
-are expected to pass without a retake.
+anonymous chip move by 872 px each against a tolerance of 1,296. Measured:
+11 of them are red at the base already (queued as
+`fix-micro-2026-12-25-visual-baselines`), `projects-overview (dark)` turns
+red with this change and is retaken at its landing, and the two board
+views pass.

@@ -40,7 +40,7 @@ is in `title` and, for touch, in the menu's head.
 
 **R3. The rules move with the markup.** The `.user-chip` family and
 `.chip-name` leave `App.vue` for `IdentityCluster.vue`'s scoped sheet,
-values unchanged except R2's; `.avatar` and the unscoped `.whoami` rules
+values unchanged except R2's, the signed-in chip's left padding (`0 10px 0 3px` becomes `0 10px`: the 3px was the removed avatar's inset) and the added `font-family: inherit`; `.avatar` and the unscoped `.whoami` rules
 are deleted or moved with the head. The family is shared by four states,
 so all four regain their designed paint. Moving the signed-in part alone
 would leave three raw buttons and rules known to be dead (question Q2).

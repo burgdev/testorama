@@ -259,6 +259,7 @@ function pick(key: string) {
   border-radius: var(--tor-radius-control);
   border: 1px solid var(--color-border-default);
   cursor: pointer;
+  font-family: inherit;
   background: var(--color-bg-raised);
   color: var(--color-text-secondary);
 }
