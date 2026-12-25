@@ -3,10 +3,11 @@
 One lane, spec and code (A20, the small class). Never commit. The evidence logs
 are under `~/.tmp-ci/rounding-small-logs/`.
 
-## The files (nine outside `openspec/`)
+## The files (ten outside `openspec/`)
 
 `web/src/lib/format.ts`, `web/src/lib/dashboardCharts.ts`,
-`web/src/components/TestRunTable.vue`, `web/tests/passRate.spec.ts`,
+`web/src/components/TestRunTable.vue`,
+`web/src/components/cases/CaseRequirementsTab.vue`, `web/tests/passRate.spec.ts`,
 `web/tests/projectOverviewOwnerRound.spec.ts`, `web/tests/spaceLanding.spec.ts`,
 `web/tests/journey/false-facts.e2e.ts`, `docs-site/docs/guides/testruns.md`,
 `docs-site/docs/guides/dashboards.md`.

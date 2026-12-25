@@ -70,7 +70,7 @@ nothing.
   renders as a card, as a phone row, in the projects table and in its space
 - **THEN** the ring reads 99 and its accessible name "99% pass", the curve's link
   ends "latest 99%", the table's cell reads "99%", and the card's foot, the phone
-  row and the space's row read "Latest run 99% (1000 tests)"; a rate rounded to
+  row and the space's row read "Latest run 99% (1,000 tests)"; a rate rounded to
   the nearest reds the cells
 
 ## ADDED Requirements
@@ -83,8 +83,9 @@ It reads "0%" when fewer than one test in a hundred passed, none included: "0%"
 SHALL NOT be read as a promise that no test passed. The rule holds for the ring's
 number, its arc and its accessible name, the curve's points and its link's name,
 the sentence on the projects overview and a space's page, the projects table, the
-test runs lists' rows and group headers and the cases overview's accessible
-sentence, through shared helpers in `lib/format`; no surface rounds for itself.
+test runs lists' rows and group headers, the cases overview's accessible
+sentence and the case page's requirements tab (the share of a requirement's cases
+that pass), through shared helpers in `lib/format`; no surface rounds for itself.
 A dashboard's "pass rate" tile and its widgets' "Pass rate" column keep one
 decimal and SHALL round that decimal down: 1999 of 2000 reads "99.9%", never
 "100.0%". The report's donut keeps its own rule, two decimals rounded down
@@ -108,6 +109,12 @@ this requirement.
 - **WHEN** a group of test runs is served with a success ratio of 0.996, 0.29 or
   1
 - **THEN** its row reads "99%", "29%" or "100%"
+
+#### Scenario: A requirement's cases on the case page
+- **WHEN** 199 of a requirement's 200 cases pass and one of them opens its
+  requirements tab
+- **THEN** the row reads "99% passing under this requirement"; rounding to the
+  nearest reds the cell
 
 #### Scenario: The dashboards' one decimal
 - **WHEN** a "pass rate" tile and a widget's table hold a run that passed 1999 of

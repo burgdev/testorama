@@ -13,7 +13,8 @@ The master's order for it, verbatim: "\"100%\" only when every test passed,
 `passRatePct` rounds to the nearest whole number, so 996 passed tests of 1,000
 read "100%" on the project card, its ring and curve, the space's page, the
 projects table, the test runs lists and the cases overview, beside a report
-donut that reads "99.6%". The dashboards' "pass rate" tile and columns round to
+donut that reads "99.6%". The case page's requirements tab rounds for itself:
+199 passing cases of 200 read "100% passing under this requirement". The dashboards' "pass rate" tile and columns round to
 one decimal the same way: 9,999 of 10,000 reads "100.0%".
 
 ## What Changes
@@ -27,8 +28,8 @@ one decimal the same way: 9,999 of 10,000 reads "100.0%".
 "0%" (design, R1): rounding down prints "0%" when fewer than one test in a
 hundred passed, so "0%" does not promise that none did. The order's worked
 example asks for exactly that ("4 of 1,000: \"0%\" is TRUE (floor)"), while its
-headline says "\"0%\" only when none did". Both cannot hold in whole numbers;
-this change follows the example and returns the question to the owner.
+headline says "\"0%\" only when none did". Both cannot hold in whole numbers.
+The master ruled on 2026-12-25: the plain floor, for "0%" too.
 
 ## Capabilities
 
@@ -38,8 +39,8 @@ greener than the truth".
 
 ## Impact
 
-- `web/`: three source files (`lib/format.ts`, `lib/dashboardCharts.ts`,
-  `components/TestRunTable.vue`). One sentence in the dashboards guide and one
+- `web/`: four source files (`lib/format.ts`, `lib/dashboardCharts.ts`,
+  `components/TestRunTable.vue`, `components/cases/CaseRequirementsTab.vue`). One sentence in the dashboards guide and one
   in the test runs guide. No API, server, CLI or database change.
 
 ## The small class's entry list (A20)

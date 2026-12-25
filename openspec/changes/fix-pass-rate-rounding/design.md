@@ -20,13 +20,15 @@ pass rate from counts. `ratioPct(ratio)` is the same rule for a ratio the server
 computed (the test runs table's group rows, `successRatio`).
 `ratioPctTenth(ratio)` keeps one decimal for the dashboards. A ratio is a binary
 fraction (0.29 × 100 is 28.999999999999996), so both ratio forms add 1e-9 before
-rounding down, as the Go synthesizer's donut math does (`reports/synthesize.go`);
+rounding down, as the Go synthesizer's donut math does at its own scale (1e-7 on
+ten-thousandths, `reports/synthesize.go`);
 a ratio short of 1 by one test in ten million still reads below 100.
 
 **R4. The dashboards' pass rate keeps one decimal and rounds down**: the "pass
 rate" tile and the "Pass rate" column of a widget's table form. WHY they are in:
 the ruling names "100%", and "100.0%" over a failed test is the same false green.
-WHY one decimal stays: the KPI requirement rules it. The "New fail rate" and
+The master ruled them in on 2026-12-25. WHY one decimal stays: the KPI
+requirement rules it. The "New fail rate" and
 "Share" columns and the chart tooltips are not pass rates and do not move.
 
 ## 2. Surface by surface
@@ -40,6 +42,7 @@ WHY one decimal stays: the KPI requirement rules it. The "New fail rate" and
 | Test runs: table column, phone row, grouped rows and group headers | `passRatePct`, `groupRatePct` | "99%" |
 | Test runs table's server-ratio group rows | `ratioPct` | "99%" |
 | Cases overview, the donut's accessible sentence | `passRatePct` | "99%" |
+| Case page, requirements tab: "… passing under this requirement" | `passRatePct` | "99%" |
 | Dashboards: "pass rate" tile, "Pass rate" column | `ratioPctTenth` | "99.6%" |
 | Report donut | `formatPassShare` | "99.6%", unchanged |
 
@@ -54,6 +57,7 @@ Compare's pane prints no pass rate.
 | Projects page | ring "99", its name, the curve's name, the card's foot, the table's cell | a surface computing its own rounding |
 | Space page | the member row and the header's line read "99%" | the same |
 | Test runs table | the flat cell and a server-ratio group row | the group row's `Math.round` back |
+| Case page, requirements tab | 199 of 200 cases read "99%", 200 of 200 "100%", no cases no rate | `Math.round(r.coveragePct)` back |
 | Dashboards | the tile and the table's cell read "99.9%" for 1999/2000 | `toFixed(1)` of the raw ratio back |
 | Journey, 1440 and 390 | a real run of 996 passed and 4 failed: card, phone row, space | the floor removed |
 

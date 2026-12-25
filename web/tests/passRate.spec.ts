@@ -7,16 +7,20 @@
  * tile and table. The projects page and a space's page are pinned beside
  * their own fixtures (projectOverviewOwnerRound, spaceLanding).
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import type { CaseItem, TestRunItem } from '@/api/types'
 import TestRunTable from '@/components/TestRunTable.vue'
 import RunListRow from '@/components/runs/RunListRow.vue'
 import CaseOverview from '@/components/case/CaseOverview.vue'
+import CaseRequirementsTab from '@/components/cases/CaseRequirementsTab.vue'
 import { passRatePct, ratioPct, ratioPctTenth, rateSentence } from '@/lib/format'
 import { groupRatePct } from '@/lib/groupDims'
 import { kpiDisplay, widgetTable } from '@/lib/dashboardCharts'
+
+const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }))
+vi.mock('@/api/client', () => ({ api: apiMock }))
 
 const counters = (passed: number, total: number) => ({
   passed,
@@ -127,6 +131,21 @@ describe('the surfaces', () => {
     })) as unknown as CaseItem[]
     const w = mount(CaseOverview, { props: { cases, total: cases.length, staleDays: 30 }, global: stubs })
     expect(w.html()).toContain('99% of the loaded cases currently passing')
+    w.unmount()
+  })
+
+  it('the case’s requirements tab: the share of a requirement’s cases that pass', async () => {
+    const req = (id: string, passed: number, cases: number) => ({
+      id, key: id, title: id, description: '', status: 'active', source: 'manual', externalUrl: '',
+      cases, passed, coveragePct: cases ? (passed / cases) * 100 : null, updatedAt: 1,
+    })
+    apiMock.mockResolvedValue({ data: [req('A', 199, 200), req('B', 200, 200), req('C', 0, 0)], page: { total: 3 } })
+    const w = mount(CaseRequirementsTab, { props: { project: 'demo', caseId: 'case_1' }, global: stubs })
+    await flushPromises()
+    const metas = w.findAll('.rt-meta').map((m) => m.text())
+    expect(metas[0]).toContain('99% passing under this requirement')
+    expect(metas[1]).toContain('100% passing under this requirement')
+    expect(metas[2]).not.toContain('%')
     w.unmount()
   })
 
