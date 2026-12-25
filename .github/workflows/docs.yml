@@ -126,7 +126,7 @@ jobs:
       # its upload, so a page that pans never deploys (the site keeps its
       # previous deployment). Playwright is read from web/node_modules
       # (the check installs nothing): the web install and chromium are the
-      # journey lane's own lines (ci.yaml's release-e2e job).
+      # journey lane's own lines (ci.yaml's `journeys` job).
       - name: Install web deps (the docs checks' Playwright)
         run: just web install
       - name: Install chromium (the docs checks' engine)

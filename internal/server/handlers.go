@@ -118,7 +118,8 @@ func (s *Server) handleResultPost(w http.ResponseWriter, r *http.Request) {
 // request's values are kept on context.WithoutCancel) — and the client's
 // retry converges (every file answers noop). The batch's life is bounded by
 // [ingest] batch_timeout (its expiry the budget 429) and tied to the
-// server's lifecycle: Close cancels it and waits for it (ingestWG). The
+// server's lifecycle: Close gives it the shutdown grace (ingestGrace) to
+// finish, then cancels it and waits for it (ingestWG). The
 // handler selects the batch's answer, or the client's departure, and
 // writes nothing to a client that left. Two Info lines per batch: the
 // acceptance (project, files, ref) and the finish (outcome, batch id,
@@ -535,6 +536,16 @@ func (s *Server) serveFileBytes(w http.ResponseWriter, r *http.Request, ref stri
 		return
 	}
 	defer rc.Close()
+	// THE ACCESS STAMP (add-access-aware-retention, design §2.2 — a byte
+	// plane): the /files plane's blob-keyed serves stamp the blob row by
+	// (org, hash) — the plane serves a blob only while a live attachments
+	// row carries the hash, so the read is a reader's access to that
+	// shared object, and the blob's stamp propagates to every run whose
+	// live ref names it. A p/{project} ref resolves no object row and
+	// stamps nothing; a storage miss served nothing and stamps nothing.
+	// Shared by the app plane (behind auth) and the user-content plane
+	// (behind the signature) — one law, two authorization seams.
+	s.stampRef(ref)
 	mime, inline := serveType(ref, r.URL.Query().Get("type"))
 	// AUTHENTICATED USER CONTENT, NEVER CACHED (add-audit-fixes-4
 	// finding 9): /files/{ref} rides the app plane's auth and the

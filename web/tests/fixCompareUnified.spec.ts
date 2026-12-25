@@ -11,9 +11,9 @@
  *       the honest muted glyph when no pair can be built — the 'vs'
  *       text is gone from every surface
  *   M7  the active tab rides ?tab= in the URL: router.REPLACE on
- *       switches (a tab switch is not a history entry), Summary = the
- *       absent param, the tab persists across selection changes while
- *       the new test's tab is non-empty, and the compare round trip
+ *       switches (a tab switch is not a history entry), Results = the
+ *       absent param, a newly selected test starts on Results, and the
+ *       compare round trip
  *       (entry link + the compare view's deterministic Back) returns
  *       to the SAME tab on the SAME test
  */
@@ -251,32 +251,32 @@ describe('the tab in the URL (M7)', () => {
     w.unmount()
   })
 
-  it('Summary is the ABSENT param (clean URLs): returning to Summary strips ?tab=', async () => {
+  it('Results is the ABSENT param (clean URLs): returning to Results strips ?tab=', async () => {
     mockApi({ siblings: [sibling('rB')] })
     const { w, router } = await mountDetail('/spaces/general/projects/demo/testruns/l1?tab=matrix')
     expect(router.currentRoute.value.query.tab).toBe('matrix')
-    await w.find('[data-testid="detail-tab-summary"]').trigger('click')
+    await w.find('[data-testid="detail-tab-results"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query.tab).toBeUndefined()
     w.unmount()
   })
 
-  it('a deep link with ?tab= opens on that tab; an unknown value means Summary', async () => {
+  it('a deep link with ?tab= opens on that tab; an unknown value means Results', async () => {
     mockApi({ siblings: [sibling('rB')] })
     const landed = await mountDetail('/spaces/general/projects/demo/testruns/l1?tab=matrix')
     expect(landed.w.find('[data-testid="detail-panel-matrix"]').exists()).toBe(true)
     landed.w.unmount()
 
     const bogus = await mountDetail('/spaces/general/projects/demo/testruns/l1?tab=nonsense')
-    expect(bogus.w.find('[data-testid="detail-panel-summary"]').exists()).toBe(true)
+    expect(bogus.w.find('[data-testid="detail-panel-results"]').exists()).toBe(true)
     bogus.w.unmount()
   })
 
-  it('a selection change ALWAYS resets to Summary (owner ruling: forward navigation lands on Summary; back preserves the tab)', async () => {
+  it('a selection change ALWAYS resets to Results (owner ruling: forward navigation lands on Results; back preserves the tab)', async () => {
     const next: ResultItem = { ...result, id: 'rNEXT', caseId: 'case-10' }
     const { w, router } = await mountDetail('/spaces/general/projects/demo/testruns/l1?tab=history')
     expect(w.find('[data-testid="detail-panel-history"]').exists()).toBe(true)
-    // the owner ruled: clicking a new test always starts on Summary —
+    // the owner ruled: clicking a new test always starts on Results —
     // even if the new test also has history, the tab does NOT persist
     await w.setProps({ result: next } as never)
     await flushPromises()
@@ -346,6 +346,89 @@ describe('fix-codeql-spa-sweep M3 — ComposedResultDetail tab-sync omits protot
     expect(Object.hasOwn(q, 'prototype')).toBe(false)
     expect(router.currentRoute.value.fullPath).not.toContain('function+')
     expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    w.unmount()
+  })
+})
+
+// ── improve-test-view-results-first: two details on one page (P8) ───
+
+describe('two details side by side own their tabs (P8)', () => {
+  it('no duplicate id; a click and a key change one detail; the URL tab stays as it came', async () => {
+    const DualReport = (await import('@/components/report/compare/DualReport.vue')).default
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push('/spaces/general/projects/demo/compare/history?run=l1&result=rA&mode=dual&tab=retries')
+    const w = mount(DualReport, {
+      props: {
+        project: 'demo', baseRunId: 'l1', currentRunId: 'l1', pair: null,
+        baseResult: sibling('rB'), currentResult: result,
+      },
+      attachTo: document.body,
+      global: { plugins: [createPinia(), router] },
+    })
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+    const side = (s: 'base' | 'current') => w.find(`[data-testid="dual-col-${s}"]`)
+    const selected = (s: 'base' | 'current') =>
+      side(s).find('[role="tab"][aria-selected="true"]')
+    const first = side('base').findAll('[role="tab"]')[0]!.attributes('data-testid')
+    // neither detail reads the page's tab
+    expect(selected('base').attributes('data-testid')).toBe(first)
+    expect(selected('current').attributes('data-testid')).toBe(first)
+
+    const ids = [...document.querySelectorAll('[id]')].map((e) => e.id)
+    expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([])
+    for (const t of w.findAll('[role="tab"]')) expect(t.attributes('id')).toBeTruthy()
+
+    await side('base').find('[data-testid="detail-tab-history"]').trigger('click')
+    await flushPromises()
+    expect(selected('base').attributes('data-testid')).toBe('detail-tab-history')
+    expect(selected('current').attributes('data-testid')).toBe(first)
+
+    await selected('current').trigger('keydown', { key: 'ArrowRight' })
+    await flushPromises()
+    expect(selected('current').attributes('data-testid')).not.toBe(first)
+    expect(selected('base').attributes('data-testid')).toBe('detail-tab-history')
+    expect(router.currentRoute.value.query.tab).toBe('retries')
+    w.unmount()
+  })
+
+  it('a history link carries the tab open HERE, not the URL\'s: both rows and the dot', async () => {
+    const run = (id: string, createdAt: number) => ({ id, lifecycle: 'finished', createdAt })
+    mockApi({
+      doc: {
+        ...baseDoc,
+        history: [
+          { id: 'l0', status: 'failed', timestamp: 90, duration: 5 },
+          { id: 'l1', status: 'failed', timestamp: 100, duration: 5 },
+        ],
+      },
+      history: [
+        { ...result, id: 'rA', testrun: run('l1', 100) },
+        { ...result, id: 'r0-last', createdAt: 91, testrun: run('l0', 90) },
+        { ...result, id: 'r0-first', createdAt: 90, isLatest: false, testrun: run('l0', 90) },
+      ],
+    })
+    // the URL's tab is the way back's: a detail side by side never reads it
+    const { w, router } = await mountDetail(
+      '/spaces/general/projects/demo/testruns/l1?tab=retries&nav=0', { sideBySide: true })
+    await w.find('[data-testid="detail-tab-history"]').trigger('click')
+    await flushPromises()
+    for (const b of w.findAll('button').filter((x) => /earlier attempts/.test(x.attributes('aria-label') ?? x.text())))
+      await b.trigger('click')
+    await flushPromises()
+    const links = w.findAll('a.row-link').map((a) => new URL(a.attributes('href')!, 'http://x'))
+    expect(links.map((u) => u.hash).sort(), 'the run\'s row and its earlier attempt').toEqual(['#r0-first', '#r0-last'])
+    for (const u of links) {
+      expect(u.searchParams.get('tab'), u.hash).toBe('history')
+      expect(u.searchParams.get('nav'), u.hash).toBe('0')
+    }
+    const push = vi.spyOn(router, 'push')
+    await w.findAll('.info-history-item')[0]!.trigger('click')
+    await flushPromises()
+    expect(push).toHaveBeenCalledWith(expect.objectContaining({
+      query: expect.objectContaining({ tab: 'history', nav: '0' }),
+    }))
     w.unmount()
   })
 })

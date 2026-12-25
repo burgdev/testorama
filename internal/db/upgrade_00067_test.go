@@ -60,9 +60,11 @@ func TestUpgrade00067Shape(t *testing.T) {
 	ctx := context.Background()
 	const org = "org_00000000000000000000000001"
 
-	// The columns, in order, none nullable.
+	// The columns, in order, none nullable. (last_accessed_at rides
+	// 00069_access_stamps, not this file — named here because the shape
+	// reads the fully migrated table.)
 	for table, want := range map[string]string{
-		"raw_packs":        "id,org_id,project_id,testrun_id,storage_key,sha256,size,members,format_version,created_at,missing_at",
+		"raw_packs":        "id,org_id,project_id,testrun_id,storage_key,sha256,size,members,format_version,created_at,missing_at,last_accessed_at",
 		"raw_pack_members": "pack_id,org_id,hash,frame_offset,frame_len,size,encoding",
 	} {
 		cols, nullable := sqliteColumns(t, d, table)
@@ -266,7 +268,7 @@ func TestUpgrade00067Postgres(t *testing.T) {
 
 	// The columns, every one NOT NULL, in order.
 	for table, want := range map[string]string{
-		"raw_packs":        "id,org_id,project_id,testrun_id,storage_key,sha256,size,members,format_version,created_at,missing_at",
+		"raw_packs":        "id,org_id,project_id,testrun_id,storage_key,sha256,size,members,format_version,created_at,missing_at,last_accessed_at",
 		"raw_pack_members": "pack_id,org_id,hash,frame_offset,frame_len,size,encoding",
 	} {
 		cols, nullable := postgresColumns(t, d, table)

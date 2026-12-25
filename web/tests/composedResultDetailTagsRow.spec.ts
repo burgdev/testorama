@@ -13,6 +13,11 @@
  * `normal`, its chips edge to edge (0px) at every tier, against
  * web-ui-reports' standing "tag chips render with 8px gaps".
  *
+ * SINCE improve-test-view-results-first the tags stand on the Metadata tab
+ * (`ResultMetadata.vue`), inside a section whose panel already insets them:
+ * the row keeps flex, wrap, the 8px gap and its min-height, and carries no
+ * side padding of its own at any tier.
+ *
  * THE CELL reads what the compiler ships: the component's style BLOCKS, each
  * cut by the real SFC parser (`vue/compiler-sfc`: the descriptor's styles are
  * what the build compiles), injected into the document — NEVER a slice from
@@ -35,12 +40,12 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parse } from 'vue/compiler-sfc'
 
-const FILE = 'src/components/report/ComposedResultDetail.vue'
+const FILE = 'src/components/report/ResultMetadata.vue'
 const src = readFileSync(resolve(process.cwd(), FILE), 'utf8')
 
 /** the style BLOCKS of a source, as the SFC compiler cuts them */
 function styleBlocksOf(source: string): string[] {
-  const { descriptor, errors } = parse(source, { filename: 'ComposedResultDetail.vue' })
+  const { descriptor, errors } = parse(source, { filename: 'ResultMetadata.vue' })
   expect(errors.map((e) => e.message), 'the SFC parser reads the file whole').toEqual([])
   return descriptor.styles.map((block) => block.content)
 }
@@ -84,31 +89,21 @@ afterEach(() => {
 describe('the tags row\'s base rule reaches the built page (the style BLOCKS read through the real SFC parser)', () => {
   it('the rule stands INSIDE a style block: the parser\'s blocks carry the base .tags-below rule, and the file carries no style text after its last block', () => {
     const blocks = styleBlocksOf(src)
-    expect(blocks.length, 'the component\'s style blocks').toBeGreaterThanOrEqual(2)
-    // the external block (src=) is empty here: its file is the build\'s; the inline block carries the rule
+    expect(blocks.length, 'the component\'s style blocks').toBeGreaterThanOrEqual(1)
     expect(blocks.some((css) => /\.tags-below\s*\{[^}]*display:\s*flex/.test(css)), 'the base rule is inside a block the compiler ships').toBe(true)
-    expect(blocks.some((css) => /@media \(max-width: 640px\)\s*\{[\s\S]*\.tags-below\s*\{[^}]*padding:\s*0 12px/.test(css)), 'the phone tier\'s padding rule rides the same block').toBe(true)
     // nothing after the last block: the tail is whitespace alone (law L39 reads the whole tree; this is the file\'s own read)
     const lastClose = src.lastIndexOf('</style>')
     expect(src.slice(lastClose + '</style>'.length).trim(), 'no rule, no text, after the last style block').toBe('')
   })
 
-  it('a .tags-below element computes the base rule: display flex, flex-wrap wrap, gap 8px, padding 0 24px, min-height 22px (the wide tier)', () => {
+  it('a .tags-below element computes the base rule: display flex, flex-wrap wrap, gap 8px, no padding of its own, min-height 22px', () => {
     ;(window as unknown as { innerWidth: number }).innerWidth = 1440
     inject(styleBlocksOf(src))
     const row = mountTagsRow()
-    expect(computedOf(row)).toEqual({ display: 'flex', flexWrap: 'wrap', gap: '8px', padding: '0px 24px', minHeight: '22px' })
+    expect(computedOf(row)).toEqual({ display: 'flex', flexWrap: 'wrap', gap: '8px', padding: '', minHeight: '22px' })
   })
 
-  it('the cascade order: the base rule stands AHEAD of the phone tier\'s .tags-below padding rule in the same block, so the ≤640 media wins there (the 12px itself is the journey\'s read)', () => {
-    const css = styleBlocksOf(src).find((c) => /\.tags-below\s*\{[^}]*display:\s*flex/.test(c))!
-    const base = css.search(/\.tags-below\s*\{[^}]*display:\s*flex/)
-    const media = css.search(/@media \(max-width: 640px\)\s*\{[\s\S]*?\.tags-below\s*\{[^}]*padding:\s*0 12px/)
-    expect(base, 'the base rule').toBeGreaterThanOrEqual(0)
-    expect(media, 'the phone tier\'s padding rule').toBeGreaterThan(base)
-  })
-
-  it('THE SELF-CHECK LEG: the tip\'s shape — the same rule put back AFTER the last block, in memory — computes the tip\'s values (block, normal, no padding at wide)', () => {
+  it('THE SELF-CHECK LEG: the tip\'s shape — the same rule put back AFTER the last block, in memory — computes the tip\'s values (block, normal)', () => {
     // the rule as it stands in the block, cut out and appended after the last closing tag
     const rule = /\.tags-below\s*\{[^}]*display:\s*flex[^}]*\}/.exec(src)?.[0]
     expect(rule, 'the base rule is in the tree').toBeTruthy()

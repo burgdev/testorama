@@ -366,9 +366,9 @@ test('tag/label popup (item 11): Copy + Filter — Filter composes the token int
   await expect(page.getByTestId('results-tree-sidebar')).toBeVisible()
   await selectResultByName(page, 'charts/echarts-renders')
 
-  // a label value chip opens the tooltip-style action popup — report-v3
-  // item 1: the Labels section rides the SUMMARY body (the default tab;
-  // v2's Labels tab is gone), so no tab switch comes first
+  // a label value chip opens the tooltip-style action popup: the Labels
+  // section stands on the Metadata tab, with what else describes the test
+  await page.getByTestId('detail-tab-metadata').click()
   await page.getByTestId('label-value-story:Rendering').click()
   const pop = page.getByTestId('tag-label-popup')
   await expect(pop).toBeVisible()

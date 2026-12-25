@@ -42,6 +42,15 @@ type Ladder struct {
 	ResultGraceDays      int   `json:"result_grace_days"`      // result rows live their raw TTL + grace (default 30)
 	TestRunDays          int   `json:"testrun_days"`           // testRun metadata rows (default 365)
 	LargeSizeBytes       int64 `json:"large_size_bytes"`
+	// AccessGraceDays is THE DELETE GRACE (add-access-aware-retention,
+	// design §3.1): every TTL tier deletes only when BOTH hold — the
+	// layer's age past the tier's TTL AND the run's effective last access
+	// older than the grace (a hold, not a rung that nests: it joins NO
+	// monotonic check). 0 = OFF, the age-only ladder; negative is
+	// invalid. One grace for all tiers (design R6 — "recently accessed"
+	// answers one question, layer-independent). The JSON tag is the wire
+	// contract like every other rung (snake_case).
+	AccessGraceDays int `json:"access_grace_days"` // the delete grace (default 14, 0 = off)
 }
 
 // Spec-03 defaults.
@@ -53,6 +62,7 @@ const (
 	defResultGraceDays = 30
 	defTestRunDays     = 365
 	defLargeSizeBytes  = 10 << 20 // 10 MB
+	defAccessGraceDays = 14       // add-access-aware-retention R5: the owner's "2 weeks"
 )
 
 // DefaultLadder returns the spec-03 default ladder.
@@ -65,6 +75,7 @@ func DefaultLadder() Ladder {
 		ResultGraceDays:      defResultGraceDays,
 		TestRunDays:          defTestRunDays,
 		LargeSizeBytes:       defLargeSizeBytes,
+		AccessGraceDays:      defAccessGraceDays,
 	}
 }
 
@@ -85,6 +96,13 @@ func (l Ladder) Validate() error {
 		if v <= 0 {
 			return fmt.Errorf("retention: %s must be positive, got %d", name, v)
 		}
+	}
+	// The access grace is a HOLD, not a rung that nests: only the
+	// non-negative check applies (0 = OFF is legal — the age-only
+	// ladder; add-access-aware-retention design §3.1). It joins no
+	// monotonic comparison.
+	if l.AccessGraceDays < 0 {
+		return fmt.Errorf("retention: access_grace_days must be non-negative (0 = off), got %d", l.AccessGraceDays)
 	}
 	if l.LargeSizeBytes <= 0 {
 		return fmt.Errorf("retention: large_size_mb must be positive")
@@ -126,6 +144,12 @@ func (l Ladder) ShortenOnly(base Ladder) (violations []string) {
 		if v[0] > v[1] {
 			violations = append(violations, fmt.Sprintf("%s (%d > %d)", name, v[0], v[1]))
 		}
+	}
+	// The access grace override may only SHORTEN or disable the grace
+	// (a longer grace holds more data — it extends retention), the same
+	// clamp-with-warning as every other rung (design §3.1).
+	if l.AccessGraceDays > base.AccessGraceDays {
+		violations = append(violations, fmt.Sprintf("access_grace_days (%d > %d)", l.AccessGraceDays, base.AccessGraceDays))
 	}
 	if l.LargeSizeBytes > base.LargeSizeBytes {
 		violations = append(violations, fmt.Sprintf("large_size_mb (%d > %d bytes)", l.LargeSizeBytes, base.LargeSizeBytes))
@@ -275,13 +299,18 @@ func (v RetentionView) RulesFor(project string) []Rule {
 // EnvLadder carries TESTORAMA_RETENTION_* overrides (env wins over the
 // config dir per-key, spec 09 precedence). Zero fields are unset. The
 // quota knob rides along (one env-resolution pass feeds the whole storage
-// policy view).
+// policy view). The access grace carries its OWN set flag: 0 is a legal,
+// effective value (the grace OFF), so the zero-value convention cannot
+// tell "unset" from "off" — AccessGraceSet does.
 type EnvLadder struct {
 	Ladder     Ladder
 	AuditSet   bool
 	AuditDays  int
 	QuotaSet   bool
 	QuotaBytes int64 // TESTORAMA_QUOTA_GLOBAL_BYTES (0 = off)
+
+	AccessGraceSet  bool
+	AccessGraceDays int // TESTORAMA_RETENTION_ACCESS_GRACE_DAYS (0 = off; negative refused)
 }
 
 // RetentionFromEnv parses the TESTORAMA_RETENTION_* knobs (all optional):
@@ -317,6 +346,16 @@ func RetentionFromEnv(getenv func(string) string) (EnvLadder, error) {
 			return out, fmt.Errorf("retention: %s must be a positive integer, got %q", e.key, v)
 		}
 		*e.dst = n
+	}
+	// The access grace's env knob (add-access-aware-retention): 0 is
+	// legal (the grace OFF — the age-only ladder); a negative or
+	// non-integer value is refused loudly, like every retention knob.
+	if v := strings.TrimSpace(getenv("TESTORAMA_RETENTION_ACCESS_GRACE_DAYS")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return out, fmt.Errorf("retention: TESTORAMA_RETENTION_ACCESS_GRACE_DAYS must be a non-negative integer (0 = off), got %q", v)
+		}
+		out.AccessGraceSet, out.AccessGraceDays = true, n
 	}
 	if v := strings.TrimSpace(getenv("TESTORAMA_RETENTION_LARGE_SIZE_MB")); v != "" {
 		n, err := strconv.Atoi(v)
@@ -366,6 +405,9 @@ func ResolveRetention(env EnvLadder, dir *config.DirConfig) (RetentionView, erro
 		if r.LargeSizeMB != nil {
 			view.Global.LargeSizeBytes = int64(*r.LargeSizeMB) << 20
 		}
+		if r.AccessGraceDays != nil {
+			view.Global.AccessGraceDays = *r.AccessGraceDays
+		}
 		if r.AuditDays != nil {
 			view.AuditDays = *r.AuditDays
 		}
@@ -392,6 +434,12 @@ func ResolveRetention(env EnvLadder, dir *config.DirConfig) (RetentionView, erro
 	}
 	if e.LargeSizeBytes != 0 {
 		view.Global.LargeSizeBytes = e.LargeSizeBytes
+	}
+	// The env's grace knob WINS set-or-not (0 = off is an effective
+	// value, not "unset" — AccessGraceSet is the tie-breaker; the config
+	// delta's scenario: retention.yaml 30, env 0 → the age-only ladder).
+	if env.AccessGraceSet {
+		view.Global.AccessGraceDays = env.AccessGraceDays
 	}
 	if env.AuditSet {
 		view.AuditDays = env.AuditDays
@@ -424,6 +472,9 @@ func ResolveRetention(env EnvLadder, dir *config.DirConfig) (RetentionView, erro
 			}
 			if pf.Retention.LargeSizeMB != nil {
 				pr.Ladder.LargeSizeBytes = int64(*pf.Retention.LargeSizeMB) << 20
+			}
+			if pf.Retention.AccessGraceDays != nil {
+				pr.Ladder.AccessGraceDays = *pf.Retention.AccessGraceDays
 			}
 			if pr.Ladder != view.Global {
 				if err := pr.Ladder.Validate(); err != nil {

@@ -191,9 +191,12 @@ no leave and enter motion) and the focus where the step found it.
 
 ### Requirement: Selection hash writes preserve the URL query
 Every navigation that writes or clears the report's selection hash SHALL
-preserve the current URL query. The write paths cover select, step,
-dismiss, the detail's history-dot deep link, and the history-tab run
-links. A
+preserve the current URL query, except the keys that belong to the test shown:
+the open tab, the fullscreen rung and any key a requirement gives to the test
+alone. Selecting, stepping to and dismissing a test SHALL drop those. The write
+paths cover select, step, dismiss, the detail's history-dot deep link, and the
+history-tab run links; the last two open the same test in another run and SHALL
+keep the open tab. A
 `?nav=0` bare embed SHALL stay bare across selecting and dismissing a
 test, and a `?show=hidden` deep link SHALL keep its flag for the
 session (subsequent list refetches and fetch-by-id resolutions keep
@@ -212,6 +215,12 @@ querying with it).
   selection changes
 - **THEN** `?show=hidden` remains in the URL and later result fetches
   still carry it
+
+#### Scenario: A history link keeps the tab
+
+- **WHEN** the reader is on History and follows a row to the same test in
+  another run
+- **THEN** that run's report opens the test on History
 
 ### Requirement: The report tree's styles stay live
 
@@ -809,17 +818,25 @@ A result's error SHALL render inside the Test body section as its final numbered
   counter reads 1
 
 ### Requirement: Detail tabs honesty and meta tabs
-The test detail tab set SHALL render honestly, with every contentless tab dimmed, native-disabled and aria-disabled. <!-- synthesized in sync-openspec-specs: normative lead — the archived body carries no SHALL/MUST -->
-- **WHEN** the test detail renders
-- **THEN** the tab set is Summary (default) / Parameters / Links /
-  Labels / Environment / History / Matrix / Retries / Metrics /
-  Attachments, every tab carrying an icon (allureIcons, Lucide fallback
-  where upstream lacks the concept)
-- **AND** a tab without content is dimmed, native-disabled (skipped by
-  keyboard focus) and aria-disabled, with per-tab emptiness: Parameters
-  0 rows, Links 0, Labels 0 rows, Environment absent, History 0,
-  Matrix 0 entries once its load lands, Retries 0, Metrics no data,
-  Attachments 0; a tab that empties while active falls back to Summary
+The test detail SHALL lead with the test's results and SHALL hold everything
+that describes the test in one tab of its own. The tab set SHALL be, in this
+order: Results (the default), Metadata, Defects, History, Matrix, Retries,
+Metrics, Attachments, each with an icon (allureIcons, the Lucide fallback where
+upstream lacks the concept) and its name in sentence case. A tab without
+content SHALL be dimmed, native-disabled and aria-disabled, with per-tab
+emptiness: History 0, Matrix 0 entries once its load lands, Retries 0, Metrics
+no data, Attachments 0. Results, Metadata and Defects SHALL never be disabled: a
+result always has a verdict and its IDs, and a test without a defect says so in
+the Defects tab. A tab that empties while active SHALL fall back to Results.
+
+The open tab SHALL ride the query as `?tab=<key>`, written by a replace; the
+default SHALL be absent from the URL, and a key the detail does not know (the
+retired `summary` included) SHALL read as the default. Selecting another test
+from inside the report SHALL start it on Results: the tab of the test left
+behind SHALL NOT follow. A URL that names both a test and a tab SHALL open that
+test on that tab. On a page that shows two details side by side the open tab
+SHALL be each detail's own state, neither read from the URL nor written to it:
+the `tab` such a page carries belongs to its way back to the report.
 
 #### Scenario: Empty tabs dim and never take focus
 
@@ -827,10 +844,36 @@ The test detail tab set SHALL render honestly, with every contentless tab dimmed
 - **THEN** those tabs render disabled + aria-disabled and receive no
   keyboard focus
 
+#### Scenario: A link to Defects holds while its count loads
+
+- **WHEN** a URL carrying a test and `?tab=defects` is opened and the test has no
+  defect
+- **THEN** the detail opens on Defects and stays there, with its empty state
+
 #### Scenario: Default tab
 
 - **WHEN** a result is selected
-- **THEN** the detail opens on Summary with the error block first
+- **THEN** the detail opens on Results with the error block first, and the URL
+  carries no `tab`
+
+#### Scenario: Metadata is second and never empty
+
+- **WHEN** a result carries no tag, label, link, description or environment
+- **THEN** the second tab reads Metadata, is enabled, and shows the result's
+  IDs
+
+#### Scenario: The tab stays with its test
+
+- **WHEN** the reader is on one test's History tab and selects another test
+  from the tree, by the pager or by the arrow keys
+- **THEN** the other test opens on Results and the URL carries no `tab`; after
+  a pick from the tree (an entry of its own) browser Back shows the first
+  test on its History tab again
+
+#### Scenario: A shared tab link
+
+- **WHEN** a URL carrying a test and `?tab=metadata` is opened in a new tab
+- **THEN** the test opens on Metadata
 
 ### Requirement: Severity and tags treatment
 Severity SHALL render as a plain icon + bold-text row (icon-only color, per severity, through intent tokens) with tag chips given breathing room. <!-- synthesized in sync-openspec-specs: normative lead + scenario — the archived body carries no SHALL/MUST -->
@@ -939,7 +982,8 @@ release's styles carry none; hard rule 8 binds the shell we serve); and a
 start-up guard before the bundle, the shell's own `window.open` and
 `document.open` wrapper by which the embedded report opens no popup; and the
 trace notice beside the guard, its style element, its closed dialog and its
-script; and an attachment fetch guard after the notice's script, the
+script, which keeps the keyboard from the viewer while the notice is open;
+and an attachment fetch guard after the notice's script, the
 shell's own `window.fetch` wrapper by which an error answer on the mount's
 attachment path never becomes a file, ours and never the release's.
 The shell's content-security policy admits what the release's own bytes need
@@ -1253,15 +1297,34 @@ grouping dropdown alongside the built-ins and persist per project.
 - **THEN** the result attaches under its platform node at the level it has (no unknown-subplatform node)
 
 ### Requirement: Detail meta anatomy (supersedes v2's meta tabs)
-The detail view SHALL render Summary/Parameters/Links/Labels/Environment
-as collapsible sections in the main body (open by default, show-more
-over 8 rows, rendered only when non-empty); the tab strip SHALL carry
-only the data tabs (History/Matrix/Retries/Metrics/Attachments) with
-icons + disable states.
+The Results tab SHALL show, in this order: the error block (when the result
+carries an error), the stages Set up, Test body and Tear down, and the
+Parameters section. It SHALL show no tags, labels, links, description or
+environment, and nothing that is not this result's outcome SHALL
+stand between the header and the first stage. The run-over-run strip ("Last N
+runs") SHALL stand at the top of the History tab, no longer above the header;
+the header's row of previous statuses stays.
 
-#### Scenario: meta sections return inline
-- **WHEN** a result with labels, parameters, links and environment renders
-- **THEN** each renders as an open collapsible section in the Summary body, hidden when empty, show-more over 8 rows
+The header SHALL keep the full name row with its copy control, the test's name,
+its status, the previous statuses, the severity, the flaky mark and the
+duration. Parameters SHALL be a collapsible section, open by default, with
+show-more over 8 rows, rendered only when non-empty.
+
+#### Scenario: Results hold no metadata
+- **WHEN** a failed result with tags, labels, links, a description, parameters
+  and steps renders on Results
+- **THEN** the error block comes first, then the stages, then Parameters, and
+  no tag, label, link, description or environment is on the tab
+
+#### Scenario: The strip moved into History
+- **WHEN** a result with prior runs is opened
+- **THEN** no "Last N runs" strip stands above the header, and the History tab
+  shows the strip above its list
+
+#### Scenario: Parameters fold
+- **WHEN** a result carries more than 8 parameters
+- **THEN** the section is open after the stages, with 8 rows and a show-more
+  control; a result without parameters renders no section
 
 ### Requirement: List-view tabs
 The report's left pane SHALL offer Summary/Infos/Defects/Attachments
@@ -2695,18 +2758,22 @@ for a file removed from the storage and for a storage that did not answer
 alike: the guard cannot tell them apart) the title "This attachment is
 not available right now" and the text "The instance's storage did not
 give this attachment's file: it was removed, or the storage did not
-answer. Nothing was saved. Reload the page and try again; if the file was
-removed, the report shows it as not found after a reload (the browser
-keeps a finished test run's data for five minutes). To get it back,
-upload it again, or ask the test run's owner to."; for any other answer
+answer. Nothing was saved. Reload the page and try again. If the file was
+removed, the report then shows it as not found; for a finished test run
+this can take up to five minutes. To get it back, upload it again, or ask
+the test run's owner to upload it."; for any other answer
 that is not ok the title "This attachment could not be loaded" and the
 text "Nothing was saved. Try again; if it still fails, ask the test run's
-owner to.";
+owner for the file."; each of the two texts SHALL end in a whole sentence
+(no elided infinitive) and carry no parenthetical;
 the focus SHALL return to the element the refused action was pressed on;
 the viewer's own attachment modal SHALL be neither hidden nor closed by
 the notice; the standing and the missed copies SHALL NOT show for a
 refusal; a refusal that arrives while the notice is open or closing SHALL
-show nothing again. THE COPY IS A RECORDED DIFFERENCE FROM THE ORACLE
+show nothing again; CLOSING LASTS until the shell has heard the dialog's
+`close` event, which follows the dialog's leaving the screen (a hidden
+notice still marked `is-closing` is closing), so a script that raises one
+refusal after another waits for that mark to be lifted. THE COPY IS A RECORDED DIFFERENCE FROM THE ORACLE
 (parity's ruling): the vendored report saves a 404's body as the
 attachment's file under a vanished object, and Testorama's storage can
 outlive its data under the lazy law, so the shell refuses the vendored
@@ -2745,15 +2812,18 @@ path and says what happened in Testorama's own words.
   viewer's own attachment modal opens and its preview's read is refused),
   closes the notice by its Close button, presses that modal's own download
   (refused again), closes the notice by its Close button a second time,
-  presses the modal's download a third time and presses Escape
+  presses the modal's download a third time, presses Escape, and presses
+  Escape again
 - **THEN** the notice shows above the vendored modal with the overlay
   carrying no inline style; after the first Close the vendored modal is
   still open with its own "Failed to load attachment" state and the focus
   on the expand button; after the second refusal and its Close the modal
-  is still open and the focus on that download button; after Escape the
-  notice and the vendored modal are both closed and the scroll lock is
-  released; no file is saved; with the refused show hiding or closing the
-  vendored modal red
+  is still open and the focus on that download button; after the first
+  Escape the notice alone is closed, the modal still open and the focus on
+  that download button; after the second Escape the vendored modal is
+  closed, the scroll lock is released and the result stays on the screen;
+  no file is saved; with the refused show hiding or closing the vendored
+  modal red, and with the first Escape reaching the modal red
 
 #### Scenario: The refusal's answer that is not the storage's not-found shows the failed copy
 - **WHEN** the mount's attachment path answers a status that is not ok and
@@ -2762,6 +2832,16 @@ path and says what happened in Testorama's own words.
 - **THEN** no file is saved and the notice shows its failed copy: the
   failed title and text, the refused copy hidden, Close focused; with
   every refusal shown in the refused copy red
+
+#### Scenario: A refusal after a closed notice shows its own state
+- **WHEN** the refused notice is raised by the storage's not-found answer,
+  closed by its Close button, and, once it is hidden and its `is-closing`
+  mark is lifted, raised again by a routed 500, at 1440 and at 390
+- **THEN** each show is the notice of its own answer (the refused class
+  without the failed one, then both) with that state's text read whole;
+  with the `close` event heard late and the mark not awaited the second
+  notice never shows (red), and with the second answer left the storage's
+  not-found the failed class never shows (red)
 
 #### Scenario: The guard reads what the call names
 - **WHEN** a script in the Awesome mount's document fetches through the
@@ -2843,4 +2923,233 @@ the run's pin and unpin events as a refresh of the run.
 #### Scenario: An open view follows the pin events
 - **WHEN** another principal pins or unpins the run while its report is open
 - **THEN** the run's pin or unpin event on the stream refreshes the report, and the tag and the item's label follow without a manual reload; a consumer that ignores the events reds the cell
+
+### Requirement: A shell notice owns the keyboard while it is open
+
+No keydown SHALL reach the vendored viewer while a notice of the embedded
+report's shell is open, in any of its states (the standing, the missed, the
+refused and the failed copy) and until its exit has ended: none of the
+viewer's shortcuts acts behind the notice. The shell SHALL do this in one place for
+every state, by the notice's own open state and never by a list of keys. It
+SHALL prevent no key's default action, so the notice's keys are the
+platform's: Escape closes the notice; Tab and Shift+Tab move between its
+controls and never reach the page; Enter and Space press the focused button;
+the browser's own keys stay the browser's. Escape SHALL close the notice
+alone: a modal of the viewer's own beneath it stays, and hears the next
+Escape. When the notice has closed, the viewer's shortcuts SHALL act as
+before. THE SHIELD FOLLOWS THE ORACLE'S OWN RULE (parity's ruling): the
+vendored viewer switches its shortcuts off while its own attachment modal is
+open and cannot know the shell's dialog; it is part of the trace notice's
+recorded deviation, never one more.
+
+#### Scenario: No shortcut of the viewer acts behind the refused notice
+- **WHEN** the refused notice is open, over a result and over the tree, and
+  the reader presses the viewer's keys: the shortcuts panel's, the
+  search's, the layout's, the panes', the tabs', the next and the previous
+  result's, the tree's
+- **THEN** a keydown counter on the document stays at zero, and the route,
+  the tab, the layout, the tree's current row and the shortcuts panel do
+  not move; with the shield removed, kept to Escape, or put on the document
+  with a plain stop of the propagation, the panel opens and the tab
+  changes (each red)
+
+#### Scenario: The notice's own keys work on every surface
+- **WHEN** the refused notice is open, over a result and over the tree, and
+  the reader presses Escape, or Enter or Space on the focused Close, or
+  Tab and Shift+Tab
+- **THEN** each of the first three closes the notice and opens nothing, the
+  focus back on the element the refused action was pressed on while that
+  element is on the page, and Tab reaches no element of the page; with the
+  shield removed Enter over the tree opens a result and leaves the notice
+  open (red), and with the shield preventing the default no key closes the
+  notice (red)
+
+#### Scenario: The standing notice keeps the keyboard until its exit ends
+- **WHEN** the standing notice is closed by Escape and, before its exit has
+  ended, the reader presses Escape again, or another tab's key
+- **THEN** the reader is still on the same result and tab; Enter on "Download
+  trace" starts the one download; with the shield lifted when the close
+  begins, or kept to the refused state, the reader is thrown out of the
+  result or onto another tab (each red)
+
+#### Scenario: The viewer's shortcuts return with the close
+- **WHEN** the reader presses the shortcuts panel's key before any notice,
+  and again after a notice has closed
+- **THEN** the panel opens both times; with the shield never lifted the
+  second press opens nothing (red)
+
+#### Scenario: The shell carries one shield
+- **WHEN** the served shell's and the export's notice script is read, and
+  the vendored files are searched for key listeners
+- **THEN** the script carries exactly one keydown listener, on the window,
+  in the capture phase, reading the dialog's open state and stopping the
+  immediate propagation, and the vendored files register no `keyup` and no
+  `keypress` listener by `addEventListener`; with the listener dropped,
+  doubled or moved to the document red, and at a re-vendor that hears
+  another key event the search reds
+
+### Requirement: The report's two panes state one run
+The report's overview pane SHALL take the run's facts (the name, the verdict,
+the start time, the duration, the totals, the environment and the executor)
+from the same read of the test run as the left pane's head, so the two panes
+never differ: not after a switch to another run, and not while a live run
+moves. On a switch the overview SHALL never show the previous run's facts under
+the new run's address; until the new run is read it shows its loading state.
+The trend SHALL be read again for the new run.
+
+The report SHALL state one time for a run, named for what it is: "started" and
+the run's start in both panes. A run without a start (no result carried a time)
+SHALL read "created" and the time the server registered it in both panes, never
+"started" and never "uploaded". Where that time differs from the start, the
+overview's time SHALL carry it in its title ("created …"); it is not printed as
+a second time.
+
+#### Scenario: Start and upload differ
+- **WHEN** a run started on Oct 21 is uploaded on Dec 3 and its report opens
+- **THEN** both panes read "started" with the Oct 21 time and no visible text
+  names Dec 3; printing the upload time in the overview reds the cell
+
+#### Scenario: A run without a start
+- **WHEN** the report of a run with no results opens
+- **THEN** both panes read "created" with the same time and neither says
+  "started" or "uploaded"
+
+#### Scenario: The switch to another run
+- **WHEN** the overview of a failed run is open and the reader opens a passed
+  run through a bar of the trend or through the run switcher
+- **THEN** the overview's name, verdict, start time and totals are the passed
+  run's, as in the left head; reading the run only when the overview mounts
+  reds the cell
+
+#### Scenario: A live run moves
+- **WHEN** the report of a live run without results is open on its overview and
+  a failed result arrives
+- **THEN** both panes change to "failed" without a reload, and the overview's
+  totals count the result
+
+### Requirement: The report's pager counts tests, never attempts
+The report's pager SHALL walk and count the tests the left pane lists, one per
+test case, each at the place of its last attempt in the active order. An
+earlier attempt SHALL have no place of its own: while one is open the pager
+reads its test's position, and Previous and Next step from there. The total
+SHALL be the number of tests under the active filter. When the page holds only
+a part of the run, the total without a filter SHALL be the run's own count of
+tests. With a filter the total SHALL be the exact number when every result the
+filter selects is loaded, and else the number loaded so far followed by "+"
+("4 / 312+"), which says at least that many.
+
+#### Scenario: A run with a retry
+- **WHEN** a run of 10 tests holds 11 attempts, its tests stand in one
+  ungrouped list, and the reader opens the rows one after the other
+- **THEN** the pager reads "1 / 10" to "10 / 10", each position equal to the
+  number printed on the row; walking the attempts reds the cell ("5 / 11" on
+  row 4)
+
+#### Scenario: An earlier attempt is open
+- **WHEN** the reader opens the earlier attempt of the test on row 3 from its
+  Retries tab
+- **THEN** the pager reads "3 / 10" and Next opens the test on row 4
+
+#### Scenario: More results than the page loads
+- **WHEN** a run holds 4,000 tests and the page has loaded 500 results
+- **THEN** without a filter the total reads 4,000, and under a filter whose
+  results are not all loaded it ends in "+"; printing the loaded number as the
+  total reds the cell
+
+### Requirement: The Metadata tab holds what describes the test
+The Metadata tab SHALL hold, whole and in this order, each part rendered only
+when it has content: Tags; Description; Labels; Links; Identity; Environment.
+No part SHALL be cut behind a show-more control, because nothing stands below
+that the reader came for.
+
+- Labels SHALL be ordered severity, owner, layer, then epic, feature, story,
+  then the suite levels, then the other names alphabetically. The label kinds
+  an operator hides SHALL stay hidden; tags SHALL appear under Tags alone. The
+  severity SHALL also stay in the header.
+- The description SHALL be the result's own when the document carries one;
+  otherwise the test case's, read when the tab is first shown and marked "From
+  the test case". A test case without a description SHALL render no part and
+  no error; a failed read SHALL say so in the part, with Retry.
+- Links SHALL carry the glyph of their type (issue, test case, other).
+- Identity SHALL show the full name with its copy control (the header keeps its
+  own), the suite path, and
+  the result, test case and test run IDs under the ID display law.
+
+The tag and label popups (filter, copy) SHALL work here as they did before.
+Every value SHALL wrap inside the pane at every width.
+
+#### Scenario: Everything is found again
+- **WHEN** a result with 5 tags, 14 visible labels, 3 links and a description
+  is opened on Metadata
+- **THEN** every tag, label and link and the whole description are on the tab
+  with no further activation, severity, owner and layer first among the labels
+
+#### Scenario: The test case's description stands in
+- **WHEN** the result's document carries no description and its test case has
+  one
+- **THEN** nothing is requested while the reader is on Results; on the first
+  visit of Metadata the description renders with "From the test case"
+
+#### Scenario: The description's read fails
+- **WHEN** the read of the test case's description answers 503
+- **THEN** the part names the failure with Retry, and the rest of the tab
+  stands; a 404 renders no part at all
+
+#### Scenario: A long full name on a phone
+- **WHEN** a result with a full name of 120 characters without a space is
+  opened on Metadata at 390
+- **THEN** the name wraps inside the pane, its copy control is reachable, and
+  the page does not scroll sideways
+
+#### Scenario: A description's fullscreen link
+- **WHEN** a URL carrying the description's fullscreen rung is opened
+- **THEN** the description opens fullscreen, and closing it leaves the reader
+  on Metadata
+
+### Requirement: The detail tab strip follows the tab keyboard pattern
+The detail's tab strip SHALL be the shared pane strip, one tab stop in all:
+Left and Right move to the previous and next enabled tab and open it, wrapping
+at the ends; Home and End go to the first and last enabled tab; a disabled tab
+SHALL be skipped. Each tab SHALL name the panel it controls and each panel its
+tab, with ids unique on a page that mounts two details. While the focus is in
+the strip the arrows SHALL NOT step to another test. A strip wider than the
+pane SHALL scroll inside itself, show that there is more, and keep the open tab
+in view; below 1024 it SHALL NOT widen the page.
+
+#### Scenario: Arrow keys skip a disabled tab
+- **WHEN** History is open, Matrix is disabled, Retries is not, and the reader
+  presses Right with the focus in the strip
+- **THEN** Retries opens and holds the focus, and the selected test is the same
+
+#### Scenario: One tab stop
+- **WHEN** the reader tabs forward from the open tab
+- **THEN** the focus leaves the strip for the panel
+
+#### Scenario: Two details on one page
+- **WHEN** the compare page shows two details side by side and the reader
+  presses End in the right one's strip
+- **THEN** only the right detail changes its tab, the URL's `tab` stays as it
+  came, and no id on the page is used twice
+
+#### Scenario: A linked tab on a phone
+- **WHEN** a URL naming the Attachments tab opens at 390
+- **THEN** the Attachments tab is inside the visible part of the strip and the
+  page does not scroll sideways
+
+### Requirement: The test case page puts results before metadata
+The test case page SHALL follow the detail's law: its first tab, Test runs,
+SHALL lead with the case's results, and its description and promoted labels
+SHALL stand in a tab named Metadata, second in the strip, addressed as
+`?tab=metadata`. Everything the description card does (edit, pin, reset to
+latest) SHALL work there. The other tabs SHALL keep their order.
+
+#### Scenario: The landing tab shows results first
+- **WHEN** a test case with a description and runs is opened
+- **THEN** Test runs is open, no description or label stands above the runs,
+  and Metadata is the second tab
+
+#### Scenario: The description is edited in its new place
+- **WHEN** a reader with the permission edits the description on Metadata
+- **THEN** the edit is saved and pinned as before, and the reader stays on
+  Metadata
 

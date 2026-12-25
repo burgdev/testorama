@@ -34,6 +34,8 @@ export interface UsageRetention {
   raw_failed_days: number
   result_grace_days: number
   testrun_days: number
+  /** the delete grace's rung (add-access-aware-retention): 0 = off */
+  access_grace_days: number
   large_size_mb?: number
   override: boolean
   rules: number

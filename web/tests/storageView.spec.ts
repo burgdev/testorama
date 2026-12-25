@@ -46,7 +46,8 @@ function view(over: Partial<UsageView> = {}): UsageView {
     quota: { bytes: 0, used: 400, pct: null, soft_pct: 0.8, over_soft: false, quota_unreachable: false },
     retention: {
       attachments_large_days: 7, attachments_days: 30, raw_passed_days: 14,
-      raw_failed_days: 180, result_grace_days: 30, testrun_days: 365, override: false, rules: 0,
+      raw_failed_days: 180, result_grace_days: 30, testrun_days: 365,
+      access_grace_days: 14, override: false, rules: 0,
     },
     projects: [
       {
@@ -55,7 +56,8 @@ function view(over: Partial<UsageView> = {}): UsageView {
         quota: null,
         retention: {
           attachments_large_days: 7, attachments_days: 5, raw_passed_days: 14,
-          raw_failed_days: 180, result_grace_days: 30, testrun_days: 365, override: true, rules: 1,
+          raw_failed_days: 180, result_grace_days: 30, testrun_days: 365,
+          access_grace_days: 7, override: true, rules: 1,
         },
         trend: [
           { day: '2026-11-01', blob_bytes: 300, db_bytes: 3800, result_rows: 5, attachment_count: 2, pinned_blob_bytes: 0 },
@@ -68,7 +70,8 @@ function view(over: Partial<UsageView> = {}): UsageView {
         quota: null,
         retention: {
           attachments_large_days: 7, attachments_days: 30, raw_passed_days: 14,
-          raw_failed_days: 180, result_grace_days: 30, testrun_days: 365, override: false, rules: 0,
+          raw_failed_days: 180, result_grace_days: 30, testrun_days: 365,
+          access_grace_days: 0, override: false, rules: 0,
         },
         trend: [],
       },
@@ -187,6 +190,22 @@ describe('StorageView', () => {
     expect(ladder).toContain('180d raw, failed')
     expect(ladder).toContain('30d result grace')
     expect(ladder).toContain('365d run rows')
+    // the access grace's rung (add-access-aware-retention): its day
+    // number beside its label, exactly the ladder's shape
+    expect(ladder).toContain('14d access grace')
+    expect(ladder).not.toMatch(/(^|· )d /)
+    w.unmount()
+  })
+
+  it("renders the access grace's 0 as the off value (never a bare rung)", async () => {
+    // The storage delta's scenario: 0 renders as the off value — the
+    // age-only ladder — never an empty-number rung.
+    apiMock.mockResolvedValue({ data: view({ retention: { ...view().retention!, access_grace_days: 0 } }) })
+    const w = mount(StorageView)
+    await flushPromises()
+    const ladder = w.find('.ladder dd').text()
+    expect(ladder).toContain('off access grace')
+    expect(ladder).not.toContain('0d access grace')
     expect(ladder).not.toMatch(/(^|· )d /)
     w.unmount()
   })

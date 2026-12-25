@@ -246,12 +246,23 @@ type Server struct {
 
 	// The detached ingests (openspec add-storage-backpressure, design
 	// section 3): an ACCEPTED batch outlives its request on a context tied
-	// to baseCtx under the batch budget; each is counted on ingestWG, and
-	// Close waits for them (at most ingestCloseWait) after the tus drain —
+	// to baseCtx under the batch budget; each is counted on ingestWG. Close
+	// first waits for them within its shutdown grace (ingestGrace), before it
+	// ends baseCtx, then again (at most ingestCloseWait) after the tus drain —
 	// a plane that writes to the database, like the tus pool.
-	ingestWG     sync.WaitGroup
+	ingestWG     ingestGroup
 	ingestBudget time.Duration // [ingest] batch_timeout
 	storageRetry time.Duration // the gate's inflight_wait, the Retry-After of a storage-slow answer
+
+	// The access recorder (openspec add-access-aware-retention, design
+	// §2.4): one per process, the in-memory touched set of the last reads
+	// (runs, blobs, packs) landed by its cadence flush and its close
+	// flush. THE FIFTH WRITING PLANE: Close waits for its final flush (at
+	// most accessFlushWait), the tus pool's and the ingests' precedent; a
+	// plane on the server's OWN lifecycle (baseCtx — no caller's context).
+	// The stamping call sites are a closed list (routes_* handlers); nil
+	// in hand-built test servers, and every stamp then lands nothing.
+	access *ops.AccessRecorder
 }
 
 // New builds the server and its routes. checker may be nil (disk cap off).
@@ -308,6 +319,16 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	// Close() stops them - the server owns its loops' lifetime, not the
 	// test harness's cleanup ordering.
 	s.baseCtx, s.stop = context.WithCancel(context.Background())
+	// THE ACCESS RECORDER (openspec add-access-aware-retention, design
+	// §2.4): one per process, its cadence loop a plane on the server's
+	// OWN lifecycle (baseCtx — no caller's context; Close ends it and
+	// waits, bounded, for the final flush — the fifth writing plane).
+	// The stamping call sites are the closed list of design §2.2 (the
+	// run-scoped GET family, the byte planes); everything else — the
+	// sweep's probes, the rebuild, the jobs, the health checks, the
+	// export/import planes, the computed path — never stamps.
+	s.access = ops.NewAccessRecorder(d, ops.AccessOptions{Log: slog.Default()})
+	s.access.Start(s.baseCtx)
 	if cfg.MetricsToken != "" {
 		s.scrapeDigest = auth.DigestToken(cfg.MetricsToken)
 	}
@@ -718,15 +739,67 @@ func (s *Server) Handler() http.Handler {
 	return s.securityHeaders(s.contentDomain(s.cors(s.errorsMiddleware(core))))
 }
 
+// ingestGroup counts the detached ingests in flight. Not a sync.WaitGroup:
+// a request still served after a late HTTP Shutdown may count its batch just
+// as the count reaches zero under Close's wait, and a WaitGroup reused before
+// that Wait returned panics.
+type ingestGroup struct {
+	mu   sync.Mutex
+	n    int
+	done chan struct{} // closed when n falls to zero; nil while n is zero
+}
+
+// noIngest is the answer of idle when nothing is in flight.
+var noIngest = func() chan struct{} {
+	c := make(chan struct{})
+	close(c)
+	return c
+}()
+
+// Add counts delta more (or fewer) batches in flight.
+func (g *ingestGroup) Add(delta int) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.n == 0 && delta > 0 {
+		g.done = make(chan struct{})
+	}
+	g.n += delta
+	switch {
+	case g.n < 0:
+		panic("server: negative ingest count")
+	case g.n == 0 && g.done != nil:
+		close(g.done)
+		g.done = nil
+	}
+}
+
+// Done counts one batch ended.
+func (g *ingestGroup) Done() { g.Add(-1) }
+
+// idle returns a channel closed once the count reaches zero: already closed
+// when nothing is in flight.
+func (g *ingestGroup) idle() <-chan struct{} {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.done == nil {
+		return noIngest
+	}
+	return g.done
+}
+
+// Wait returns once the count has reached zero.
+func (g *ingestGroup) Wait() { <-g.idle() }
+
 // pluginCloseWait bounds how long Server.Close waits, after the tus pool's
 // own tusCloseWait and the detached ingests' ingestCloseWait, for the
 // plugin plane to settle (WaitPluginTeardown: the last generation torn
 // down, every buffered lifecycle audit row written, every reported detector
 // describe booked) and for the analytics forward loop to return, BOTH under
-// ONE deadline: the worst case is tusCloseWait + ingestCloseWait +
-// pluginCloseWait, 5 s + 10 s + 10 s = 25 s. A healthy
-// Close is far below it (a hostless plane is three channel closes). A
-// var (not a const) so the wedged-close pin can run fast (the
+// ONE deadline: the worst case is ingestGrace + tusCloseWait +
+// ingestCloseWait + pluginCloseWait + accessFlushWait, 10 s + 5 s + 10 s +
+// 10 s + 2 s = 37 s. A healthy Close is far below it (a hostless plane is
+// three channel closes). A var (not a const) so the wedged-close pin can run
+// fast (the
 // tusCloseWait precedent).
 var pluginCloseWait = 10 * time.Second
 
@@ -734,9 +807,26 @@ var pluginCloseWait = 10 * time.Second
 // drain, for the detached ingests to end (add-storage-backpressure): a
 // cancelled batch returns at its next request — a wire attempt ends at
 // once on its context — so a healthy Close is far below it; the worst case
-// grows to tusCloseWait + ingestCloseWait + pluginCloseWait, 5 s + 10 s +
-// 10 s = 25 s. A var (not a const) so the wedged-close pin runs fast.
+// is ingestGrace + tusCloseWait + ingestCloseWait + pluginCloseWait +
+// accessFlushWait, 10 s + 5 s + 10 s + 10 s + 2 s = 37 s. A var (not a const)
+// so the wedged-close pin runs fast.
 var ingestCloseWait = 10 * time.Second
+
+// ingestGrace is the shutdown grace (openspec fix-batch-queued-small-1224):
+// how long Server.Close lets the detached ingests finish BEFORE it ends the
+// server's lifecycle, which cancels them. A batch is detached so that it
+// lands when its client has gone, and such a client may never re-send it. A
+// fixed bound, the HTTP Shutdown's own ten seconds; no setting. With nothing
+// in flight it costs nothing. A var so the pins run fast.
+var ingestGrace = 10 * time.Second
+
+// accessFlushWait bounds how long Server.Close waits for the access
+// recorder's final flush (add-access-aware-retention, design §2.4 — the
+// fifth writing plane, best-effort: a failure past the bound logs and
+// proceeds; the lost cadence is the stamp law's stated failure mode).
+// A var (not a const) so a wedged-close pin runs fast, the
+// ingestCloseWait precedent.
+var accessFlushWait = 2 * time.Second
 
 // lifecycleCtx derives a plane's lifecycle context from the caller's
 // (nil = Background) AND the server's own: whichever ends first ends the
@@ -765,10 +855,16 @@ func (s *Server) lifecycleCtx(caller context.Context) (ctx context.Context, rele
 // on the server's own lifecycle (Close), and a plane that takes a caller's
 // context (Options.JobsCtx, TriageCtx or TrackerCtx) ALSO ends with that
 // context, whichever comes first — no plane keeps a caller-owned lifetime
-// past Close. The planes: the live tailer, the tus completion pool and the
+// past Close. FIRST, while the lifecycle still runs, it waits up to
+// ingestGrace for the detached ingests in flight: a batch that ends inside
+// the grace ends as with no shutdown; one still running is cancelled with
+// the lifecycle, and one Warn line says the grace expired. The planes: the
+// live tailer, the tus completion pool and the
 // detached ingests (the accepted batches outliving their requests,
 // add-storage-backpressure; the server's lifecycle alone: they take no
-// caller's context); the plugin
+// caller's context), the access recorder's cadence loop
+// (add-access-aware-retention, the stamp flush's ticker; the server's
+// lifecycle alone too); the plugin
 // plane (its audit and generation drainers, its watchers, the attached
 // generation's host and processes) and the analytics forward loop (both
 // on JobsCtx); the jobs registry (with the remote-imports plane and the
@@ -777,8 +873,11 @@ func (s *Server) lifecycleCtx(caller context.Context) (ctx context.Context, rele
 // write to the database: the tus completion pool (at most tusCloseWait),
 // then the detached ingests (at most ingestCloseWait), then the plugin
 // plane's teardown and the analytics loop together (at most
-// pluginCloseWait, one deadline); past a bound it logs that the plane did
-// not settle and proceeds — the worst case 5 s + 10 s + 10 s, 25 s. The jobs registry, the triage consumer and
+// pluginCloseWait, one deadline), then the access recorder's final flush
+// (at most accessFlushWait, best-effort); past a bound it logs that the
+// plane did not settle and proceeds — the worst case, the grace included,
+// 10 s + 5 s + 10 s + 10 s + 2 s, 37 s. The jobs registry, the triage
+// consumer and
 // the tracker plane end at their next tick on the context Close derived
 // for them, and Close does not wait for them; it RELEASES every derived
 // lifecycle — the AfterFunc registration dropped, the child cancelled
@@ -791,6 +890,11 @@ func (s *Server) lifecycleCtx(caller context.Context) (ctx context.Context, rele
 // server that is never closed keeps its process-exit semantics.
 func (s *Server) Close() {
 	s.closeOnce.Do(func() {
+		// THE SHUTDOWN GRACE: every plane an ingest uses is still running.
+		if !waitUntil(s.ingestWG.idle(), time.Now().Add(ingestGrace)) {
+			s.log.Warn("ingest: the shutdown grace expired; cancelling the batches still in flight",
+				"waited", ingestGrace.String())
+		}
 		if s.stop != nil {
 			s.stop()
 		}
@@ -817,18 +921,13 @@ func (s *Server) Close() {
 					"waited", tusCloseWait.String())
 			}
 		}
-		// The detached ingests (add-storage-backpressure): each was
-		// cancelled by s.stop() above (its context derives from baseCtx
-		// through an AfterFunc) and ends at its next request; Close waits
-		// for the count, bounded, the tus pool's precedent — a detached
+		// The detached ingests (add-storage-backpressure): one that outlived
+		// the grace was cancelled by s.stop() above (its context derives from
+		// baseCtx through an AfterFunc) and ends at its next request; Close
+		// waits for the count, bounded, the tus pool's precedent — a detached
 		// batch still writing against the database the caller is about to
 		// close is the race the tus wait closed for its own plane.
-		ingests := make(chan struct{})
-		go func() {
-			s.ingestWG.Wait()
-			close(ingests)
-		}()
-		if !waitUntil(ingests, time.Now().Add(ingestCloseWait)) {
+		if !waitUntil(s.ingestWG.idle(), time.Now().Add(ingestCloseWait)) {
 			s.log.Warn("ingest: a detached batch did not settle at close; proceeding",
 				"waited", ingestCloseWait.String())
 		}
@@ -836,7 +935,7 @@ func (s *Server) Close() {
 		// forward loop were cancelled by s.stop() above (each derives its
 		// lifecycle from baseCtx through an AfterFunc), and their teardown
 		// runs concurrently with the tus drain; the WAITS are sequential,
-		// so the worst case is the sum (tusCloseWait + pluginCloseWait).
+		// so Close's worst case is their sum (stated on Close).
 		// Both wait under ONE bound, a deadline started here and read as the
 		// REMAINING time by each wait (a single-shot timer channel would be
 		// consumed by the first wait and hang the second on a wedged pair).
@@ -851,6 +950,20 @@ func (s *Server) Close() {
 		if ch := s.analyticsLoopDone(); ch != nil && !waitUntil(ch, deadline) {
 			s.log.Warn("analytics: forward loop did not settle at close; proceeding",
 				"waited", pluginCloseWait.String())
+		}
+		// THE ACCESS RECORDER's final flush (add-access-aware-retention,
+		// design §2.4): the fifth writing plane, best-effort under
+		// accessFlushWait — the stamps read within the last cadence land
+		// before the caller's next teardown step (the DB close); a failure
+		// past the bound logs and proceeds, the lost cadence the stamp
+		// law's stated failure mode. The cadence loop itself ended with
+		// baseCtx (s.stop above) — the flush's wait covers its exit too
+		// (one deadline, two waits, the plugin/analytics precedent), so
+		// the loop is gone once Close returns.
+		if s.access != nil {
+			fctx, fcancel := context.WithTimeout(context.Background(), accessFlushWait)
+			_ = s.access.Close(fctx)
+			fcancel()
 		}
 		// add-full-server-close R-F3: the three loops (jobs registry, triage
 		// consumer, tracker plane) hold no done channel to release their own

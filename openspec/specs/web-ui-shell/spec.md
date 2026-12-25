@@ -1324,7 +1324,10 @@ run's pass rate, whose hue is the latest run's verdict (status hues,
 never intent), with the pass-rate number centered; the ring's aria-label
 names the verdict so color is never the only signal. A project with no
 runs renders the empty ring and the honest "no runs yet" state. The
-list view (the projects table) keeps its columns unchanged.
+list view (the projects table) keeps its columns, their order and their
+data (a virtual project's number of runs, which the listing does not carry,
+reads the empty mark); the pass rate's column is headed "Latest pass rate". The words
+around every rate follow "A pass rate names the run it comes from".
 
 #### Scenario: No recent-run cards anywhere
 
@@ -2706,4 +2709,200 @@ SHALL patch the row's pinned state in place on the run's pin and unpin events
 #### Scenario: Cards carry no badge
 - **WHEN** the list's card view renders a pinned run
 - **THEN** the card shows no pinned chip (the card's own law: no exceptions family)
+
+### Requirement: The identity trigger shows only the name
+
+For a signed-in user the shell's identity trigger SHALL show the user's
+display name and nothing else: no initials, avatar, icon, email, login
+handle beside the name, role or organization. With an empty display name it
+SHALL show the login handle, and never the email or an id. The trigger's
+accessible name SHALL be the text it shows, and its `title` SHALL hold the
+whole name.
+
+The name SHALL stay on one line and be cut at its end with an ellipsis: at
+most 160px wide from 641 up; at 640 and below, where the trigger sits in the
+bottom bar's More sheet, at most the room its row leaves beside the theme
+toggle.
+
+The identity chip SHALL paint with the house's control style in all four of
+its states (signed in, API key, anonymous, signed out), the rules living with
+the component that renders the chip. On a coarse pointer the signed-in
+trigger's hit area SHALL be at least 44px tall. The content and the target of
+the other three states SHALL NOT change.
+
+#### Scenario: The trigger is the name
+
+- **WHEN** a user whose display name is "Ada Lovelace" is signed in, at 1440
+  or in the More sheet at 390, in either theme
+- **THEN** the trigger's whole text is "Ada Lovelace", it holds no icon, and
+  its accessible name is "Ada Lovelace"
+
+#### Scenario: No display name
+
+- **WHEN** the signed-in user has an empty display name, the login `ada` and
+  the email `ada.l@example.test`
+- **THEN** the trigger reads "ada"
+
+#### Scenario: A long name
+
+- **WHEN** the display name is wider than the room its trigger has, at 1440
+  and at 390
+- **THEN** the name stays on one line and ends in an ellipsis, no wider than
+  160px at 1440 and inside its row at 390, the page no wider than its
+  viewport, and the `title` holds the whole name
+
+#### Scenario: The house style reaches the chip
+
+- **WHEN** the chip renders signed in, with an API key, anonymous, or signed
+  out (the Sign in door, read while the first profile request is held)
+- **THEN** its computed border is 1px solid in the state's token colour and
+  its height 28px, never the browser's own button style
+
+### Requirement: The identity menu groups who, where to and sign out
+
+The signed-in trigger SHALL open one menu, in this order:
+
+1. A head that is not an item: the name in full, the email, and the roles
+   summary in sentence case. Without an email its line SHALL be absent.
+2. Preferences, then Settings. Settings SHALL be present only for a principal
+   with a settings write capability, and SHALL open the project the shell
+   acts on.
+3. A separator, then Sign out, last.
+
+The menu SHALL NOT repeat a control that has its own home in the shell: the
+theme toggle beside the trigger, the project select in the trail, the space
+selector in the rail. Sessions and access tokens SHALL stay in Preferences.
+
+The menu SHALL render through `ui/TorPopover` with `kind="menu"` and keep the
+popover keyboard contract at every tier. Its accessible name SHALL say who is
+signed in: "Signed in as", the name and, when there is one, the email. Opening
+it SHALL move focus to the first item; Down on the trigger SHALL open it at
+the first item and Up at the last. The Down and Up arrows SHALL walk the items,
+Home and End SHALL go to the first and the last, and Tab from an item SHALL
+close the menu and land on the control after the trigger. Escape SHALL close
+the menu alone and return focus to the trigger, also inside the More sheet.
+
+The menu SHALL be a dropdown at every width, at least 240px and at most the
+smaller of 320px and 90vw wide, inside the viewport at the 8px gutter. A long
+name or email SHALL wrap in the head. On a coarse pointer each item SHALL be
+at least 44px tall.
+
+#### Scenario: An administrator opens the menu
+
+- **WHEN** a signed-in administrator with an email opens the menu
+- **THEN** the head shows the name, the email and "Admin · all projects", the
+  items read Preferences, Settings, Sign out in that order, and one separator
+  stands before Sign out
+
+#### Scenario: A viewer opens the menu
+
+- **WHEN** a signed-in user without a settings write capability and without an
+  email opens the menu
+- **THEN** the items read Preferences, Sign out, the head has no email line,
+  and the menu's accessible name ends with the user's name
+
+#### Scenario: Escape inside the More sheet
+
+- **WHEN** the menu is open from the More sheet at 390 and the reader presses
+  Escape
+- **THEN** the menu closes, the sheet stays open and focus is on the trigger;
+  a second Escape closes the sheet
+
+#### Scenario: The keyboard walks the menu
+
+- **WHEN** a keyboard reader opens the menu at 1440 and presses Down, End,
+  Home and Tab
+- **THEN** focus moves to the second item, the last and the first, then the
+  menu closes with focus on the theme toggle
+
+#### Scenario: The trigger's arrows open the menu
+
+- **WHEN** focus is on the trigger, the menu is closed and the reader presses
+  Up
+- **THEN** the menu opens with focus on Sign out, and Home moves it to
+  Preferences
+
+#### Scenario: The menu on a phone
+
+- **WHEN** the menu opens at 390 with touch, with a long name and email, in
+  either theme
+- **THEN** its box lies inside the viewport at the 8px gutter, every item is
+  at least 44px tall, the name and the email are readable whole, the page is
+  no wider than its viewport, and an axe scan of the menu reports no serious
+  or critical violation
+
+### Requirement: A pass rate names the run it comes from
+A pass rate written as a sentence on the projects overview or a space's page SHALL
+say that it is the latest run's and how many tests that run holds, in one form
+built by one helper: "Latest run 100% (4 tests)", one test reading
+"(1 test)". Three places name the latest run in their own way and carry no
+number of tests: the ring (its accessible name, and the sentence below it), the
+table's cell (its column's head) and the curve's link (its accessible name). The
+project card's foot SHALL read that sentence, then the project's number of
+runs, then its last activity; it breaks between facts and is never cut. The
+phone row SHALL carry the sentence as its figure. A space's member row SHALL
+carry the sentence among its facts; the space's own line SHALL sum its members'
+latest runs and say so: "Latest runs 100% (10 tests)"; while a member's latest
+run is unread or its read failed, that line SHALL state no rate. A latest run without
+results SHALL read "Latest run has no results", never a rate.
+
+Both pages SHALL say that a project has no runs only when it has none: a real
+project's own count of runs is zero, or the read of a virtual project's runs has
+answered with none. The project listing carries no count for a virtual project
+(the wire reads 0): the page SHALL print no number of runs for it and SHALL
+never take that 0 for "no runs". While a project's latest run is unread, or its
+read failed, the page SHALL show the number of runs it knows and make no
+statement about the latest one: no rate, no verdict word, no "no runs", and the
+ring's accessible name says the latest run is not loaded. A real project that
+counts runs and whose read answers with none (its runs are hidden) SHALL read
+the same way, the ring's accessible name saying "no visible run". A space's
+roll-up by verdict SHALL count such projects in no row. Where the curve would
+stand, a project without runs reads "no runs yet", one whose runs were read and
+hold no results reads "no results yet", and one whose latest run is unread reads
+nothing.
+
+#### Scenario: The card of a project whose newest run is small
+- **WHEN** a project has 18 runs, most of them failed, and its newest run
+  passed 4 of 4 tests
+- **THEN** the card's foot reads "Latest run 100% (4 tests)" and "18 runs", the
+  ring keeps its 100; a foot reading "100% pass" reds the cell
+
+#### Scenario: The phone row and the space's page
+- **WHEN** the same project renders at 390 and in its space
+- **THEN** both rows read "Latest run 100% (4 tests)", nothing scrolls
+  sideways at 390, and the space's line reads "Latest runs", the rate and the
+  summed tests; dropping the label on either page reds its cell
+
+#### Scenario: The latest run is not read yet
+- **WHEN** the project list has answered, a project counts 19 runs, and the
+  read of its newest run is held back or fails
+- **THEN** its card and its space row show "19 runs" (the space's page "19 test
+  runs"), no text on either page says "no runs" or "unknown" for it, and the
+  roll-up's "no runs" reads 0; deriving "no runs" from the missing answer reds
+  the cell
+
+#### Scenario: A project without runs
+- **WHEN** a real project's count of runs is zero, or a virtual project's runs
+  were read and there are none
+- **THEN** its card and its space row read "no runs yet", with no rate and no
+  verdict word
+
+#### Scenario: A virtual project with runs
+- **WHEN** a virtual project, whose listing row reads 0 test runs, answers a
+  newest run that passed 9 of 10 tests
+- **THEN** its card, its phone row and its space row read "Latest run 90% (10
+  tests)", the ring reads 90, and neither "no runs" nor "0 runs" stands on the
+  page; taking the listing's 0 for "no runs" reds the cell
+
+### Requirement: A live test run's card states its verdict
+The test run card SHALL show the verdict the server answers for the run, live
+or finished, exactly as the table's row does: a live run with a failing result
+reads "failed" beside its "live" mark. A run for which the server answers no
+verdict SHALL read "unknown" in both views.
+
+#### Scenario: A failing live run in both views
+- **WHEN** a live run holds a failed result and Test runs is shown as cards,
+  then as the table
+- **THEN** both read "failed" and both carry the live mark; replacing a live
+  run's verdict with "unknown" reds the cell
 

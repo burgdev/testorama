@@ -7,8 +7,13 @@
  * fades — extracted from TestRunReportView so the run report, the
  * case detail (and every future split surface) wear the SAME strip.
  * The LAW lives here once: the strip never re-invents per view.
+ *
+ * improve-test-view-results-first R12 (the test detail mounts it too):
+ * a disabled tab the keys skip, its reason in the title; ids per
+ * instance (two details stand on the compare page); each tab names its
+ * panel; the open tab is scrolled into the strip's visible part.
  */
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Counter } from '@allurereport/web-components/core'
 import { useScrollFades } from '@/composables/useScrollFades'
@@ -31,12 +36,57 @@ const props = defineProps<{
   /** id/testid prefix: `<prefix>-<key>` names both (the report keeps
    *  its pinned pane-tab-* ids, the case detail its case-tab-*) */
   idPrefix: string
+  /** the instance's own id part, for a page that mounts two strips:
+   *  it prefixes the element ids and leaves the test ids alone */
+  uid?: string
+  /** the panels' id prefix: with it every tab names its panel as
+   *  `[<uid>-]<panelPrefix>-<key>` (aria-controls) */
+  panelPrefix?: string
 }>()
 
 const emit = defineEmits<{ (e: 'update:modelValue', key: string): void }>()
 
 const stripEl = ref<HTMLElement | null>(null)
 const fade = useScrollFades(stripEl)
+
+const scoped = (name: string) => (props.uid ? `${props.uid}-${name}` : name)
+const tabId = (key: string) => scoped(`${props.idPrefix}-${key}`)
+const panelId = (key: string) =>
+  props.panelPrefix ? scoped(`${props.panelPrefix}-${key}`) : undefined
+const tabEl = (key: string) =>
+  stripEl.value?.querySelector<HTMLButtonElement>(`[data-testid="${props.idPrefix}-${key}"]`)
+
+/** the fade mask's width: the open tab stands clear of it */
+const FADE_PX = 24
+
+/** bring the open tab inside the visible part of a strip wider than
+ *  its pane. The strip alone moves: scrollIntoView would move every
+ *  scrolling ancestor too, and a tab switch never moves the page */
+function reveal() {
+  const strip = stripEl.value
+  const tab = tabEl(props.modelValue)
+  if (!strip || !tab || strip.scrollWidth <= strip.clientWidth) return
+  const box = strip.getBoundingClientRect()
+  const at = tab.getBoundingClientRect()
+  const past = at.left < box.left + FADE_PX
+    ? at.left - box.left - FADE_PX
+    : Math.max(0, at.right - box.right + FADE_PX)
+  if (past !== 0) strip.scrollBy?.({ left: past, behavior: 'instant' })
+}
+
+// a count that lands widens its tab, so the sizes are watched too
+let resizes: ResizeObserver | undefined
+onMounted(() => {
+  if (typeof ResizeObserver !== 'undefined' && stripEl.value) {
+    resizes = new ResizeObserver(reveal)
+    resizes.observe(stripEl.value)
+    for (const child of stripEl.value.children) resizes.observe(child)
+  }
+  reveal()
+})
+onBeforeUnmount(() => resizes?.disconnect())
+const shape = computed(() => props.tabs.map((t) => t.key).join(' '))
+watch([() => props.modelValue, shape], reveal, { flush: 'post' })
 
 function pick(key: string) {
   if (key !== props.modelValue) emit('update:modelValue', key)
@@ -52,29 +102,37 @@ const LANE_GLYPH = {
   suggestions: DEFECT_STATE_GLYPH.queue.icon,
 } as const
 
+/** the next enabled tab from `from` in direction `dir`, wrapping */
+function enabledFrom(from: number, dir: 1 | -1): number {
+  const n = props.tabs.length
+  for (let step = 1; step <= n; step++) {
+    const i = (((from + dir * step) % n) + n) % n
+    if (!props.tabs[i]!.disabled) return i
+  }
+  return from
+}
+
 /** WAI-ARIA tab keys: ←/→ roam, Home/End jump — selection follows
- *  focus (automatic activation); the focused tab regains focus */
+ *  focus (automatic activation); the focused tab regains focus; a
+ *  disabled tab is skipped */
 function onKeydown(e: KeyboardEvent) {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
   e.preventDefault()
   const idx = props.tabs.findIndex((t) => t.key === props.modelValue)
-  const move = (n: number) => (n + props.tabs.length) % props.tabs.length
   const next =
     e.key === 'ArrowLeft'
-      ? move(idx - 1)
+      ? enabledFrom(idx, -1)
       : e.key === 'ArrowRight'
-        ? move(idx + 1)
+        ? enabledFrom(idx, 1)
         : e.key === 'Home'
-          ? 0
-          : props.tabs.length - 1
+          ? enabledFrom(-1, 1)
+          : enabledFrom(props.tabs.length, -1)
   if (next === idx) return
   const key = props.tabs[next]!.key
   pick(key)
   // focus the TARGET key, not modelValue: a derived tab (router query)
   // follows asynchronously, so a read at nextTick could name the OLD tab
-  void nextTick(() =>
-    stripEl.value?.querySelector<HTMLButtonElement>(`#${props.idPrefix}-${key}`)?.focus(),
-  )
+  void nextTick(() => tabEl(key)?.focus())
 }
 </script>
 
@@ -89,13 +147,18 @@ function onKeydown(e: KeyboardEvent) {
   >
     <button
       v-for="t in tabs"
-      :id="`${idPrefix}-${t.key}`"
+      :id="tabId(t.key)"
       :key="t.key"
       type="button"
       class="rp-pane-tab tor-ring-inset"
       role="tab"
       :aria-selected="t.key === modelValue"
       :tabindex="t.key === modelValue ? 0 : -1"
+      :aria-controls="panelId(t.key)"
+      :disabled="t.disabled || undefined"
+      :aria-disabled="t.disabled || undefined"
+      :data-empty="t.disabled || undefined"
+      :title="t.title"
       :data-testid="`${idPrefix}-${t.key}`"
       @click="pick(t.key)"
     >
@@ -230,6 +293,13 @@ function onKeydown(e: KeyboardEvent) {
   color: var(--color-intent-primary-text);
   border-bottom-color: var(--color-intent-primary-bg);
 }
+/* a tab without content: dimmed, no pointer */
+.rp-pane-tab:disabled {
+  color: var(--color-text-muted);
+  opacity: 0.55;
+  cursor: default;
+  border-bottom-color: transparent;
+}
 /* the tab icon: quiet, never the selected accent (the label carries
  * state — the detail-strip law) */
 .rp-pane-tab-icon :deep(.preact-island),
@@ -240,6 +310,9 @@ function onKeydown(e: KeyboardEvent) {
 }
 .rp-pane-tab[aria-selected='true'] .rp-pane-tab-icon {
   color: var(--color-text-secondary); /* the icon stays quiet when selected */
+}
+.rp-pane-tab:disabled .rp-pane-tab-icon {
+  color: var(--color-text-muted);
 }
 .rp-pane-tab-label {
   min-width: 0;
@@ -280,6 +353,14 @@ function onKeydown(e: KeyboardEvent) {
 }
 .rp-tab-lane-glyph {
   flex: none;
+}
+/* the 44px touch floor where a tap lands: the strip is a scroll
+ * container, so it clips the 1px by which a tab overlaps the rule
+ * below it — the tab stands 1px taller than the floor */
+@media (pointer: coarse) {
+  .rp-pane-tabs .rp-pane-tab {
+    min-height: 45px;
+  }
 }
 /* the compact tier's tighter tap rhythm (the report's ≤640 block,
  * carried with the component so every surface gets it) */

@@ -1084,7 +1084,10 @@ L28's licensed sites). Each SHALL be listed in `ANATOMY_EXEMPT`, in
 reason, never silently. The dashboards shell's `''` child
 (`DashboardsLanding.vue`, route `dashboards`) is NOT a resolver and
 SHALL be on the anatomy: it replaces onto the board only when the
-project has one, and with none it is the zero-row List, which lane C
+project has one; with none and with test runs in the project it is the
+read-only default board under `TorPageHeader` (web-ui-dashboards, "A
+project with test runs and no board opens on a read-only default
+board"), and with neither it is the zero-row List, which lane C
 SHALL migrate (`TorPageHeader` with the title and the count "0
 dashboards", the template picker as the body: design 9).
 
@@ -1097,7 +1100,7 @@ dashboards", the template picker as the body: design 9).
 
 #### Scenario: The zero-board landing is a page
 
-- **WHEN** a project has no board and route `dashboards` renders
+- **WHEN** a project has no board and no test run and route `dashboards` renders
   after lane C
 - **THEN** the page shows `TorPageHeader` ("Dashboards", "0
 dashboards"), the template picker as the body under one

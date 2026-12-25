@@ -100,23 +100,39 @@ function embeddedEnd(which: 'first' | 'last'): EndRow | null {
 const firstRow = ref<EndRow | null>(null)
 const lastRow = ref<EndRow | null>(null)
 
-async function fetchEnd(order: 'asc' | 'desc'): Promise<EndRow | null> {
+/** THE TAB'S OWN LOADING FACT (openspec fix-false-facts R7): the defect
+ *  whose two end reads have answered. Until they have, once, for the open
+ *  defect, neither section may say there is none; the timeline is another
+ *  read and decides neither. A later read of the same defect raises
+ *  nothing: what stands stays until it answers. */
+const answeredFor = ref('')
+const defectKey = computed(() => `${props.project}/${props.defect.id}`)
+const endsLoading = computed(() => answeredFor.value !== defectKey.value)
+/** an end whose read failed with nothing to fall back on */
+const firstLost = ref(false)
+const lastLost = ref(false)
+
+async function fetchEnd(order: 'asc' | 'desc'): Promise<{ row: EndRow | null; lost: boolean }> {
   try {
     const res = await api<{ data: DefectOccurrenceView[] }>(
       `/api/v1/projects/${props.project}/defects/${props.defect.id}/occurrences`,
       { params: { order, limit: 1 } },
     )
     const r = res.data[0]
-    if (!r) return null
+    if (!r) return { row: null, lost: false }
     return {
-      resultId: r.resultId,
-      testrunId: r.testrunId,
-      caseName: r.caseName,
-      runTitle: r.runTitle,
-      createdAt: r.createdAt,
+      row: {
+        resultId: r.resultId,
+        testrunId: r.testrunId,
+        caseName: r.caseName,
+        runTitle: r.runTitle,
+        createdAt: r.createdAt,
+      },
+      lost: false,
     }
   } catch {
-    return embeddedEnd(order === 'asc' ? 'first' : 'last')
+    const row = embeddedEnd(order === 'asc' ? 'first' : 'last')
+    return { row, lost: !row }
   }
 }
 
@@ -124,26 +140,46 @@ async function fetchEnd(order: 'asc' | 'desc'): Promise<EndRow | null> {
 
 const failureDoc = ref<ResultDetail | null>(null)
 const failureLoading = ref(false)
+/** the result whose document read has answered */
+let docFor = ''
 
 const latest = computed(() => lastRow.value ?? embeddedEnd('last'))
 
 // --- one guarded refresh for the whole tab -------------------------------------
 
 let seq = 0
+/** the defect whose rows stand on screen */
+let shownFor = ''
 async function loadOverview() {
   const mySeq = ++seq
   const d = props.defect
+  const key = defectKey.value
+  if (key !== shownFor) {
+    // another defect: the previous one's occurrences leave at once
+    shownFor = key
+    answeredFor.value = ''
+    firstRow.value = null
+    lastRow.value = null
+    failureDoc.value = null
+    failureLoading.value = false
+    docFor = ''
+  }
   const [first, last] = await Promise.all([fetchEnd('asc'), fetchEnd('desc')])
   if (mySeq !== seq || props.defect.id !== d.id) return
-  firstRow.value = first
-  lastRow.value = last
+  firstRow.value = first.row
+  lastRow.value = last.row
+  firstLost.value = first.lost
+  lastLost.value = last.lost
+  answeredFor.value = key
   // the latest failure's document rides the enriched last row
-  const target = last ?? embeddedEnd('last')
+  const target = last.row ?? embeddedEnd('last')
   if (!target) {
     failureDoc.value = null
+    failureLoading.value = false
     return
   }
-  failureLoading.value = true
+  // a re-read of the same result leaves the document standing
+  failureLoading.value = docFor !== target.resultId
   try {
     const doc = await fetchResultDoc(props.project, target.testrunId, target.resultId)
     if (mySeq !== seq || props.defect.id !== d.id) return
@@ -151,7 +187,10 @@ async function loadOverview() {
   } catch {
     if (mySeq === seq) failureDoc.value = null
   } finally {
-    if (mySeq === seq) failureLoading.value = false
+    if (mySeq === seq) {
+      docFor = target.resultId
+      failureLoading.value = false
+    }
   }
 }
 
@@ -374,7 +413,7 @@ const mutesSummary = computed(() => {
       data-testid="overview-latest-failure"
     >
       <p
-        v-if="failureLoading"
+        v-if="endsLoading || failureLoading"
         class="ov-note"
       >
         loading the latest failure…
@@ -383,7 +422,7 @@ const mutesSummary = computed(() => {
         v-else-if="!latest"
         class="ov-note"
       >
-        No retained failure for this defect.
+        {{ lastLost ? 'The occurrences could not be loaded.' : 'No retained failure for this defect.' }}
       </p>
       <template v-else-if="failureDoc || defect.message">
         <p
@@ -482,66 +521,80 @@ const mutesSummary = computed(() => {
            stands OUTSIDE the dl (a p inside a dl is invalid HTML, and
            inside the grid it landed in the 140px label column and
            wrapped onto three lines: the UI review's P1-2) -->
-      <dl class="ov-ends">
-        <template v-if="created">
-          <dt>Created from</dt>
-          <dd>
-            <router-link
-              class="ov-link ov-case"
-              :to="created.caseLink"
-              :title="`open this exact result (${created.row.resultId})`"
-            >{{ created.row.caseName || shortId('result', created.row.resultId) }}</router-link>
-            <span> in </span>
-            <router-link
-              class="ov-link ov-mono tor-hit"
-              :to="created.runLink"
-              :title="`open the test run (${created.row.testrunId})`"
-            >{{ created.short }}</router-link>
-            <span
-              v-if="created.row.runTitle"
-              class="ov-meta"
-            > · {{ created.row.runTitle }}</span>
-            <span
-              v-else-if="created.tail"
-              class="ov-meta"
-            > · {{ created.tail }}</span>
-            <span
-              class="ov-meta"
-              :title="created.at"
-            > · {{ created.when }}</span>
-          </dd>
-        </template>
-        <template v-if="lastFound">
-          <dt>Last found</dt>
-          <dd>
-            <router-link
-              class="ov-link ov-case"
-              :to="lastFound.caseLink"
-              :title="`open this exact result (${lastFound.row.resultId})`"
-            >{{ lastFound.row.caseName || shortId('result', lastFound.row.resultId) }}</router-link>
-            <span> in </span>
-            <router-link
-              class="ov-link ov-mono tor-hit"
-              :to="lastFound.runLink"
-              :title="`open the test run (${lastFound.row.testrunId})`"
-            >{{ lastFound.short }}</router-link>
-            <span
-              v-if="lastFound.row.runTitle"
-              class="ov-meta"
-            > · {{ lastFound.row.runTitle }}</span>
-            <span
-              class="ov-meta"
-              :title="lastFound.at"
-            > · {{ lastFound.when }}</span>
-          </dd>
-        </template>
-      </dl>
       <p
-        v-if="!created && !lastFound"
+        v-if="endsLoading"
         class="ov-note"
       >
-        No retained occurrences for this defect.
+        loading the occurrences…
       </p>
+      <template v-else>
+        <dl class="ov-ends">
+          <template v-if="created">
+            <dt>Created from</dt>
+            <dd>
+              <router-link
+                class="ov-link ov-case"
+                :to="created.caseLink"
+                :title="`open this exact result (${created.row.resultId})`"
+              >{{ created.row.caseName || shortId('result', created.row.resultId) }}</router-link>
+              <span> in </span>
+              <router-link
+                class="ov-link ov-mono tor-hit"
+                :to="created.runLink"
+                :title="`open the test run (${created.row.testrunId})`"
+              >{{ created.short }}</router-link>
+              <span
+                v-if="created.row.runTitle"
+                class="ov-meta"
+              > · {{ created.row.runTitle }}</span>
+              <span
+                v-else-if="created.tail"
+                class="ov-meta"
+              > · {{ created.tail }}</span>
+              <span
+                class="ov-meta"
+                :title="created.at"
+              > · {{ created.when }}</span>
+            </dd>
+          </template>
+          <template v-if="lastFound">
+            <dt>Last found</dt>
+            <dd>
+              <router-link
+                class="ov-link ov-case"
+                :to="lastFound.caseLink"
+                :title="`open this exact result (${lastFound.row.resultId})`"
+              >{{ lastFound.row.caseName || shortId('result', lastFound.row.resultId) }}</router-link>
+              <span> in </span>
+              <router-link
+                class="ov-link ov-mono tor-hit"
+                :to="lastFound.runLink"
+                :title="`open the test run (${lastFound.row.testrunId})`"
+              >{{ lastFound.short }}</router-link>
+              <span
+                v-if="lastFound.row.runTitle"
+                class="ov-meta"
+              > · {{ lastFound.row.runTitle }}</span>
+              <span
+                class="ov-meta"
+                :title="lastFound.at"
+              > · {{ lastFound.when }}</span>
+            </dd>
+          </template>
+        </dl>
+        <p
+          v-if="firstLost || lastLost"
+          class="ov-note"
+        >
+          The occurrences could not be loaded.
+        </p>
+        <p
+          v-else-if="!created && !lastFound"
+          class="ov-note"
+        >
+          No retained occurrences for this defect.
+        </p>
+      </template>
     </TorSection>
 
     <!-- the Closes-when sentence (A5) + the Edit popover -->

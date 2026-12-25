@@ -206,6 +206,9 @@ func (s *Server) handleRunArtifactList(w http.ResponseWriter, r *http.Request) {
 	if !s.viewerRunVisible(w, r, r.PathValue("project"), r.PathValue("testRun")) {
 		return
 	}
+	// THE ACCESS STAMP (add-access-aware-retention): the globals section
+	// read resolved the run.
+	s.stampRun(r.PathValue("testRun"))
 	sec, aerr := s.svc.RunGlobals(r.Context(), s.org(r), r.PathValue("project"), r.PathValue("testRun"), 0)
 	if aerr != nil {
 		s.writeErr(w, aerr)
@@ -224,6 +227,10 @@ func (s *Server) handleRunArtifactBody(w http.ResponseWriter, r *http.Request) {
 	if !s.viewerRunVisible(w, r, r.PathValue("project"), r.PathValue("testRun")) {
 		return
 	}
+	// THE ACCESS STAMP (add-access-aware-retention): the body read
+	// resolved the run (a 404 below is the artifact's miss — the object
+	// stamps nothing, the run read happened).
+	s.stampRun(r.PathValue("testRun"))
 	body, contentType, name, hash, inline, aerr := s.svc.RunArtifactBody(r.Context(),
 		s.org(r), r.PathValue("project"), r.PathValue("testRun"), r.PathValue("id"))
 	if aerr != nil {
@@ -231,6 +238,18 @@ func (s *Server) handleRunArtifactBody(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = body.Close() }()
+	if !inline {
+		// The object's stamp (a byte plane — design §2.2): the ref read
+		// off the row the handler just had the service resolve, one
+		// primary-key READ (the no-write-per-read law holds — a read,
+		// never a write); text kinds serve no object and stamp none.
+		var ref string
+		if rerr := s.db.Read.QueryRowContext(r.Context(), s.db.Rebind(
+			`SELECT ref FROM run_artifacts WHERE id = ? AND deleted_at IS NULL`),
+			r.PathValue("id")).Scan(&ref); rerr == nil {
+			s.stampRef(ref)
+		}
+	}
 
 	if inline {
 		// Text kinds: the stored (capped) body verbatim — ALWAYS

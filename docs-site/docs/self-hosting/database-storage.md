@@ -131,10 +131,10 @@ server bounds and waits instead:
   `[ingest] batch_timeout` (`TESTORAMA_INGEST_BATCH_TIMEOUT`, default
   `10m`, minimum `1s`, validated under the heartbeat timeout): the CLI's
   own timeout cancels nothing it accepted, and the re-send converges
-  (every file answers `noop`). A server shutdown cancels the batch and
-  answers a client still connected `503 shutting-down` with
-  `Retry-After` — a Warn line, never an internal error; the re-send
-  converges the same way.
+  (every file answers `noop`). A server shutdown gives the batch ten
+  seconds to finish; one still running then is cancelled, a client still
+  connected is answered `503 shutting-down` with `Retry-After` — a Warn
+  line, never an internal error — and the re-send converges the same way.
 
 The series to watch (all behind the series cap):
 `testorama_storage_s3_requests_total{method, outcome}` (a rising
@@ -153,7 +153,7 @@ The safe backup of a running single-box install is stop, copy, start,
 SQLite with WAL needs a quiet moment for a consistent file copy:
 
 ```console
-$ docker stop testorama
+$ docker stop -t 60 testorama
 $ docker run --rm -v testorama-data:/data -v "$PWD":/backup \
     alpine:3 tar czf /backup/testorama-data.tgz -C /data .
 $ docker start testorama
@@ -161,11 +161,15 @@ $ docker start testorama
 
 A stop is clean and bounded — the HTTP listener shuts down first (10 s
 at most), then the telemetry flush (2 s at most, when OpenTelemetry
-is on), then the server's planes (the tus upload pool, the plugin host
-and the analytics loop) close against the still-open database (15 s at
-most, each bound logged when crossed), and only then the database
-itself — so give `docker stop` the worst case (`-t 30` for the 27 s
-it can take), not its 10 s default.
+is on), then the server: the batches it accepted get a grace of 10 s to
+finish, and its planes (the tus upload pool, the accepted batches still
+running, the plugin host and the analytics loop) close against the
+still-open database, then the last read times are written to it (37 s at
+most with the grace, each bound logged when crossed), and only then the
+database itself — so give `docker stop` the worst case (`-t 60` for the
+49 s it can take), not its 10 s default. A
+supervisor that kills sooner cuts a batch in flight off as a crash would:
+nothing of it is indexed, and the re-send converges.
 
 Restore is the mirror image: empty volume (chowned to 65532), untar
 the archive into `/data`, start the container. Storage being the
@@ -217,6 +221,18 @@ and per-project overrides may only shorten a tier, never extend it.
 | Raw of failed/broken results | 180 d | `…_RAW_FAILED_DAYS` |
 | Result rows | raw TTL + 30 d | `…_RESULT_GRACE_DAYS` |
 | Testrun rows | 365 d | `…_TESTRUN_DAYS` |
+| Access grace (a hold, not a tier) | 14 d (`0` = off) | `…_ACCESS_GRACE_DAYS` |
+
+The **access grace** holds every tier: a layer is deleted only when
+its age is past the tier's TTL *and* the run's effective last access
+(the newest read of the run itself, its blobs or its packs — every
+report view, artifact download and attachment read counts) is older
+than the grace, so recently read data survives its TTL; `0` restores
+the age-only ladder. Do not front the server with a shared cache or
+CDN that strips `private` or holds a data file longer than the access
+grace — such a cache would serve readers without the requests entering
+the server, and the stamps would go cold while the data stays hot to
+its readers.
 
 - **Pin a run** to exempt it from the sweep and quota tiers: through
   the API at `POST /api/v1/projects/{p}/testruns/{id}/pin`, from the

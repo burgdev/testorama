@@ -152,6 +152,7 @@ async function mountDetail(
   props: Record<string, unknown> = {},
   stubs: Record<string, boolean | { template: string }> = {},
   path = '/projects/demo/testruns/l1',
+  attachTo?: Element,
 ) {
   const { createRouter, createMemoryHistory } = await import('vue-router')
   const { routes } = await import('@/router/routes')
@@ -166,8 +167,20 @@ async function mountDetail(
   const w = mount(ComposedResultDetail, {
     props: { project: 'demo', testrunId: 'l1', result, ...props },
     global: { plugins: [pinia, router], stubs },
+    ...(attachTo ? { attachTo } : {}),
   })
   await flushPromises()
+  return w
+}
+
+/** what describes the test stands on the Metadata tab: mount, open it */
+async function openTabOf(w: Awaited<ReturnType<typeof mountDetail>>, key: string) {
+  await w.find(`[data-testid="detail-tab-${key}"]`).trigger('click')
+  await flushPromises()
+}
+async function mountMetadata(...args: Parameters<typeof mountDetail>) {
+  const w = await mountDetail(...args)
+  await openTabOf(w, 'metadata')
   return w
 }
 
@@ -252,30 +265,22 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('v3 item 1: the meta sections return INLINE — Parameters/Labels/Links/Environment render in the Summary body (the default tab), never as tabs', async () => {
+  it('what describes the test stands on Metadata, the parameters on Results; the v2 meta tabs stay gone', async () => {
     const w = await mountDetail()
-    // the DEFAULT tab is Summary — and the meta sections ride IN it now
-    expect(w.find('[data-testid="detail-panel-summary"]').exists()).toBe(true)
-    expect(w.find('[data-testid="composed-properties"]').exists()).toBe(true)
-    expect(w.find('[data-testid="composed-parameters"]').exists()).toBe(true)
-    // v2's meta tabs are GONE from the strip
-    for (const gone of ['parameters', 'links', 'labels', 'environment']) {
+    // the DEFAULT tab is Results: the parameters ride in it
+    const results = w.find('[data-testid="detail-panel-results"]')
+    expect(results.find('[data-testid="composed-parameters"]').exists()).toBe(true)
+    expect(results.find('[data-testid="composed-properties"]').exists()).toBe(false)
+    for (const gone of ['summary', 'parameters', 'links', 'labels', 'environment']) {
       expect(w.find(`[data-testid="detail-tab-${gone}"]`).exists()).toBe(false)
     }
-    // the Labels section carries the metadata grid
-    const props = w.find('[data-testid="composed-properties"]')
-    const text = props.text()
-    expect(text).toContain('epic')
-    expect(text).toContain('Demo')
-    // severity + tag are PROMOTED out of the metadata list (slice 4 /
-    // awesome parity): severity renders in the header, tags as chips
-    expect(text).not.toContain('severity')
-    expect(text).not.toContain('critical')
-    expect(text).toContain('suite')
-    expect(text).toContain('test_demo')
+    await openTabOf(w, 'metadata')
+    // the Labels section carries the metadata grid; the severity is one
+    // of its labels (and stays in the header)
+    const text = w.find('[data-testid="detail-panel-metadata"] [data-testid="composed-properties"]').text()
+    for (const word of ['epic', 'Demo', 'severity', 'critical', 'suite', 'test_demo']) expect(text).toContain(word)
     // the Parameters section carries its own key-value grid
     const params = w.find('[data-testid="composed-parameters"]')
-    expect(params.exists()).toBe(true)
     expect(params.text()).toContain('browser')
     expect(params.text()).toContain('chromium')
     w.unmount()
@@ -320,7 +325,7 @@ describe('ComposedResultDetail — composed sections', () => {
       if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
       return { data: {} }
     })
-    const w = await mountDetail()
+    const w = await mountMetadata()
     expect(w.find('[data-testid="composed-parameters"]').exists()).toBe(false)
     expect(w.find('[data-testid="composed-links"]').exists()).toBe(false)
     expect(w.find('[data-testid="composed-environment"]').exists()).toBe(false)
@@ -330,7 +335,7 @@ describe('ComposedResultDetail — composed sections', () => {
   })
 
   it('links: http(s) become anchors, javascript: stays inert text (the Links section, v3 item 1)', async () => {
-    const w = await mountDetail()
+    const w = await mountMetadata()
     const links = w.find('[data-testid="composed-links"]')
     expect(links.exists()).toBe(true)
     const anchors = links.findAll('a').filter((a) => a.attributes('href')?.startsWith('https://'))
@@ -342,7 +347,7 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('v3 item 1: the Links section shows-more over 8 links (its own expander inside the slot body)', async () => {
+  it('the Links section stands whole: 11 links, no expander', async () => {
     const manyLinks = Array.from({ length: 11 }, (_, i) => ({
       name: `issue-${i}`,
       url: `https://issues.example.org/${i}`,
@@ -355,13 +360,11 @@ describe('ComposedResultDetail — composed sections', () => {
       if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
       return { data: {} }
     })
-    const w = await mountDetail()
+    const w = await mountMetadata()
     const links = w.find('[data-testid="composed-links"]')
-    expect(links.findAll('.link-chip')).toHaveLength(8)
-    expect(links.text()).not.toContain('issue-10')
-    await links.find('[data-testid="links-show-more"]').trigger('click')
-    await flushPromises()
-    expect(w.find('[data-testid="composed-links"]').findAll('.link-chip')).toHaveLength(11)
+    expect(links.findAll('.link-chip')).toHaveLength(11)
+    expect(links.text()).toContain('issue-10')
+    expect(w.find('[data-testid="links-show-more"]').exists()).toBe(false)
     w.unmount()
   })
 
@@ -470,7 +473,7 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('v3 items 7+14: the trimmed tab strip (Summary + data tabs) renders with icons; empty data tabs are native-disabled + aria-disabled + dimmed', async () => {
+  it('v3 items 7+14: the trimmed tab strip (Results, Metadata, Defects and the data tabs) renders with icons; empty data tabs are native-disabled + aria-disabled + dimmed', async () => {
     // a BARE doc: no history/retries/metrics/attachments — only Summary
     // and Labels carry content
     apiMock.mockImplementation(async (url: string | URL) => {
@@ -491,18 +494,18 @@ describe('ComposedResultDetail — composed sections', () => {
       return { data: {} }
     })
     const w = await mountDetail()
-    // v3 item 1: the tab strip = Summary + the DATA tabs only.
-    // fix-report-defects-ux task 3: the per-test DEFECTS tab sits
-    // second (the owner: "I also want to see a defect tab when I open
-    // a test")
-    expect(w.find('[data-testid="detail-panel-summary"]').exists()).toBe(true)
+    // the tab strip = Results, Metadata, then the Defects and data tabs.
+    // fix-report-defects-ux task 3: the per-test DEFECTS tab stands
+    // right behind them (the owner: "I also want to see a defect tab
+    // when I open a test")
+    expect(w.find('[data-testid="detail-panel-results"]').exists()).toBe(true)
     const tabs = w.findAll('[role="tab"]')
-    expect(tabs.map((t) => t.find('.tab-label').text())).toEqual([
-      'Summary', 'Defects', 'History', 'Matrix', 'Retries', 'Metrics', 'Attachments',
+    expect(tabs.map((t) => t.find('.rp-pane-tab-label').text())).toEqual([
+      'Results', 'Metadata', 'Defects', 'History', 'Matrix', 'Retries', 'Metrics', 'Attachments',
     ])
     // ITEM 7: the content-less data tabs are native disabled (=
     // keyboard-skip by construction) + aria-disabled + data-empty;
-    // Summary stays on. History is the exception since
+    // Results and Metadata stay on. History is the exception since
     // fix-history-matrix: the per-run collapse ALWAYS yields this
     // testrun's own entry, so the badge reads 1 and the tab stays
     // enabled (the badge/list agreement law) — dimming it would hide
@@ -515,9 +518,10 @@ describe('ComposedResultDetail — composed sections', () => {
       expect(t.attributes('data-empty')).toBe('true')
     }
     expect(state('history').attributes('disabled')).toBeUndefined()
-    expect(state('history').attributes('aria-disabled')).toBe('false') // bound, but false
+    expect(state('history').attributes('aria-disabled')).toBeUndefined() // an enabled tab says nothing
     expect(state('history').text()).toContain('1')
-    expect(state('summary').attributes('disabled')).toBeUndefined()
+    expect(state('results').attributes('disabled')).toBeUndefined()
+    expect(state('metadata').attributes('disabled')).toBeUndefined()
     // M5 (fix-compare-unified): the variant fetch fires WITH the doc
     // now — under this bare mock it lands empty, so Matrix dims +
     // disables WITHOUT ever being opened (the lazy-load window where
@@ -527,12 +531,12 @@ describe('ComposedResultDetail — composed sections', () => {
     // ITEM 14: every tab carries an icon (allureIcons island or the
     // TorIcon fallback — no tag glyph upstream)
     for (const t of tabs) {
-      expect(t.find('.tab-icon').exists()).toBe(true)
+      expect(t.find('.rp-pane-tab-icon').exists()).toBe(true)
     }
     w.unmount()
   })
 
-  it('M5+item 7: a zero-variant test dims Matrix on load (disabled + the tooltip), and a deep link to the empty tab heals to Summary', async () => {
+  it('M5+item 7: a zero-variant test dims Matrix on load (disabled + the tooltip), and a deep link to the empty tab heals to Results', async () => {
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
       if (u.includes('/document')) return doc
@@ -551,13 +555,13 @@ describe('ComposedResultDetail — composed sections', () => {
     expect(matrixTab.text()).not.toMatch(/\d/)
     w.unmount()
 
-    // M7: landing on the empty tab (?tab=matrix) heals to Summary —
+    // M7: landing on the empty tab (?tab=matrix) heals to Results —
     // a disabled tab can never stay selected
     const w2 = await mountDetail({}, {}, '/projects/demo/testruns/l1?tab=matrix')
     await flushPromises()
     await new Promise((r) => setTimeout(r, 0))
     await flushPromises()
-    expect(w2.find('[data-testid="detail-panel-summary"]').exists()).toBe(true)
+    expect(w2.find('[data-testid="detail-panel-results"]').exists()).toBe(true)
     // fix-report-defects-ux task 2: the visited Matrix pane STAYS
     // MOUNTED (the persistence law) — healed away from, so hidden
     expect(w2.find('[data-testid="detail-panel-matrix"]').isVisible()).toBe(false)
@@ -576,91 +580,13 @@ describe('ComposedResultDetail — composed sections', () => {
     expect(sev.attributes('data-sev')).toBe('critical')
     expect(sev.find('.severity-icon').exists()).toBe(true)
     expect(sev.find('.severity-name').text()).toBe('Critical')
-    // the tags row spacing law is pinned at its source (jsdom runs no SFC
-    // styles — the scrollLaw rule-pinning pattern): gap 8px, never 4px.
-    // THE SWEEP (fix-test-mechanics-batch item 1) FOUND A PRODUCT DEFECT,
-    // RETURNED to the queue by the batch law: the trailing base rule sits
-    // AFTER the file's last </style> — vue/compiler-sfc parses 2 style
-    // blocks and DROPS the trailing text, so the compiled CSS carries
-    // only the ≤640 media rule (padding: 0 12px) and the tags row renders
-    // WITHOUT its flex/gap at every wider tier (verified:
-    // parse(src).styles[1] ends at the media close; the only block
-    // .tags-below is the media one). The product fix (moving the rule
-    // inside the style block) is web/src code and returns as its own
-    // change; the first batch's pin read the rule where it lived (the
-    // trailing region after the last style block). THE RE-CUT
-    // (fix-phone-tier-report-and-picker-defects, item 7, WITH the move):
-    // the read goes to the LAST STYLE BLOCK's non-media region — the block
-    // cut by the real SFC parser, never a slice from <style to the end of
-    // the file (that slice would read a dead rule as shipped) — and the
-    // media rule to the media's own body. THE TRIPWIRE: the move ALONE reds
-    // the first batch's cell (its tail read finds no rule); this re-cut
-    // greens the move and reds when the rule is left outside the block (its
-    // base read finds none). Law L39 (designSystemLaw) reads the tree.
-    const src = readFileSync(resolve(process.cwd(), 'src/components/report/ComposedResultDetail.vue'), 'utf8')
-    const walkFlat = (t: string): { selector: string; body: string }[] => {
-      const out: { selector: string; body: string }[] = []
-      const text = t.replace(/\/\*[\s\S]*?\*\//g, '')
-      let i = 0
-      while (i < text.length) {
-        const open = text.indexOf('{', i)
-        if (open === -1) break
-        const selector = text.slice(i, open).trim()
-        let depth = 1
-        let j = open + 1
-        while (j < text.length && depth > 0) {
-          if (text[j] === '{') depth++
-          else if (text[j] === '}') depth--
-          j++
-        }
-        const body = text.slice(open + 1, j - 1)
-        if (selector.startsWith('@')) out.push(...walkFlat(body))
-        else out.push({ selector, body })
-        i = j
-      }
-      return out
-    }
-    /** the same walk with the media walls kept apart: the BASE rules (outside every wall) and the MEDIA rules (inside one) */
-    const walkSplit = (t: string): { base: { selector: string; body: string }[]; media: { selector: string; body: string }[] } => {
-      const base: { selector: string; body: string }[] = []
-      const media: { selector: string; body: string }[] = []
-      const text = t.replace(/\/\*[\s\S]*?\*\//g, '')
-      let i = 0
-      while (i < text.length) {
-        const open = text.indexOf('{', i)
-        if (open === -1) break
-        const selector = text.slice(i, open).trim()
-        let depth = 1
-        let j = open + 1
-        while (j < text.length && depth > 0) {
-          if (text[j] === '{') depth++
-          else if (text[j] === '}') depth--
-          j++
-        }
-        const body = text.slice(open + 1, j - 1)
-        if (selector.startsWith('@')) {
-          for (const r of walkFlat(body)) media.push(r)
-        } else base.push({ selector, body })
-        i = j
-      }
-      return { base, media }
-    }
-    const { descriptor } = parse(src, { filename: 'ComposedResultDetail.vue' })
-    const block = descriptor.styles[descriptor.styles.length - 1]!.content
-    const { base, media } = walkSplit(block)
-    const baseTags = base.filter((r) => r.selector === '.tags-below')
-    const mediaTags = media.filter((r) => r.selector === '.tags-below')
-    expect(baseTags.map((r) => r.selector), 'the base .tags-below rule inside the last style block, outside every media wall').toEqual(['.tags-below'])
-    expect(mediaTags.map((r) => r.selector), 'the media .tags-below rule').toEqual(['.tags-below'])
-    expect(baseTags[0]!.body).toContain('gap: 8px')
-    expect(baseTags[0]!.body).toContain('display: flex')
-    expect(mediaTags[0]!.body).toContain('padding: 0 12px')
-    // the base rule stands AHEAD of the tier's own rule in the block (the cascade: the tier wins at ≤640)
-    expect(block.search(/\.tags-below\s*\{[^}]*display:\s*flex/), 'the base rule in the block').toBeGreaterThanOrEqual(0)
-    expect(block.search(/\.tags-below\s*\{[^}]*display:\s*flex/)).toBeLessThan(block.search(/\.tags-below\s*\{[^}]*padding:\s*0 12px/))
-    // and NOTHING stands after the last block: the tail is no rule's home (the first batch's read, kept as the move's tripwire)
-    const tail = src.slice(src.lastIndexOf('</style>') + '</style>'.length)
-    expect(walkFlat(tail), 'no rule after the last </style>').toEqual([])
+    // the tags stand on Metadata now; their row's rule moved with them
+    // (composedResultDetailTagsRow.spec reads it whole: the block the
+    // compiler ships, the computed values, the self-check). Here the
+    // one value the standing requirement names: 8px, never 4px
+    const src = readFileSync(resolve(process.cwd(), 'src/components/report/ResultMetadata.vue'), 'utf8')
+    const { descriptor } = parse(src, { filename: 'ResultMetadata.vue' })
+    expect(descriptor.styles.map((b) => b.content).join('\n')).toMatch(/\.tags-below\s*\{[^}]*gap:\s*8px/)
     w.unmount()
   })
 
@@ -672,13 +598,13 @@ describe('ComposedResultDetail — composed sections', () => {
       if (u.includes('/testcases/')) return historyEnv
       return { data: {} }
     })
-    const w = await mountDetail()
+    const w = await mountMetadata()
     expect(w.find('[data-testid="composed-environment"]').exists()).toBe(true)
     expect(w.find('[data-testid="composed-environment"]').text()).toContain('staging')
     w.unmount()
   })
 
-  it('tags: the tag-kind labels render as chips near the title, NOT in the Labels section (slice 4)', async () => {
+  it('tags: the tag-kind labels render as chips on Metadata, NOT in the Labels section (slice 4)', async () => {
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
       if (u.includes('/document'))
@@ -687,14 +613,14 @@ describe('ComposedResultDetail — composed sections', () => {
       if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
       return { data: {} }
     })
-    const w = await mountDetail()
-    // the chips exist near the title (the summary body)
+    const w = await mountMetadata()
+    // the chips stand first on the Metadata tab
     const row = w.find('[data-testid="result-tags"]')
     expect(row.exists()).toBe(true)
     expect(row.text()).toContain('smoke')
     expect(row.text()).toContain('regression')
     // the Labels SECTION (inline, v3 item 1) keeps the OTHER kinds,
-    // drops tag + severity
+    // drops the tags
     const labelsSection = w.find('[data-testid="composed-properties"]')
     const labelsText = labelsSection.text()
     expect(labelsText).toContain('suite')
@@ -702,8 +628,8 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('description: renders markdown; long docs clamp with Show more + open the fullscreen dialog', async () => {
-    // SHORT: renders inline, no clamp affordances
+  it('description: renders markdown whole; a long one offers the fullscreen dialog', async () => {
+    // SHORT: renders inline, no affordances
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
       if (u.includes('/document')) return { ...doc, description: 'Verifies the **cart total** math.' }
@@ -711,14 +637,14 @@ describe('ComposedResultDetail — composed sections', () => {
       if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
       return { data: {} }
     })
-    let w = await mountDetail()
+    let w = await mountMetadata()
     const short = w.find('[data-testid="result-description"]')
     expect(short.exists()).toBe(true)
     expect(short.html()).toContain('cart total')
     expect(w.find('[data-testid="description-show-more"]').exists()).toBe(false)
     w.unmount()
 
-    // LONG: clamp + Show more + Fullscreen dialog
+    // LONG: whole, plus the Fullscreen dialog
     const longDesc = ('A long description.\n\nIt has many paragraphs about the scenario.\n\n' + 'Details accumulate here. '.repeat(60))
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
@@ -727,14 +653,11 @@ describe('ComposedResultDetail — composed sections', () => {
       if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
       return { data: {} }
     })
-    w = await mountDetail()
+    w = await mountMetadata()
     const long = w.find('[data-testid="result-description"]')
-    expect(long.find('.desc-body.clamped').exists()).toBe(true)
-    expect(long.find('[data-testid="description-show-more"]').exists()).toBe(true)
-    // show more unclamps
-    await long.find('[data-testid="description-show-more"]').trigger('click')
-    await flushPromises()
-    expect(w.find('.desc-body.clamped').exists()).toBe(false)
+    // nothing stands below that a clamp would protect
+    expect(long.find('.desc-body.clamped').exists()).toBe(false)
+    expect(long.find('[data-testid="description-show-more"]').exists()).toBe(false)
     // fullscreen opens the TorFullscreen artifact (teleported to its
     // layer container; attrs never fall through the Teleport root)
     await w.find('[data-testid="description-fullscreen"]').trigger('click')
@@ -1682,9 +1605,11 @@ describe('ComposedResultDetail — composed sections', () => {
     const history = w.find('[data-testid="composed-history"]')
     expect(history.exists()).toBe(true)
     expect(history.find('[title="passed"]').exists()).toBe(true)
-    // the history rows came from the case history API, server-side
+    // the history rows came from the case history API, server-side: one
+    // read for the list, one for the last-runs strip above it, both on
+    // this visit and none before it
     const histCalls = apiMock.mock.calls.filter(([u]) => String(u).includes('/testcases/') && String(u).includes('/results'))
-    expect(histCalls).toHaveLength(1)
+    expect(histCalls).toHaveLength(2)
     // prior runs deep-link THE REPORT with the SAME test selected (the
     // add-report-redesign history law: #<hash> IS the selection); the
     // current run renders inert — and carries the M6 Base glyph (the
@@ -2118,7 +2043,7 @@ describe('ComposedResultDetail — composed sections', () => {
 
 describe('ComposedResultDetail — the tag/label action popup (add-report-refinements item 11)', () => {
   it('tag chips are buttons: click opens Copy+Filter; Filter emits filter-tag with the tag token; the popup closes after the action', async () => {
-    const w = await mountDetail({ offerFilterTags: true })
+    const w = await mountMetadata({ offerFilterTags: true })
     const chip = w.find('[data-testid="result-tag-smoke"]')
     expect(chip.exists()).toBe(true)
     expect(chip.element.tagName).toBe('BUTTON')
@@ -2137,7 +2062,7 @@ describe('ComposedResultDetail — the tag/label action popup (add-report-refine
   })
 
   it('Esc closes the popup and returns focus to the chip (the keyboard path)', async () => {
-    const w = await mountDetail({ offerFilterTags: true })
+    const w = await mountMetadata({ offerFilterTags: true })
     // attach so focus moves for real (mountDetail leaves the tree detached)
     document.body.appendChild(w.element)
     const chip = w.find('[data-testid="result-tag-smoke"]')
@@ -2157,7 +2082,7 @@ describe('ComposedResultDetail — the tag/label action popup (add-report-refine
   })
 
   it('bare embeds (no offerFilterTags): the popup is Copy-only — no Filter action anywhere', async () => {
-    const w = await mountDetail()
+    const w = await mountMetadata()
     await w.find('[data-testid="result-tag-smoke"]').trigger('click')
     await flushPromises()
     expect(popBtn('tlp-copy')).toBeTruthy()
@@ -2166,9 +2091,8 @@ describe('ComposedResultDetail — the tag/label action popup (add-report-refine
   })
 
   it('Labels values (the INLINE section, v3 item 1): the old hover copy button is GONE — the chip opens the popup; Filter composes name:value; Parameters stay Copy-only', async () => {
-    const w = await mountDetail({ offerFilterTags: true })
-    // the labels + parameters sections ride the summary body now — no
-    // tab switch, the default tab carries them
+    const w = await mountMetadata({ offerFilterTags: true })
+    // the labels ride the Metadata tab, the parameters ride Results
     // the existing copy button moved into the popup
     expect(w.find('.meta-kv-copy').exists()).toBe(false)
     // a label value chip (suite stays in the Labels section)
@@ -2182,6 +2106,7 @@ describe('ComposedResultDetail — the tag/label action popup (add-report-refine
     expect(w.emitted('filter-tag')).toEqual([['suite:test_demo']])
     // parameters render the same popup but Copy-only (the previous
     // popup's exit fade has fully left the document)
+    await openTabOf(w, 'results')
     await w.find('[data-testid="label-value-browser:chromium"]').trigger('click')
     await flushPromises()
     expect(popBtn('tlp-copy')).toBeTruthy()
@@ -2190,7 +2115,7 @@ describe('ComposedResultDetail — the tag/label action popup (add-report-refine
   })
 
   it('Copy inside the popup copies the raw chip text (the moved-in action still copies)', async () => {
-    const w = await mountDetail({ offerFilterTags: true })
+    const w = await mountMetadata({ offerFilterTags: true })
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.assign(navigator, { clipboard: { writeText } })
     window.isSecureContext = true
@@ -2209,7 +2134,7 @@ describe('ComposedResultDetail — the tag/label action popup (add-report-refine
     // click then saw the empty state and re-opened — the toggle-closed
     // branch was unreachable by mouse. Attach to the document so the
     // dispatched events really reach the capture listener.
-    const w = await mountDetail({ offerFilterTags: true })
+    const w = await mountMetadata({ offerFilterTags: true })
     document.body.appendChild(w.element)
     const chip = w.find('[data-testid="result-tag-smoke"]')
     await chip.trigger('click')
@@ -2238,14 +2163,12 @@ describe('ComposedResultDetail — the tag/label action popup (add-report-refine
 })
 
 describe('ComposedResultDetail — report-v3 item 4: the label popup against the NEW DOM (the remounted meta sections)', () => {
-  // written against the v3 anatomy FIRST: the label chips must sit in
-  // the Summary body (the DEFAULT tab — v2 parked them behind a tab
-  // switch, which is where the user's "click shows nothing" round
-  // landed) and the Copy+Filter popup must open straight from there
-  it('a label chip in the Summary-body Labels section opens Copy + Filter with NO tab navigation (offerFilterTags host)', async () => {
-    const w = await mountDetail({ offerFilterTags: true })
-    // the chip is on the default panel — the whole point of the remount
-    expect(w.find('[data-testid="detail-panel-summary"]').exists()).toBe(true)
+  // the label chips stand on the Metadata tab; the Copy+Filter popup
+  // opens straight from them, with no further switch (the round that
+  // parked them behind a sub-tab left the user's "click shows nothing")
+  it('a label chip in the Metadata tab\'s Labels section opens Copy + Filter (offerFilterTags host)', async () => {
+    const w = await mountMetadata({ offerFilterTags: true })
+    expect(w.find('[data-testid="detail-panel-metadata"]').isVisible()).toBe(true)
     const chip = w.find('[data-testid="label-value-suite:test_demo"]')
     expect(chip.exists()).toBe(true)
     await chip.trigger('click')
@@ -2263,7 +2186,7 @@ describe('ComposedResultDetail — report-v3 item 4: the label popup against the
   })
 
   it('bare embeds (no offerFilterTags): the same inline chip is Copy-only — Filter never offered where no search bar exists', async () => {
-    const w = await mountDetail()
+    const w = await mountMetadata()
     await w.find('[data-testid="label-value-suite:test_demo"]').trigger('click')
     await flushPromises()
     expect(popBtn('tlp-copy')).toBeTruthy()
@@ -2279,7 +2202,7 @@ describe('ComposedResultDetail — report-v3 item 4: the label popup against the
       if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
       return { data: {} }
     })
-    const w = await mountDetail({ offerFilterTags: true })
+    const w = await mountMetadata({ offerFilterTags: true })
     // Labels: Copy + Filter
     await w.find('[data-testid="label-value-epic:Demo"]').trigger('click')
     await flushPromises()
@@ -2287,13 +2210,15 @@ describe('ComposedResultDetail — report-v3 item 4: the label popup against the
     await w.find('[data-testid="label-value-epic:Demo"]').trigger('click') // toggle shut
     await settlePopClose()
     // Parameters: Copy only
+    await openTabOf(w, 'results')
     await w.find('[data-testid="label-value-browser:chromium"]').trigger('click')
     await flushPromises()
     expect(popBtn('tlp-copy')).toBeTruthy()
     expect(popBtn('tlp-filter')).toBeNull()
     await w.find('[data-testid="label-value-browser:chromium"]').trigger('click')
     await settlePopClose()
-    // Environment: Copy only
+    // Environment: Copy only (Metadata again)
+    await openTabOf(w, 'metadata')
     await w.find('[data-testid="label-value-environment:staging"]').trigger('click')
     await flushPromises()
     expect(popBtn('tlp-copy')).toBeTruthy()
@@ -2301,8 +2226,8 @@ describe('ComposedResultDetail — report-v3 item 4: the label popup against the
     w.unmount()
   })
 
-  it('the header TAG chips keep the popup on the same default panel (tags + labels, one surface)', async () => {
-    const w = await mountDetail({ offerFilterTags: true })
+  it('the TAG chips keep the popup on the same panel as the labels (one surface)', async () => {
+    const w = await mountMetadata({ offerFilterTags: true })
     await w.find('[data-testid="result-tag-smoke"]').trigger('click')
     await flushPromises()
     expect(popDoc()).toBeTruthy()
@@ -2539,6 +2464,71 @@ describe('add-allure2-container-ingest — the fixtures of a container-fed test 
     expect(atts.text()).toContain('session.log')
     expect(atts.text()).toContain('teardown.log')
     expect(atts.findAll('[data-att-kind]')).toHaveLength(2)
+    w.unmount()
+  })
+})
+
+// ── improve-test-view-results-first: the shared tab strip (R12) ─────
+
+describe('the detail tab strip (P7)', () => {
+  /** no attachments, no variants: Matrix and Attachments are disabled,
+   *  one in the middle of the strip and one at its end */
+  async function mountStrip() {
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      // the steps carry attachments of their own, so they go too
+      if (u.includes('/document')) return { ...doc, attachments: [], steps: [], setup: [], teardown: [] }
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return historyEnv
+      if (u.includes('/testruns/l1/results')) return { data: [], page: { total: 0 } }
+      return { data: {} }
+    })
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    // End lands on Metrics: jsdom has no canvas for its plot
+    const w = await mountDetail({}, { MetricPlot: true }, '/projects/demo/testruns/l1', host)
+    await flushPromises()
+    return w
+  }
+
+  it('arrows skip a disabled tab and wrap, Home and End jump, one tab stop', async () => {
+    const w = await mountStrip()
+    const tabs = () => w.findAll('[role="tab"]')
+    const selected = () => tabs().find((t) => t.attributes('aria-selected') === 'true')!
+    const first = tabs()[0]!.attributes('data-testid')
+    const press = async (key: string) => {
+      await selected().trigger('keydown', { key })
+      await flushPromises()
+      expect(tabs().filter((t) => t.attributes('tabindex') === '0')).toHaveLength(1)
+      expect(document.activeElement).toBe(selected().element)
+    }
+    for (const off of ['matrix', 'attachments'])
+      expect(w.find(`[data-testid="detail-tab-${off}"]`).attributes('disabled')).toBeDefined()
+    expect(w.find('[data-testid="detail-tab-matrix"]').attributes('title')).toBe('No parameter variants')
+
+    await w.find('[data-testid="detail-tab-history"]').trigger('click')
+    await press('ArrowRight')
+    expect(selected().attributes('data-testid')).toBe('detail-tab-retries')
+    await press('End')
+    expect(selected().attributes('data-testid')).toBe('detail-tab-metrics')
+    await press('ArrowRight')
+    expect(selected().attributes('data-testid')).toBe(first)
+    await press('ArrowLeft')
+    expect(selected().attributes('data-testid')).toBe('detail-tab-metrics')
+    await press('Home')
+    expect(selected().attributes('data-testid')).toBe(first)
+    w.unmount()
+  })
+
+  it('each tab names its panel and each panel its tab', async () => {
+    const w = await mountStrip()
+    const tabs = w.findAll('[role="tab"]')
+    expect(tabs.length).toBeGreaterThan(5)
+    for (const t of tabs) {
+      const panel = document.getElementById(t.attributes('aria-controls') ?? '')
+      expect(panel?.getAttribute('role'), t.attributes('data-testid')).toBe('tabpanel')
+      expect(panel!.getAttribute('aria-labelledby')).toBe(t.attributes('id'))
+    }
     w.unmount()
   })
 })

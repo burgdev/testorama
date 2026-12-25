@@ -202,6 +202,7 @@ function landPage(env: CompareEnvelope, append: boolean) {
   delta.value = env.delta
   total.value = env.page?.total ?? rows.value.length
   baseId.value = env.base?.id ?? ''
+  if (!append) settleDefault(env)
   baseResolved.value = env.base?.resolved ?? ''
   basePolicy.value = env.base?.policy ?? ''
   const next = env.links?.next ?? ''
@@ -243,10 +244,25 @@ async function loadMore() {
 //     the SHARED CompareFilterBar — the filter field + the chips) ------
 
 /** the delta strip IS the filter: "Changed" (the four transitions'
- *  union) pressed by default, one class chip each, "All" the reset —
- *  one control over the change list, never two that have to be kept
- *  from fighting (the old strip + tab pair) */
-const filter = ref<CompareFilter>(`changed`)
+ *  union), one class chip each, "All" the reset — one control over the
+ *  change list, never two that have to be kept from fighting (the old
+ *  strip + tab pair).
+ *
+ *  THE DEFAULT IS WHAT THERE IS (openspec fix-false-facts R6): "Changed"
+ *  when it counts a pair, else "All"; set once per pairing, when its
+ *  first answer lands, and never moved by a later read of the same
+ *  pairing. A press (the reader's, or a #caseId landing) stands over it
+ *  and survives a change of base. */
+const settled = ref<{ pairing: string; filter: CompareFilter } | null>(null)
+const chosen = ref<CompareFilter | ''>('')
+const filter = computed<CompareFilter>(() => chosen.value || settled.value?.filter || 'changed')
+
+function settleDefault(env: CompareEnvelope) {
+  const pairing = `${testrunId.value}/${env.base?.id ?? ''}`
+  if (settled.value?.pairing === pairing) return
+  const changed = filterCount('changed', env.delta, total.value)
+  settled.value = { pairing, filter: changed > 0 ? 'changed' : 'all' }
+}
 
 /** the header's text filter (B1): case name, full id or stable key —
  *  narrows the list before the strip classes apply; the two controls
@@ -271,9 +287,9 @@ const filteredRows = computed(() =>
 )
 
 function setStripFilter(f: CompareFilter) {
-  // a class chip toggles back to Changed (the default view); the
+  // a class chip pressed again returns to the pairing's default; the
   // Changed and All chips are direct selections
-  filter.value = filter.value === f && f !== 'changed' && f !== 'all' ? 'changed' : f
+  chosen.value = filter.value === f && f !== 'changed' && f !== 'all' ? '' : f
 }
 
 /** rows the current filter shows (the ChangeList groups these; the
@@ -439,7 +455,7 @@ function autoSelectFirst() {
  *  to All and land on the whole pairing's first pair — the miss keeps
  *  its message, the page never dead-ends */
 function showAllPairs() {
-  filter.value = 'all'
+  chosen.value = 'all'
   selectedKey.value = ''
   const first = rows.value[0]
   if (first) select(first)
@@ -482,7 +498,7 @@ function landDeepLink(k: string) {
   const p = findByKey(k)
   if (!p) return
   if (!filterClasses(filter.value).includes(p.transition)) {
-    filter.value = CHANGED_CLASSES.includes(p.transition) ? 'changed' : 'all'
+    chosen.value = CHANGED_CLASSES.includes(p.transition) ? 'changed' : 'all'
   }
   selectedKey.value = pairKey(p)
   // an alias landing (#stableKey) heals the URL to the canonical key
@@ -798,20 +814,22 @@ watch(baseId, () => void loadContext())
  *  honest. Wide renders every chip. */
 const { compact } = useViewport()
 const stripChips = computed<FilterChip[]>(() => {
+  // nothing is pressed before the pairing's first answer (R6)
+  const on = (f: CompareFilter) => delta.value !== null && filter.value === f
   const all: FilterChip[] = [
-  { key: 'changed', label: 'Changed', count: filterCount('changed', delta.value ?? EMPTY_DELTA, total.value), pressed: filter.value === 'changed', testid: 'cmp-delta-changed', title: `The four transition classes (${filterCount('changed', delta.value ?? EMPTY_DELTA, total.value)} of the whole pairing)` },
+  { key: 'changed', label: 'Changed', count: filterCount('changed', delta.value ?? EMPTY_DELTA, total.value), pressed: on('changed'), testid: 'cmp-delta-changed', title: `The four transition classes (${filterCount('changed', delta.value ?? EMPTY_DELTA, total.value)} of the whole pairing)` },
   ...TRANSITION_ORDER.map((c) => ({
     key: c as CompareFilter,
     label: TRANSITIONS[c].label,
     count: delta.value?.[TRANSITIONS[c].deltaKey] ?? 0,
-    pressed: filter.value === c,
+    pressed: on(c as CompareFilter),
     disabled: (delta.value?.[TRANSITIONS[c].deltaKey] ?? 0) === 0 && filter.value !== c,
     tone: c === 'newly-failing' || c === 'still-failing' ? 'failed' : c === 'fixed' ? 'passed' : '',
     toneClass: c === 'content-changed' ? ('diff' as const) : ('' as const),
     testid: `cmp-delta-${c}`,
     title: `Show only ${TRANSITIONS[c].label.toLowerCase()} pairs (${delta.value?.[TRANSITIONS[c].deltaKey] ?? 0} of the whole pairing)`,
   })),
-  { key: 'all', label: 'All', count: total.value, pressed: filter.value === 'all', testid: 'cmp-delta-all', title: `Show every pair (${total.value})` },
+  { key: 'all', label: 'All', count: total.value, pressed: on('all'), testid: 'cmp-delta-all', title: `Show every pair (${total.value})` },
   ]
   if (!compact.value) return all
   return all.filter((ch) => ch.key === 'changed' || ch.key === 'all' || ch.count > 0 || ch.pressed)

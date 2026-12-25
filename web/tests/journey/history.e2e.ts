@@ -28,6 +28,9 @@ test('history link opens the exact same test in the other run', async ({ page, c
   await page.getByTestId('detail-tab-history').click()
   const history = page.getByTestId('composed-history')
   await expect(history).toBeVisible()
+  // the last-runs strip stands at History's top, not above the header
+  await expect(page.getByTestId('detail-panel-history').getByTestId('report-lastruns')).toBeVisible()
+  await expect(page.getByTestId('report-lastruns')).toHaveCount(1)
   // the seeded nightlies share the case: rows for #2/#3 link out
   // (#2 is seeded title-less on purpose — its row shows the external ref)
   const otherLink = history.locator('a.row-link', { hasText: 'ci-nightly#2' }).first()
@@ -40,6 +43,9 @@ test('history link opens the exact same test in the other run', async ({ page, c
   await expect(page.getByTestId('composed-result-detail')).toBeVisible()
   // the SAME test is selected — its name leads the detail pane
   await expect(page.getByTestId('composed-result-detail')).toContainText('api/login')
+  // the same test in another run keeps the open tab
+  await expect(page.getByTestId('detail-tab-history')).toHaveAttribute('aria-selected', 'true')
+  await expect(page).toHaveURL(/[?&]tab=history/)
   // and the run in the URL is NOT the one we came from
   const url = page.url()
   const runInUrl = url.match(/testruns\/([^/]+)\/report/)?.[1] ?? ''

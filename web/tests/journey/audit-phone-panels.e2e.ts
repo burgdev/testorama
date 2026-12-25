@@ -120,7 +120,7 @@ const SURFACES: Surface[] = [
   { name: 'report-tests', url: (w) => `${report(w)}` },
   { name: 'report-defects-tab', url: (w) => `${report(w)}#tab=defects` },
   { name: 'report-attachments-tab', url: (w) => `${report(w)}#tab=attachments` },
-  { name: 'report-detail', url: (w) => `${report(w)}#${w.failedResult}`, tabs: ['detail-tab-defects', 'detail-tab-history', 'detail-tab-attachments', 'detail-tab-meta'] },
+  { name: 'report-detail', url: (w) => `${report(w)}#${w.failedResult}`, tabs: ['detail-tab-defects', 'detail-tab-history', 'detail-tab-attachments', 'detail-tab-metadata'] },
   { name: 'compare', url: (w) => `${report(w).replace('/report', '/compare')}` },
   { name: 'testcases', url: () => `/projects/${PROJECT}/testcases` },
   { name: 'case-detail', url: (w) => `/projects/${PROJECT}/testcases/${w.caseId}` },

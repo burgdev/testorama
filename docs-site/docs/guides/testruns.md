@@ -63,11 +63,32 @@ lives in the URL hash (`#tab=meta` composes with a selected test:
 `#<test-id>&tab=meta`).
 
 **The right pane** is the selected test at full height, with
-prev/next buttons (`←`/`→` work too). Tabs: *Overview* (properties,
-links, error, and the three stage groups: Set up, Test body, Tear
-down), *History* (attempts across runs, filterable, columns picker),
-*Retries* (the same-run chain), *Metrics* (the case's series, when
-collected), and *Attachments*.
+prev/next buttons (`←`/`→` work too). Its header names the test
+(status, full name, duration); the tabs below it show one thing each:
+
+- **Results** opens first: the error, then the three stage groups (Set
+  up, Test body, Tear down) with their steps and attachments, then the
+  parameters.
+- **Metadata** holds everything that describes the test, whole and in a
+  fixed order: tags, description, labels, links, identity (the full
+  name with a copy button, the suite, and the ids of the result, the
+  test case and the test run) and environment. A part with nothing to
+  show is left out. A result without a description of its own shows the
+  test case's, marked *From the test case*.
+- **Defects**: the test's defects.
+- **History** (the strip of the test's last runs, then its attempts
+  across runs, filterable, with a columns picker), **Matrix** (the
+  parameter variants of this run), **Retries** (the same-run chain),
+  **Metrics** (the case's series, when collected) and **Attachments**
+  (every attachment of the result).
+
+A tab with nothing to show is dimmed. With the tab strip focused,
+`←`/`→` move between the tabs instead of the tests. The open tab is
+kept in the URL (`?tab=history`; *Results* is the default and is not
+written), so a shared link opens where you were. Selecting another test
+starts on *Results* again; a history link to the same test in another
+run keeps the open tab. In the compare view each of the two tests keeps
+its own tab, and neither is written to the URL.
 
 With nothing selected, the right pane is the **run overview**: the
 totals card (donut, pass rate, status chips, flaky / untriaged /
@@ -105,12 +126,14 @@ never yanked away.
   a storage that did not answer, saves no file (the viewer's own download
   would save the error's body as the file) and shows the notice — *This
   attachment is not available right now* — with the way out: reload the
-  page, upload the attachment again, or ask the test run's owner to.
+  page, upload the attachment again, or ask the test run's owner to upload
+  it.
 - Runs imported from a published report can carry a **report
   snapshot**: the run's report URL then serves the original report
   as-is (a zip download), never re-hosted HTML.
 - **History deep-links** (the History tab, the dots beside a status)
-  open the exact same test in the target run.
+  open the exact same test in the target run, on the tab you have
+  open.
 
 Keyboard: `↑`/`↓` walk tree rows, `→`/`←` expand and collapse,
 `Enter` selects. Dialogs close with `Esc`.

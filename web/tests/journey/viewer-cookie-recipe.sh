@@ -3,11 +3,8 @@
 # fix-report-viewer-session-cookie cells (the brief's "where its seeded
 # recipe refuses your clone, by the lane's hand-run recipe"):
 #
-#   WHY the seeded recipe (just journey / dev web journey) refuses this
-#   clone: (1) the journey recipe runs `pnpm install --frozen-lockfile`
-#   and its _web-guard-modules guard REFUSES the symlinked
-#   web/node_modules this lane shares (the shared-install law), and (2)
-#   the seeded journey server is auth=none with no issuer — the owner's
+#   WHY the seeded recipe (just journey / dev web journey) cannot run
+#   these cells: its server is auth=none with no issuer — the owner's
 #   end-to-end cell needs auth=keys + a REAL OIDC round trip through the
 #   loopback IdP stub.
 #

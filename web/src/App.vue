@@ -804,26 +804,17 @@ function onKeyChange() {
  *  answers */
 const displayStatus = computed(() => (auth.status === 'unknown' ? 'anonymous' : auth.status))
 
-/** the identity chip menu (login sessions): profile header +
- *  PREFERENCES first (the owner's ask — above Settings, for every
- *  auth state), Settings only with a settings write capability
- *  (add-settings-redesign §3.1), then Sign out */
+/** the identity menu's items (login sessions): PREFERENCES first (the
+ *  owner's ask — above Settings, for every auth state), Settings only
+ *  with a settings write capability (add-settings-redesign §3.1), then
+ *  Sign out, apart. Who is signed in is the head, passed beside them */
 const userMenu = computed(() => [
-  {
-    key: 'who',
-    type: 'render' as const,
-    render: () =>
-      h('div', { class: 'whoami' }, [
-        h('div', { class: 'whoami-name' }, auth.displayName),
-        h('div', { class: 'whoami-roles' }, auth.rolesSummary),
-      ]),
-  },
   { key: 'preferences', label: 'Preferences' },
   ...(auth.canWriteSettings ? [{ key: 'settings', label: 'Settings' }] : []),
-  { key: 'signout', label: 'Sign out' },
+  { key: 'signout', label: 'Sign out', apart: true },
 ])
 
-async function onUserMenu(key: string | number) {
+async function onUserMenu(key: string) {
   if (key === 'preferences') router.push({ name: 'preferences' })
   if (key === 'settings') openSettings()
   if (key === 'signout') {
@@ -831,9 +822,6 @@ async function onUserMenu(key: string | number) {
     router.push({ name: 'login' })
   }
 }
-
-/* initials moved into IdentityCluster (the cluster's own grammar —
- * fix-mobile-report ask 2's extraction) */
 </script>
 
 <template>
@@ -1282,8 +1270,10 @@ async function onUserMenu(key: string | number) {
           class="topbar-right"
           :status="displayStatus"
           :display-name="auth.displayName"
+          :email="auth.profile?.user?.email"
+          :roles="auth.rolesSummary"
           :key-name="auth.profile?.name"
-          :menu-options="userMenu"
+          :menu-items="userMenu"
           @menu-select="onUserMenu"
           @open-settings="openSettings()"
           @sign-in="router.push({ name: 'login' })"
@@ -1320,8 +1310,10 @@ async function onUserMenu(key: string | number) {
           <IdentityCluster
             :status="displayStatus"
             :display-name="auth.displayName"
+            :email="auth.profile?.user?.email"
+            :roles="auth.rolesSummary"
             :key-name="auth.profile?.name"
-            :menu-options="userMenu"
+            :menu-items="userMenu"
             @menu-select="onUserMenu"
             @open-settings="openSettings()"
             @sign-in="router.push({ name: 'login' })"
@@ -1810,64 +1802,6 @@ async function onUserMenu(key: string | number) {
   flex: none;
   margin-left: auto;
 }
-/* the user chip: a quiet avatar-style circle; keyed reads teal (the
- * interaction accent), anonymous reads neutral — never a status hue */
-.user-chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 28px;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: var(--tor-radius-control);
-  border: 1px solid var(--color-border-default);
-  cursor: pointer;
-  background: var(--color-bg-raised);
-  color: var(--color-text-secondary);
-}
-.user-chip:hover {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
-.user-chip.keyed {
-  color: var(--color-intent-primary-text);
-  border-color: var(--color-accent-border);
-  background: var(--color-accent-bg-subtle);
-}
-/* the login-session identity: avatar + name, the one loud identity moment */
-.user-chip.session {
-  padding: 0 10px 0 3px;
-  color: var(--color-text-primary);
-}
-.avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--color-intent-primary-bg);
-  color: var(--color-intent-primary-on-bg);
-  font-size: var(--tor-text-2xs);
-  font-weight: 600;
-}
-.chip-name {
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--tor-text-sm);
-}
-.user-chip.signin {
-  color: var(--color-intent-primary-text);
-  border-color: var(--color-accent-border);
-  background: var(--color-accent-bg-subtle);
-  font-size: var(--tor-text-sm);
-}
-/* the whoami header lives in an UNSCOPED block below: NDropdown renders
-   its options through a portal — scoped attrs never reach them */
-
 .content {
   grid-area: content;
   min-width: 0;
@@ -2061,9 +1995,6 @@ async function onUserMenu(key: string | number) {
     flex: none;
     color: var(--color-text-muted);
   }
-  .chip-name {
-    max-width: 96px;
-  }
   .content {
     padding: var(--tor-space-3);
   }
@@ -2086,8 +2017,6 @@ async function onUserMenu(key: string | number) {
 </style>
 
 <style>
-/* the whoami dropdown header — UNSCOPED on purpose: NDropdown portals its
- * options to body, outside this component's scoped-attribute reach. */
 /* the space option rows (also UNSCOPED, see the scoped block's note):
  * Naive renders render-label vnodes without this component's scope
  * attribute — in the trigger (cloned) and in the portaled menu alike */
@@ -2105,24 +2034,8 @@ async function onUserMenu(key: string | number) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.whoami {
-  padding: 4px 2px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.whoami-name {
-  font-size: var(--tor-text-base);
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-.whoami-roles {
-  font-size: var(--tor-text-xs);
-  color: var(--color-text-muted);
-}
-
 /* the project switcher's footer action (§1.2): the NSelect #action slot
- * portals into the dropdown menu — UNSCOPED like the whoami header, and
+ * portals into the dropdown menu — UNSCOPED like the space rows, and
  * styled as a full-width menu row (Naive already pads the action slot) */
 
 /* M11 (fix-status-contrast, the UX audit's lane B): the breadcrumb

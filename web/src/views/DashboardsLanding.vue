@@ -32,10 +32,25 @@
  * after it). The hand `h1.empty-title` rule (the eleventh copy of the
  * page-title rule: L27's finding) is retired. The loading and error
  * branches keep their lines.
+ *
+ * IT SPEAKS ONLY FROM A SETTLED READ (openspec fix-false-facts R1): the
+ * zero-board page needs a board list that has been read and holds no
+ * board. Until then, and from boards known until the board route takes
+ * this one's place, the page is the opening line. The landing is resolved
+ * when the read settles, not when the page mounts, so a Retry that finds
+ * boards opens them.
+ *
+ * RUNS AND NO BOARD (fix-false-facts R12): a project with at least one
+ * test run renders the shipped "Last test runs" template here, read-only
+ * (no board id: no widget menu, no edit verb, nothing written), with
+ * "Save as my dashboard" as the one primary. No run, an unread or
+ * unknowable count (a virtual project) or no such template keeps the
+ * picker.
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDashboardsStore } from '@/stores/dashboards'
+import { useProjectsStore } from '@/stores/projects'
 import { useToastStore } from '@/stores/toast'
 import { useSpaceNav } from '@/lib/spaceNav'
 import DashboardTemplatePicker from '@/components/dashboards/DashboardTemplatePicker.vue'
@@ -43,6 +58,10 @@ import DashboardNewPopover from '@/components/dashboards/DashboardNewPopover.vue
 import TorPageHeader from '@/components/ui/TorPageHeader.vue'
 import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import type { DashboardTemplate } from '@/api/types'
+
+/** the runtime (and its charts) load only when a default board is drawn:
+ *  the landing itself stays a small chunk on the way to a saved board */
+const DashboardRuntime = defineAsyncComponent(() => import('@/components/dashboards/DashboardRuntime.vue'))
 
 const route = useRoute()
 const router = useRouter()
@@ -52,11 +71,39 @@ const toast = useToastStore()
 
 const project = computed(() => (route.params.project as string) ?? '')
 
-const loading = computed(() => store.projects[project.value]?.loading ?? false)
-const error = computed(() => store.projects[project.value]?.error ?? '')
-const templates = computed<DashboardTemplate[]>(() => store.projects[project.value]?.templates ?? [])
-const list = computed(() => store.projects[project.value]?.list ?? [])
-const empty = computed(() => list.value.length === 0)
+const slice = computed(() => store.projects[project.value])
+const error = computed(() => slice.value?.error ?? '')
+/** the board list has been read (R1): the one fact "none" may stand on */
+const read = computed(() => !!slice.value?.loaded)
+const templates = computed<DashboardTemplate[]>(() => slice.value?.templates ?? [])
+const list = computed(() => slice.value?.list ?? [])
+
+// ── runs and no board (R12) ─────────────────────────────────────────────
+
+/** the template the read-only default board is drawn from */
+const DEFAULT_TEMPLATE = 'last-test-runs'
+
+const projects = useProjectsStore()
+/** the project whose number of runs has been read for this landing */
+const countedFor = ref('')
+
+/** the default board's template, when this project is owed one: its own
+ *  listing row counts a run (a virtual project's row carries no count) */
+const defaultBoard = computed(() => {
+  if (countedFor.value !== project.value || projects.errorCopy) return undefined
+  const row = projects.items.find((p) => p.id === project.value)
+  if (!row || row.kind === 'virtual' || !(row.testruns > 0)) return undefined
+  return templates.value.find((t) => t.key === DEFAULT_TEMPLATE)
+})
+
+/** what the page may say: nothing about boards until the list is read and
+ *  holds none, and then nothing until the number of runs is read too */
+const phase = computed<'opening' | 'failed' | 'default' | 'none'>(() => {
+  if (error.value) return 'failed'
+  if (!read.value || list.value.length) return 'opening'
+  if (countedFor.value !== project.value) return 'opening'
+  return defaultBoard.value ? 'default' : 'none'
+})
 
 const creating = ref('')
 
@@ -78,28 +125,49 @@ async function createFromTemplate(t: DashboardTemplate) {
   }
 }
 
-onMounted(async () => {
-  if (!project.value) {
-    // HOT BUG GUARD: an empty project param must never build a board URL
-    router.replace({ name: 'dashboard' })
+/** THE RESOLUTION, run when the read settles: with boards, onto the
+ *  landing board; without, the number of runs is read fresh (the listing
+ *  the app booted with may predate the project's first upload) */
+async function land() {
+  const p = project.value
+  if (!list.value.length) {
+    countedFor.value = ''
+    await projects.load(true)
+    if (project.value === p) countedFor.value = p
     return
   }
-  await store.load(project.value)
-  if (empty.value) return // the template picker stays (the empty state)
-  const land = store.landingId(project.value)
-  if (land) {
+  const target = store.landingId(p)
+  if (target) {
     router.replace({
       name: 'board',
-      params: { ...projectParams(project.value), dashboardId: land },
+      params: { ...projectParams(p), dashboardId: target },
       query: route.query,
       hash: route.hash,
     })
   } else {
     // boards exist but none resolve (should not happen: defaultId falls
     // back to tabs[0]); the manage list is the honest destination
-    router.replace({ name: 'dashboards-manage', params: projectParams(project.value), query: route.query, hash: route.hash })
+    router.replace({ name: 'dashboards-manage', params: projectParams(p), query: route.query, hash: route.hash })
   }
-})
+}
+
+// keyed on the READ, never on the list: a board created here (the picker,
+// "Save as my dashboard", the New dashboard popover) is opened by the verb
+// that created it, and this must not answer it a second time
+watch(
+  () => [project.value, read.value] as const,
+  ([p, isRead]) => {
+    if (route.name !== 'dashboards') return
+    if (!p) {
+      // HOT BUG GUARD: an empty project param must never build a board URL
+      router.replace({ name: 'dashboard' })
+      return
+    }
+    if (isRead) void land()
+    else void store.load(p)
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -109,13 +177,13 @@ onMounted(async () => {
        primitive's, so the picker's cards sat on the frame's border: the
        opus UI review of record, item 4's 390 half) -->
   <p
-    v-if="loading"
+    v-if="phase === 'opening'"
     class="notice"
   >
     Opening…
   </p>
   <p
-    v-else-if="error"
+    v-else-if="phase === 'failed'"
     class="notice bad"
   >
     Dashboards failed to load: {{ error }}.
@@ -127,21 +195,53 @@ onMounted(async () => {
       Retry
     </button>
   </p>
-  <!-- THE ZERO-BOARD LANDING (the List anatomy, no rows): the header
-       (the title, the count "0 dashboards"), then the one TorEmptyState
-       whose body IS the create flow: the template picker, then the "or"
-       line with the New dashboard door after it -->
+  <!-- ONE PAGE, TWO BODIES, one header (L26). With runs and no board
+       (R12) it is the default board: the template from the project's own
+       data, read-only (no board id: the runtime draws no widget menu), with
+       no filter bar, no auto-refresh and no reading of the link's query: a
+       view to look at, and saving it gives the rest. Else THE ZERO-BOARD
+       LANDING (the List anatomy, no rows): the title, the count "0
+       dashboards", then the one TorEmptyState whose body IS the create
+       flow: the template picker, then the "or" line with the New dashboard
+       door after it -->
   <section
     v-else
     class="landing"
-    data-testid="dashboards-landing"
+    :data-testid="defaultBoard ? 'dashboards-default' : 'dashboards-landing'"
   >
     <TorPageHeader
-      title="Dashboards"
-      :count="{ n: list.length, noun: 'dashboard' }"
+      :title="defaultBoard ? defaultBoard.name : 'Dashboards'"
+      :count="defaultBoard ? undefined : { n: list.length, noun: 'dashboard' }"
+      :meta="defaultBoard ? ['default view, not saved'] : undefined"
       data-testid="dashboards-landing-header"
+    >
+      <template
+        v-if="defaultBoard"
+        #actions
+      >
+        <button
+          type="button"
+          class="tor-btn primary"
+          :disabled="!!creating"
+          data-testid="default-board-save"
+          @click="createFromTemplate(defaultBoard)"
+        >
+          Save as my dashboard
+        </button>
+        <DashboardNewPopover
+          :project="project"
+          variant="default"
+        />
+      </template>
+    </TorPageHeader>
+    <DashboardRuntime
+      v-if="defaultBoard"
+      :key="project"
+      :project="project"
+      :doc="defaultBoard.doc"
     />
     <TorEmptyState
+      v-else
       class="empty"
       title="No dashboards yet"
       hint="Start from a default template: it creates your personal copy you can rearrange freely."

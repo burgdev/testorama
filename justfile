@@ -1366,6 +1366,9 @@ _docs-screenshots-ensure:
 # mobile-check --all`, `--pages /,/guides/`, `--widths`, `--base <url>`
 # (an already-served site: nothing is started), `--json <file>`,
 # `--shots <dir> --themes light,dark` (the evidence pair), `--quiet`.
+# With `--shots`, a code block that scrolls sideways is also clipped across
+# its whole scrolled width (one clip per visible width, the last at the
+# end), each listed with its sha256 in the `--json` manifest.
 # Playwright is READ from web/node_modules (the docs-screenshots pattern);
 # the check installs nothing.
 [group('docs')]
@@ -1505,10 +1508,12 @@ _ci-merge-cover DIR EXPECT="":
     pct=$(go tool cover -func="$TMPDIR/cover-total.out" | tail -1 | awk '{print $3}')
     echo "test(T2): merged ${#files[@]} profile(s) — coverage: $pct total — profile: $TMPDIR/cover-total.out"
 
-# Tier-3 non-Go-race tail (web build + e2e + journeys + dogfood + web
-# gates + docs) run by ci.yaml's release-e2e job alongside the sharded
-# Go race matrix on pushes to main. `_web-build` runs before `journey`
-# so `_journey-serve`'s scratch binary embeds the built SPA.
+# The Tier-3 non-Go-race tail in ONE serial sequence (web build + e2e +
+# journeys + dogfood + web gates + docs), for a box of your own. CI runs
+# the same content as parallel jobs on pushes to main (ci.yaml:
+# `journeys`, `e2e-dogfood`, `web`, `ci-checks`; openspec
+# fix-ci-split-release-tail). `_web-build` runs before `journey` so
+# `_journey-serve`'s scratch binary embeds the built SPA.
 [group('release')]
 _ci-release-tail:
     #!/usr/bin/env bash
@@ -2105,7 +2110,9 @@ _release-cut *args:
 # item 2; ci-release "Three-tier verify ladder"): every working-tree
 # recipe that runs `pnpm install` against `web/` runs this guard BEFORE
 # its install (and before `_journey-serve` where the recipe starts a
-# scratch server, or the compile slot on `_web-build`). On a shared dev
+# scratch server, or the compile slot on `_web-build`), save `journey`
+# and `visual`, which skip the install through a link instead
+# (`_web-check-linked-modules` below). On a shared dev
 # box a clone often symlinks `web/node_modules` to the worktree's
 # install; `pnpm install --frozen-lockfile` resolves to remove
 # `node_modules` and re-create it, wiping every lane's and the demo's
@@ -2119,6 +2126,20 @@ _web-guard-modules:
     if [ -L web/node_modules ]; then
         target=$(readlink web/node_modules 2>/dev/null || true)
         echo "web-modules-guard: refused: web/node_modules is a symlink${target:+ (-> $target)}; pnpm install through a symlink can remove or rewrite the shared modules directory. Law: a clone that runs the gate carries a real, private install — remove the symlink (rm web/node_modules) and install privately (cd web && CI=true pnpm install --frozen-lockfile --prefer-offline)." >&2
+        exit 2
+    fi
+
+# (internal) LINKED-MODULES CHECK (openspec fix-micro-2026-12-25, item
+# 4): `journey` and `visual`, which lanes run by hand, accept a symlinked
+# `web/node_modules` that resolves to a directory, and then run NO
+# install: the guard above's law (never an install through the link)
+# holds. A dangling link is refused before a scratch server starts.
+[group('web')]
+_web-check-linked-modules:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -L web/node_modules ] && [ ! -d web/node_modules ]; then
+        echo "web-modules-check: refused: web/node_modules is a symlink (-> $(readlink web/node_modules)) that leads to no directory; point it at a real install, or remove it and install privately." >&2
         exit 2
     fi
 
@@ -2323,17 +2344,26 @@ _journey-serve:
 # seeded scratch server, zero-failed-fetches asserted on every page.
 # Playwright deps live in web/package.json (@playwright/test);
 # browsers: `cd web && pnpm exec playwright install chromium` once.
+# ARGS pass to playwright after the gate's own file filter: ci.yaml's
+# `journeys` matrix runs `just journey --shard=N/4`, one scratch server
+# and seed per shard (openspec fix-ci-split-release-tail). A file name
+# passed here does NOT narrow the run (playwright ORs positional
+# filters, so the gate's own filter still takes every file): narrow
+# with --grep.
 [group('verify')]
-journey: _web-guard-modules _journey-serve
+journey *args: _web-check-linked-modules _journey-serve
     #!/usr/bin/env bash
     set -euo pipefail
-    cd web && pnpm install --frozen-lockfile
+    cd web
+    # a symlinked node_modules is another tree's install: run on it, never
+    # install through it
+    if [ ! -L node_modules ]; then pnpm install --frozen-lockfile; fi
     # scale.e2e.ts is NOT in this gate (RULING R6): its probe refuses by
     # design on a busy box, which is a verdict about the box, not a
     # product red. It runs alone, by hand on a quiet box: `just scale`.
     # (The filter is a negative lookahead on the file's path: Playwright's
     # positional filters are regular expressions.)
-    TOR_JOURNEY_BASE={{ journey_base }} pnpm exec playwright test -c tests/journey/playwright.config.ts '^(?!.*scale\.e2e\.ts)'
+    TOR_JOURNEY_BASE={{ journey_base }} pnpm --config.verify-deps-before-run=false exec playwright test -c tests/journey/playwright.config.ts '^(?!.*scale\.e2e\.ts)' {{ args }}
 
 # Stop the journey server (keeps .journey/ data — `just journey-clean`
 # wipes it; a fresh seed happens on the next `just journey`).
@@ -2383,8 +2413,8 @@ journey-clean: _journey-stop
 # phases — serve, run, stop — in ONE take of the compile slot (A11), stops
 # both servers by their recorded pids on every exit path (the trap), and
 # keeps playwright's exit code: a cell that fails, or skips (the world is
-# the recipe's own), fails the recipe. ci.yaml's tier-3 tail runs it on
-# every push to main, after the seeded journey gate.
+# the recipe's own), fails the recipe. ci.yaml's `e2e-dogfood` job runs
+# it on every push to main.
 #
 # NO INSTALL, NO WEB BUILD: the recipe runs on the node_modules it finds
 # (the shared-install law; a clone with a symlinked web/node_modules may
@@ -2547,7 +2577,7 @@ audit-sheets run="ui-consistency-1" *args:
 # ride with its review. S2 appends the styleguide sections to the
 # suite.
 [group('verify')]
-visual what="": _web-guard-modules _journey-serve
+visual what="": _web-check-linked-modules _journey-serve
     #!/usr/bin/env bash
     set -euo pipefail
     case "{{ what }}" in
@@ -2555,8 +2585,11 @@ visual what="": _web-guard-modules _journey-serve
         update) mode="--update-snapshots" ;;
         *) echo "usage: just visual [update]" >&2; exit 2 ;;
     esac
-    cd web && pnpm install --frozen-lockfile
-    TOR_JOURNEY_BASE={{ journey_base }} pnpm exec playwright test -c tests/visual/playwright.config.ts $mode
+    cd web
+    # a symlinked node_modules is another tree's install: run on it, never
+    # install through it
+    if [ ! -L node_modules ]; then pnpm install --frozen-lockfile; fi
+    TOR_JOURNEY_BASE={{ journey_base }} pnpm --config.verify-deps-before-run=false exec playwright test -c tests/visual/playwright.config.ts $mode
 
 # The committed-tree battery's docs leg, the LAST GATE after a landing
 # (openspec add-test-strategy, design 9.3, RULING R15): `just check
