@@ -41,7 +41,7 @@
 import { api } from '@/api/client'
 import { CHART_LANGUAGE, MOTION, SERIES_EMPHASIS, chartAnim, chartVar } from '@/lib/echartsCore'
 import { shortId } from '@/lib/entityId'
-import { EMPTY_VALUE, absTime, relTime, runNameTail } from '@/lib/format'
+import { EMPTY_VALUE, absTime, ratioPctTenth, relTime, runNameTail } from '@/lib/format'
 import { isBucketData } from '@/lib/chartForms'
 import { groupValueStatus } from '@/lib/groupDims'
 import { pluralize } from '@/lib/plural'
@@ -1953,6 +1953,9 @@ export interface WidgetTableModel {
 
 const isBuckets = (d: unknown): d is CountsBarData => isBucketData(d)
 const pct = (num: number, den: number): string => (den ? `${((num / den) * 100).toFixed(1)}%` : EMPTY_VALUE)
+/** a pass rate's cell: one decimal, ROUNDED DOWN (openspec
+ *  fix-pass-rate-rounding): "100.0%" only when every test passed */
+const passCell = (passed: number, total: number): string => (total ? `${ratioPctTenth(passed / total)}%` : EMPTY_VALUE)
 const num = (v: number | undefined): string => String(v ?? 0)
 
 /** widgetTable: the TABLE form's rows for one widget's answer — a real
@@ -1981,7 +1984,7 @@ export function widgetTable(type: Widget['type'], data: unknown, ctx: ChartConte
         rows: data.map((p) => {
           const c = p.counts ?? {}
           return {
-            cells: [runReference(p), ...STACK_STATUSES.map((s) => num(c[s])), num(c.total), pct(c.passed ?? 0, c.total ?? 0)],
+            cells: [runReference(p), ...STACK_STATUSES.map((s) => num(c[s])), num(c.total), passCell(c.passed ?? 0, c.total ?? 0)],
             testrunId: p.testrunId,
             cellTitle: p.testrunId,
           }
@@ -2024,7 +2027,7 @@ export function widgetTable(type: Widget['type'], data: unknown, ctx: ChartConte
         ],
         rows: [
           {
-            cells: [runReference(run), ...STACK_STATUSES.map((s) => num(c[s])), num(c.total), pct(c.passed ?? 0, c.total ?? 0)],
+            cells: [runReference(run), ...STACK_STATUSES.map((s) => num(c[s])), num(c.total), passCell(c.passed ?? 0, c.total ?? 0)],
             testrunId: run.testrunId,
             cellTitle: run.testrunId,
           },
@@ -2151,7 +2154,7 @@ function bucketTable(
           : STACK_STATUSES.map((s) => num(c[s]))
         const rate = quality
           ? pct(c.newFails ?? 0, (c.knownFails ?? 0) + (c.newFails ?? 0) + (c.flaky ?? 0))
-          : pct(c.passed ?? 0, c.total ?? 0)
+          : passCell(c.passed ?? 0, c.total ?? 0)
         return { cells: [...keyCellsOf(b), ...cells, num(count(b)), rate], ...keyTitle(b), ...mutedOf(b) }
       }),
     }
@@ -2234,9 +2237,9 @@ export function widgetRunLinks(type: Widget['type'], data: unknown): WidgetRunLi
  *  rides the line's title. With no run behind the value (createdAt 0)
  *  the line is empty and carries no title. The count prints through
  *  toLocaleString() ("4,000"); a ratio keeps one decimal and its percent
- *  sign. */
+ *  sign, rounded down (the only ratio is the pass rate). */
 export function kpiDisplay(k: KpiValue): { text: string; sub: string; title: string } {
-  const text = k.unit === 'ratio' ? `${(k.value * 100).toFixed(1)}%` : Math.round(k.value).toLocaleString()
+  const text = k.unit === 'ratio' ? `${ratioPctTenth(k.value)}%` : Math.round(k.value).toLocaleString()
   if (!k.createdAt) return { text, sub: '', title: '' }
   return { text, sub: `Latest run · ${relTime(k.createdAt)}`, title: absTime(k.createdAt) }
 }
