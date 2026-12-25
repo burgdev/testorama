@@ -249,7 +249,15 @@ func serve(args []string) error {
 			_ = httpSrv.Shutdown(context.Background())
 			return oerr
 		}
-		defer func() { _ = shutdown(context.Background()) }()
+		// The flush runs before closeServer (LIFO), so it is bounded (the
+		// full server's otelShutdownWait): a collector that never answers
+		// must not hold the stop, the server still open, past a supervisor's
+		// kill.
+		defer func() {
+			flushCtx, flushCancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer flushCancel()
+			_ = shutdown(flushCtx)
+		}()
 		slog.Info("otel: traces + metrics → collector", "endpoint", cfg.OTelEndpoint)
 	}
 

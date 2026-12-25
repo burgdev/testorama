@@ -375,8 +375,8 @@ func TestOnceAndRunPastTheBudget(t *testing.T) {
 			if n := len(srv.postLog()); n != 1 {
 				t.Errorf("%d posts, want the one refused", n)
 			}
-			if !strings.Contains(stderr, "the storage is still slow") {
-				t.Errorf("stderr reads %q, want the not-sent line", stderr)
+			if n := strings.Count(stderr, "the storage is still slow"); n != 1 {
+				t.Errorf("stderr reads %q, want the not-sent line once, got %d", stderr, n)
 			}
 		})
 	}

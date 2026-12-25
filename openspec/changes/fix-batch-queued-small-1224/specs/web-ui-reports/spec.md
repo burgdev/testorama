@@ -84,15 +84,18 @@ path and says what happened in Testorama's own words.
   viewer's own attachment modal opens and its preview's read is refused),
   closes the notice by its Close button, presses that modal's own download
   (refused again), closes the notice by its Close button a second time,
-  presses the modal's download a third time and presses Escape
+  presses the modal's download a third time, presses Escape, and presses
+  Escape again
 - **THEN** the notice shows above the vendored modal with the overlay
   carrying no inline style; after the first Close the vendored modal is
   still open with its own "Failed to load attachment" state and the focus
   on the expand button; after the second refusal and its Close the modal
-  is still open and the focus on that download button; after Escape the
-  notice and the vendored modal are both closed and the scroll lock is
-  released; no file is saved; with the refused show hiding or closing the
-  vendored modal red
+  is still open and the focus on that download button; after the first
+  Escape the notice alone is closed, the modal still open and the focus on
+  that download button; after the second Escape the vendored modal is
+  closed, the scroll lock is released and the result stays on the screen;
+  no file is saved; with the refused show hiding or closing the vendored
+  modal red, and with the first Escape reaching the modal red
 
 #### Scenario: The refusal's answer that is not the storage's not-found shows the failed copy
 - **WHEN** the mount's attachment path answers a status that is not ok and

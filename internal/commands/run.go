@@ -435,7 +435,7 @@ waitLoop:
 	if err := a.drainAll(finCtx); err != nil {
 		return err
 	}
-	if !*live {
+	if !*live && !a.gaveUpSlow {
 		// --live=false: nothing watched during the run — one settled batch
 		// of the whole dir now (scan/settle/scan, then drainAll again).
 		a.scan()
