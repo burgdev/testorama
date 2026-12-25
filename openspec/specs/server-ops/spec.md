@@ -254,7 +254,9 @@ caller's context (`Options.JobsCtx`, `TriageCtx` or `TrackerCtx`) ALSO
 ends when that context is done, whichever comes first. The planes on
 the server's own lifecycle ALONE, which take no caller's context: the
 tus completion pool, the live manager and the detached ingests (the
-accepted batches outliving their requests, `add-storage-backpressure`).
+accepted batches outliving their requests, `add-storage-backpressure`)
+and the access recorder's cadence loop (the stamp flush's ticker,
+`add-access-aware-retention`).
 The planes that end on
 `Close` AND on a caller's context: the plugin plane (its audit drainer,
 its generation drainer, its watchers and the generation's host and
@@ -266,14 +268,16 @@ plane keeps a caller-owned lifetime past
 `Close`; the derivation is ONE helper, the same for every plane that
 takes a caller's context, and `Close` never cancels the caller's own
 context (a caller that reused it for a second server keeps it). The
-planes that write to the database are FOUR, and only these four, and
+planes that write to the database are FIVE, and only these five, and
 they are the ones `Close` waits for: the tus pool (at most
 `tusCloseWait`, 5 s), then the detached ingests (already past their
 shutdown grace, below; at most `ingestCloseWait`, 10 s), then the plugin plane's teardown (every buffered
 lifecycle audit row written, every reported detector describe booked,
 the host stopped) and the analytics forward loop together for at most
-10 s, so a `Close` that waits on all of them takes at most 35 s
-(the grace's 10 s + 5 s + 10 s + 10 s);
+10 s, then the access recorder's final flush (at most `accessFlushWait`,
+2 s, best-effort: the stamp law's own failure mode covers the loss), so
+a `Close` that waits on all of them takes at most 37 s
+(the grace's 10 s + 5 s + 10 s + 10 s + 2 s);
 past a bound it logs that the plane did not settle and proceeds. The
 jobs registry, the triage consumer and the tracker plane end at their
 next tick on the ended context, and `Close` does not wait for them (a
@@ -333,7 +337,7 @@ detached ingest in flight the grace costs nothing.
 - **THEN** `Close` logs "plugins: plane did not settle at close;
   proceeding" and returns, the tus pool's precedent; the worst case is
   the 10 s shutdown grace plus the 5 s tus wait plus the 10 s ingest
-  wait plus the 10 s plane wait, 35 s
+  wait plus the 10 s plane wait plus the 2 s access-recorder flush, 37 s
 
 #### Scenario: A reload after Close starts nothing
 - **WHEN** a config reload that would enable plugins arrives after
@@ -375,6 +379,14 @@ detached ingest in flight the grace costs nothing.
   cancellation after the grace reds it with the batch still counted at
   `ingestCloseWait`'s end
 
+#### Scenario: Close flushes the access recorder
+- **WHEN** a run is read within the last cadence before the server
+  closes
+- **THEN** the close's final flush lands the stamp (bounded by
+  `accessFlushWait`), and a flush that fails past the bound logs and
+  proceeds — the lost cadence is the stamp law's stated failure mode,
+  and the cadence loop is gone once `Close` has returned
+
 ### Requirement: Every production stop path closes its server
 Every production stop path SHALL close the `server.Server` it built:
 the full server (`internal/commands/full/serve.go`) on EVERY exit path
@@ -395,7 +407,7 @@ forward loop ends and the tus completion pool drains against an open
 database. The mechanism SHALL be total by construction (one deferred
 call registered at the construction), never a per-branch discipline.
 A stop SHALL stay bounded: the HTTP `Shutdown`'s own budget, the
-telemetry flush's bound (2 s, when OTel is on) and `Close`'s 35 s
+telemetry flush's bound (2 s, when OTel is on) and `Close`'s 37 s
 worst case, each bound logged when crossed; a healthy stop adds
 milliseconds.
 
