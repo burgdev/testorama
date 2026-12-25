@@ -15,9 +15,12 @@ and the ref, so a push to `main` cancels only an earlier push run of
   landing, but the landing's own commit stays unproven. Push such
   commits with the landing, or after its green.
 - The guard is a rule the master and the release flow follow, not a
-  check in code: the demo and a cut read the EXACT commit's green run;
-  after three landings without a completed green battery on `main`,
-  the next push waits for one.
+  check in code: the demo and a cut read the EXACT commit's green run
+  (a commit that differs from a green one in `openspec/FOLLOWUPS.md`
+  alone starts no run and is read by that run); after three landings
+  without a completed green battery on `main`, the next push waits for
+  one, except the cure of a red battery, which waiting cannot turn
+  green.
 - The `ci` job keeps `if: always()`, so on a cancelled run it reads
   `cancelled` legs and fails: a superseded commit shows no green `ci`,
   which is the truth. `!cancelled()` would skip the job instead, and
@@ -128,8 +131,12 @@ NOT every first run was green. Shard 3 passed at once; shards 1, 2 and
 The rerun put each shard in a private network namespace (loopback
 only), because the box's container churn changes its interfaces; CI's
 command is otherwise the same. The reds read as the box's: timing
-samples, a clock overtaken and dropped loads. The 500 is NOT explained:
-its server log was overwritten by the next shard, and it did not recur.
+samples, a clock overtaken and dropped loads. The 500 is the cell's
+own staged answer, not a server fault: the `defects` leg stages it on
+every `/triage/queue` request, and the page's last request, answered
+after that leg's `retire`, is counted by the next leg (the review
+reproduced the message by holding that one request). A test race,
+queued.
 
 No file had to be kept out of the shards: none showed a dependence on
 another file's state. Shard 3 is the long one:
@@ -145,6 +152,6 @@ above are not CI's: the load differed from run to run.
   dealing is reproduced by `just journey --shard=N/4`.
 - A new journey file moves the deal: files change shards, and so their
   neighbours on a server.
-- Runner minutes: six set-ups where the tail had one.
+- Runner minutes: five set-ups where the tail had one.
 - The dealing is by count, so the shards' times differ; the longest
   one, or the longest race leg, sets the battery's length.

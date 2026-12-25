@@ -34,7 +34,7 @@ over a running battery. The process review of the same day (Opus,
 1. `ci.yaml`'s `concurrency.cancel-in-progress` is `true`. The demo and
    a release cut read the EXACT commit's green run; after three
    landings without a completed green battery on `main`, the next push
-   waits for one. `release.yml` is untouched and never cancels.
+   waits for one (the cure of a red battery excepted). `release.yml` is untouched and never cancels.
 2. `release-e2e` is replaced by two parallel push-only jobs:
    `journeys`, a matrix of four running `just journey --shard=N/4`, and
    `e2e-dogfood` (the e2e suite, the dogfood loop, the viewer-cookie
@@ -51,7 +51,7 @@ over a running battery. The process review of the same day (Opus,
   arguments, two stale comments); `DEVELOPMENT.md`;
   `docs-site/docs/developers/test-strategy.md`.
 - `ci-release`: "Three-tier verify ladder" MODIFIED.
-- Runner minutes go up: six set-ups where there was one (four
+- Runner minutes go up: five set-ups where there was one (four
   `journeys`, `e2e-dogfood`, against one tail), offset by the web gates
   and the docs build no longer running twice and by superseded `main`
   runs no longer running to their end.

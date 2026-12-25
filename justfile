@@ -2327,7 +2327,10 @@ _journey-serve:
 # browsers: `cd web && pnpm exec playwright install chromium` once.
 # ARGS pass to playwright after the gate's own file filter: ci.yaml's
 # `journeys` matrix runs `just journey --shard=N/4`, one scratch server
-# and seed per shard (openspec fix-ci-split-release-tail).
+# and seed per shard (openspec fix-ci-split-release-tail). A file name
+# passed here does NOT narrow the run (playwright ORs positional
+# filters, so the gate's own filter still takes every file): narrow
+# with --grep.
 [group('verify')]
 journey *args: _web-guard-modules _journey-serve
     #!/usr/bin/env bash

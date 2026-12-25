@@ -111,9 +111,12 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   event, and ref with `cancel-in-progress: false` (never cancelling a
   release tag); because a superseded `main` run proves nothing,
   the demo and a release cut SHALL read the green `ci` run of the
-  EXACT commit they take, never an ancestor's or a descendant's, and
-  after three landings on `main` without a completed green battery the
-  next push SHALL wait for one; on `pull_request` `synchronize` events, `plan` (carrying
+  EXACT commit they take, never an ancestor's or a descendant's (save
+  that a commit differing from a green one in `openspec/FOLLOWUPS.md`
+  alone, which starts no run, is read by that green run), and after
+  three landings on `main` without a completed green battery the next
+  push SHALL wait for one, a push that cures a red battery excepted (a
+  rule the master and the release flow follow; no code checks it); on `pull_request` `synchronize` events, `plan` (carrying
   job-scoped `actions: read` alongside `contents: read`) SHALL run
   `scripts/ci-fast-path.sh` over `git diff --no-renames --name-only before after`
   (requiring `fetch-depth: 0` with `persist-credentials: false`,
@@ -232,7 +235,9 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
 #### Scenario: Three landings without a green battery
 - **WHEN** three landings in a row on `main` have left no completed
   green battery
-- **THEN** the next push waits until one battery has completed green
+- **THEN** the next push waits until one battery has completed green;
+  a battery that has completed red does not turn green by waiting, so
+  the push that cures it is not held
 
 #### Scenario: The journeys run as four shards
 - **WHEN** a push to `main` runs the tier-3 tail

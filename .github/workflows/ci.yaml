@@ -33,8 +33,8 @@ on:
 # on a pull request and on main alike, so a landing may push over a
 # running battery. The demo and a release cut read the EXACT commit's
 # green run; after three landings without a completed green battery on
-# main, the next push waits for one (ci-release, "Three-tier verify
-# ladder"). Release tags run in release.yml, which never cancels.
+# main, the next push waits for one, the cure of a red battery excepted
+# (ci-release, "Three-tier verify ladder"). Release tags run in release.yml, which never cancels.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
