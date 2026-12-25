@@ -28,12 +28,16 @@ on:
     # above is untouched.
     paths-ignore:
       - 'openspec/FOLLOWUPS.md'
-# Minutes economy (openspec fix-ci-gates-alpha E1): cancel superseded PR
-# runs within seconds of the next push, while NEVER cancelling a push-to-
-# main Tier-3 gate.
+# Minutes economy (openspec fix-ci-gates-alpha E1, widened by
+# fix-ci-split-release-tail): a newer push cancels the run it supersedes,
+# on a pull request and on main alike, so a landing may push over a
+# running battery. The demo and a release cut read the EXACT commit's
+# green run; after three landings without a completed green battery on
+# main, the next push waits for one, the cure of a red battery excepted
+# (ci-release, "Three-tier verify ladder"). Release tags run in release.yml, which never cancels.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'push' }}
+  cancel-in-progress: true
 jobs:
   # ── Sharded Tier-2 (PR) and Tier-3 (main) gate (openspec add-ci-speed,
   # fix-ci-gates-alpha FF-R2-1, items D & E):
@@ -470,15 +474,79 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # Tier-3 non-Go-race tail on pushes to main (e2e, journeys, dogfood,
-  # full web gates, web build, docs build). Runs in parallel with the
-  # sharded Go race matrix above so Tier 3 finishes well under 2 hours.
-  release-e2e:
-    name: tier 3 tail (e2e, journeys, dogfood, web, docs)
+  # The Tier-3 non-Go-race tail on pushes to main, in two parallel jobs
+  # beside the sharded Go race matrix above (openspec
+  # fix-ci-split-release-tail): the journeys, dealt by playwright's
+  # --shard over four runners, and everything else the tail ran that is
+  # not a journey file. The full web gates are the `web` job's and the
+  # strict docs build and the skill-link check are `ci-checks`'s, on the
+  # same commit. `just _ci-release-tail` keeps the whole serial sequence
+  # for a box of your own.
+  journeys:
+    name: journeys (${{ matrix.shard }}/${{ strategy.job-total }})
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     env:
-      TESTORAMA_WEB_WORKERS: '2'
+      NODE_OPTIONS: '--max-old-space-size=4096'
+      # Each shard owns its scratch server and seed, on its own port.
+      JOURNEY_PORT: '889${{ matrix.shard }}'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+      - name: Install just (dispatcher entry)
+        run: |
+          # just-download-retry: three attempts, five seconds apart, a loud failure after the last.
+          just_url=https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          for attempt in 1 2 3; do
+            status=0
+            (set -o pipefail; curl -fsSL "$just_url" | sudo tar xz -C /usr/local/bin just) || status=$?
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::just: all 3 download attempts failed (last exit $status): $just_url"
+              exit 1
+            fi
+            echo "::warning::just: download attempt $attempt of 3 failed (exit $status); retrying in 5 s: $just_url"
+            sleep 5
+          done
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.28.2
+          run_install: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Install web deps
+        run: just web install
+      - name: Install chromium (the Playwright cells)
+        run: cd web && pnpm exec playwright install --with-deps chromium
+      # The binaries the cells serve embed the built SPA.
+      - name: Build embedded web bundle (gen-web-buildinfo + web build + gen-embed)
+        timeout-minutes: 10
+        run: just web build
+      - name: Run journey shard on its own seeded server
+        timeout-minutes: 45
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
+        run: just journey "--shard=$SHARD/$SHARDS"
+
+  e2e-dogfood:
+    name: e2e, dogfood, viewer-cookie cells
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    env:
       NODE_OPTIONS: '--max-old-space-size=4096'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -512,28 +580,32 @@ jobs:
         with:
           node-version: '24'
           cache: pnpm
-          cache-dependency-path: |
-            web/pnpm-lock.yaml
-            docs-site/pnpm-lock.yaml
+          cache-dependency-path: web/pnpm-lock.yaml
       - name: Install web deps
         run: just web install
-      - name: Install docs-site deps
-        run: cd docs-site && pnpm install --frozen-lockfile
-      - name: Install chromium (the journey lane)
+      - name: Install chromium (the Playwright cells)
         run: cd web && pnpm exec playwright install --with-deps chromium
-      - name: Run Tier-3 tail (e2e, journeys, dogfood, web, docs)
-        timeout-minutes: 120
-        run: just _ci-release-tail
+      # The binaries the cells serve embed the built SPA.
+      - name: Build embedded web bundle (gen-web-buildinfo + web build + gen-embed)
+        timeout-minutes: 10
+        run: just web build
+      - name: Run the e2e suite (agent, publish, CI-script tests)
+        timeout-minutes: 15
+        run: just e2e
+      - name: Run the dogfood loop, then stop its server
+        timeout-minutes: 30
+        run: |
+          just dogfood-loop
+          just dogfood-clean
       # The viewer-cookie cells under their own world (openspec
-      # fix-viewer-cookie-journey-world): under the seeded journey gate above
-      # they SKIP, naming this recipe — its server is auth=keys with the
-      # loopback IdP stub (9222) as the issuer on 9221, a world the gate's
-      # auth=none server cannot state. One step, after the gate, once the
-      # tail's own servers are stopped: the recipe builds the binary,
-      # boots and seeds the world, runs the three cells and stops both
-      # servers on every exit path; a cell that fails, or skips (the world
-      # is the recipe's own: a skip under it means serve did not state it),
-      # fails this step — each cell's outcome is printed.
+      # fix-viewer-cookie-journey-world): under the seeded journey gate
+      # (the `journeys` job) they SKIP, naming this recipe — its server is
+      # auth=keys with the loopback IdP stub (9222) as the issuer on 9221,
+      # a world the gate's auth=none server cannot state. The recipe builds
+      # the binary, boots and seeds the world, runs the three cells and
+      # stops both servers on every exit path; a cell that fails, or skips
+      # (the world is the recipe's own: a skip under it means serve did not
+      # state it), fails this step — each cell's outcome is printed.
       - name: The viewer-cookie cells under their own world (the three cells the seeded gate skips)
         timeout-minutes: 30
         run: just journey-viewer-cookie
@@ -625,7 +697,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [plan, ci-checks, go-sweep, go-heavy, go-server, web, release-e2e, e2e-pg-s3, helm]
+    needs: [plan, ci-checks, go-sweep, go-heavy, go-server, web, web-security, journeys, e2e-dogfood, e2e-pg-s3, helm]
     runs-on: ubuntu-latest
     steps:
       - name: Verify all required CI legs succeeded
@@ -639,7 +711,9 @@ jobs:
           RES_HEAVY: ${{ needs.go-heavy.result }}
           RES_SERVER: ${{ needs.go-server.result }}
           RES_WEB: ${{ needs.web.result }}
-          RES_E2E: ${{ needs.release-e2e.result }}
+          RES_WEB_SECURITY: ${{ needs.web-security.result }}
+          RES_JOURNEYS: ${{ needs.journeys.result }}
+          RES_E2E_DOGFOOD: ${{ needs.e2e-dogfood.result }}
           RES_E2E_PG_S3: ${{ needs.e2e-pg-s3.result }}
           RES_HELM: ${{ needs.helm.result }}
         run: |
@@ -651,7 +725,7 @@ jobs:
             fi
           done
           if [ "$EVENT_NAME" = "pull_request" ] && [ "$RUN_TESTS" = "false" ]; then
-            for pair in "go-sweep:$RES_SWEEP" "go-heavy:$RES_HEAVY" "go-server:$RES_SERVER" "web:$RES_WEB" "e2e-pg-s3:$RES_E2E_PG_S3"; do
+            for pair in "go-sweep:$RES_SWEEP" "go-heavy:$RES_HEAVY" "go-server:$RES_SERVER" "web:$RES_WEB" "web-security:$RES_WEB_SECURITY" "e2e-pg-s3:$RES_E2E_PG_S3"; do
               name=${pair%%:*}; res=${pair#*:}
               if [ "$res" != "skipped" ] && [ "$res" != "success" ]; then
                 echo "::error::Fast-path CI leg '$name' ended unexpectedly with '$res'"
@@ -661,7 +735,7 @@ jobs:
             echo "::notice::Fast-path PR check: only ledger/briefs/docs/root-md changed since previous head; Go and web test matrices skipped (ci-checks including strict docs build passed)."
             exit 0
           fi
-          for pair in "go-sweep:$RES_SWEEP" "go-server:$RES_SERVER" "web:$RES_WEB" "e2e-pg-s3:$RES_E2E_PG_S3"; do
+          for pair in "go-sweep:$RES_SWEEP" "go-server:$RES_SERVER" "web:$RES_WEB" "web-security:$RES_WEB_SECURITY" "e2e-pg-s3:$RES_E2E_PG_S3"; do
             name=${pair%%:*}; res=${pair#*:}
             if [ "$res" != "success" ]; then
               echo "::error::Required CI leg '$name' ended with '$res'"
@@ -672,9 +746,14 @@ jobs:
             echo "::error::Required CI leg 'go-heavy' ended with '$RES_HEAVY'"
             exit 1
           fi
-          if [ "$EVENT_NAME" = "push" ] && [ "$RES_E2E" != "success" ]; then
-            echo "::error::Required Tier-3 leg 'release-e2e' ended with '$RES_E2E'"
-            exit 1
+          if [ "$EVENT_NAME" = "push" ]; then
+            for pair in "journeys:$RES_JOURNEYS" "e2e-dogfood:$RES_E2E_DOGFOOD"; do
+              name=${pair%%:*}; res=${pair#*:}
+              if [ "$res" != "success" ]; then
+                echo "::error::Required Tier-3 leg '$name' ended with '$res'"
+                exit 1
+              fi
+            done
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request' && needs.plan.outputs.run == 'true'
