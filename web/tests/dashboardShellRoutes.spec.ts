@@ -38,7 +38,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useProjectsStore } from '@/stores/projects'
 import { askTopDirtyLayer, topDirtyLayer } from '@/components/ui/layers'
-import { toastsOf } from './helpers/stableFact'
+import { toastsOf, waitForFact } from './helpers/stableFact'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -492,6 +492,7 @@ describe('runs and no board: the read-only default board (fix-false-facts R12)',
     landingWorld({ project: RUNS, refuse: true })
     const { router, w } = await boot(AT)
     await w.find('[data-testid="default-board-save"]').trigger('click')
+    await waitForFact('the toast store says "Not created"', () => expect(toastsOf(w).map((t) => t.text).join(' ')).toContain('Not created'))
     await settle()
     expect(router.currentRoute.value.name).toBe('dashboards')
     expect(w.text()).toContain('default view, not saved')
