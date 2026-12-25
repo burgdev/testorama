@@ -636,9 +636,8 @@ async function mergeArrivals() {
     scheduleRefetch()
     return
   }
-  if (!items.value.length || walking.value) {
-    if (items.value.length) scheduleRefetch() // retry once the walk lands
-    else void fetchTestruns() // nothing to merge into — the full load
+  if (!items.value.length) {
+    void fetchTestruns() // nothing to merge into — the full load
     return
   }
   const mySeq = ++loadSeq

@@ -992,6 +992,26 @@ describe('simplify-filter-field: a refused filter on the two lists', () => {
     w.unmount()
   })
 
+  it('P9: a live event during a full load is asked for once the load lands', async () => {
+    mockListApi()
+    const list = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (path: string, opts?: { params?: Record<string, string | number | undefined> }) => {
+      if (opts?.params?.filter === 'verdict==failed') await new Promise((r) => setTimeout(r, 2000))
+      return list(path, opts)
+    })
+    const { w, router } = await mountRuns({})
+    await router.push({ query: { filter: 'verdict==failed' } })
+    await flushPromises()
+    const out = listCalls('/testruns') // the full load is out
+    useLiveStore()._dispatch({ id: 'e1', event: 'testrun.started', data: [JSON.stringify({ project: PROJECT, testrun: 'n1' })] })
+    await vi.advanceTimersByTimeAsync(1800) // the merge's debounce ends inside the load
+    expect(listCalls('/testruns'), 'nothing is asked over a load in flight').toBe(out)
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(listCalls('/testruns'), 'asked once after the load lands').toBe(out + 1)
+    w.unmount()
+  })
+
   it('P9 cases: the same for a testcase event', async () => {
     mockListApi()
     const healthy = await mountCases()
