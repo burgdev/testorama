@@ -2777,7 +2777,9 @@ test("attachment-refused-in-modal: inside the window the text row's expand opens
   expect(await focusMarks(page), "P30: the focus is on the MODAL's download button after the first Escape").toEqual([MODAL_DOWNLOAD_MARK])
   await page.keyboard.press('Escape')
   await expect(vendoredOverlay(page), 'P30: the next Escape closes the vendored modal').toHaveCount(0)
-  expect((await readNoticeState(page)).bodyOverflow, 'P30: the scroll lock is released').not.toBe('hidden')
+  // awaited, never read once: the viewer releases the lock in an after-paint
+  // effect, so the overlay leaves the DOM up to a frame or more before the lock
+  await expect.poll(async () => (await readNoticeState(page)).bodyOverflow, { message: 'P30: the scroll lock is released' }).not.toBe('hidden')
   await page.waitForTimeout(300)
   expect(page.url(), 'P30: THE RESULT STAYS (the same route)').toBe(resultUrl)
   await expect(page.getByTestId('test-result-tab-attachments'), 'P30: THE RESULT STAYS on the screen').toBeVisible()
