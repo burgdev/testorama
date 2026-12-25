@@ -157,7 +157,13 @@ master wants the change smaller, this is the part that can leave alone.
 - Long messages wrap in the error block. Full names wrap at any character, and
   key and value stack in one column (`MetadataSection.vue` does this already).
 - Only the two house breakpoints are used.
-- Targets are 44px on coarse pointers, measured where a tap lands.
+- Targets are 44px on coarse pointers, measured where a tap lands. The paint
+  keeps its mouse size; a section header, a stacked row that is a control,
+  takes the box floor. The floor lives in `MetadataSection.vue`, so the run
+  view's Meta pane gets it too: ruled, one floor wherever the component stands.
+- The floor of a section's header and of its values lives in
+  `MetadataSection.vue`, which the run view's Meta pane mounts too, so that
+  pane takes it as well: ruled, one law for the component.
 
 ## 8. Size, and the split
 
