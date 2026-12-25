@@ -1731,7 +1731,10 @@ const pagerContext = computed(() => {
   const visibleFlat = Array.isArray(visibleFlatRows.value) ? visibleFlatRows.value.map((r) => r.result) : []
   // a live retry waits in the pill while the pane still lists the attempt
   // before it: that row stays its test's place until the reader takes it
-  const heldPrior = new Set(liveList.pending.value.map((r) => r.retryOf))
+  // (a new order re-reads the set and the pill keeps its rows: a retry
+  // already loaded no longer keeps the attempt before it)
+  const loaded = new Set(results.value.map((r) => r.id))
+  const heldPrior = new Set(liveList.pending.value.filter((r) => !loaded.has(r.id)).map((r) => r.retryOf))
   const isRow = (r: ResultItem) => r.isLatest || heldPrior.has(r.id)
   const visible = Array.isArray(visibleList.value) ? visibleList.value.filter(isRow) : []
   const list = flatMode.value
