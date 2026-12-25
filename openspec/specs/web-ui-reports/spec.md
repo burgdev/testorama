@@ -2756,8 +2756,12 @@ path and says what happened in Testorama's own words.
   Escape the notice alone is closed, the modal still open and the focus on
   that download button; after the second Escape the vendored modal is
   closed, the scroll lock is released and the result stays on the screen;
+  the viewer releases that lock in an effect that runs after its next
+  paint, so the modal is gone from the page before the lock is: the
+  release is waited for, never read once at the moment the modal leaves;
   no file is saved; with the refused show hiding or closing the vendored
-  modal red, and with the first Escape reaching the modal red
+  modal red, with the first Escape reaching the modal red, and with the
+  lock never released red
 
 #### Scenario: The refusal's answer that is not the storage's not-found shows the failed copy
 - **WHEN** the mount's attachment path answers a status that is not ok and
