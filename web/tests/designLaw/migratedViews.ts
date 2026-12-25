@@ -225,7 +225,7 @@ export const KEPT_FILES: readonly { path: string; reason: string }[] = [
   },
   {
     path: 'web/src/components/report/RunOverviewView.vue',
-    reason: 'the report\'s overview title (.ov-title, an h2 at xl): a parity ruling the requirement scopes out (design 9), and its .ov-verdict capitalize (retired by fix-report-anatomy) was a named swap; fix-report-anatomy retired the capitalize swap and the view is in MIGRATED_VIEWS; the file stays kept (a parity internal)',
+    reason: 'the report\'s overview cards (Run totals, Trend, Environment, Executor): parity internals the requirement scopes out (design 9); its own title and verdict pill left with improve-run-view (the pane head is a TorPaneHeader level 2); the view is in MIGRATED_VIEWS and the file stays kept',
   },
   {
     path: 'web/src/components/defects/compare/CompareFilterBar.vue',

@@ -28,7 +28,7 @@
 # does not exist yet (create answers 200 instead of 201) — re-running
 # the journey recipe never duplicates.
 #
-# Usage: bash web/tests/journey/seed-journey.sh [BASE] [--scale|--testview]
+# Usage: bash web/tests/journey/seed-journey.sh [BASE] [--scale|--testview|--runview]
 #   BASE defaults to http://127.0.0.1:8891 (the journey scratch server)
 #   --scale seeds ONLY the scale family's fixtures (the recipe `just
 #   scale` calls it so; the block below says what and how) and nothing
@@ -37,6 +37,8 @@
 #   its own (test-view-results-first.e2e.ts calls it so). It is NOT part
 #   of the default seed: the visual key views read the projects overview
 #   and the demo project, so a fixture there would move their baselines.
+#   --runview seeds ONLY the journey-runview fixture, in a project of its
+#   own (run-view.e2e.ts calls it so), for the same reason as --testview.
 #   SCALE_SERIES=<n>  test-only, with --scale: the series fixture is n
 #                     runs instead of 2,000 (the failed-upload oracle
 #                     drives the loop on three). Never for a family
@@ -52,10 +54,12 @@ set -euo pipefail
 BASE=""
 scale=0
 testview=0
+runview=0
 for arg in "$@"; do
   case "$arg" in
     --scale) scale=1 ;;
     --testview) testview=1 ;;
+    --runview) runview=1 ;;
     *) BASE="$arg" ;;
   esac
 done
@@ -436,6 +440,136 @@ testview_upload() { # <testrun-id> <file>...
 
 if [ "$testview" = 1 ]; then
   testview_seed
+  say "done"
+  exit 0
+fi
+
+# ── journey-runview: the run view answers first (openspec ───────────────
+# improve-run-view, task 1.1). Its own project, three finished runs, made
+# in this order (the default compare base reads the creation order):
+#   journey-runview#1  branch main, all 12 tests passed: the earlier run
+#     on the branch, and the passed run of the evidence pair
+#   journey-runview#2  branch main, the viewed run, with an external report
+#     address: 12 tests, 7 failed or broken. Run order (start) is neither
+#     name order nor upload order nor status order:
+#       checkout/render  failed  a blank line, then HTML in colour codes
+#       api/login        failed
+#       ui/smoke         broken  (uploaded FIRST)
+#       checkout/discount failed NO message
+#       upload/large     failed  a long one-line message
+#       api/session      broken
+#       search/rank      failed
+#     beside them 4 passed ("cart/retry" failed once and passed on retry)
+#     and 1 skipped
+#   journey-runview#3  branch feature/checkout: the first run of its branch,
+#     while main holds earlier runs; one failed, one passed
+# One suggestion of #2 is confirmed: the Defects tab holds a defect row.
+# Idempotent: a run that exists is skipped.
+runview_seed() {
+  PROJECT=runview
+  local code tmp id queue defects suggestion
+  code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' -X POST \
+    -H 'Content-Type: application/json' -d '{"name":"runview"}' "$BASE/api/v1/projects")
+  case "$code" in
+    200|201|409) ;;
+    *) say "journey-runview: project create FAILED (status $code): $(head -c 200 "$SEED_TMP/resp.json")" >&2; exit 1 ;;
+  esac
+  tmp=$(mktemp -d "$SEED_TMP/fixture.XXXXXX")
+  python3 - "$tmp" "$NOW" <<'RUNVIEW_PY'
+import json, sys
+
+out, now = sys.argv[1], int(sys.argv[2])
+day = 86400000
+
+# name -> (start rank, status, message)
+FAILING = {
+    "checkout/render": (1, "failed", "\n\u001b[31m<img src=x onerror=alert(1)> price block did not render</img>\u001b[0m\n    at render.spec.ts:14"),
+    "api/login": (2, "failed", "AssertionError: expected 200 but was 401"),
+    "ui/smoke": (3, "broken", "TimeoutError: the start page did not answer within 5000 ms"),
+    "checkout/discount": (5, "failed", ""),
+    "upload/large": (7, "failed", "AssertionError: the upload of 512 MB was refused with status 413 although the project allows uploads of one gigabyte and the part size was the default one"),
+    "api/session": (9, "broken", "ConnectionError: the session store is unreachable"),
+    "search/rank": (11, "failed", "AssertionError: the exact match is not the first hit"),
+}
+OTHERS = {"api/logout": (4, "passed"), "cart/add": (6, "passed"), "cart/retry": (8, "passed"),
+          "search/filter": (10, "passed"), "upload/resume": (12, "skipped")}
+
+
+def result(uuid, name, status, start, branch, message=""):
+    r = {
+        "uuid": uuid, "historyId": "journey-runview-" + name.replace("/", "-"), "name": name,
+        "fullName": "com.journey.runview." + name.replace("/", "."),
+        "status": status, "stage": "finished", "start": start, "stop": start + 400,
+        "labels": [{"name": "suite", "value": name.split("/")[0]}, {"name": "branch", "value": branch}],
+    }
+    if message:
+        r["statusDetails"] = {"message": message}
+    return r
+
+
+names = list(FAILING) + list(OTHERS)
+json.dump([result(f"rv1-{i}", n, "passed", now - day + i * 500, "main") for i, n in enumerate(names)],
+          open(f"{out}/rv1.json", "w"))
+
+viewed = [result("rv2-" + n, n, st, now - 60000 + rank * 1000, "main", msg) for n, (rank, st, msg) in FAILING.items()]
+viewed += [result("rv2-" + n, n, st, now - 60000 + rank * 1000, "main") for n, (rank, st) in OTHERS.items()]
+viewed.append(result("rv2-cart-retry-first", "cart/retry", "failed", now - 60000 + 500, "main",
+                     "AssertionError: the cart was empty on the first try"))
+# the upload order: the last name first, so it is unlike the start order
+viewed.sort(key=lambda r: (r["name"] != "ui/smoke", r["name"]), reverse=False)
+json.dump(viewed, open(f"{out}/rv2.json", "w"))
+
+json.dump([result("rv3-a", "checkout/discount", "failed", now - 5000, "feature/checkout", "AssertionError: expected 81.00 but was 85.05"),
+           result("rv3-b", "cart/add", "passed", now - 4000, "feature/checkout")],
+          open(f"{out}/rv3.json", "w"))
+RUNVIEW_PY
+  if id=$(create_testrun "journey-runview#1" "Journey run view, the earlier run"); then
+    post_results "$id" "$tmp/rv1.json"
+    finish_run "$id"
+    say "journey-runview#1 seeded ($id)"
+  fi
+  # #2 carries the executor's report address, so it is created by hand
+  code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+    -d '{"external_ref":"journey-runview#2","title":"Journey run view","executor":{"reportUrl":"https://ci.example.org/runview/2/report"}}' \
+    "$BASE/api/v1/projects/$PROJECT/testruns")
+  id=$(python3 -c "import json; d=json.load(open('$SEED_TMP/resp.json')); print((d.get('data') or d)['id'])")
+  case "$code" in
+    201)
+      post_results "$id" "$tmp/rv2.json"
+      finish_run "$id"
+      say "journey-runview#2 seeded ($id)" ;;
+    200) say "journey-runview#2 already exists — skipping" ;;
+    *) say "journey-runview#2 create FAILED (status $code): $(head -c 200 "$SEED_TMP/resp.json")" >&2; exit 1 ;;
+  esac
+  queue="$BASE/api/v1/projects/$PROJECT/triage/queue?testrun=$id&state=open&kind=fingerprint&limit=20"
+  defects="$BASE/api/v1/projects/$PROJECT/defects?filter=testrun==$id&state=all&limit=5"
+  if curl -sf "$defects" | grep -q '"dfc_'; then
+    say "journey-runview#2 already carries a defect — skipping"
+  else
+    suggestion=""
+    for _ in $(seq 1 40); do
+      suggestion=$(curl -sf "$queue" | python3 -c '
+import json, sys
+rows = json.load(sys.stdin).get("data") or []
+print(next((r["id"] for r in rows if "401" in (r.get("sampleMessage") or "")), ""))')
+      [ -n "$suggestion" ] && break
+      sleep 0.5
+    done
+    [ -n "$suggestion" ] || { say "journey-runview: no suggestion for #2 after 20 s" >&2; exit 1; }
+    curl -sf -X POST -H 'Content-Type: application/json' -d '{}' \
+      "$BASE/api/v1/projects/$PROJECT/triage/queue/$suggestion/confirm" >/dev/null
+    say "journey-runview#2: one suggestion confirmed (a defect row beside the queue rows)"
+  fi
+  if id=$(create_testrun "journey-runview#3" "Journey run view, first of its branch"); then
+    post_results "$id" "$tmp/rv3.json"
+    finish_run "$id"
+    say "journey-runview#3 seeded ($id)"
+  fi
+  rm -rf "$tmp"
+}
+
+if [ "$runview" = 1 ]; then
+  runview_seed
   say "done"
   exit 0
 fi

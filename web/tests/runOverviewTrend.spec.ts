@@ -168,10 +168,12 @@ const flush = async () => {
 }
 
 describe('the overview states the host’s run (fix-false-facts)', () => {
-  it('takes the run from its host and reads only the trend', async () => {
+  it('takes the run from its host: its own reads are the trend and the card’s failed tests', async () => {
     const { w } = await mountOverview(REPORT, late)
-    expect(w.find('.ov-title').text()).toBe('Uploaded late')
-    expect(reads().filter((u) => u.includes('/testruns/run-1'))).toEqual([])
+    expect(w.find('.ov-head h2').text()).toBe('Overview')
+    expect(w.find('.ov-meta').text()).toContain(absTime(STARTED))
+    // never the run again; the card's list is named and read once
+    expect(reads().filter((u) => u.includes('/testruns/run-1'))).toEqual(['/api/v1/projects/demo/testruns/run-1/results'])
     expect(reads().filter((u) => u.includes('/dashboards/data'))).toHaveLength(1)
     w.unmount()
   })
@@ -194,25 +196,38 @@ describe('the overview states the host’s run (fix-false-facts)', () => {
 
   it('a switch: loading until the host’s run carries the new id, then its facts; the trend read again', async () => {
     const { w } = await mountOverview(REPORT)
-    expect(w.find('.ov-title').exists()).toBe(true)
+    expect(w.find('.ov-meta').exists()).toBe(true)
     // the address moves first; the host still holds the old run
     await w.setProps({ testrunId: 'run-2' })
     await flush()
     expect(w.text()).toContain('Loading run overview…')
-    expect(w.find('.ov-title').exists()).toBe(false)
-    await w.setProps({ testrun: { ...run, id: 'run-2', title: 'Run two', verdict: 'passed' } })
+    expect(w.find('.ov-meta').exists()).toBe(false)
+    await w.setProps({ testrun: { ...run, id: 'run-2', startedAt: STARTED, createdAt: UPLOADED, endedAt: STARTED + 2000 } })
     await flush()
-    expect(w.find('.ov-title').text()).toBe('Run two')
-    expect(w.find('.ov-verdict').text()).toBe('passed')
+    expect(w.find('.ov-meta').text()).toBe(`started ${absTime(STARTED)} · 2.0s`)
     expect(reads().filter((u) => u.includes('/dashboards/data'))).toHaveLength(2)
     w.unmount()
   })
 
   it('a live run moves: the host’s new read is what stands', async () => {
-    const { w } = await mountOverview(REPORT, { ...run, verdict: undefined })
-    expect(w.find('.ov-verdict').text()).toBe('unknown')
-    await w.setProps({ testrun: { ...run, verdict: 'failed' } })
-    expect(w.find('.ov-verdict').text()).toBe('failed')
+    const { w } = await mountOverview(REPORT, late)
+    expect(w.find('.ov-summary').text()).not.toContain('41')
+    await w.setProps({ testrun: { ...late, endedAt: STARTED + 3000, counters: { ...late.counters, passed: 41, total: 41 } } })
+    expect(w.find('.ov-summary').text()).toContain('41')
+    expect(w.find('.ov-meta').text()).toContain('3.0s')
+    w.unmount()
+  })
+
+  it('a failed read of the failed tests stays in its card: totals and trend stand (openspec improve-run-view)', async () => {
+    const answer = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (url, opts) => {
+      if (String(url).endsWith('/results')) throw Object.assign(new Error('the store is busy'), { status: 503 })
+      return answer(url, opts)
+    })
+    const { w } = await mountOverview(REPORT)
+    expect(w.find('[data-testid="run-attention-retry"]').exists()).toBe(true)
+    expect(w.find('.ov-summary').exists()).toBe(true)
+    expect(w.find('[data-testid="trend-runlinks"]').exists()).toBe(true)
     w.unmount()
   })
 
@@ -221,7 +236,7 @@ describe('the overview states the host’s run (fix-false-facts)', () => {
       throw Object.assign(new Error('trend down'), { guidance: 'reload the page' })
     })
     const { w } = await mountOverview(REPORT)
-    expect(w.find('.ov-title').exists()).toBe(true)
+    expect(w.find('.ov-meta').exists()).toBe(true)
     // what failed, then the server's words and what to do next
     expect(w.find('.ov-trend [role="alert"]').text()).toBe('The trend could not be loaded: trend down. Reload the page.')
     expect(w.find('.ov-trend').text()).not.toContain('No trend data')

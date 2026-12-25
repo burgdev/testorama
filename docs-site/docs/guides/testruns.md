@@ -39,6 +39,9 @@ reloads.
 
 **The Tests tab** carries the browsing surface:
 
+- On a narrow screen (below 1024 px), a run with failures names them
+  first: *Needs attention* stands above the search bar with three rows.
+  Searching or filtering puts it away.
 - The search bar (plain words match test names, `key:value` tokens
   match the run's labels) and the quick filters: *Failures* (failed
   + broken in one click), *Retry*, *Flaky*, and a transition filter
@@ -90,11 +93,20 @@ starts on *Results* again; a history link to the same test in another
 run keeps the open tab. In the compare view each of the two tests keeps
 its own tab, and neither is written to the URL.
 
-With nothing selected, the right pane is the **run overview**: the
-totals card (donut, pass rate, status chips, flaky / untriaged /
-known figures), the trend (every bar is a run link), and the
-environment and executor cards. The **Overview** button returns here
-from any selection.
+With nothing selected, the right pane is the **run overview**: on a
+failed run the *Needs attention* card first, then the totals card
+(donut, pass rate, status chips, flaky / untriaged / known figures),
+the trend (every bar is a run link), and the environment and executor
+cards. The left head's back button leads here, or one step towards
+it; from a picked defect or attachment an **Overview** button skips
+straight to it. On a narrow screen the overview is a sheet behind the
+**Overview** button.
+
+*Needs attention* lists the tests that ended failed or broken, in the
+order they ran (a retried test that passed is not listed). Each row
+shows the status, the name and the first line of the error, and opens
+that test. Five rows show at first; *Show all* reveals up to fifty,
+and beyond that the *Failures* quick filter is the full list.
 
 While a run is **live**, everything updates as results stream in:
 counters tick, rows slide into open branches, and your selection is
@@ -107,6 +119,11 @@ never yanked away.
 
 ## Beyond the two panels
 
+- **Compare with previous run** (the 3-dot menu) compares this run
+  with the earlier finished run on its branch; see
+  [Compare runs](compare.md).
+- **External report** (the 3-dot menu) opens the executor's own report,
+  when the upload named one.
 - **Full size** opens the details alone in a dialog.
 - **Open external** renders one test's details on a chrome-free page
   made to be sent to someone.

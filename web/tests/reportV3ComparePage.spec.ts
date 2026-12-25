@@ -840,16 +840,18 @@ describe('C4 — the diff pane: docs, identical collapse, attachments, arrows', 
 // --- recovery ------------------------------------------------------------------------
 
 describe('C4 — recovery states', () => {
-  it('no-eligible-base: the guidance keeps the base switcher for an explicit pick', async () => {
+  it('no-eligible-base: a plain sentence decided by the code, with the base switcher for an explicit pick', async () => {
     behavior.failCompare = {
       code: 'no-eligible-base',
       status: 404,
-      guidance: 'no previous finished run under the history policy (branch) for run ' + CUR,
+      guidance: 'upload another run on this branch, widen the policy (report.history = baseline|all), or pass ?base=<runId> explicitly',
     }
     const { w } = await mountView()
     const g = w.find('[data-testid="compare-guidance"]')
     expect(g.exists()).toBe(true)
-    expect(g.text()).toContain('no previous finished run under the history policy')
+    expect(g.text()).toContain('No earlier finished run on this branch to compare with. Pick a base run.')
+    expect(g.text()).not.toContain('report.history')
+    expect(g.text()).not.toContain('?base=')
     expect(g.find('[data-testid="run-switcher"]').exists()).toBe(true)
     w.unmount()
   })

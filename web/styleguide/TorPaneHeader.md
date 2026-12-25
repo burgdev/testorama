@@ -18,9 +18,10 @@ Connection data, Defaults): level 2 above its `TorSection` row groups.
 ## When NOT to use it
 
 A full page's title is `TorPageHeader`; an entity's own page is
-`TorDetailHeader`. The report's overview title (`RunOverviewView.vue`'s
-`.ov-title`) and the compare pair header are kept parity sites, never
-swapped (design 9).
+`TorDetailHeader`. The compare pair header is a kept parity site, never
+swapped (design 9). The report's overview has no title of its own: its
+head is a level-2 header reading "Overview" (openspec improve-run-view),
+with an empty title in the sheet, whose bar already says it.
 
 ## The API
 
@@ -81,6 +82,14 @@ report's Defects tab, whose tab IS the title).
   title on a phone. The DOM is one for both tiers (the rule is CSS), so
   the report, Cases, Defects and the three compare views move together;
   level 2 is unchanged.
+
+## The actions are never cut
+
+From 1024 up, a level-1 head's `actions` cluster keeps its full width
+and ends inside the header's box, whatever `nav` holds (openspec
+improve-run-view). When the top row has too little room, the `nav` side
+gives way: a menu that cannot be clicked has no second door. Below 1024
+the wrapping row is as above.
 
 ## The inset (`inset`)
 

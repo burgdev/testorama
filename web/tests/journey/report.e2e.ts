@@ -98,9 +98,11 @@ test('overview: the report opens ON the overview; the honest back walks one leve
   await expect(back).toBeEnabled()
   await expect(page).toHaveURL(/\/report/)
 
-  // Overview still works from a selection
+  // from a selection the back verb is the way to the overview (openspec
+  // improve-run-view: no second verb beside it)
   await selectResultByName(page, 'api/login')
-  await page.getByTestId('report-overview-btn').click()
+  await expect(page.getByTestId('report-overview-btn')).toHaveCount(0)
+  await back.click()
   await expect(page.getByTestId('report-overview-pane')).toBeVisible()
   await expect(back).toHaveAttribute('title', 'Back to test runs')
 

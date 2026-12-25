@@ -207,14 +207,20 @@ describe('the section is "Run totals" everywhere', () => {
       return { data: {} }
     })
     const { default: RunOverviewView } = await import('@/components/report/RunOverviewView.vue')
-    const w = mount(RunOverviewView, { props: { project: 'demo', testrunId: 'run-1', testrun: host, embedded: true } })
+    // the card's rows are router links: the overview mounts under a router
+    const { createRouter, createMemoryHistory } = await import('vue-router')
+    const { routes } = await import('@/router/routes')
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push('/spaces/general/projects/demo/testruns/run-1/report')
+    const w = mount(RunOverviewView, { props: { project: 'demo', testrunId: 'run-1', testrun: host, embedded: true }, global: { plugins: [router] } })
     await flushPromises()
     await new Promise((r) => setTimeout(r, 0))
     await flushPromises()
     const card = w.find('.ov-summary')
     expect(card.exists()).toBe(true)
     // the honest name heads the card; the chip row carries the totals
-    expect(card.find('h2').text()).toBe('Run totals')
+    // level 3: the cards stand under the pane's "Overview" heading
+    expect(card.find('h3').text()).toBe('Run totals')
     // THE STAT NUMBER ROW (fix-report-overview §2b): Allure's anatomy
     // replaces the capsule row on the overview (the stat variant)
     expect(card.find('.tor-status-counts.v-stat').exists()).toBe(true)

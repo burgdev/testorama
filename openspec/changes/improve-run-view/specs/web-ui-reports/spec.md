@@ -103,6 +103,46 @@ view), the sidebar keeps its click-only selection.
 - **THEN** that leaf alone is `aria-selected="true"`, its ancestors wear
   the ancestor tint, and the detail opens
 
+### Requirement: The report's two panes state one run
+The report's overview pane SHALL take the run's facts (the start time,
+the duration, the totals, the environment and the executor)
+from the same read of the test run as the left pane's head, so the two panes
+never differ: not after a switch to another run, and not while a live run
+moves. On a switch the overview SHALL never show the previous run's facts under
+the new run's address; until the new run is read it shows its loading state.
+The trend SHALL be read again for the new run.
+
+The report SHALL state one time for a run, named for what it is: "started" and
+the run's start in both panes. A run without a start (no result carried a time)
+SHALL read "created" and the time the server registered it in both panes, never
+"started" and never "uploaded". Where that time differs from the start, the
+overview's time SHALL carry it in its title ("created …"); it is not printed as
+a second time.
+
+#### Scenario: Start and upload differ
+- **WHEN** a run started on Oct 21 is uploaded on Dec 3 and its report opens
+- **THEN** both panes read "started" for Oct 21, the left head's date in its
+  title, and no visible text names Dec 3; printing the upload time in the
+  overview reds the cell
+
+#### Scenario: A run without a start
+- **WHEN** the report of a run with no results opens
+- **THEN** both panes read "created" with the same time and neither says
+  "started" or "uploaded"
+
+#### Scenario: The switch to another run
+- **WHEN** the overview of a failed run is open and the reader opens a passed
+  run through a bar of the trend or through the run switcher
+- **THEN** the overview's start time, duration and totals are the passed
+  run's, as is the left head; reading the run only when the overview mounts
+  reds the cell
+
+#### Scenario: A live run moves
+- **WHEN** the report of a live run without results is open on its overview and
+  a failed result arrives
+- **THEN** without a reload the left head changes to "failed" and the
+  overview's totals count the result
+
 ## ADDED Requirements
 
 ### Requirement: The report's menu is reachable with an external report link
@@ -144,7 +184,7 @@ is the trail's current item, not the report's, and is unchanged.
 
 The left head's fact line SHALL say when the run started in relative form
 alone ("started 1h ago"), the absolute time in that fact's title. A run without
-a start SHALL read "uploaded" for "started" in both places. The build
+a start SHALL read "created" for "started" in both places. The build
 and commit chips, the external reference and the duration SHALL stay on the
 line in their order.
 
@@ -171,9 +211,8 @@ line in their order.
 
 The report head SHALL show no connection dot for a run that is not live (its
 lifecycle is finished or closed) while the live connection is healthy or
-still being made (PENDING THE OWNER'S WORD; the master's recommendation: yes). When
-the connection is lost the dot and its sentence SHALL show as before, for
-every run. A live run SHALL show its dot in every state. A run that finishes
+still being made. When the connection is lost the dot and its sentence SHALL
+show as before, for every run. A live run SHALL show its dot in every state. A run that finishes
 while its report is open SHALL lose the dot without a reload, and the report
 SHALL go on following the stream.
 
@@ -196,10 +235,9 @@ SHALL go on following the stream.
 ### Requirement: The run overview names what failed
 
 When a run has failed or broken tests, its overview SHALL lead with a card
-"Needs attention", first in the grid and across its full width (PENDING THE
-OWNER'S WORD; the master's recommendation: yes). This is A RECORDED
-DIFFERENCE FROM ALLURE, whose overview names no test. The card SHALL say how many of
-the run's tests it speaks of ("3 of 10 tests") and list the final attempts
+"Needs attention", first in the grid and across its full width. This is A
+RECORDED DIFFERENCE FROM ALLURE, whose overview names no test. The card SHALL
+say how many of the run's tests it speaks of ("3 of 10 tests") and list the final attempts
 whose status is failed or broken, in run order: the report's default order,
 asked of the server by name. The list SHALL be read with the session's
 `show=hidden` when the report carries it, and while a run is live it SHALL
@@ -259,9 +297,8 @@ offer Retry, and the rest of the overview SHALL render.
 
 The Tests tab SHALL below 1024 lead with the list of the requirement "The run
 overview names what failed", above the filter and inside the tab's own
-scroll, showing three rows and "Show all (N)" when there are more
-(PENDING THE OWNER'S WORD, with that requirement). It SHALL be hidden while any filter, search
-or quick filter is active. It SHALL select nothing by itself. The
+scroll, showing three rows and "Show all (N)" when there are more. It SHALL be
+hidden while any filter, search or quick filter is active. It SHALL select nothing by itself. The
 run-summary sheet SHALL NOT repeat it. Each row's touch target SHALL be at
 least 44 px high. The filter SHALL keep its sticky place once the list has
 scrolled away.

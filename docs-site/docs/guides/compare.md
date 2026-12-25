@@ -24,7 +24,7 @@ Every view is shareable by URL.
 
 ## Compare two runs
 
-Open it from a run's compare tab or a `?base={run}` link:
+Open it from a run's menu (*Compare with previous run*) or a `?base={run}` link:
 
 ```text
 /projects/{project}/testruns/{run}/compare/?base={baseRun}&mode=diff|dual#{caseId}
@@ -34,6 +34,8 @@ Open it from a run's compare tab or a `?base={run}` link:
   base** applies: the previous finished run under the project's
   history policy, resolved branch-first. The header marks a resolved
   base (`default base · policy`); an explicit base carries no mark.
+  A run with no earlier finished run on its branch says so and offers
+  the base picker.
 - `#caseId` selects a pair; the hash survives mode switches, reloads
   and back/forward.
 - A base in another project is refused, and a run cannot be its own
