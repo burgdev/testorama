@@ -355,19 +355,41 @@ func (s *Server) handleBatchStatus(w http.ResponseWriter, r *http.Request) {
 // otherwise, and the response counts the kept packs as `retained` beside
 // `deleted`.
 func (s *Server) handleStorageDelete(w http.ResponseWriter, r *http.Request) {
-	prefix := fmt.Sprintf("p/%s/l/%s", r.PathValue("project"), r.PathValue("testRun"))
-	objs, err := s.store.List(r.Context(), prefix)
-	if err != nil {
+	testRun := r.PathValue("testRun")
+	prefix := fmt.Sprintf("p/%s/l/%s", r.PathValue("project"), testRun)
+	// Both roots are listed before anything is deleted (add-cold-storage-
+	// tier, design §6.2): a cold root that cannot answer deletes nothing.
+	roots := []storage.Storage{s.store}
+	cold := storage.ColdOf(s.store)
+	if err := s.coldPacksReachable(r.Context(), cold, testRun); err != nil {
 		s.writeErr(w, err)
 		return
 	}
-	deleted, retained := 0, 0
-	for _, o := range objs {
-		if !strings.HasPrefix(o.Key, prefix+"/") {
-			continue
+	if cold != nil {
+		roots = append(roots, cold.Store())
+	}
+	var keys []string
+	at := map[string][]storage.Storage{}
+	for _, root := range roots {
+		objs, err := root.List(r.Context(), prefix)
+		if err != nil {
+			s.writeErr(w, err)
+			return
 		}
-		if storage.IsPackKey(o.Key) {
-			held, herr := ops.PackHeld(r.Context(), s.db, o.Key)
+		for _, o := range objs {
+			if !strings.HasPrefix(o.Key, prefix+"/") {
+				continue
+			}
+			if len(at[o.Key]) == 0 {
+				keys = append(keys, o.Key)
+			}
+			at[o.Key] = append(at[o.Key], root)
+		}
+	}
+	deleted, retained := 0, 0
+	for _, key := range keys {
+		if storage.IsPackKey(key) {
+			held, herr := ops.PackHeld(r.Context(), s.db, key)
 			if herr != nil {
 				s.writeErr(w, herr)
 				return
@@ -377,11 +399,42 @@ func (s *Server) handleStorageDelete(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 		}
-		if derr := s.store.Delete(r.Context(), o.Key); derr == nil {
+		gone := true
+		for _, root := range at[key] {
+			if derr := root.Delete(r.Context(), key); derr != nil {
+				gone = false
+			}
+		}
+		if gone {
 			deleted++
 		}
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"prefix": prefix, "deleted": deleted, "retained": retained})
+}
+
+// coldPacksReachable refuses a manual delete of a run with a cold pack
+// while the cold root is unset or its marker is absent (an unmounted disk
+// lists nothing, which would read as "deleted").
+func (s *Server) coldPacksReachable(ctx context.Context, cold *storage.Cold, testRun string) error {
+	var n int
+	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
+		`SELECT COUNT(*) FROM raw_packs WHERE testrun_id = ? AND place = 'cold'`), testRun).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		return nil
+	}
+	if cold == nil {
+		return storage.ErrColdUnavailable
+	}
+	marked, err := cold.HasMarker(ctx)
+	if err != nil {
+		return err
+	}
+	if !marked {
+		return storage.ErrColdUnavailable
+	}
+	return nil
 }
 
 // handleHealth reports liveness, DB reachability and the disk alarm state.

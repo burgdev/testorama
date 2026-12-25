@@ -44,7 +44,10 @@ func (r *Reader) Put(ctx context.Context, key string, rd io.Reader) (storage.Obj
 	return r.inner.Put(ctx, key, rd)
 }
 
-// Get opens key. For a blob key the read is evidence (design §4): a
+// Get opens key. A blob key opens in the root its ledger row names
+// (openspec add-cold-storage-tier, tier.go): absent there, it is looked
+// for once in the other root, and a miss the cold root could not answer
+// for is storage.ErrColdUnavailable, which flags nothing. For a blob key the read is evidence (design §4): a
 // not-found answer flags the row, whatever its refcount (a tombstoned row
 // whose bytes are gone is a miss too), and a decode failure the store
 // marked storage.ErrCorrupt flags it at the open; a successful open
@@ -59,14 +62,21 @@ func (r *Reader) Put(ctx context.Context, key string, rd io.Reader) (storage.Obj
 // path flags the PACK, never a ledger row.
 func (r *Reader) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	if packKey, hash, ok := storage.PackRefParts(key); ok {
-		content, err := readPackMember(ctx, storage.StoredOr(r.inner), r.d, r.log, r.now, packKey, hash, "read")
+		content, err := readPackMember(ctx, r.inner, r.d, r.log, r.now, packKey, hash, "read")
 		if err != nil {
 			return nil, err
 		}
 		return io.NopCloser(bytes.NewReader(content)), nil
 	}
-	rc, err := r.inner.Get(ctx, key)
 	org, hash, isBlob := storage.BlobKeyParts(key)
+	var rc io.ReadCloser
+	var err error
+	if isBlob {
+		// The root the row names, with the second look (tier.go).
+		rc, err = openBlob(ctx, r.inner, r.d, r.log, key, org, hash)
+	} else {
+		rc, err = r.inner.Get(ctx, key)
+	}
 	if err != nil {
 		if isBlob {
 			switch {

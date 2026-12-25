@@ -271,20 +271,33 @@ type Standing struct {
 	// add-ingest-batch-packs): "blob" — an object exists, or is trusted
 	// to, at the hash's blob key; "pack" — only pack members exist.
 	StoredAs string
+	// Place is the storage root that holds the blob's object (openspec
+	// add-cold-storage-tier): PlaceHot or PlaceCold. A pack row's place
+	// says nothing.
+	Place string
 }
 
 // Registered reports whether the row is trusted to skip a write: a BLOB
 // row only. A pack row says the bytes exist as pack members and nothing
 // stands at the blob key, so a blob-plane writer writes the object (the
 // row becomes blob; the packed references keep serving from their members).
+// And a HOT row only: a cold hash uploaded again is written hot, because
+// the content is in hand and in use again (add-cold-storage-tier C16).
 func (s Standing) Registered() bool {
-	return s.Refcount > 0 && s.MissingAt == 0 && s.StoredAs == StoredAsBlob
+	return s.Refcount > 0 && s.MissingAt == 0 && s.StoredAs == StoredAsBlob && s.Place == PlaceHot
 }
 
 // Where a hash's canonical copy lives (the blobs.stored_as column).
 const (
 	StoredAsBlob = "blob"
 	StoredAsPack = "pack"
+)
+
+// The storage root that holds an object (the blobs.place and
+// raw_packs.place columns).
+const (
+	PlaceHot  = "hot"
+	PlaceCold = "cold"
 )
 
 // registryChunk is the bounded IN-list of the registry probe (the
@@ -315,7 +328,7 @@ func Registered(ctx context.Context, q RowsQuerier, rebind func(string) string, 
 		}
 		if err := func() error {
 			rows, err := q.QueryContext(ctx, rebind(
-				"SELECT hash, refcount, compressed_size, missing_at, stored_as FROM blobs WHERE org_id = ? AND hash IN ("+
+				"SELECT hash, refcount, compressed_size, missing_at, stored_as, place FROM blobs WHERE org_id = ? AND hash IN ("+
 					strings.Join(ph, ",")+")"), args...)
 			if err != nil {
 				return fmt.Errorf("blobledger: registered probe: %w", err)
@@ -324,7 +337,7 @@ func Registered(ctx context.Context, q RowsQuerier, rebind func(string) string, 
 			for rows.Next() {
 				var h string
 				var s Standing
-				if serr := rows.Scan(&h, &s.Refcount, &s.CompressedSize, &s.MissingAt, &s.StoredAs); serr != nil {
+				if serr := rows.Scan(&h, &s.Refcount, &s.CompressedSize, &s.MissingAt, &s.StoredAs, &s.Place); serr != nil {
 					return fmt.Errorf("blobledger: registered probe: %w", serr)
 				}
 				out[h] = s
@@ -339,10 +352,13 @@ func Registered(ctx context.Context, q RowsQuerier, rebind func(string) string, 
 
 // Landed records a landing through any writer: it clears the hash's
 // missing flag, records the stored size where the row's is unknown or
-// the row was flagged, and sets stored_as to blob — an object now stands
-// at the blob key whatever stood before (a pack row becomes a blob row;
-// the packed references keep serving from their members) — ONE statement
-// that changes nothing otherwise.
+// the row was flagged or cold, sets stored_as to blob — an object now
+// stands at the blob key whatever stood before (a pack row becomes a
+// blob row; the packed references keep serving from their members) —
+// and sets the place hot with now as placed_at, because every write goes
+// hot (add-cold-storage-tier C16). A row with no live reference is a
+// target too: with its old times the copy just written would qualify for
+// the same night's move. ONE statement that changes nothing otherwise.
 // Run only where a row stands: with no row the caller's Ref inserts it
 // with its size (on SQLite the write pool is one `immediate` connection,
 // and an UPDATE matching nothing still takes the lock for a turn). A
@@ -354,20 +370,88 @@ func Registered(ctx context.Context, q RowsQuerier, rebind func(string) string, 
 // one connection), the write pool otherwise. Reports whether it wrote.
 func Landed(ctx context.Context, ex Execer, rebind func(string) string,
 	org, hash string, storedSize, now int64) (bool, error) {
+	const target = `(missing_at > 0 OR compressed_size = 0 OR stored_as = '` + StoredAsPack + `' OR place = '` + PlaceCold + `' OR refcount = 0)`
 	res, err := ex.ExecContext(ctx, rebind(`
 		UPDATE blobs SET
 			missing_at = 0,
 			stored_as = '`+StoredAsBlob+`',
+			place = '`+PlaceHot+`',
+			placed_at = ?,
 			compressed_size = CASE
-				WHEN ? > 0 AND (missing_at > 0 OR compressed_size = 0 OR stored_as = '`+StoredAsPack+`') THEN ?
+				WHEN ? > 0 AND (missing_at > 0 OR compressed_size = 0 OR stored_as = '`+StoredAsPack+`' OR place = '`+PlaceCold+`') THEN ?
 				ELSE compressed_size END
-		WHERE org_id = ? AND hash = ? AND (missing_at > 0 OR compressed_size = 0 OR stored_as = '`+StoredAsPack+`')`),
-		storedSize, storedSize, org, hash)
+		WHERE org_id = ? AND hash = ? AND `+target),
+		now, storedSize, storedSize, org, hash)
 	if err != nil {
 		return false, err
 	}
 	n, _ := res.RowsAffected()
 	return n > 0, nil
+}
+
+// ClearMissing clears a row's missing flag and nothing else: the object
+// was found back where the row says, or in the other root. Clearing is
+// not a landing (add-cold-storage-tier C17): the place stays. Reports
+// whether it wrote.
+func ClearMissing(ctx context.Context, ex Execer, rebind func(string) string, org, hash string) (bool, error) {
+	res, err := ex.ExecContext(ctx, rebind(
+		`UPDATE blobs SET missing_at = 0 WHERE org_id = ? AND hash = ? AND missing_at > 0`), org, hash)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// --- the place (add-cold-storage-tier) -------------------------------------------
+
+// MoveToCold is the move's RECORD step (design §4 step 3): one UPDATE
+// that sets the place cold, guarded on the whole condition of the move as
+// it stands in the row — hot, unflagged, a blob, still referenced, and
+// neither read (accessBefore, unix seconds), written nor changed in
+// place (writtenBefore, unix ms) since the cutoff. Zero rows means the
+// object was read, landed or died meanwhile: it stays hot.
+func MoveToCold(ctx context.Context, ex Execer, rebind func(string) string,
+	org, hash string, accessBefore, writtenBefore, now int64) (bool, error) {
+	res, err := ex.ExecContext(ctx, rebind(`
+		UPDATE blobs SET place = '`+PlaceCold+`', placed_at = ?
+		WHERE org_id = ? AND hash = ? AND place = '`+PlaceHot+`' AND missing_at = 0
+			AND stored_as = '`+StoredAsBlob+`' AND refcount > 0
+			AND last_accessed_at < ? AND stored_at < ? AND placed_at < ?`),
+		now, org, hash, accessBefore, writtenBefore, writtenBefore)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// SetPlace corrects a row's place to where its object was found (the
+// sweep, design §6.2). Guarded on the other place, so a row that already
+// says so is not rewritten. Reports whether it wrote.
+func SetPlace(ctx context.Context, ex Execer, rebind func(string) string,
+	org, hash, place string, now int64) (bool, error) {
+	res, err := ex.ExecContext(ctx, rebind(
+		`UPDATE blobs SET place = ?, placed_at = ? WHERE org_id = ? AND hash = ? AND place <> ?`),
+		place, now, org, hash, place)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// AnyCold reports whether any blob or pack row says cold: the one look
+// the boot makes without a cold root, and half of the cold root's
+// UNAVAILABLE (design §2.3). Both arms answer from a partial index that
+// holds the cold rows alone.
+func AnyCold(ctx context.Context, q Querier) (bool, error) {
+	var n int64
+	err := q.QueryRowContext(ctx, `SELECT CASE WHEN
+		EXISTS (SELECT 1 FROM blobs WHERE place = '`+PlaceCold+`')
+		OR EXISTS (SELECT 1 FROM raw_packs WHERE place = '`+PlaceCold+`')
+		THEN 1 ELSE 0 END`).Scan(&n)
+	return n == 1, err
 }
 
 // FlagMissing flags a row missing: sets missing_at on an unflagged row,

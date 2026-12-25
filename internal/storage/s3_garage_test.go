@@ -165,6 +165,9 @@ func garageS3(t testing.TB) string {
 	}
 	garage("bucket", "create", "testorama")
 	garage("bucket", "allow", "testorama", "--key", keyID, "--read", "--write", "--owner")
+	// The cold root's own bucket (add-cold-storage-tier, K20).
+	garage("bucket", "create", "testorama-cold")
+	garage("bucket", "allow", "testorama-cold", "--key", keyID, "--read", "--write", "--owner")
 	t.Setenv("AWS_ACCESS_KEY_ID", keyID)
 	t.Setenv("AWS_SECRET_ACCESS_KEY", secret)
 	host, err := c.Host(ctx)

@@ -93,6 +93,8 @@ type Blob struct {
 	MissingAt      int64
 	StoredAs       string
 	LastAccessedAt int64
+	Place          string
+	PlacedAt       int64
 }
 
 type CaseAggregate struct {
@@ -842,6 +844,8 @@ type RawPack struct {
 	CreatedAt      int64
 	MissingAt      int64
 	LastAccessedAt int64
+	Place          string
+	PlacedAt       int64
 }
 
 type RawPackMember struct {

@@ -313,6 +313,12 @@ type Storage struct {
 	// Storage backend: fs://dir or s3://bucket/prefix. Must not be
 	// empty when present. Env: TESTORAMA_STORAGE.
 	URL *string `toml:"url"`
+	// The cold storage root: a second fs://dir or s3://bucket/prefix that
+	// unread objects move to. No default: unset means no cold tier. It
+	// must not equal, contain or lie inside url. Both roots read the same
+	// credentials. Boot-time like url. Must not be empty when present.
+	// Env: TESTORAMA_STORAGE_COLD.
+	ColdURL *string `toml:"cold_url"`
 	// Disk-alarm ratio, in (0,1]. Default 0.9. Env: TESTORAMA_DISK_CAP.
 	DiskCap *float64 `toml:"disk_cap"`
 	// The bound on concurrent storage WRITES per process, at the wire
@@ -582,7 +588,7 @@ var KeySet = map[string][]string{
 	"server":        {"addr", "base_url", "api_version", "roles", "config_dir", "sse_poll_interval", "event_window", "rate_read_per_min", "public_attachments", "user_content_domain", "migrate_on_boot", "trusted_proxies"},
 	"server.tls":    {"cert_file", "key_file", "redirect_http"},
 	"db":            {"url"},
-	"storage":       {"url", "disk_cap", "max_inflight", "inflight_wait", "slow_p95_ms"},
+	"storage":       {"url", "cold_url", "disk_cap", "max_inflight", "inflight_wait", "slow_p95_ms"},
 	"ingest":        {"auto_create_projects", "heartbeat_timeout", "rate_per_min", "batch_timeout"},
 	"auth":          {"mode", "anonymous_read", "insecure_bind", "oidc_issuer_url", "oidc_client_id", "oidc_scopes", "oidc_allow_missing_email_verified", "oidc_auto_create_users", "oidc_roles_claim", "oidc_org_role_map", "oidc_default_role", "oidc_require_claim", "oidc_takeover_existing", "mcp_oidc_issuer_url", "mcp_oidc_audience", "mcp_oidc_client_id"},
 	"observability": {"otel_endpoint", "metrics_max_series"},
@@ -782,6 +788,9 @@ func validateConfigFile(path string, raw []byte, root *Root, md toml.MetaData) e
 		}
 	}
 	if st := root.Storage; st != nil {
+		if err := nonEmpty("storage", "cold_url", st.ColdURL); err != nil {
+			return err
+		}
 		if err := nonEmpty("storage", "url", st.URL); err != nil {
 			return err
 		}

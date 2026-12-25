@@ -47,11 +47,14 @@ import (
 
 // BaseFile is testorama.yaml.
 type BaseFile struct {
-	BaseURL string     `yaml:"base_url"`
-	DB      string     `yaml:"db"`
-	Storage string     `yaml:"storage"`
-	Auth    AuthFile   `yaml:"auth"`
-	Limits  LimitsFile `yaml:"limits"`
+	BaseURL string `yaml:"base_url"`
+	DB      string `yaml:"db"`
+	Storage string `yaml:"storage"`
+	// StorageCold is the cold storage root (add-cold-storage-tier); boot-
+	// critical like storage.
+	StorageCold string     `yaml:"storage_cold"`
+	Auth        AuthFile   `yaml:"auth"`
+	Limits      LimitsFile `yaml:"limits"`
 	// TrustedProxies overlays server.trusted_proxies (add-tls). HOT —
 	// not boot-critical: the server swaps its live ProxyTrust on
 	// reload, so limiter buckets follow the dir without a restart.
@@ -190,6 +193,27 @@ type RetentionFile struct {
 	// that nests — 0 is legal (OFF), negative is invalid (the
 	// non-negative law, not validatePositive).
 	AccessGraceDays *int `yaml:"access_grace_days"`
+	// The cold tier's age (add-cold-storage-tier): global only — a blob is
+	// shared across an org's projects, so the per-project block does not
+	// carry the key and the strict loader refuses it. 0 = no new moves.
+	ColdAfterDays *WholeDays `yaml:"cold_after_days"`
+}
+
+// WholeDays is a day count the loader takes only as an integer: the YAML
+// decoder would otherwise cut 1.5 to 1 without a word.
+type WholeDays int
+
+// UnmarshalYAML refuses every scalar that is not an integer.
+func (d *WholeDays) UnmarshalYAML(n *yaml.Node) error {
+	if n.Tag != "!!int" {
+		return fmt.Errorf("line %d: cold_after_days must be a non-negative integer (0 = off), got %q", n.Line, n.Value)
+	}
+	var v int
+	if err := n.Decode(&v); err != nil {
+		return err
+	}
+	*d = WholeDays(v)
+	return nil
 }
 
 // ProjectRetentionFile is the per-project retention override
@@ -320,6 +344,9 @@ func LoadDir(dir string) (*DirConfig, error) {
 		// design §3.1).
 		if ret.AccessGraceDays != nil && *ret.AccessGraceDays < 0 {
 			return nil, fmt.Errorf("config: retention.yaml: access_grace_days must be a non-negative integer (0 = off), got %d", *ret.AccessGraceDays)
+		}
+		if ret.ColdAfterDays != nil && *ret.ColdAfterDays < 0 {
+			return nil, fmt.Errorf("config: retention.yaml: cold_after_days must be a non-negative integer (0 = off), got %d", *ret.ColdAfterDays)
 		}
 		dc.Retention = ret
 	}

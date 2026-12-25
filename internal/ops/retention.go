@@ -63,6 +63,7 @@ const (
 	defTestRunDays     = 365
 	defLargeSizeBytes  = 10 << 20 // 10 MB
 	defAccessGraceDays = 14       // add-access-aware-retention R5: the owner's "2 weeks"
+	defColdAfterDays   = 14       // add-cold-storage-tier: the same two weeks
 )
 
 // DefaultLadder returns the spec-03 default ladder.
@@ -277,7 +278,13 @@ type RetentionView struct {
 	Global    Ladder
 	Projects  map[string]ProjectRetention // per-project overrides (rules always per project)
 	AuditDays int                         // audit_log retention (spec 09, default 180)
-	Quota     QuotaView                   // byte quotas (storage.yaml + projects/*.yaml + env)
+	// ColdAfterDays is the cold tier's age (add-cold-storage-tier, design
+	// §3.1): an object neither read, written nor changed in place for this
+	// long moves to the cold root. An instance setting, not a ladder rung:
+	// no project override, no shorten-only clamp. 0 = the pass is off;
+	// without a cold root it has no effect.
+	ColdAfterDays int
+	Quota         QuotaView // byte quotas (storage.yaml + projects/*.yaml + env)
 }
 
 // LadderFor resolves the ladder for a project (global + project override).
@@ -311,6 +318,9 @@ type EnvLadder struct {
 
 	AccessGraceSet  bool
 	AccessGraceDays int // TESTORAMA_RETENTION_ACCESS_GRACE_DAYS (0 = off; negative refused)
+
+	ColdAfterSet  bool
+	ColdAfterDays int // TESTORAMA_RETENTION_COLD_AFTER_DAYS (0 = off; negative refused)
 }
 
 // RetentionFromEnv parses the TESTORAMA_RETENTION_* knobs (all optional):
@@ -357,6 +367,13 @@ func RetentionFromEnv(getenv func(string) string) (EnvLadder, error) {
 		}
 		out.AccessGraceSet, out.AccessGraceDays = true, n
 	}
+	if v := strings.TrimSpace(getenv("TESTORAMA_RETENTION_COLD_AFTER_DAYS")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return out, fmt.Errorf("retention: TESTORAMA_RETENTION_COLD_AFTER_DAYS must be a non-negative integer (0 = off), got %q", v)
+		}
+		out.ColdAfterSet, out.ColdAfterDays = true, n
+	}
 	if v := strings.TrimSpace(getenv("TESTORAMA_RETENTION_LARGE_SIZE_MB")); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n <= 0 {
@@ -381,7 +398,7 @@ func RetentionFromEnv(getenv func(string) string) (EnvLadder, error) {
 // SHORTEN relative to the global default (Ladder.ShortenOnly).
 func ResolveRetention(env EnvLadder, dir *config.DirConfig) (RetentionView, error) {
 	view := RetentionView{Global: DefaultLadder(), Projects: map[string]ProjectRetention{}, AuditDays: auth.DefaultAuditDays,
-		Quota: resolveQuota(env.QuotaBytes, env.QuotaSet, dir)}
+		Quota: resolveQuota(env.QuotaBytes, env.QuotaSet, dir), ColdAfterDays: defColdAfterDays}
 	if dir != nil && dir.Retention != nil {
 		r := dir.Retention
 		if r.AttachmentsLargeDays != nil {
@@ -410,6 +427,9 @@ func ResolveRetention(env EnvLadder, dir *config.DirConfig) (RetentionView, erro
 		}
 		if r.AuditDays != nil {
 			view.AuditDays = *r.AuditDays
+		}
+		if r.ColdAfterDays != nil {
+			view.ColdAfterDays = int(*r.ColdAfterDays)
 		}
 	}
 	// Env wins per-key (coarse switches; spec 09 precedence).
@@ -443,6 +463,12 @@ func ResolveRetention(env EnvLadder, dir *config.DirConfig) (RetentionView, erro
 	}
 	if env.AuditSet {
 		view.AuditDays = env.AuditDays
+	}
+	if env.ColdAfterSet {
+		view.ColdAfterDays = env.ColdAfterDays
+	}
+	if view.ColdAfterDays < 0 {
+		return view, fmt.Errorf("retention: cold_after_days must be non-negative (0 = off), got %d", view.ColdAfterDays)
 	}
 	if err := view.Global.Validate(); err != nil {
 		return view, err

@@ -16,6 +16,7 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/burgdev/testorama/internal/blobledger"
 	"github.com/burgdev/testorama/internal/cli"
 	"github.com/burgdev/testorama/internal/commands"
 	"github.com/burgdev/testorama/internal/config"
@@ -203,7 +204,7 @@ func doctorCmd(args []string) error {
 	}
 
 	// 4. Storage reachability (effective, dir-aware).
-	st, err := storage.OpenWith(eff.StorageURL, eff.StorageOptions())
+	st, err := storage.OpenPair(eff.StorageURL, eff.StorageColdURL, eff.StorageOptions())
 	if err != nil {
 		report(false, "storage", ": "+err.Error())
 		return errDoctorFailed
@@ -214,6 +215,24 @@ func doctorCmd(args []string) error {
 		report(false, "storage reachability", ": "+err.Error())
 	} else {
 		report(true, "storage reachability", dbScheme(eff.StorageURL))
+	}
+	// 5. The cold root, a check of its own (add-cold-storage-tier): /readyz
+	// probes the hot root only. One presence probe of the marker.
+	if cold := storage.ColdOf(st); cold != nil {
+		marked, err := cold.HasMarker(sctx)
+		rows, rerr := blobledger.AnyCold(sctx, d.Read)
+		switch {
+		case err != nil:
+			report(false, "cold storage", ": "+err.Error())
+		case marked:
+			report(true, "cold storage", dbScheme(eff.StorageColdURL)+" (marker present)")
+		case rerr != nil:
+			report(false, "cold storage", ": "+rerr.Error())
+		case rows:
+			report(false, "cold storage", ": rows say cold and the marker is absent (an unmounted disk or a wrong bucket)")
+		default:
+			report(true, "cold storage", dbScheme(eff.StorageColdURL)+" (nothing moved yet)")
+		}
 	}
 
 	if failed {

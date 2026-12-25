@@ -34,7 +34,7 @@ func jobEnv() (*config.Config, *db.DB, storage.Storage, error) {
 		_ = d.Close() // an abort path: the step's own error is returned; closing the just-opened pools releases idle connections
 		return nil, nil, nil, err
 	}
-	st, err := storage.OpenWith(cfg.StorageURL, cfg.StorageOptions())
+	st, err := storage.OpenPair(cfg.StorageURL, cfg.StorageColdURL, cfg.StorageOptions())
 	if err != nil {
 		_ = d.Close() // an abort path: the step's own error is returned; closing the just-opened pools releases idle connections
 		return nil, nil, nil, err

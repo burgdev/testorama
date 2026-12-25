@@ -536,6 +536,10 @@
       "additionalProperties": false,
       "description": "Where report files and objects live.",
       "properties": {
+        "cold_url": {
+          "description": "The cold storage root: a second fs://dir or s3://bucket/prefix that unread objects move to. No default: unset means no cold tier. It must not equal, contain or lie inside url. Both roots read the same credentials. Boot-time like url. Must not be empty when present. Env: TESTORAMA_STORAGE_COLD.",
+          "type": "string"
+        },
         "disk_cap": {
           "default": 0.9,
           "description": "Disk-alarm ratio, in (0,1]. Default 0.9. Env: TESTORAMA_DISK_CAP.",

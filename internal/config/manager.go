@@ -204,6 +204,9 @@ func applyDir(env *Config, dir *DirConfig) (*Config, map[string]string) {
 	if b.Storage != "" {
 		set("storage", env.EnvSet["TESTORAMA_STORAGE"], func() { eff.StorageURL = b.Storage })
 	}
+	if b.StorageCold != "" {
+		set("storage_cold", env.EnvSet["TESTORAMA_STORAGE_COLD"], func() { eff.StorageColdURL = b.StorageCold })
+	}
 	if b.Auth.Mode != "" {
 		set("auth.mode", env.EnvSet["TESTORAMA_AUTH"], func() { eff.AuthMode = b.Auth.Mode })
 	}
@@ -339,6 +342,7 @@ func bootCriticalFrom(c *Config) *Config {
 func freezeBoot(eff *Config, boot *Config) {
 	eff.DBURL = boot.DBURL
 	eff.StorageURL = boot.StorageURL
+	eff.StorageColdURL = boot.StorageColdURL
 	eff.AuthMode = boot.AuthMode
 	eff.AdminToken = boot.AdminToken
 	eff.KeyPepper = boot.KeyPepper
@@ -360,6 +364,7 @@ func pendingBoot(boot *Config, dir *DirConfig, dirPath string) []string {
 	}
 	add("db", b.DB, boot.DBURL)
 	add("storage", b.Storage, boot.StorageURL)
+	add("storage_cold", b.StorageCold, boot.StorageColdURL)
 	add("auth.mode", b.Auth.Mode, boot.AuthMode)
 	add("base_url", b.BaseURL, boot.BaseURL)
 	return out
@@ -490,6 +495,8 @@ func envKeyPath(envVar string) string {
 		return "db"
 	case "TESTORAMA_STORAGE":
 		return "storage"
+	case "TESTORAMA_STORAGE_COLD":
+		return "storage_cold"
 	case "TESTORAMA_AUTH":
 		return "auth.mode"
 	case "TESTORAMA_ADMIN_TOKEN":

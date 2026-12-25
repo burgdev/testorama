@@ -191,7 +191,7 @@ func serve(args []string) error {
 		slog.Warn("migration skipped (serverless flavor default) — schema is migrated by `testo-server jobs` (or --migrate); a behind database still boots and the affected queries fail at runtime")
 	}
 
-	st, err := storage.OpenWith(cfg.StorageURL, cfg.StorageOptions())
+	st, err := storage.OpenPair(cfg.StorageURL, cfg.StorageColdURL, cfg.StorageOptions())
 	if err != nil {
 		_ = httpSrv.Shutdown(context.Background())
 		return err

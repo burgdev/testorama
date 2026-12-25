@@ -161,6 +161,24 @@ type GCSummary struct {
 	AccessHeldBlobs           int64 `json:"access_held_blobs"` // blobs the sweep held
 	AccessHeldBlobBytes       int64 `json:"access_held_blob_bytes"`
 
+	// The cold tier (add-cold-storage-tier, design §6.3): the age the pass
+	// applied, what it moved (the rows' stored sizes), what an hour left
+	// for the next sweep, the leftover copies removed, the rows whose place
+	// was corrected and what failed. The dry run reports every candidate as
+	// moved and writes nothing.
+	ColdAfterDays       int64 `json:"cold_after_days"`
+	ColdMovedBlobs      int64 `json:"cold_moved_blobs"`
+	ColdMovedBlobBytes  int64 `json:"cold_moved_blob_bytes"`
+	ColdMovedPacks      int64 `json:"cold_moved_packs"`
+	ColdMovedPackBytes  int64 `json:"cold_moved_pack_bytes"`
+	ColdPending         int64 `json:"cold_pending"`
+	ColdResiduesDeleted int64 `json:"cold_residues_deleted"`
+	ColdPlacesCorrected int64 `json:"cold_places_corrected"`
+	ColdErrors          int64 `json:"cold_errors"`
+
+	// The cold root's state for this run, opened once (coldState).
+	cold *coldSweep
+
 	// The blobs already counted in a tier's held bytes: within a tier a
 	// shared blob counts once, across projects and IN-list chunks.
 	heldRunBlobs, heldResultBlobs map[blobKey]bool
@@ -192,6 +210,13 @@ func RunGC(ctx context.Context, d *db.DB, store storage.Storage, view RetentionV
 	// rung resolved for the org — the per-project graces rode their own
 	// ladders through the purge phases above.
 	s.AccessGraceDays = int64(view.Global.AccessGraceDays)
+	s.ColdAfterDays = int64(view.ColdAfterDays)
+	// The cold root's state comes first: a run holding a cold pack is kept
+	// out of the guard projection and the purge while the root is away.
+	cold, err := s.coldState(ctx, d, store, opts)
+	if err != nil {
+		return nil, err
+	}
 
 	// Phase 0 — the mass-deletion guard (A6): project the TTL run
 	// deletions BEFORE anything mutates. The projection mirrors the TTL
@@ -214,6 +239,12 @@ func RunGC(ctx context.Context, d *db.DB, store storage.Storage, view RetentionV
 	// orphans, before the blob sweep (links own no blobs; order is only
 	// about one pass, one summary).
 	if err := sweepOrphanLinks(ctx, d, opts, s); err != nil {
+		return s, err
+	}
+	// The tier pass (add-cold-storage-tier, design §6.1): after the purge
+	// has released what is due, so nothing is moved that dies the same
+	// night; before the object sweeps.
+	if err := tierPass(ctx, d, store, view, opts, s, cold); err != nil {
 		return s, err
 	}
 	sweepStart := opts.Now().UnixMilli()
@@ -315,7 +346,7 @@ func guardSweep(ctx context.Context, d *db.DB, view RetentionView, projects []st
 		// exactly as it is not in the delete.
 		gate := newAccessGate(ladder.AccessGraceDays, opts.Now().Unix())
 		rows, err := d.Read.QueryContext(ctx, d.Rebind(
-			`SELECT id FROM testruns WHERE `+ttlRunWhere(gate)),
+			`SELECT id FROM testruns WHERE `+ttlRunWhere(gate)+s.coldRunGuard()),
 			append([]any{p, cutoff}, gate.args(p)...)...)
 		if err != nil {
 			return fmt.Errorf("gc: guard projection: %w", err)
@@ -1061,7 +1092,9 @@ func purgeTestRunRows(ctx context.Context, d *db.DB, store storage.Storage, proj
 	// The DELETE-intent OR (add-deletion-hiding): purge-marked runs die
 	// past the grace window whatever their age — the irreversible half of
 	// a DELETE (hide now, GC later).
-	runWhere := `((` + ttlRunWhere(acc) + `) OR (hidden = 1 AND purge = 1 AND hidden_at < ?))`
+	// A run holding a cold pack stands, whichever arm names it, while the
+	// cold root cannot be swept (add-cold-storage-tier, design §6.2).
+	runWhere := `((` + ttlRunWhere(acc) + `) OR (hidden = 1 AND purge = 1 AND hidden_at < ?))` + s.coldRunGuard()
 	// The doomed runs, read BEFORE the delete with the same WHERE: their
 	// storage prefix is swept once after the rows die (openspec
 	// add-ingest-batch-packs, design §8 — the row-less raw objects of
@@ -1093,7 +1126,7 @@ func purgeTestRunRows(ctx context.Context, d *db.DB, store storage.Storage, proj
 	// still stands because it was read).
 	if !acc.off {
 		heldIDs, herr := queryIDs(ctx, d, `SELECT id FROM testruns WHERE `+ttlRunWhereBase+` AND `+acc.held("testruns.id")+
-			` AND NOT (hidden = 1 AND purge = 1 AND hidden_at IS NOT NULL AND hidden_at < ?)`,
+			` AND NOT (hidden = 1 AND purge = 1 AND hidden_at IS NOT NULL AND hidden_at < ?)`+s.coldRunGuard(),
 			append(append([]any{project, cutoff}, acc.args(project)...), purgeGraceCutoff(opts))...)
 		if herr != nil {
 			return fmt.Errorf("gc: held run scan: %w", herr)
@@ -1268,7 +1301,12 @@ func sweepOrphanLinks(ctx context.Context, d *db.DB, opts GCOptions, s *GCSummar
 // wrote its blob through the door and just inserted its ref row keeps
 // the blob alive; spec 03 "No live blob deletion"). Returns the listing it
 // made — the verify phase nominates from it, never from a second listing.
-func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, view RetentionView, opts GCOptions, s *GCSummary, sweepStart int64) ([]storage.Object, error) {
+//
+// With a cold root (add-cold-storage-tier, design §6.2) the listing covers
+// both roots: an object due for deletion leaves both before its row goes,
+// and a copy in the root its row does not name is removed once the named
+// copy is confirmed (settleCopy).
+func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, view RetentionView, opts GCOptions, s *GCSummary, sweepStart int64) (*blobListing, error) {
 	// Marks are (org, hash) pairs — the ledger and the blob keys are
 	// org-scoped (add-orgs-tenancy rule 7b: cross-org dedupe forbidden,
 	// so the sweep must never confuse two tenants' identical content).
@@ -1330,6 +1368,36 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, view Reten
 		}
 		objs = append(objs, o...)
 	}
+	cold, err := s.coldState(ctx, d, store, opts)
+	if err != nil {
+		return nil, err
+	}
+	listing := &blobListing{hot: objectsByKey(objs), cold: map[string]storage.Object{}}
+	coldRows := map[string]bool{} // the keys whose row says cold
+	if cold.ready() {
+		var found []storage.Object
+		for _, org := range orgs {
+			o, lerr := cold.root.Store().List(ctx, org+"/blobs/")
+			if lerr != nil {
+				cold.fail(opts, s, "blob listing", lerr)
+				found = nil
+				break
+			}
+			found = append(found, o...)
+		}
+		listing.cold = objectsByKey(found)
+		for _, o := range found {
+			if _, both := listing.hot[o.Key]; !both {
+				objs = append(objs, o) // a cold-only object is swept too
+			}
+		}
+	}
+	if cold.root != nil {
+		if coldRows, err = coldBlobKeys(ctx, d); err != nil {
+			return nil, err
+		}
+	}
+	pace := newPacer(opts)
 	now := opts.Now()
 	// The blob sweep's own access condition (add-access-aware-retention,
 	// design §3.3): an unreferenced blob's last read newer than the
@@ -1352,10 +1420,32 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, view Reten
 			continue // not a blob key (fan-out residue, staging strays)
 		}
 		s.BlobsScanned++
+		rowCold := coldRows[o.Key]
+		if cold.ready() {
+			if err := settleBlobCopies(ctx, d, store, cold, opts, s, pace, listing, o.Key, orgID, hash, rowCold); err != nil {
+				return nil, err
+			}
+		} else if rowCold && cold.failed {
+			continue // no cold row is judged while the root does not answer
+		}
 		if mark[markKey(orgID, hash)] {
 			continue
 		}
-		if o.ModTime.IsZero() || now.Sub(o.ModTime) < time.Duration(opts.GraceDays)*24*time.Hour {
+		hotObj, inHot := listing.hot[o.Key]
+		coldObj, inCold := listing.cold[o.Key]
+		if !inHot && !inCold {
+			continue // its one copy was a leftover, already removed
+		}
+		// The newest copy decides the age: a fresh one is an upload whose
+		// landing may not have committed.
+		youngest := hotObj.ModTime
+		if !inHot || (inCold && coldObj.ModTime.After(youngest)) {
+			youngest = coldObj.ModTime
+		}
+		if (inHot && hotObj.ModTime.IsZero()) || (inCold && coldObj.ModTime.IsZero()) {
+			youngest = time.Time{} // age unknown
+		}
+		if youngest.IsZero() || now.Sub(youngest) < time.Duration(opts.GraceDays)*24*time.Hour {
 			continue // fresh (or age unknown): inside the grace window
 		}
 		// The blob's own stamp: one column read beside the row the sweep
@@ -1392,21 +1482,39 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, view Reten
 		if live > 0 {
 			continue
 		}
+		var freed int64
+		if inHot {
+			freed += hotObj.Size
+		}
+		if inCold {
+			freed += coldObj.Size
+		}
 		if opts.DryRun {
 			if orphaned(ctx, d, orgID, hash) {
 				s.BlobsOrphanDeleted++
 			}
 			s.BlobsDeleted++
-			s.BytesFreed += o.Size
+			s.BytesFreed += freed
 			continue
 		}
-		if err := store.Delete(ctx, o.Key); err != nil && !isMissing(err) {
-			s.Errors++
-			opts.Log.Warn("gc: blob delete failed", "key", o.Key, "err", err.Error())
-			continue
+		// Both roots, then the row: a failed delete in either keeps it.
+		if inHot {
+			if err := store.Delete(ctx, o.Key); err != nil && !isMissing(err) {
+				s.Errors++
+				opts.Log.Warn("gc: blob delete failed", "key", o.Key, "err", err.Error())
+				continue
+			}
+		}
+		if inCold {
+			if err := cold.root.Store().Delete(ctx, o.Key); err != nil && !isMissing(err) {
+				s.Errors++
+				s.ColdErrors++
+				opts.Log.Warn("gc: cold blob delete failed (the row is kept)", "key", o.Key, "err", err.Error())
+				continue
+			}
 		}
 		s.BlobsDeleted++
-		s.BytesFreed += o.Size
+		s.BytesFreed += freed
 		if orphaned(ctx, d, orgID, hash) {
 			s.BlobsOrphanDeleted++
 		}
@@ -1454,7 +1562,136 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, view Reten
 			}
 		}
 	}
-	return objs, nil
+	return listing, nil
+}
+
+// blobListing is what sweepBlobs listed at the blob keys of each root.
+type blobListing struct {
+	hot, cold map[string]storage.Object
+}
+
+func objectsByKey(objs []storage.Object) map[string]storage.Object {
+	m := make(map[string]storage.Object, len(objs))
+	for _, o := range objs {
+		m[o.Key] = o
+	}
+	return m
+}
+
+// coldBlobKeys is the object keys of the rows that say cold.
+func coldBlobKeys(ctx context.Context, d *db.DB) (map[string]bool, error) {
+	rows, err := d.Read.QueryContext(ctx, `SELECT org_id, hash FROM blobs WHERE place = 'cold' AND stored_as = 'blob'`)
+	if err != nil {
+		return nil, fmt.Errorf("gc: cold rows scan: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]bool{}
+	for rows.Next() {
+		var org, hash string
+		if err := rows.Scan(&org, &hash); err != nil {
+			return nil, fmt.Errorf("gc: cold rows scan: %w", err)
+		}
+		out[storage.BlobKey(org, hash)] = true
+	}
+	return out, rows.Err()
+}
+
+// settleBlobCopies judges a blob's copy in the root its row does not name
+// (design §6.2): removed past the grace window once the named copy is
+// confirmed; else the row takes the other place. An object with no row is
+// an orphan and the delete phase's. A removed copy leaves the listing.
+func settleBlobCopies(ctx context.Context, d *db.DB, store storage.Storage, cold *coldSweep, opts GCOptions, s *GCSummary,
+	pace pacer, listing *blobListing, key, orgID, hash string, rowCold bool) error {
+	named, other := store, cold.root.Store()
+	otherList, place := listing.cold, blobledger.PlaceCold
+	if rowCold {
+		named, other = other, named
+		otherList, place = listing.hot, blobledger.PlaceHot
+	}
+	obj, ok := otherList[key]
+	if !ok {
+		return nil
+	}
+	if !rowCold {
+		var one int
+		err := d.Read.QueryRowContext(ctx, d.Rebind(`SELECT 1 FROM blobs WHERE org_id = ? AND hash = ? AND stored_as = 'blob'`),
+			orgID, hash).Scan(&one)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			s.Errors++
+			opts.Log.Warn("gc: blob row read failed", "org", orgID, "hash", hash, "err", err.Error())
+			return nil
+		}
+	}
+	verdict, removed, err := settleCopy(ctx, cold, opts, s, pace, key, named, other, obj)
+	if err != nil {
+		return err
+	}
+	if removed {
+		delete(otherList, key)
+	}
+	if verdict != copyMisplaced {
+		return nil
+	}
+	if opts.DryRun {
+		s.ColdPlacesCorrected++
+		return nil
+	}
+	wrote, werr := blobledger.SetPlace(ctx, d.Write, d.Rebind, orgID, hash, place, opts.Now().UnixMilli())
+	if werr != nil {
+		s.Errors++
+		opts.Log.Warn("gc: place correction failed", "org", orgID, "hash", hash, "err", werr.Error())
+	} else if wrote {
+		s.ColdPlacesCorrected++
+		opts.Log.Warn("gc: the object stands in the other root; the row's place is corrected", "key", key, "place", place)
+	}
+	return nil
+}
+
+// copyVerdict is what settleCopy found about the named copy.
+type copyVerdict int
+
+const (
+	copyUnknown   copyVerdict = iota // a root did not answer: nothing is done
+	copyNamed                        // the named copy stands
+	copyMisplaced                    // only the other copy stands
+)
+
+// settleCopy asks the named root for its copy before the other one may go:
+// THE CONFIRMING PROBE is what keeps the last copy. removed reports that
+// the other copy is gone (or, in the dry run, would be).
+func settleCopy(ctx context.Context, cold *coldSweep, opts GCOptions, s *GCSummary, pace pacer,
+	key string, named, other storage.Storage, otherObj storage.Object) (verdict copyVerdict, removed bool, err error) {
+	present, perr := named.Exists(ctx, key)
+	if perr != nil {
+		s.ColdErrors++
+		opts.Log.Warn("gc: probe of the named copy failed", "key", key, "err", perr.Error())
+		return copyUnknown, false, ctx.Err()
+	}
+	if !present {
+		return copyMisplaced, false, nil
+	}
+	// A young copy may be an upload whose landing is not committed yet; a
+	// sweep that could not prove the roots distinct removes no leftover.
+	if cold.frozen || !olderThan(otherObj, opts.Now(), opts.GraceDays) {
+		return copyNamed, false, nil
+	}
+	if opts.DryRun {
+		s.ColdResiduesDeleted++
+		return copyNamed, true, nil
+	}
+	if err := pace.wait(ctx); err != nil {
+		return copyNamed, false, err
+	}
+	if derr := other.Delete(ctx, key); derr != nil && !isMissing(derr) {
+		s.ColdErrors++
+		opts.Log.Warn("gc: leftover copy delete failed", "key", key, "err", derr.Error())
+		return copyNamed, false, ctx.Err()
+	}
+	s.ColdResiduesDeleted++
+	return copyNamed, true, nil
 }
 
 // afterBlobDrop is a test seam invoked after the sweep dropped (or was
@@ -1483,20 +1720,24 @@ var afterBlobDrop func(orgID, hash string)
 // Cost: ZERO storage requests on a healthy instance (every live row is in
 // its listing); at most one `Exists` per row examined; one streamed read
 // of the live rows.
+//
+// With a cold root (add-cold-storage-tier, design §6.2) a row is judged at
+// the root it names, the other root is asked before a flag, and no flag is
+// written on a root that is unset, unavailable or silent. A cold row whose
+// object is in the hot listing becomes hot while the root is unset or
+// unavailable. A cleared flag leaves the place as it is.
 func verifyBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOptions, s *GCSummary,
-	listing []storage.Object, sweepStart int64) error {
+	listing *blobListing, sweepStart int64) error {
 	key := func(org, hash string) string { return org + "\x00" + hash }
-	inListing := make(map[string]bool, len(listing))
-	for _, o := range listing {
-		if org, hash, ok := storage.BlobKeyParts(o.Key); ok {
-			inListing[key(org, hash)] = true
-		}
+	cold, err := s.coldState(ctx, d, store, opts)
+	if err != nil {
+		return err
 	}
 	throttle := time.Duration(0)
 	if opts.MaxDeletesPerSec > 0 {
 		throttle = time.Second / time.Duration(opts.MaxDeletesPerSec)
 	}
-	probe := func(blobKey string) (bool, error) {
+	probe := func(root storage.Storage, blobKey string) (bool, error) {
 		if throttle > 0 {
 			select {
 			case <-ctx.Done():
@@ -1504,57 +1745,87 @@ func verifyBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOp
 			case <-time.After(throttle):
 			}
 		}
-		return store.Exists(ctx, blobKey)
+		return root.Exists(ctx, blobKey)
 	}
 	type candidate struct {
-		org, hash     string
-		flaggedBefore bool // missing_at > 0 and missing_at < sweepStart
-		live          bool // refcount > 0 (a nominee)
+		org, hash, place string
+		flaggedBefore    bool // missing_at > 0 and missing_at < sweepStart
+		live             bool // refcount > 0 (a nominee)
 	}
 	candidates := map[string]*candidate{}
+	var backToHot []candidate // cold rows of an unset or unavailable root
 	// NOMINATE: the live BLOB rows, streamed off the ix_blobs_live partial
 	// index. A pack row (stored_as = 'pack', add-ingest-batch-packs) has no
 	// object in the blobs/ listing to be absent from: only a blob row is
 	// evidence of an object at the blob key.
 	if err := func() error {
-		rows, err := d.Read.QueryContext(ctx, `SELECT org_id, hash, missing_at, stored_at FROM blobs WHERE refcount > 0 AND stored_as = 'blob'`)
+		rows, err := d.Read.QueryContext(ctx, `SELECT org_id, hash, missing_at, stored_at, place FROM blobs WHERE refcount > 0 AND stored_as = 'blob'`)
 		if err != nil {
 			return fmt.Errorf("gc: verify scan: %w", err)
 		}
 		defer func() { _ = rows.Close() }()
 		for rows.Next() {
-			var org, hash string
+			var org, hash, place string
 			var missingAt, storedAt int64
-			if serr := rows.Scan(&org, &hash, &missingAt, &storedAt); serr != nil {
+			if serr := rows.Scan(&org, &hash, &missingAt, &storedAt, &place); serr != nil {
 				return fmt.Errorf("gc: verify scan: %w", serr)
 			}
-			if inListing[key(org, hash)] || storedAt > sweepStart {
+			named := listing.hot
+			if place == blobledger.PlaceCold {
+				if cold.stranded() {
+					if _, ok := listing.hot[storage.BlobKey(org, hash)]; ok {
+						backToHot = append(backToHot, candidate{org: org, hash: hash})
+					}
+				}
+				if !cold.ready() {
+					continue // a cold row is not judged without its root
+				}
+				named = listing.cold
+			}
+			if _, ok := named[storage.BlobKey(org, hash)]; ok || storedAt > sweepStart {
 				continue // in its listing (healthy), or landed after the listing was taken
 			}
-			candidates[key(org, hash)] = &candidate{org: org, hash: hash, live: true, flaggedBefore: missingAt > 0 && missingAt < sweepStart}
+			candidates[key(org, hash)] = &candidate{org: org, hash: hash, place: place, live: true,
+				flaggedBefore: missingAt > 0 && missingAt < sweepStart}
 		}
 		return rows.Err()
 	}(); err != nil {
 		return err
 	}
+	for _, c := range backToHot {
+		if opts.DryRun {
+			s.ColdPlacesCorrected++
+			continue
+		}
+		wrote, werr := blobledger.SetPlace(ctx, d.Write, d.Rebind, c.org, c.hash, blobledger.PlaceHot, opts.Now().UnixMilli())
+		if werr != nil {
+			s.Errors++
+			opts.Log.Warn("gc: place correction failed", "org", c.org, "hash", c.hash, "err", werr.Error())
+		} else if wrote {
+			s.ColdPlacesCorrected++
+		}
+	}
 	// CLEAR: every row flagged before the sweep started (the ix_blobs_missing
 	// partial index), whether or not its object is in the listing.
 	if err := func() error {
-		flagged, err := d.Read.QueryContext(ctx, d.Rebind(`SELECT org_id, hash FROM blobs WHERE missing_at > 0 AND missing_at < ? AND stored_as = 'blob'`), sweepStart)
+		flagged, err := d.Read.QueryContext(ctx, d.Rebind(`SELECT org_id, hash, place FROM blobs WHERE missing_at > 0 AND missing_at < ? AND stored_as = 'blob'`), sweepStart)
 		if err != nil {
 			return fmt.Errorf("gc: verify flagged scan: %w", err)
 		}
 		defer func() { _ = flagged.Close() }()
 		for flagged.Next() {
-			var org, hash string
-			if serr := flagged.Scan(&org, &hash); serr != nil {
+			var org, hash, place string
+			if serr := flagged.Scan(&org, &hash, &place); serr != nil {
 				return fmt.Errorf("gc: verify flagged scan: %w", serr)
+			}
+			if place == blobledger.PlaceCold && !cold.ready() {
+				continue
 			}
 			if c, ok := candidates[key(org, hash)]; ok {
 				c.flaggedBefore = true
 				continue
 			}
-			candidates[key(org, hash)] = &candidate{org: org, hash: hash, flaggedBefore: true}
+			candidates[key(org, hash)] = &candidate{org: org, hash: hash, place: place, flaggedBefore: true}
 		}
 		return flagged.Err()
 	}(); err != nil {
@@ -1570,14 +1841,45 @@ func verifyBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOp
 	now := opts.Now().UnixMilli()
 	for _, k := range keys {
 		c := candidates[k]
-		present, perr := probe(storage.BlobKey(c.org, c.hash))
+		if c.place == blobledger.PlaceCold && !cold.ready() {
+			continue // the root went away during this phase
+		}
+		named, other, otherPlace := store, storage.Storage(nil), blobledger.PlaceCold
+		if cold.ready() {
+			other = cold.root.Store()
+		}
+		if c.place == blobledger.PlaceCold {
+			named, other, otherPlace = other, named, blobledger.PlaceHot
+		}
+		present, perr := probe(named, storage.BlobKey(c.org, c.hash))
+		if perr == nil && !present && other != nil {
+			// The second root, before the object counts as gone.
+			if present, perr = probe(other, storage.BlobKey(c.org, c.hash)); perr == nil && present {
+				if opts.DryRun {
+					s.ColdPlacesCorrected++
+				} else if wrote, werr := blobledger.SetPlace(ctx, d.Write, d.Rebind, c.org, c.hash, otherPlace, now); werr != nil {
+					s.Errors++
+					opts.Log.Warn("gc: place correction failed", "org", c.org, "hash", c.hash, "err", werr.Error())
+					continue
+				} else if wrote {
+					s.ColdPlacesCorrected++
+				}
+			}
+		}
 		if perr != nil {
 			s.Errors++
 			opts.Log.Warn("gc: verify probe failed", "org", c.org, "hash", c.hash, "err", perr.Error())
 			continue
 		}
+		mayFlag := true
+		if !present && c.live {
+			var merr error
+			if mayFlag, merr = cold.mayFlag(ctx, d, opts, s); merr != nil {
+				return merr
+			}
+		}
 		switch {
-		case !present && c.live:
+		case !present && c.live && mayFlag:
 			if opts.DryRun {
 				s.BlobsMissingFlagged++
 				continue
@@ -1595,7 +1897,7 @@ func verifyBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOp
 				s.BlobsFlagCleared++
 				continue
 			}
-			if wrote, lerr := blobledger.Landed(ctx, d.Write, d.Rebind, c.org, c.hash, 0, now); lerr != nil {
+			if wrote, lerr := blobledger.ClearMissing(ctx, d.Write, d.Rebind, c.org, c.hash); lerr != nil {
 				s.Errors++
 				opts.Log.Warn("gc: flag clear failed", "org", c.org, "hash", c.hash, "err", lerr.Error())
 			} else if wrote {

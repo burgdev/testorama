@@ -82,6 +82,7 @@ sql:
       - "internal/db/migrations/00067_ingest_batch_packs.sql"
       - "internal/db/migrations/00068_result_containers.sql"
       - "internal/db/migrations/00069_access_stamps.sql"
+      - "internal/db/migrations/00070_cold_storage_place.sql"
     queries: "internal/db/queries"
     gen:
       go:

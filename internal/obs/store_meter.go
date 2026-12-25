@@ -124,6 +124,22 @@ func (s *MeteredStore) GetRange(ctx context.Context, key string, offset, length 
 	return buf, err
 }
 
+// GetStored forwards the read of an object's stored bytes (the tier's
+// copy, openspec add-cold-storage-tier) and counts it as a `get`.
+func (s *MeteredStore) GetStored(ctx context.Context, key string) (io.ReadCloser, error) {
+	start := s.now()
+	rc, err := storage.GetStored(ctx, s.inner, key)
+	s.observe("get", start, 0, err)
+	if err != nil {
+		return rc, err
+	}
+	return &countingBody{ReadCloser: rc, done: func(n int64) {
+		if s.m != nil && n > 0 {
+			s.m.StorageOpBytes.Add(float64(n), s.backend, "get")
+		}
+	}}, nil
+}
+
 // countingBody counts what the caller read and hands the count to done at
 // the close (once, whatever the close's own answer).
 type countingBody struct {

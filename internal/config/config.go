@@ -62,6 +62,10 @@ type Config struct {
 	DBURL string
 	// StorageURL selects the storage backend: fs://dir or s3://bucket/prefix (TESTORAMA_STORAGE).
 	StorageURL string
+	// StorageColdURL is the optional cold storage root in the same two
+	// forms (TESTORAMA_STORAGE_COLD, [storage] cold_url): unread objects
+	// move there. Empty = no cold tier. Boot-time like StorageURL.
+	StorageColdURL string
 	// DiskCapRatio triggers the disk alarm when disk usage exceeds it (TESTORAMA_DISK_CAP, default 0.9).
 	DiskCapRatio float64
 	// StorageMaxInflight bounds the storage WRITES in flight per process, at
@@ -624,7 +628,7 @@ func validateOIDCMerged(c *Config) error {
 // values when the environment did not set them (spec 09: one env var never
 // overrides only part of a file's domain — env switches are coarse).
 var envKeys = []string{
-	"TESTORAMA_ADDR", "TESTORAMA_DB", "TESTORAMA_STORAGE", "TESTORAMA_AUTH",
+	"TESTORAMA_ADDR", "TESTORAMA_DB", "TESTORAMA_STORAGE", "TESTORAMA_STORAGE_COLD", "TESTORAMA_AUTH",
 	"TESTORAMA_ADMIN_TOKEN", "TESTORAMA_KEY_PEPPER", "TESTORAMA_BASE_URL",
 	"TESTORAMA_MAX_BODY", "TESTORAMA_MAX_FILE", "TESTORAMA_MAX_PARTS",
 	"TESTORAMA_ZIP_FACTOR", "TESTORAMA_API_VERSION", "TESTORAMA_TRUSTED_PROXIES",
@@ -1094,6 +1098,7 @@ func applyEnv(c *Config) error {
 	c.Addr = envOr("TESTORAMA_ADDR", c.Addr)
 	c.DBURL = envOr("TESTORAMA_DB", c.DBURL)
 	c.StorageURL = envOr("TESTORAMA_STORAGE", c.StorageURL)
+	c.StorageColdURL = envOr("TESTORAMA_STORAGE_COLD", c.StorageColdURL)
 	c.AutoCreateProjects = envBool("TESTORAMA_AUTO_CREATE_PROJECTS", c.AutoCreateProjects)
 	c.PublicAttachments = envBool("TESTORAMA_PUBLIC_ATTACHMENTS", c.PublicAttachments)
 	c.MigrateOnBoot = envBool("TESTORAMA_MIGRATE_ON_BOOT", c.MigrateOnBoot)

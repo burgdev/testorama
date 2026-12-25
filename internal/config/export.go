@@ -34,6 +34,9 @@ func ExportYAML(snap *Snapshot, includeDBOverrides bool) []byte {
 	line("base_url: %s", RedactURL(c.BaseURL))
 	line("db: %s", RedactURL(c.DBURL))
 	line("storage: %s", RedactURL(c.StorageURL))
+	if c.StorageColdURL != "" {
+		line("storage_cold: %s", RedactURL(c.StorageColdURL))
+	}
 	line("auth:")
 	src := func(path string) string {
 		if s, ok := snap.Sources[path]; ok {
@@ -151,6 +154,7 @@ func DiffSummary(old, new *Snapshot) []string {
 	cmp("base_url", old.Eff.BaseURL, new.Eff.BaseURL)
 	cmp("db", old.Eff.DBURL, new.Eff.DBURL)
 	cmp("storage", old.Eff.StorageURL, new.Eff.StorageURL)
+	cmp("storage_cold", old.Eff.StorageColdURL, new.Eff.StorageColdURL)
 	cmp("auth.mode", old.Eff.AuthMode, new.Eff.AuthMode)
 	cmp("auth.anonymous_read", fmt.Sprint(old.Eff.AnonymousRead), fmt.Sprint(new.Eff.AnonymousRead))
 	cmp("auth.insecure_bind", fmt.Sprint(old.Eff.InsecureBind), fmt.Sprint(new.Eff.InsecureBind))
@@ -203,6 +207,9 @@ func ImportFile(dirPath string, raw []byte, current *Snapshot) (diff []string, e
 		if base.Storage != "" {
 			proj.StorageURL = base.Storage
 		}
+		if base.StorageCold != "" {
+			proj.StorageColdURL = base.StorageCold
+		}
 		if base.Auth.Mode != "" {
 			proj.AuthMode = base.Auth.Mode
 		}
@@ -248,6 +255,7 @@ func dirDroppedByImport(base *BaseFile, current *Snapshot) []string {
 		"base_url":                   base.BaseURL != "",
 		"db":                         base.DB != "",
 		"storage":                    base.Storage != "",
+		"storage_cold":               base.StorageCold != "",
 		"auth.mode":                  base.Auth.Mode != "",
 		"limits.max_body_mb":         base.Limits.MaxBodyMB != nil,
 		"limits.max_file_mb":         base.Limits.MaxFileMB != nil,
@@ -288,6 +296,8 @@ func overlayValue(key string, eff *Config) string {
 		return RedactURL(eff.DBURL)
 	case "storage":
 		return RedactURL(eff.StorageURL)
+	case "storage_cold":
+		return RedactURL(eff.StorageColdURL)
 	case "auth.mode":
 		return eff.AuthMode
 	case "limits.max_body_mb":
@@ -362,6 +372,9 @@ func ExportTOML(c *Config) []byte {
 	line("")
 	line("[storage]")
 	line("url = %s", tomlQuote(RedactURL(c.StorageURL)))
+	if c.StorageColdURL != "" {
+		line("cold_url = %s", tomlQuote(RedactURL(c.StorageColdURL)))
+	}
 	line("disk_cap = %s", strconv.FormatFloat(c.DiskCapRatio, 'f', -1, 64))
 	line("max_inflight = %d", c.StorageMaxInflight)
 	line("inflight_wait = %s", tomlQuote(c.StorageInflightWait.String()))
@@ -497,6 +510,11 @@ func ExportJSON(c *Config) []byte {
 			"max_multipart_parts": c.Limits.MaxMultipartParts, "zip_bomb_factor": c.Limits.ZipBombFactor,
 		},
 	}
+	if c.StorageColdURL != "" {
+		if st, ok := doc["storage"].(map[string]any); ok {
+			st["cold_url"] = RedactURL(c.StorageColdURL)
+		}
+	}
 	out, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return []byte("{}\n")
@@ -564,6 +582,9 @@ func ExportEnv(c *Config) []byte {
 		{"TESTORAMA_MAX_PARTS", strconv.Itoa(int(c.Limits.MaxMultipartParts))},
 		{"TESTORAMA_ZIP_FACTOR", strconv.Itoa(int(c.Limits.ZipBombFactor))},
 		{"TESTORAMA_PACK_CEILING_KB", strconv.Itoa(c.Limits.PackCeilingKB)},
+	}
+	if c.StorageColdURL != "" {
+		kv = append(kv, [2]string{"TESTORAMA_STORAGE_COLD", RedactURL(c.StorageColdURL)})
 	}
 	for _, e := range kv {
 		if strings.Contains(e[1], redacted) {

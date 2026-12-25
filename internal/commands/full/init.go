@@ -71,6 +71,7 @@ func starterConfig() string {
 	line("# fs://dir or s3://bucket/prefix.")
 	line("url = %q", d.StorageURL)
 	line("#url = \"s3://testorama-results/prod\"")
+	line("#cold_url = \"s3://testorama-cold\"             # unread objects move here (no default: no cold tier)")
 	line("#disk_cap = %.2f                                # disk-alarm ratio, in (0,1]", d.DiskCapRatio)
 	line("")
 	line("[ingest]")

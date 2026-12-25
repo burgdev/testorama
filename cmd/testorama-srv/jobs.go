@@ -64,7 +64,7 @@ func runJobs(args []string) error {
 		return err
 	}
 	defer d.Close()
-	st, err := storage.OpenWith(cfg.StorageURL, cfg.StorageOptions())
+	st, err := storage.OpenPair(cfg.StorageURL, cfg.StorageColdURL, cfg.StorageOptions())
 	if err != nil {
 		return err
 	}
