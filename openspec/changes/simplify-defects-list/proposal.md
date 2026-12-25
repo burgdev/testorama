@@ -39,7 +39,7 @@ No server change, no new address, no new token or primitive.
 
 - Spec: `web-ui-defects`, 2 requirements added, 7 modified (each carried whole
   from `49e7000e`).
-- Code: seven product files, all of the Defects surface (`design.md`, "Zone").
+- Code: eight product files, all of the Defects surface (`design.md`, "Zone").
 - **Order: it lands after `simplify-filter-field`** (in review), whose refusal
   line and verbs it stands on. The two share no product file.
 - Size: SMALL. If the reviewer wants two changes, the cut is R6 and R7.

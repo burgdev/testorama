@@ -3,7 +3,9 @@
 ### Requirement: A mixed selection offers both ways out
 
 A selection SHALL hold only rows a bulk verb can act on: defects and open
-suggestions. A mute's row and a dismissed suggestion's row SHALL offer no
+suggestions, by whatever way a row is selected: its checkbox, "All shown", `x`
+or Shift+`x`; a suggestion that is dismissed while selected SHALL leave the
+selection. A mute's row and a dismissed suggestion's row SHALL offer no
 checkbox, and "All shown" SHALL select, and read checked over, the selectable
 rows alone; with none shown it SHALL be disabled. No bulk request SHALL carry
 the id of another kind's row.
@@ -40,6 +42,12 @@ is mixed. The same bar SHALL stand wherever the lane mounts.
 - **THEN** the bar reads "12 selected", 11 and 1; selecting every row again
   reads 15 and reds the cell
 
+#### Scenario: a dismissed suggestion by keyboard
+
+- **WHEN** the cursor stands on a dismissed suggestion and `x` is pressed
+- **THEN** nothing is selected and no bulk bar shows; testing the row for a
+  mute alone reds the cell
+
 #### Scenario: a category for open defects beside mutes
 
 - **WHEN** the list shows open defects and mutes, all are selected and a
@@ -61,14 +69,17 @@ nothing") SHALL be the page's one account of it. The lane SHALL show no row, no 
 this filter"; in the rows' place it SHALL read "No list for this filter" with
 the hint "It returns when the filter can be read." and no verb of its own. This
 SHALL hold whether the filter was typed over a loaded list or stood in the
-address, and wherever the lane mounts.
+address, and wherever the lane mounts. Whatever else reads the rows SHALL leave
+with them: select all, the head's group scope and the page note. On the Defects
+page the refusal SHALL stand until the next read has answered, so no claim about
+the list stands in between, and no key SHALL reach a row that is not shown.
 
-On the Defects page the numbers that do not depend on the filter SHALL stay
-true under a refusal: the count line, the status chips' badges and the
+On the Defects page the numbers that do not depend on the filter SHALL read as
+the last load read them: the count line, the status chips' badges and the
 Overview's open, closed, suggested and mutes counts SHALL read the project's
 whole set, never 0 for a number that was not read. What does depend on the
 filter SHALL leave: the Overview's oldest open fact, its plot and its latest
-list, and the pager's number. A detail that is open SHALL stay open. When the
+list, and the pager's number (an open detail's pager then shows none). A detail that is open SHALL stay open. When the
 filter can be read again the list SHALL return with its grouping, sorting and
 chips kept.
 
@@ -85,6 +96,14 @@ chips kept.
 - **WHEN** `status==nope` is typed over the loaded list with a row selected
 - **THEN** no row and no bulk bar stands under the line; keeping the last rows
   reds the cell (one defect stands there as if it matched)
+
+#### Scenario: from one refused filter to the next
+
+- **WHEN** a second refused text is applied, or Clear filter is pressed, on the
+  Defects page and the answer is held back
+- **THEN** the lane reads "No list for this filter" until the answer, and never
+  "No defects match this filter" or "No defects yet"; clearing the refusal
+  before the read answers reds the cell
 
 #### Scenario: the way back
 
@@ -114,7 +133,8 @@ under polish, and keep selection neutral:
   something other than create a defect SHALL say so in an auxiliary
   suffix chip at `--tor-text-min` (the registry reads the app scale):
   "merge candidate", "verify" or "scope", rendered with its word at
-  every tier. A plain fingerprint suggestion SHALL carry NO kind chip:
+  every tier. A plain fingerprint suggestion and an imported Allure category
+  (both create a defect) SHALL carry NO kind chip:
   its `SUG-` id chip, its ring and the fact "Suggested" already tell it
   from a defect, on every row and with no collision heuristic. The word
   "suggestion" SHALL NOT appear on a list row beside "Suggested". The
@@ -329,12 +349,14 @@ else the patterns' count, its byline moving inside the opened body.
 ### Requirement: The Custom patterns section closes with a rule and offers its create verb when empty
 
 The Custom patterns section SHALL render while it has something to show:
-a pattern, a plugin proposal, a plugin switch, a failed read, or its own
-opened body. A project with none of these SHALL show no section, and the
+a pattern, a plugin proposal, a plugin switch, a failed read of the patterns,
+or its own opened body. A project with none of these SHALL show no section, and the
 lane's one menu SHALL then offer "Custom patterns", which renders the
 section opened and moves focus to its toggle; the item SHALL NOT render
 while the section does. While the section's first read has not answered
-it SHALL render nothing and claim no count. A failed read SHALL render
+it SHALL render nothing and claim no count, and on the Defects page that read
+SHALL start with the page's own first reads, never after its rows have
+answered. A failed read of the patterns SHALL render
 the section with "could not be loaded" in the place of its count, never
 "0 patterns". Closing the opened section of a project with none SHALL
 remove it and move focus to the menu's trigger (openspec simplify-defects-list).
@@ -473,8 +495,8 @@ could not be loaded. On a change of defect the previous defect's occurrences
 SHALL leave at once. When every one of these reads has answered with none and
 the defect's run timeline has answered with no run, Latest failure, Occurrences
 by run and Provenance SHALL give way to one section, "Failures", with one line:
-"No failures kept for this defect yet." While any of them loads, holds
-something or could not be loaded, the three sections SHALL stand as they do
+"No failures kept for this defect yet." While any of them has not yet
+answered once for the open defect, holds something or could not be loaded, the three sections SHALL stand as they do
 (openspec simplify-defects-list).
 
 #### Scenario: The occurrences are slow
@@ -489,7 +511,8 @@ something or could not be loaded, the three sections SHALL stand as they do
   answered with none is opened
 - **THEN** one line reads "No failures kept for this defect yet." and no text
   says "No retained" or "No recent runs"; with one run in the timeline, or with
-  the occurrence read failed, the three sections stand
+  the occurrence read failed, the three sections stand; a later timeline read
+  of the same defect, held back, leaves the one line
 
 #### Scenario: Provenance answers before the timeline
 - **WHEN** the two occurrences have answered and the timeline has not

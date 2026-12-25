@@ -59,7 +59,8 @@ and the two that carry the filter fail them all.
 
 **R1. The chip says only what "Suggested" does not.** A plain fingerprint
 suggestion carries no kind chip. The others keep one, in a word: "merge
-candidate", "verify", "scope".
+candidate", "verify", "scope". An imported Allure category (kind `category`, "category
+suggestion" today) creates a defect as a plain one does, so it carries no chip either.
 
 *Why the older ruling (M10, a chip on every suggestion) gives way*: it was made
 when a suggestion had no id on its row and could be taken for its defect twin.
@@ -91,8 +92,9 @@ today. "Keep only defects" goes out as the landed `toggle-row`, one per
 suggestion, so neither host changes for it.
 
 **R3. A selection holds only what a bulk verb can act on.** `rowSelectable`
-refuses mutes and, new, dismissed suggestions; select all and its checked state
-read it. *Why here*: R2 shows two counts under a total, and today they would not
+refuses mutes and, new, dismissed suggestions; select all, its checked state, the
+`x` and Shift+`x` keys (`toggleCursorSelect` tests the kind alone today) and the
+pruning of a selection (a suggestion somebody else dismisses leaves it) read it. *Why here*: R2 shows two counts under a total, and today they would not
 add up. *Lost*: the box on a dismissed row, which led to two verbs that always
 fail. Its one verb, Reopen, is in the detail. The run report needs no edit: its
 feeds hold neither kind.
@@ -108,7 +110,17 @@ hint on Test cases. *Why no verb*: the verbs stand in the line above, and a
 second "Clear the filters" would clear more than the reader was told is wrong
 (chips, Category, Override). *Why the old rows leave when typed*: under a new
 filter they read as its answer; Test runs and Test cases do the same (its R5).
-The bulk bar leaves with the rows.
+The bulk bar leaves with the rows, and so does all that reads them: select all, the
+head's "in N groups", the page note. On the Defects page the rows are none, not
+hidden: no key (`j`, `x`, Enter, `c`) and no pager step reaches an old row, and the
+selection empties.
+
+*The refusal stands until the next read has answered.* `load` clears `filterError`
+before it asks, so between two refused texts, and after Clear filter, the lane would
+claim "No defects match this filter" or "No defects yet" for the length of the read.
+The page keeps the refusal until the answer. The report's tab clears its own error in
+`TestRunReportView`, which this change does not touch: there the old rows stand for
+that moment, as they do under any new filter today.
 
 *The sentence by kind*: the title and reason of the line come from
 `lib/errorText` and are not written twice here. The lane decides on its
@@ -122,9 +134,10 @@ reads do not carry the filter; their answers stand when the filtered reads are
 refused. So the head, the chips and the Overview's four counts are true in both
 cases, which the standing requirement on whole-set badges already asks. The oldest
 open fact, the plot, the latest list and the pager's number need the filtered
-rows and leave. *Kept*: a 5xx or a lost connection on any read is still the page's
+rows and leave (an open detail's pager shows no number, never "0 defects"). A refused
+load is an input change to the next one. *Kept*: a 5xx or a lost connection on any read is still the page's
 error. *Not changed*: a live event under a refusal still asks and is still
-refused in silence.
+refused in silence, so the numbers are those of the last load.
 
 **R6. Custom patterns leaves the list at zero.** The section shows while there is a
 pattern, a proposal or a switch, while its read has failed, or while it is open.
@@ -136,17 +149,23 @@ note and its create verb.
 - *Loses*: at zero, one press more to the create verb.
 - *Why the menu opens the section and not the editor*: the section's focus law
   and its empty note stay as they are.
-- *Before the answer* it renders nothing. On a slow line the section of a project
-  WITH patterns arrives above the painted rows. Measured locally, the answer came
-  within 3 ms of the first row. The other way round every project without
-  patterns would see its rows jump.
-- *A failed read* reads "0 patterns" today. It says it could not be loaded.
+- *Before the answer* it renders nothing. The section asks when the lane mounts, and
+  the lane mounts when the rows have answered, so today its answer always comes
+  after them: 3 ms locally, a round trip on a real line, and the rows of a project
+  WITH patterns would drop each time. So on the Defects page its first read starts
+  with the page's own, and the section stands at the first paint unless its answer
+  is slower than all eight of the page's. The report's tab keeps the late read (its
+  host is not in the zone).
+- *A failed read* reads "0 patterns" today. It says it could not be loaded. The
+  patterns' read decides; the switches' read failing alone keeps its landed line
+  inside the section.
 
 **R7. A defect without failures says it once.** Latest failure, Occurrences by run
 and Provenance become one section, "Failures": "No failures kept for this defect
 yet." Only when all the reads have answered with none; one run in the timeline,
-one failed read or one still loading keeps the three as they are (the landed law
-"says none only after the answer"). A failed timeline read must therefore be told
+one failed read or one that has not answered yet for this defect keeps the three as
+they are (the landed law "says none only after the answer"). A later read of the same
+defect (a saved rule) leaves the one line until it answers, as that law says too. A failed timeline read must therefore be told
 from an empty one, which `DefectView` does not do today. *Lost*: nothing the
 reader could use.
 
@@ -175,7 +194,7 @@ reader could use.
 | `web/src/components/defects/tabs/OverviewTab.vue`, and `DefectView.vue` for the timeline's failure alone | R7 |
 | `DESIGN.md` "Defects, the member's rulings", `docs-site/docs/guides/defects.md` | the rulings; the mixed bar and where Custom patterns is |
 | `web/tests/journey/ds-defects-look.e2e.ts` | the new cells and the pair |
-| Re-pins: `defectsPolish`, `defectsListUx`, `registryRowName`, `defectsUnifiedRegistry`, `defectsFrameV3`, `defectsParity`, `defectsCustomPatterns`, `pluginRuleOptIn`, `reportV3List`, `reportDefectsUx`; journeys `registry-row-name`, `ds-defects-floors`, `error-copy-by-kind`, `pluginRules` | the old chip, the toggle at zero, the old bar |
+| Re-pins: `defectsPolish`, `defectsListUx`, `registryRowName`, `defectsUnifiedRegistry`, `defectsFrameV3`, `defectsParity`, `defectsCustomPatterns`, `defectsFactsFx`, `pluginRuleOptIn`, `reportV3List`, `reportDefectsUx`; journeys `registry-row-name`, `ds-defects-floors`, `error-copy-by-kind`, `pluginRules` | the old chip, the toggle at zero, the old bar, the empty timeline's label |
 
 Not touched: `TorFilter.vue`, `lib/errorText.ts`, `TestRunReportView.vue`,
 `useRegistryBulk.ts`.
@@ -191,19 +210,19 @@ requirement changes here, so it is not carried and the two deltas cannot collide
 | Pin | Reds when |
 |---|---|
 | P1. At 1440 a plain, a verify and a scope suggestion (9999) and a merge candidate (999) are 52px, facts on the id's line; at 390 and 360 the facts never drop a line | the old chip or the old words return |
-| P2. No list row holds "suggestion"; the id line stands above the title; the tooltip keeps the kind | the words return; the lines swap |
+| P2. No list row of any of the five kinds (plain, merge candidate, verify, scope, category) holds "suggestion", and a category row has no chip; the id line stands above the title; the tooltip keeps the kind | the words return, on a category row too; the lines swap |
 | P3. The row's name is its visible text, with and without a chip; axe's label rule reads zero | the name keeps a part that is gone |
 | P4. The mixed bar: three lines, both counts, three verbs, no defect verb, no overflow at 1440, 390 and 360; 44px by touch | the sentence returns; a group wraps |
 | P5. Dismiss on 11 and 1: the strip says 11, the request holds 11 ids, the defect stays selected, focus on Acknowledge | a defect's id is sent; the selection is cleared; focus falls to the body |
 | P6. "Keep only defects" sends nothing | it fires a verb |
-| P7. Select all over 1, 11, 1 dismissed and 2 mutes reads 12; Category over defects and mutes sends the defects alone; only mutes shown: the box is disabled | select all takes every row |
-| P8. Refused in the address: R4's words, 12, 1 and 11 in the head, chips and Overview; no "No defects match", no "Clear the filters" | the empty copy ignores the refusal; the reads fail together again |
-| P9. Refused by typing with a row selected: no row, no bar; Clear filter brings 12 back, grouping kept | the old rows stay |
+| P7. Select all over 1, 11, 1 dismissed and 2 mutes reads 12; `x` on the dismissed row selects nothing; Category over defects and mutes sends the defects alone; only mutes shown: the box is disabled | select all takes every row; `x` tests the kind alone |
+| P8. Refused in the address: R4's words, 12, 1 and 11 in the head, chips and Overview, with no oldest open, plot or latest list; no "No defects match", no "Clear the filters" | the empty copy ignores the refusal; the reads fail together again; the Overview says "No open defects" |
+| P9. Refused by typing with a row selected: no row, bar, select all or group scope; `j` then `x` selects nothing; an open detail stays, its pager without a number. A second refused text with its read held back, and Clear filter with its read held back: R4's words until the answer. Clear filter brings 12 back, grouping kept | the old rows stay; only the lane hides them; `filterError` is cleared before the answer |
 | P10. The report's Defects tab reads R4's words | the cure sits in the page alone |
 | P11. A filter that is read and matches nothing reads as before; a 500 on a count read is the page's error | the refusal test is always true; every failure is swallowed |
-| P12. At zero no section and the menu item, which opens it with focus on the toggle; closing it lands on the menu. One pattern, one proposal or one switch: the section, no item | it renders at zero; proposals are forgotten; focus falls to the body |
+| P12. At zero no section and the menu item, which opens it with focus on the toggle; closing it lands on the menu. One pattern, one proposal or one switch: the section, no item. The patterns' read is sent before the page's rows have answered, and once | it renders at zero; proposals are forgotten; focus falls to the body; the section asks on its own mount |
 | P13. A failed patterns read shows no "0 patterns" | the failure reads as zero |
-| P14. R7's one line; the three sections with one run in the timeline, a failed read, or a read held back | any one of the reads is left out of the test |
+| P14. R7's one line; the three sections with one run in the timeline, a failed read, or a first read held back; a later timeline read held back leaves the one line | any one of the reads is left out of the test; the timeline's loading flag decides |
 
 P1, P4, P8, P9, P10 and P12 are journey cells. Kinds, mutes and dismissed rows are
 not in the seed: the cells stage them by answering the reads.
