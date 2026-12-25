@@ -2701,12 +2701,17 @@ test('attachment-notice-copy-pair: the refused and the failed notice at 1440 and
         if (state === 'failed') await p.route((u) => u.href === routed, (route) => route.fulfill({ status: 500, contentType: 'application/json; charset=utf-8', body }))
         await p.evaluate((url) => window.fetch(url).then(() => 'resolved', () => 'rejected'), routed)
         await expect(notice(p), `${state} ${width}: the notice shows`).toBeVisible({ timeout: 5_000 })
+        // one dialog serves every state: its class names the one it shows
+        await expect(notice(p), `${state} ${width}: the notice is the ${state} one`).toHaveClass(state === 'failed' ? 'tor-trace-notice is-refused is-refused-failed' : 'tor-trace-notice is-refused')
         await p.waitForTimeout(400)
         await clip(p, `copy-${state}-page-${width}-light`)
         await clip(notice(p), `copy-${state}-notice-${width}-light`)
         read[`${state} ${width}`] = await notice(p).locator(`[data-notice-copy="${state}-text"]`).innerText()
         await notice(p).getByRole('button', { name: 'Close' }).click()
         await expect(notice(p), `${state} ${width}: Close closes the notice`).toBeHidden({ timeout: 3_000 })
+        // hidden is not yet closed: the shell drops a refusal raised before it has
+        // heard the dialog's close event, and that handler lifts is-closing
+        await expect(notice(p), `${state} ${width}: the close is heard before the next refusal`).not.toHaveClass(/is-closing/, { timeout: 3_000 })
       }
       expect(counter.left, `${width}: nothing left the instance`).toEqual([])
     } finally {
