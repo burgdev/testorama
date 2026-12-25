@@ -800,3 +800,232 @@ describe('TestRunsView / CasesView: the error copy by kind (fix-error-copy-by-ki
     w.unmount()
   })
 })
+
+describe('simplify-filter-field: a refused filter on the two lists', () => {
+  const RUNS_PATH = `/spaces/general/projects/${PROJECT}/testruns`
+  const BAD_RUNS = 'malformed filter: invalid value "broken" for field "verdict" (want one of passed|failed|unstable|no-results) near "broken" at position 1'
+  const refusal = () => Object.assign(new Error(BAD_RUNS), { status: 400, code: 'bad-filter' })
+  const unknownField = () => Object.assign(new Error('unknown filter field "nofield"'), { status: 400, code: 'unknown-field' })
+  const listCalls = (suffix: string) => apiMock.mock.calls.filter(([p]) => String(p).endsWith(suffix)).length
+  const dispatch = async (event: string) => {
+    useLiveStore()._dispatch({ id: 'e1', event, data: [JSON.stringify({ project: PROJECT, testrun: 'n1', case: 'n1' })] })
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushPromises()
+  }
+  const button = (w: VueWrapper, name: string) => w.findAll('.state button').find((b) => b.text() === name)
+  const click = async (el: Element, detail: number) => {
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }))
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(10)
+    await flushPromises()
+  }
+
+  async function refusedRuns(query: Record<string, string> = {}) {
+    mockListApi()
+    const mounted = await mountRuns(query)
+    expect(mounted.w.find('[data-testid="testrun-table"]').exists(), 'the list loaded first').toBe(true)
+    failLists = true
+    listFailure = refusal()
+    await mounted.router.push({ query: { ...query, filter: 'verdict==broken' } })
+    await flushPromises()
+    return mounted
+  }
+  async function refusedCases(query: Record<string, string> = {}) {
+    mockListApi()
+    const mounted = await mountCases()
+    expect(mounted.w.find('[data-testid="cases-list"]').exists(), 'the list loaded first').toBe(true)
+    failLists = true
+    listFailure = unknownField()
+    await mounted.router.push({ query: { ...query, filter: 'nofield==1' } })
+    await flushPromises()
+    return mounted
+  }
+
+  it('P7 runs, typed over a loaded list: the state and both verbs; no Retry, row, count, note or export', async () => {
+    const { w } = await refusedRuns()
+    expect(w.find('.state-title').text()).toBe('This filter cannot be read')
+    expect(w.find('.state-hint').text()).toBe('Invalid value "broken" for field "verdict" (want one of passed|failed|unstable|no-results) near "broken"')
+    expect(w.findAll('.state button').map((b) => b.text())).toEqual(['Edit filter', 'Clear filter'])
+    expect(w.find('[data-testid="testrun-table"]').exists(), 'no rows of the filter before').toBe(false)
+    expect(w.find('[data-testid="stale-note"]').exists(), 'no could-not-refresh note').toBe(false)
+    expect(w.find('[data-testid="tor-page-header-count"]').exists(), 'no count').toBe(false)
+    expect(w.text(), 'no interrupted-walk detail').not.toContain('load interrupted')
+    expect((w.find('[data-testid="export-csv"]').element as HTMLButtonElement).disabled, 'Export is disabled').toBe(true)
+    w.unmount()
+  })
+
+  it('P7 runs, grouped: the groups leave too', async () => {
+    mockListApi()
+    const { w, router } = await mountRuns({ group_by: 'branch' })
+    expect(w.findAll('.ghead')).toHaveLength(2)
+    failLists = true
+    listFailure = refusal()
+    await router.push({ query: { group_by: 'branch', filter: 'verdict==broken' } })
+    await flushPromises()
+    expect(w.findAll('.ghead'), 'no group of the filter before').toHaveLength(0)
+    expect(w.find('[data-testid="tor-page-header-count"]').exists(), 'no count').toBe(false)
+    expect(w.find('.state-title').text()).toBe('This filter cannot be read')
+    expect((w.find('[data-testid="export-csv"]').element as HTMLButtonElement).disabled, 'Export is disabled under a grouping').toBe(true)
+    w.unmount()
+  })
+
+  it('P7 runs, compact and grouped: the menu CSV is disabled too', async () => {
+    vi.stubGlobal('matchMedia', vi.fn((q: string) => ({ matches: q === '(max-width: 640px)', addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+    try {
+      mockListApi()
+      const { w, router } = await mountRuns({ group_by: 'branch' })
+      failLists = true
+      listFailure = refusal()
+      await router.push({ query: { group_by: 'branch', filter: 'verdict==broken' } })
+      await flushPromises()
+      await w.find('[data-testid="testruns-toolbar-more"]').trigger('click')
+      await flushPromises()
+      const csv = document.querySelector<HTMLButtonElement>('[data-testid="more-csv"]')
+      expect(csv, 'the menu carries the verb').not.toBeNull()
+      expect(csv!.disabled, 'the menu CSV is disabled under a grouping').toBe(true)
+      w.unmount()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('P7 cases, typed over a loaded list: no row, count, status count or note; the overview states no result', async () => {
+    const { w } = await refusedCases()
+    expect(w.find('.state-title').text()).toBe('This filter cannot be read')
+    expect(w.find('.state-hint').text()).toBe('Unknown filter field "nofield"')
+    expect(w.findAll('.state button').map((b) => b.text())).toEqual(['Edit filter', 'Clear filter'])
+    expect(w.find('[data-testid="cases-list"]').exists(), 'no rows').toBe(false)
+    expect(w.find('[data-testid="stale-note"]').exists(), 'no note').toBe(false)
+    expect(w.find('[data-testid="tor-pane-header-count"]').exists(), 'no count').toBe(false)
+    expect(w.findAll('[data-testid^="case-status-"]'), 'no status count').toHaveLength(0)
+    const overview = w.find('[data-testid="cases-overview-btn"]')
+    await overview.trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('No overview for this filter')
+    expect(document.body.textContent).toContain('It returns when the filter can be read.')
+    expect(document.querySelector('[data-testid="case-overview-pane"]'), 'no overview of a result').toBeNull()
+    w.unmount()
+  })
+
+  it('P7 cases, a case opened beside: it stays, and no count of the refused filter stands beside it', async () => {
+    const { w } = await refusedCases({ case: 'c1' })
+    expect(w.find('[data-testid="cases-fullsize"]').exists(), 'the detail pane is up').toBe(true)
+    expect(w.find('[data-testid="cases-close-selection"]').exists(), 'the case stays open').toBe(true)
+    expect(w.find('[data-testid="cases-pager-pos"]').exists(), 'no "0 cases" beside it').toBe(false)
+    w.unmount()
+  })
+
+  it('P8 runs: Edit focuses the field; Clear drops filter and saved, keeps the grouping, and lands by keyboard only', async () => {
+    // a LIVE annotation (its text covers the filter): a dead one is dropped by
+    // the bar's own watch before Clear is pressed, and would prove nothing
+    mockListApi()
+    const list = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (path: string, opts?: { params?: Record<string, string | number | undefined> }) =>
+      String(path).endsWith('/filters')
+        ? { data: [{ id: 'sf-live', name: 'Broken runs', filter: 'verdict==broken', scope: 'personal' }] }
+        : list(path, opts),
+    )
+    const { w, router } = await mountRuns({ group_by: 'branch' })
+    failLists = true
+    listFailure = refusal()
+    const staged = { group_by: 'branch', saved: 'sf-live', filter: 'verdict==broken' }
+    await router.push({ query: staged })
+    await flushPromises()
+    const input = () => w.find('[data-testid="filter-input"]').element
+    await click(button(w, 'Edit filter')!.element, 1)
+    expect(document.activeElement, 'Edit lands on the input').toBe(input())
+    expect(router.currentRoute.value.query).toEqual(staged)
+    ;(document.activeElement as HTMLElement).blur()
+
+    await click(button(w, 'Clear filter')!.element, 1)
+    expect(router.currentRoute.value.query).toEqual({ group_by: 'branch' })
+    expect(document.activeElement, 'a pointer Clear focuses nothing').not.toBe(input())
+
+    await router.push({ query: staged })
+    await flushPromises()
+    await click(button(w, 'Clear filter')!.element, 0)
+    expect(router.currentRoute.value.query).toEqual({ group_by: 'branch' })
+    expect(document.activeElement, 'a keyboard Clear lands on the input').toBe(input())
+    w.unmount()
+  })
+
+  it('P8 cases: Clear drops filter and saved and keeps the Flaky quick filter', async () => {
+    const { w, router } = await refusedCases({ flaky: '1', saved: 'sf-gone' })
+    await click(button(w, 'Clear filter')!.element, 0)
+    expect(router.currentRoute.value.query).toEqual({ flaky: '1' })
+    expect(document.activeElement).toBe(w.find('[data-testid="filter-input"]').element)
+    w.unmount()
+  })
+
+  it('P9: a live event under a refused filter sends no list request (and does under a readable one)', async () => {
+    mockListApi()
+    const healthy = await mountRuns({ filter: 'verdict==failed' })
+    let before = listCalls('/testruns')
+    await dispatch('testrun.started')
+    expect(listCalls('/testruns'), 'the control: a readable filter is asked again').toBeGreaterThan(before)
+    healthy.w.unmount()
+
+    const { w } = await refusedRuns()
+    before = listCalls('/testruns')
+    await dispatch('testrun.started')
+    expect(listCalls('/testruns'), 'a refused filter is not asked again').toBe(before)
+    expect(w.find('.state-title').exists(), 'the state stands, no skeleton').toBe(true)
+    w.unmount()
+  })
+
+  it('P9 cases: the same for a testcase event', async () => {
+    mockListApi()
+    const healthy = await mountCases()
+    let before = listCalls('/testcases')
+    await dispatch('testcase.first_seen')
+    expect(listCalls('/testcases'), 'the control: a readable list is asked again').toBeGreaterThan(before)
+    healthy.w.unmount()
+
+    const { w } = await refusedCases()
+    before = listCalls('/testcases')
+    await dispatch('testcase.first_seen')
+    expect(listCalls('/testcases')).toBe(before)
+    w.unmount()
+  })
+
+  it('P10: a 500 and a 400 of another code keep the rows, the note and no verbs', async () => {
+    for (const failure of [
+      Object.assign(new Error('internal error'), { status: 500, code: 'internal' }),
+      Object.assign(new Error('bad page size'), { status: 400, code: 'invalid-request' }),
+    ]) {
+      mockListApi()
+      failLists = false
+      const { w, router } = await mountRuns({})
+      failLists = true
+      listFailure = failure
+      await router.push({ path: RUNS_PATH, query: { filter: 'verdict==failed' } })
+      await flushPromises()
+      expect(w.find('[data-testid="testrun-table"]').exists(), `${failure.message}: the rows stay`).toBe(true)
+      expect(w.find('[data-testid="stale-note"]').exists(), `${failure.message}: the note`).toBe(true)
+      expect(w.find('[data-testid="stale-note-retry"]').exists(), `${failure.message}: Retry`).toBe(true)
+      expect(w.text()).not.toContain('Edit filter')
+      w.unmount()
+    }
+  })
+
+  it('P10 cases: the same two failures keep the rows, the note and the count', async () => {
+    for (const failure of [
+      Object.assign(new Error('internal error'), { status: 500, code: 'internal' }),
+      Object.assign(new Error('bad page size'), { status: 400, code: 'invalid-request' }),
+    ]) {
+      mockListApi()
+      failLists = false
+      const { w, router } = await mountCases()
+      failLists = true
+      listFailure = failure
+      await router.push({ query: { filter: 'verdict==failed' } })
+      await flushPromises()
+      expect(w.find('[data-testid="cases-list"]').exists(), `${failure.message}: the rows stay`).toBe(true)
+      expect(w.find('[data-testid="stale-note"]').exists(), `${failure.message}: the note`).toBe(true)
+      expect(w.find('[data-testid="stale-note-retry"]').exists(), `${failure.message}: Retry`).toBe(true)
+      expect(w.find('[data-testid="tor-pane-header-count"]').exists(), `${failure.message}: the count stays`).toBe(true)
+      expect(w.text()).not.toContain('Edit filter')
+      w.unmount()
+    }
+  })
+})

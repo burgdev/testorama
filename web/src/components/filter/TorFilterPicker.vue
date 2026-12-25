@@ -14,6 +14,12 @@
  * over the dot clears the scope. env. is a picker shortcut only — it
  * is never written into RSQL.
  *
+ * THE CARD OWNS THE WIDTH (openspec simplify-filter-field, R1): the picker
+ * fills the card it stands in and never reads the viewport; the key and the
+ * name both shrink with an ellipsis. THE FOOT (R7): a host that asks for it
+ * gets the text verb "Filter syntax" under the field list, the walk's last
+ * stop; the value step has its own foot.
+ *
  * THE FOUR COMBOBOX LAWS (openspec fix-pickers-combobox-laws, design 3).
  * THE SEARCH NAMES ITS CURSOR: the search carries `aria-activedescendant`
  * naming the cursor's row exactly while the cursor rests on a row and none
@@ -50,12 +56,15 @@ const props = defineProps<{
   closedVocab: (key: string) => string[] | null
   /** scalar comparators allowed for a key */
   scalarAllowed: (key: string) => boolean
-  narrow?: boolean
+  /** the foot's "Filter syntax" verb (not inside the expand dialog, whose
+   *  footer has Help) */
+  help?: boolean
 }>()
 
 const emit = defineEmits<{
   apply: [chip: Chip]
   applySaved: [f: SavedFilter]
+  help: []
 }>()
 
 // ── search + nav state ───────────────────────────────────────────────
@@ -389,7 +398,7 @@ onMounted(() => {
 <template>
   <div
     class="tfp"
-    :class="{ narrow }"
+    :class="{ 'has-foot': help }"
     data-testid="filter-picker"
   >
     <!-- THE SEARCH NAMES ITS CURSOR: `aria-activedescendant` is `activeId`, the cursor's option id
@@ -415,9 +424,8 @@ onMounted(() => {
       v-if="!stepField"
       class="tfp-body"
     >
-      <!-- nav: Saved + the context's groups (horizontal chips when narrow) -->
+      <!-- nav: Saved + the context's groups -->
       <nav
-        v-if="!narrow"
         class="tfp-nav"
         aria-label="Field groups"
       >
@@ -436,24 +444,6 @@ onMounted(() => {
           <span class="tfp-navcount tor-nums">{{ n.count }}</span>
         </button>
       </nav>
-      <div
-        v-else
-        class="tfp-navstrip"
-        role="tablist"
-        aria-label="Field groups"
-      >
-        <button
-          v-for="n in navItems"
-          :key="n.key"
-          class="tfp-navchip"
-          type="button"
-          :class="{ active: navKey === n.key, dim: search.trim() && n.count === 0 && navKey !== n.key }"
-          :aria-current="navKey === n.key"
-          @click="selectNav(n.key)"
-        >
-          {{ n.label }} <span class="tor-nums">{{ n.count }}</span>
-        </button>
-      </div>
 
       <!-- right pane: the saved rows, or the field list -->
       <div
@@ -586,7 +576,6 @@ onMounted(() => {
         </li>
       </ul>
     </div>
-
     <!-- the value step replaces the right pane (Enter on a field); `openField` asks it to land -->
     <TorFilterValueStep
       v-else
@@ -619,6 +608,19 @@ onMounted(() => {
         Add filter
       </button>
     </div>
+    <div
+      v-if="help && !stepField"
+      class="tfp-foot"
+    >
+      <button
+        class="tfp-help tor-verb"
+        type="button"
+        data-testid="filter-picker-help"
+        @click="emit('help')"
+      >
+        Filter syntax
+      </button>
+    </div>
   </div>
 </template>
 
@@ -628,7 +630,14 @@ onMounted(() => {
   flex-direction: column;
   gap: var(--tor-space-2);
   width: var(--tor-filter-picker-w);
-  max-width: calc(100vw - 48px);
+  max-width: 100%;
+  /* the panes' cap; the foot takes its height out of it, so a full card is
+   * no taller than without a foot */
+  --tfp-foot-h: 28px;
+  --tfp-pane-max-h: var(--tor-filter-picker-max-h);
+}
+.tfp.has-foot {
+  --tfp-pane-max-h: calc(var(--tor-filter-picker-max-h) - var(--tfp-foot-h) - 1px - var(--tor-space-2));
 }
 .tfp-search {
   height: var(--tor-control-h);
@@ -654,7 +663,15 @@ onMounted(() => {
   flex-direction: column;
   gap: 1px;
   overflow-y: auto;
-  max-height: var(--tor-filter-picker-max-h);
+  max-height: var(--tfp-pane-max-h);
+}
+/* on a phone the group pane is as wide as its content, capped by its token:
+ * the field list takes the rest */
+@media (max-width: 640px) {
+  .tfp-nav {
+    width: auto;
+    max-width: var(--tor-filter-picker-nav-w);
+  }
 }
 .tfp-navrow {
   display: flex;
@@ -703,36 +720,6 @@ onMounted(() => {
 .tfp-navrow.dim:hover {
   color: var(--color-text-secondary);
 }
-.tfp-navstrip {
-  display: flex;
-  gap: var(--tor-space-1);
-  overflow-x: auto;
-  padding-bottom: 2px;
-}
-.tfp-navchip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: var(--tor-filter-token-h);
-  box-sizing: border-box;
-  padding: 0 var(--tor-space-2);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--tor-text-xs);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.tfp-navchip.active {
-  background: var(--color-nav-item-bg-active);
-  border-color: transparent;
-  color: var(--color-nav-item-text-active);
-}
-.tfp-navchip.dim {
-  color: var(--color-text-secondary);
-}
 /* the list: 32px rows, sticky section heads */
 .tfp-list {
   list-style: none;
@@ -740,7 +727,7 @@ onMounted(() => {
   padding: 0;
   flex: 1;
   min-width: 0;
-  max-height: var(--tor-filter-picker-max-h);
+  max-height: var(--tfp-pane-max-h);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -791,7 +778,8 @@ onMounted(() => {
   background: var(--color-control-bg-hover);
 }
 .tfp-key {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   font-size: var(--tor-text-xs);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -867,6 +855,18 @@ onMounted(() => {
   .tfp-list.saved .tfp-row {
     min-height: 44px;
   }
+  .tfp {
+    --tfp-foot-h: 44px;
+  }
+}
+.tfp-foot {
+  display: flex;
+  justify-content: flex-start;
+  border-top: 1px solid var(--color-border-subtle);
+}
+.tfp-help {
+  min-height: var(--tfp-foot-h);
+  padding: 0 var(--tor-space-2);
 }
 .tfp-commit {
   display: flex;

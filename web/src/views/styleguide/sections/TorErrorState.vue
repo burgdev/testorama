@@ -3,7 +3,9 @@
  * The TorErrorState section: the page-level failure (role=alert, the
  * guidance sentence, the retry verb), and the state with a cited
  * reference: a server correlation id shown whole as sent between the
- * title and the hint (fix-alpha3-key-and-error-contract).
+ * title and the hint (fix-alpha3-key-and-error-contract), and the state
+ * whose host fills `actions` because asking again cannot cure the failure
+ * (simplify-filter-field).
  */
 import TorErrorState from '@/components/ui/TorErrorState.vue'
 </script>
@@ -31,6 +33,28 @@ import TorErrorState from '@/components/ui/TorErrorState.vue'
         correlation-id="4895250ed57b"
         guidance="Quote the correlation id when reporting this."
       />
+    </div>
+    <h3>With the host's verbs (asking again cannot cure it)</h3>
+    <div class="pane">
+      <TorErrorState
+        message="This filter cannot be read"
+        guidance="Unknown filter field &quot;flavor&quot;"
+      >
+        <template #actions>
+          <button
+            class="tor-btn ghost tor-hit"
+            type="button"
+          >
+            Edit filter
+          </button>
+          <button
+            class="tor-btn ghost tor-hit"
+            type="button"
+          >
+            Clear filter
+          </button>
+        </template>
+      </TorErrorState>
     </div>
   </section>
 </template>

@@ -407,8 +407,10 @@ section for the living FLIP / expand / reveal demos.
   stands 44 WIDE on a coarse pointer with its height kept: the
   toolbar's ⋯ trigger, the sheet's close and Test runs' refresh
   (unify-defects-runs-anatomy's fix round), and the filter bar's add,
-  save, expand and syntax-help actions (fix-journey-preexisting-reds:
-  at 390 on Defects the four 44-wide targets cost the input lane 80px,
+  save and expand actions (save and expand stand only with an applied
+  filter; the syntax help is a text verb in the picker's foot, 44 tall
+  by its own box: simplify-filter-field) (fix-journey-preexisting-reds:
+  at 390 on Defects the then four 44-wide targets cost the input lane 80px,
   so the placeholder clips at rest and a filter of two or more
   conditions keeps its chips behind the +N pill; R1: accepted and
   recorded). Since fix-a11y-floors-and-popovers that is every icon-only square trigger's rule (no visible text: its hit area stands 44 wide as well as 44 tall); a text control keeps its own width. A control that holds a row's line with controls of its own inside it (the grouping chip) opts into the BOX floor under its own coarse rule instead (`min-height: 44px`; `base.css` leaves a roomy control's box to its own coarse rule): its painted box takes the floor because nothing it contains may paint outside it (fix-grouping-control-and-defect-head, F1). A STACKED ROW THAT IS A

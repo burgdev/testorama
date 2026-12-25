@@ -223,17 +223,16 @@ describe('the one-height token law (the height gate)', () => {
     expect(css).toMatch(/\.torf-tokens > \*[^}]*font:\s*inherit/)
   })
 
-  it('the wrapping lane escapes the 24px cap in editing and block (review MUST 2)', () => {
-    // the lane (.torf-tokens) is a bar CHILD, so the one-height law
-    // caps it at 24px; the wrapping states MUST declare height:auto
-    // (min-height keeps the empty lane at one token height) or
-    // multi-line growth spills past the lane
+  it('the wrapping lane has no box of its own in editing and block, so the 24px cap never holds it and an empty lane takes no line', () => {
+    // the lane (.torf-tokens) is a bar CHILD, so the one-height law would
+    // cap it at 24px; with no box the chips wrap among the bar's own
+    // children and share the last line with + and the input (openspec
+    // simplify-filter-field, R2: focus costs no height)
     for (const state of ['editing', 'block']) {
       // [^{]* absorbs the selector list (the rule combines
       // editing,block in one declaration block)
       const laneSel = '.torf-bar\\.' + state + '\\s+\\.torf-tokens[^{]*\\{'
-      expect(STYLE_BLOCK).toMatch(new RegExp(laneSel + '[^}]*height:\\s*auto'))
-      expect(STYLE_BLOCK).toMatch(new RegExp(laneSel + '[^}]*min-height:\\s*var\\(--tor-filter-token-h\\)'))
+      expect(STYLE_BLOCK).toMatch(new RegExp(laneSel + '[^}]*display:\\s*contents'))
     }
   })
 

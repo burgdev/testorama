@@ -56,7 +56,7 @@ import type { TorToolbarMoreItem } from '@/components/ui/torToolbarMore.types'
 import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 import TorErrorState from '@/components/ui/TorErrorState.vue'
 import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
-import { errorText } from '@/lib/errorText'
+import { errorText, failureKind } from '@/lib/errorText'
 import { useErrorCopy } from '@/composables/useErrorCopy'
 import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
@@ -203,6 +203,22 @@ const walkFailedAt = ref<{ loaded: number; total: number } | null>(null)
  *  table through `useErrorCopy` — fix-error-copy-by-kind-everywhere); the
  *  stale note above kept rows reads the server's message alone (R5) */
 const { failure: error, copy: errorCopy } = useErrorCopy('Test runs unavailable')
+/** THE SERVER REFUSES THE FILTER TEXT (openspec simplify-filter-field, R5):
+ *  asking again cures nothing, so the state offers Edit and Clear, old rows
+ *  never stand under the new filter as its answer, and a live event asks
+ *  nothing */
+const refused = computed(() => failureKind(error.value) === 'filter')
+const filterField = ref<InstanceType<typeof TorFilter> | null>(null)
+function editFilter() {
+  filterField.value?.focus()
+}
+/** the verbs leave with the state: by keyboard focus lands on the field's
+ *  input; a pointer Clear focuses nothing (a phone would open its keyboard
+ *  over the rows the reader asked for) */
+function clearFilter(e: MouseEvent) {
+  if (e.detail === 0) filterField.value?.focus()
+  patchQuery({ filter: undefined, saved: undefined })
+}
 /** the stale note's reason: the server's message, exactly what `.message` gave */
 const staleReason = computed(() => (error.value === null || error.value === '' ? '' : errorText(error.value).message))
 const propKeys = ref<PropKeyInfo[]>([])
@@ -330,7 +346,8 @@ async function fetchTestruns(keep = false) {
     // blocker #2: a failed refresh keeps THIS project's loaded list; a
     // list another project owns (a project switch whose fetch failed)
     // is dropped — project A's runs never sit under project B's URL
-    if (loadedProject !== project.value) {
+    // a refused filter drops them too: they answer another filter
+    if (loadedProject !== project.value || failureKind(err) === 'filter') {
       items.value = []
       groups.value = null
       total.value = 0
@@ -607,6 +624,7 @@ function scheduleRefetch() {
  *  the full truth-sync). A walk in flight owns the list: the merge
  *  re-arms and lands right after it. */
 async function mergeArrivals() {
+  if (refused.value) return // the same filter gets the same refusal
   if (groupBy.value) {
     void fetchTestruns() // grouped aggregates need the group plane
     return
@@ -1094,7 +1112,7 @@ const toolbarMore = computed<TorToolbarMoreItem[]>(() => [
     key: 'csv',
     label: 'CSV',
     icon: 'download',
-    disabled: exporting.value || (!hasAny.value && !groupBy.value),
+    disabled: exporting.value || refused.value || (!hasAny.value && !groupBy.value),
     testid: 'more-csv',
     action: () => void exportCsv(),
   },
@@ -1255,7 +1273,7 @@ onBeforeUnmount(() => loadSeq++)
             class="csv"
             type="button"
             data-testid="export-csv"
-            :disabled="exporting || (!hasAny && !groupBy)"
+            :disabled="exporting || refused || (!hasAny && !groupBy)"
             @click="exportCsv"
           >
             <TorIcon
@@ -1288,6 +1306,7 @@ onBeforeUnmount(() => loadSeq++)
     <TorFilterBar label="Test runs filters">
       <template #search>
         <TorFilter
+          ref="filterField"
           :filter="filter"
           :saved="savedId"
           context="testruns"
@@ -1340,7 +1359,27 @@ onBeforeUnmount(() => loadSeq++)
       :guidance="errorCopy.guidance"
       :correlation-id="errorCopy.correlationId"
       @retry="fetchTestruns(true)"
-    />
+    >
+      <template
+        v-if="refused"
+        #actions
+      >
+        <button
+          class="tor-btn ghost tor-hit"
+          type="button"
+          @click="editFilter"
+        >
+          Edit filter
+        </button>
+        <button
+          class="tor-btn ghost tor-hit"
+          type="button"
+          @click="clearFilter"
+        >
+          Clear filter
+        </button>
+      </template>
+    </TorErrorState>
     <TorEmptyState
       v-else-if="filteredEmpty"
       :title="filter ? 'No test runs match this filter' : 'No test runs yet'"

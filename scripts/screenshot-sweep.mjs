@@ -936,11 +936,14 @@ const TRIGGER_SKIPS = {
 
 /** click chains that OPEN a keyed panel (the key is the PANEL's
  *  testid — TorDialog/TorSheet panels — or a trigger needing a
- *  warm-up chain); values are data-testid click chains or
- *  { prefix } for the first [data-testid^=prefix] match */
+ *  warm-up chain); values are data-testid click chains, with
+ *  { prefix } for the first [data-testid^=prefix] match and
+ *  { fill, value } to type a value and press Enter (a trigger that
+ *  stands only once the page holds something; the cell is reloaded
+ *  after it) */
 const OPEN_CLICKS = {
-  'filter-dialog': ['filter-expand'],
-  'filter-help-dialog': ['filter-help'], // S-C6: the PANEL is filter-help-dialog; the OPENER keeps filter-help (the collision died)
+  'filter-dialog': [{ fill: 'filter-input', value: 'verdict==failed' }, 'filter-expand'], // Expand stands with an applied filter only
+  'filter-help-dialog': ['filter-add', 'filter-picker-help'], // S-C6: the PANEL is filter-help-dialog; the OPENER is the picker's foot verb
   'result-defect-links-attach': ['detail-tab-defects', 'result-defect-links-attach'], // S-C6: the warm-up tab click makes the attach button render (it measured ZERO-SIZE inside the inactive pane — the old skip died; probe-verified chain)
   'project-create-dialog': ['project-new'],
   'pat-mint-dialog': ['pat-mint-open'],
@@ -1341,6 +1344,16 @@ async function clickTrigger(page, key, testid, component, baseline = []) {
   if (chain) {
     let proof = null
     for (const step of chain) {
+      if (typeof step === 'object' && step.fill) {
+        const field = page.locator(`[data-testid="${step.fill}"]`).first()
+        if (!(await field.count())) return null
+        await field.fill(step.value)
+        await field.press('Enter')
+        await field.blur()
+        await page.waitForTimeout(400) // the applied filter reaches the route and the bar
+        baseline = await page.evaluate(PANEL_BASELINE_JS).catch(() => [])
+        continue
+      }
       const sel = typeof step === 'string' ? `[data-testid="${step}"]` : `[data-testid^="${step.prefix}"]`
       const ok = await clickByTestid(page, sel)
       if (!ok) return null
@@ -1944,7 +1957,16 @@ for (const theme of THEMES) {
         }
         await page.goto(base + cell.path, { waitUntil: 'load', timeout: 30000 }).catch(() => {})
         await settle(page)
+        // a chain that typed into the page leaves it changed: the next
+        // trigger starts on a fresh load of the cell
+        let typed = false
+        const reload = async () => {
+          typed = false
+          await page.goto(base + cell.path, { waitUntil: 'load', timeout: 30000 }).catch(() => {})
+          await settle(page)
+        }
         for (const t of onRoute) {
+          if (typed) await reload()
           const gate = WIDTH_GATE[t.key]
           if (gate && !gate.includes(vp.w)) continue
           const resumeId = safeStem(`open-${t.key}-${theme}-${vp.w}`)
@@ -1958,6 +1980,7 @@ for (const theme of THEMES) {
           // pre-existing dialog or persistent overlay never counts as
           // this trigger's panel
           const baseline = new Set(await page.evaluate(PANEL_BASELINE_JS).catch(() => []))
+          typed = Boolean(OPEN_CLICKS[t.key]?.some((step) => step.fill))
           const settle = await clickTrigger(page, t.key, t.testid, t.component, baseline)
           if (!settle) {
             const misses = missingOn[t.key] ?? []

@@ -1,5 +1,7 @@
 <script setup lang="ts">
-/** Error state: what happened + what to do next, retry affordance. */
+/** Error state: what happened + what to do next, retry affordance. A failure
+ *  that asking again cannot cure fills `actions` with its own verbs, which
+ *  stand in Retry's place (openspec simplify-filter-field). */
 import TorIcon from '@/components/ui/TorIcon.vue'
 
 defineProps<{
@@ -48,7 +50,14 @@ const emit = defineEmits<{ retry: [] }>()
     >
       {{ guidance }}
     </p>
+    <div
+      v-if="$slots.actions"
+      class="state-actions"
+    >
+      <slot name="actions" />
+    </div>
     <button
+      v-else
       class="retry"
       type="button"
       @click="emit('retry')"
@@ -97,6 +106,14 @@ const emit = defineEmits<{ retry: [] }>()
 .state-id {
   color: var(--color-text-primary);
   white-space: nowrap;
+}
+/* the host's verbs: Retry's place and spacing */
+.state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--tor-space-2);
+  margin-top: var(--tor-space-2);
 }
 .retry {
   display: inline-flex;
