@@ -67,7 +67,17 @@ const ladderKeys: Array<[keyof UsageView['retention'], string]> = [
   ['raw_failed_days', 'raw, failed'],
   ['result_grace_days', 'result grace'],
   ['testrun_days', 'run rows'],
+  ['access_grace_days', 'access grace'],
 ]
+
+/** One rung's text (add-access-aware-retention): the day number beside
+ * its label, the grace's 0 rendering as the off value — never an
+ * empty-number rung. */
+function rungText(k: keyof UsageView['retention'], label: string): string {
+  const v = view.value?.retention[k] ?? 0
+  if (k === 'access_grace_days' && v === 0) return `off ${label}`
+  return `${v}d ${label}`
+}
 
 async function load(): Promise<void> {
   loading.value = true
@@ -257,7 +267,7 @@ onMounted(load)
               <span
                 v-for="([k, label], i) in ladderKeys"
                 :key="k"
-              >{{ i ? ' · ' : '' }}{{ view.retention[k] }}d {{ label }}</span>
+              >{{ i ? ' · ' : '' }}{{ rungText(k, label) }}</span>
             </dd>
           </div>
           <div class="ladder-row">

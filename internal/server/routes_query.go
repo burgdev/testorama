@@ -432,6 +432,7 @@ func (s *Server) handleTestRunFailureGroups(w http.ResponseWriter, r *http.Reque
 		s.writeErr(w, aerr)
 		return
 	}
+	s.stampRun(run)
 	writeJSONRaw(w, http.StatusOK, map[string]any{"data": groups})
 }
 
@@ -501,6 +502,10 @@ func (s *Server) handleTestRunDetail(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, aerr)
 		return
 	}
+	// THE ACCESS STAMP (add-access-aware-retention): the handler resolved
+	// the run — the stamp lands BEFORE the etag/304 branch below, so a
+	// conditional 304 counts exactly like the 200.
+	s.stampRun(r.PathValue("testRun"))
 	// Rendered link templates (add-link-templates): read-side render, so
 	// new templates apply to existing runs without re-ingest.
 	d.Links = s.renderRunLinks(r.Context(), &d.TestRunItem, d.Properties)
@@ -586,6 +591,12 @@ func (s *Server) runDataCaching(w http.ResponseWriter, r *http.Request, project,
 	w.Header().Set("ETag", quoteETag(etag))
 	w.Header().Set("Cache-Control", "private, max-age=300")
 	if etagMatch(r.Header.Get("If-None-Match"), etag) {
+		// THE ACCESS STAMP (add-access-aware-retention, design §2.2): a
+		// 304 is a read — the handler's body never runs, so it stamps
+		// here. A 200 stamps in the handler, after the query service has
+		// resolved the run inside the caller's boundary (a virtual URL
+		// included); a refusal stamps nothing.
+		s.stampRun(testRun)
 		w.WriteHeader(http.StatusNotModified)
 		return true
 	}
@@ -610,7 +621,11 @@ func (s *Server) handleTestRunResults(w http.ResponseWriter, r *http.Request) {
 		s.exportOrStreamCSV(w, r, "results-"+testRun+".csv", func(ctx context.Context, jw io.Writer) (int, *ingest.APIError) {
 			return s.q.WriteResultsCSV(ctx, jw, auth.OrgFromContext(ctx), project, testRun, o)
 		}, func(ctx context.Context) (int64, *ingest.APIError) {
-			return s.q.ResultCount(ctx, auth.OrgFromContext(ctx), project, testRun, o)
+			n, cerr := s.q.ResultCount(ctx, auth.OrgFromContext(ctx), project, testRun, o)
+			if cerr == nil {
+				s.stampRun(testRun)
+			}
+			return n, cerr
 		})
 		return
 	}
@@ -624,6 +639,7 @@ func (s *Server) handleTestRunResults(w http.ResponseWriter, r *http.Request) {
 			s.writeErr(w, paerr)
 			return
 		}
+		s.stampRun(testRun)
 		s.writeListEnvelope(w, r, project, pres.Items, pres.Total, pres.Limit, pres.Offset, pres.NextAfter, nil)
 		return
 	}
@@ -632,6 +648,7 @@ func (s *Server) handleTestRunResults(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, aerr)
 		return
 	}
+	s.stampRun(testRun)
 	s.writeListEnvelope(w, r, project, res.Items, res.Total, res.Limit, res.Offset, res.NextAfter, nil)
 }
 
@@ -682,6 +699,7 @@ func (s *Server) handleResultsTree(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, aerr)
 		return
 	}
+	s.stampRun(r.PathValue("testRun"))
 	writeJSONRaw(w, http.StatusOK, map[string]any{"data": res})
 }
 

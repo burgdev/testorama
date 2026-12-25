@@ -2900,8 +2900,14 @@ func buildSchemas() map[string]any {
 					"RawPassedDays": num("raw of passed/skipped results"), "RawFailedDays": num("raw of failed/broken/unknown results"),
 					"ResultGraceDays": num("result rows live their raw TTL + grace"), "TestRunDays": num("testRun metadata rows"),
 					"LargeSizeBytes": num("large-blob threshold"),
-					"override":       boo("true when this project's ladder differs from the org default"),
-					"rules":          num("count of retention rules applying to the scope"),
+					// The access grace's rung (add-access-aware-retention): the
+					// NEW key is snake_case per the wire law (the Ladder's JSON
+					// tags); the standing Go-named entries above are a known
+					// staleness whose repair is its own micro-change, never this
+					// lane's.
+					"access_grace_days": num("the delete grace (a hold, not a tier): a layer is deleted only when its age is past the tier's TTL AND its effective last access is older than the grace; 0 = off"),
+					"override":          boo("true when this project's ladder differs from the org default"),
+					"rules":             num("count of retention rules applying to the scope"),
 				}),
 				"projects": arr(obj("one project's card (org scope only); db bytes here are estimates, blob figures are per-project NON-additive", map[string]any{
 					"id":                str("project id"),

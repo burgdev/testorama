@@ -112,21 +112,36 @@ func (dd DefaultDeps) RegisterDefaults(r *Registry) error {
 		gcOpts.Now = dd.Now
 		summary, err := RunGC(ctx, dd.DB, dd.Store, view, gcOpts)
 		if summary != nil {
-			// json-serializable copy for the audit/event payload
+			// json-serializable copy for the audit/event payload. The access
+			// grace's keys (add-access-aware-retention, design §4) ride the
+			// same payload unchanged in shape — snake_case on the wire.
 			out := map[string]any{"dry_run": summary.DryRun,
-				"attachments_tombstoned": summary.AttachmentsTombstoned,
-				"raw_objects_deleted":    summary.RawObjectsDeleted,
-				"results_deleted":        summary.ResultsDeleted,
-				"testruns_deleted":       summary.TestRunsDeleted,
-				"blobs_deleted":          summary.BlobsDeleted,
-				"blobs_missing_flagged":  summary.BlobsMissingFlagged,
-				"blobs_flag_cleared":     summary.BlobsFlagCleared,
-				"bytes_freed":            summary.BytesFreed,
-				"runs_total":             summary.RunsTotal,
-				"runs_projected":         summary.RunsProjected,
-				"mass_deletion":          summary.MassDeletion,
-				"confirm_token":          summary.ConfirmToken,
-				"errors":                 summary.Errors}
+				"attachments_tombstoned":       summary.AttachmentsTombstoned,
+				"raw_objects_deleted":          summary.RawObjectsDeleted,
+				"results_deleted":              summary.ResultsDeleted,
+				"testruns_deleted":             summary.TestRunsDeleted,
+				"blobs_deleted":                summary.BlobsDeleted,
+				"blobs_missing_flagged":        summary.BlobsMissingFlagged,
+				"blobs_flag_cleared":           summary.BlobsFlagCleared,
+				"bytes_freed":                  summary.BytesFreed,
+				"runs_total":                   summary.RunsTotal,
+				"runs_projected":               summary.RunsProjected,
+				"mass_deletion":                summary.MassDeletion,
+				"confirm_token":                summary.ConfirmToken,
+				"errors":                       summary.Errors,
+				"access_grace_days":            summary.AccessGraceDays,
+				"access_held_attachments":      summary.AccessHeldAttachments,
+				"access_held_attachment_bytes": summary.AccessHeldAttachmentBytes,
+				"access_held_raw_results":      summary.AccessHeldRawResults,
+				"access_held_raw_bytes":        summary.AccessHeldRawBytes,
+				"access_held_results":          summary.AccessHeldResults,
+				"access_held_result_bytes":     summary.AccessHeldResultBytes,
+				"access_held_testruns":         summary.AccessHeldTestRuns,
+				"access_held_testrun_bytes":    summary.AccessHeldTestRunBytes,
+				"access_held_packs":            summary.AccessHeldPacks,
+				"access_held_pack_bytes":       summary.AccessHeldPackBytes,
+				"access_held_blobs":            summary.AccessHeldBlobs,
+				"access_held_blob_bytes":       summary.AccessHeldBlobBytes}
 			return out, err
 		}
 		return nil, err

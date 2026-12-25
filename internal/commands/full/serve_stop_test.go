@@ -291,11 +291,11 @@ func serveStopPin(t *testing.T, extraEnv []string, stopBound time.Duration) {
 // TestServeGracefulStopClosesItsServer is PIN B (design R-F6), the helper
 // process, OTel off: the stop path under test is the listener's, and the
 // stop bound is the worst case without OTel — the Shutdown's 10 s plus
-// Close's 35 s; a healthy stop is about a second. Red under the
+// Close's 37 s; a healthy stop is about a second. Red under the
 // defer-removed mutant: no marker, the child exits 0 with its planes
 // alive.
 func TestServeGracefulStopClosesItsServer(t *testing.T) {
-	serveStopPin(t, nil, 45*time.Second)
+	serveStopPin(t, nil, 47*time.Second)
 }
 
 // TestServeGracefulStopBoundsTheTelemetryFlush is PIN B's SECOND RUN (the

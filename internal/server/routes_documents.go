@@ -54,6 +54,10 @@ func (s *Server) handleResultDocument(w http.ResponseWriter, r *http.Request) {
 	if !s.viewerRunVisible(w, r, project, testRun) {
 		return
 	}
+	// THE ACCESS STAMP (add-access-aware-retention): the document read
+	// resolved the run — BEFORE the memoized SnapshotFor below, so a
+	// memoized answer stamps exactly like a fresh one.
+	s.stampRun(testRun)
 	// Virtual projects own no runs — resolve the run's REAL member
 	// project for the synthesis (the synthesisProject law from
 	// routes_reports.go: the gate above proved visibility through the
@@ -122,6 +126,10 @@ func (s *Server) handleResultDocumentAttachment(w http.ResponseWriter, r *http.R
 	if !s.viewerRunVisible(w, r, project, testRun) {
 		return
 	}
+	// THE ACCESS STAMP (add-access-aware-retention): the run resolved —
+	// the linked-hash check below may 404 (a foreign hash stamps no
+	// object), but the run read itself happened.
+	s.stampRun(testRun)
 	items, err := s.reports.AttachmentsFor(r.Context(), project, testRun, result)
 	if err != nil {
 		if errors.Is(err, reports.ErrResultNotFound) || errors.Is(err, reports.ErrTestRunNotFound) {
