@@ -409,9 +409,9 @@ const MISSED_TEXT = 'The attachment was pruned from this instance by retention, 
  *  failed one for any other answer that is not ok */
 const REFUSED_TITLE = 'This attachment is not available right now'
 const REFUSED_TEXT =
-  "The instance's storage did not give this attachment's file: it was removed, or the storage did not answer. Nothing was saved. Reload the page and try again; if the file was removed, the report shows it as not found after a reload (the browser keeps a finished test run's data for five minutes). To get it back, upload it again, or ask the test run's owner to."
+  "The instance's storage did not give this attachment's file: it was removed, or the storage did not answer. Nothing was saved. Reload the page and try again. If the file was removed, the report then shows it as not found; for a finished test run this can take up to five minutes. To get it back, upload it again, or ask the test run's owner to upload it."
 const FAILED_TITLE = 'This attachment could not be loaded'
-const FAILED_TEXT = "Nothing was saved. Try again; if it still fails, ask the test run's owner to."
+const FAILED_TEXT = "Nothing was saved. Try again; if it still fails, ask the test run's owner for the file."
 /** the vendored attachment modal's own failed-preview state (its preview loader's
  *  catch: "Failed to load attachment", naming no cause and no way out — it stays
  *  beneath the notice and after Close) */
@@ -2675,6 +2675,45 @@ test("attachment-download-refused: an attachment removed behind the ledger (list
   const dark1440 = await refusedWorld({ colorScheme: 'dark' }, '1440-dark')
   expect(dark1440.theme, 'the dark world reads the dark theme').toBe('dark')
   expect(dark1440.slotsRgb.overlay, 'the binding\'s overlay slot in the dark theme is the palette\'s (#212c2c)').toBe('rgb(33, 44, 44)')
+})
+
+/** THE COPY'S PAIR (openspec fix-batch-queued-small-1224, A18's cheap form):
+ *  the refused and the failed notice at 1440 and at 390, raised by a script's
+ *  fetch of the removed text attachment's road (the storage's not-found) and by
+ *  a routed 500. EVERY clip is taken before any copy is read for judgement, so
+ *  the base shoots the same four states and reds after them. */
+test('attachment-notice-copy-pair: the refused and the failed notice at 1440 and at 390 read the two texts whole (the storage\'s not-found and a routed 500), each state shot before its copy is judged', async ({ page, browser, baseURL }) => {
+  const run = await stageRemovedWindowFixture(page)
+  const listed = await windowAttachments(page, run)
+  const routed = new URL(`/testruns/${run}/report/awesome/data/attachments/${listed.text.hash!}${extOf(WINDOW_TEXT_ATTACHMENT.name)}?attachment`, baseURL).href
+  const body = JSON.stringify({ status: 500, error: 'internal-error', message: 'routed by the journey cell', guidance: 'none' })
+  const read: Record<string, string> = {}
+  for (const width of [1440, 390]) {
+    const phone = width === 390
+    const world = await browser.newContext({ baseURL, viewport: { width, height: phone ? 844 : 900 }, colorScheme: 'light', reducedMotion: 'reduce', hasTouch: phone, isMobile: phone, deviceScaleFactor: phone ? 2 : 1 })
+    try {
+      await stubHost(world)
+      const counter = offOriginCounter(world)
+      await witnessCounterLive(world, counter)
+      const p = await world.newPage()
+      await openAwesomeMount(p, run, baseURL, counter)
+      for (const state of ['refused', 'failed'] as const) {
+        if (state === 'failed') await p.route((u) => u.href === routed, (route) => route.fulfill({ status: 500, contentType: 'application/json; charset=utf-8', body }))
+        await p.evaluate((url) => window.fetch(url).then(() => 'resolved', () => 'rejected'), routed)
+        await expect(notice(p), `${state} ${width}: the notice shows`).toBeVisible({ timeout: 5_000 })
+        await p.waitForTimeout(400)
+        await clip(p, `copy-${state}-page-${width}-light`)
+        await clip(notice(p), `copy-${state}-notice-${width}-light`)
+        read[`${state} ${width}`] = await notice(p).locator(`[data-notice-copy="${state}-text"]`).innerText()
+        await notice(p).getByRole('button', { name: 'Close' }).click()
+        await expect(notice(p), `${state} ${width}: Close closes the notice`).toBeHidden({ timeout: 3_000 })
+      }
+      expect(counter.left, `${width}: nothing left the instance`).toEqual([])
+    } finally {
+      await world.close()
+    }
+  }
+  expect(read).toEqual({ 'refused 1440': REFUSED_TEXT, 'failed 1440': FAILED_TEXT, 'refused 390': REFUSED_TEXT, 'failed 390': FAILED_TEXT })
 })
 
 /** THE VENDORED MODAL STAYS (openspec fix-embedded-report-download-window — P22

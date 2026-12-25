@@ -1366,6 +1366,9 @@ _docs-screenshots-ensure:
 # mobile-check --all`, `--pages /,/guides/`, `--widths`, `--base <url>`
 # (an already-served site: nothing is started), `--json <file>`,
 # `--shots <dir> --themes light,dark` (the evidence pair), `--quiet`.
+# With `--shots`, a code block that scrolls sideways is also clipped across
+# its whole scrolled width (one clip per visible width, the last at the
+# end), each listed with its sha256 in the `--json` manifest.
 # Playwright is READ from web/node_modules (the docs-screenshots pattern);
 # the check installs nothing.
 [group('docs')]

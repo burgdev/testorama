@@ -407,8 +407,9 @@ func (s *Scratch) Listen(ctx context.Context) (*Listener, error) {
 // the Testorama server, then the socket. The server's Close runs AFTER
 // the http.Server's Shutdown and BEFORE the socket closes
 // (add-full-server-close R-F2): its planes settle — bounded, at most
-// 15 s worst case (the tus drain plus the plugin plane and the analytics
-// loop), milliseconds healthy — while the scratch database is still
+// 35 s worst case (the shutdown grace for accepted batches, the tus drain,
+// the detached ingests, then the plugin plane and the analytics loop),
+// milliseconds healthy — while the scratch database is still
 // open (the callers' LIFO runs this before scratch.Close), instead of
 // ticking against a closed database until the process exits.
 func (l *Listener) Close() error {
@@ -418,7 +419,7 @@ func (l *Listener) Close() error {
 	if errors.Is(err, http.ErrServerClosed) {
 		err = nil
 	}
-	l.server.Close() // the Testorama server: the planes settle (bounded, 15 s worst case)
+	l.server.Close() // the Testorama server: the planes settle (bounded, 35 s worst case)
 	// The http.Server's Shutdown above already closed the listener, so its
 	// close here is the idempotent case (a Listener whose hs never served,
 	// or a second Close), not an error to hand the caller.

@@ -105,7 +105,8 @@ never yanked away.
   a storage that did not answer, saves no file (the viewer's own download
   would save the error's body as the file) and shows the notice — *This
   attachment is not available right now* — with the way out: reload the
-  page, upload the attachment again, or ask the test run's owner to.
+  page, upload the attachment again, or ask the test run's owner to upload
+  it.
 - Runs imported from a published report can carry a **report
   snapshot**: the run's report URL then serves the original report
   as-is (a zip download), never re-hosted HTML.

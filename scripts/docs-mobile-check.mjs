@@ -35,6 +35,15 @@
  *     mutant; repeatable)
  *   (through the recipe: `just docs mobile-check <flags>`)
  *
+ * With `--shots`, each load leaves the page's two shots (the viewport and the
+ * full page) and, for every code block (`pre`) that scrolls sideways at that
+ * width, CLIPS of the block across its whole scrolled width: one per visible
+ * width from the left edge, the last at the scrolled end, so every column of
+ * every line is in some clip (`<route>-<theme>-<width>-pre<n>-<k>.png`: the
+ * page's n-th block, its k-th clip). The `--json` manifest lists each with its
+ * sha256. The clips are taken after the page's shots and after the fit
+ * judgement, and change neither.
+ *
  * Exit: 0 every load fits; 1 a page pans (every load is judged, one line per
  * pan, a summary either way); 2 no build to check, a stale build, or no
  * Playwright under `web/node_modules` (the remedy printed).
@@ -358,6 +367,51 @@ function measure() {
   }
 }
 
+// ── the clips of the sideways-scrolled code blocks (--shots) ──────────────
+// What may cover a block in a clip is hidden first: the fixed and sticky
+// layers (the navbar, wherever a block is scrolled to) and any positioned box
+// over a block (its copy button). The page's own shots are already taken.
+function unobstructBlocks() {
+  const pres = [...document.querySelectorAll('pre')]
+  const rects = pres.map((p) => p.getBoundingClientRect())
+  const over = (a) => rects.some((b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)
+  const hide = []
+  for (const el of document.querySelectorAll('body *')) {
+    if (pres.some((p) => p.contains(el) || el.contains(p))) continue
+    const position = getComputedStyle(el).position
+    if (position === 'fixed' || position === 'sticky' || (position === 'absolute' && over(el.getBoundingClientRect()))) hide.push(el)
+  }
+  for (const el of hide) el.style.setProperty('visibility', 'hidden', 'important')
+}
+
+async function clipScrolledBlocks(page, name) {
+  await page.evaluate(unobstructBlocks)
+  const clips = []
+  const blocks = await page.$$('pre')
+  for (const [i, pre] of blocks.entries()) {
+    const box = await pre.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth, overflowX: getComputedStyle(el).overflowX }))
+    if (!(box.client > 0 && box.scroll > box.client + 1 && (box.overflowX === 'auto' || box.overflowX === 'scroll'))) continue
+    const end = box.scroll - box.client
+    const stops = []
+    for (let x = 0; x < end; x += box.client) stops.push(x)
+    stops.push(end)
+    for (const [k, x] of stops.entries()) {
+      await pre.evaluate((el, left) => {
+        el.style.scrollBehavior = 'auto'
+        el.scrollLeft = left
+      }, x)
+      const png = await pre.screenshot({ animations: 'disabled' })
+      const file = `${name}-pre${i + 1}-${k + 1}.png`
+      writeFileSync(join(SHOTS, file), png)
+      clips.push({ file, sha256: createHash('sha256').update(png).digest('hex'), bytes: png.length, block: i + 1, scrollLeft: x })
+    }
+    await pre.evaluate((el) => {
+      el.scrollLeft = 0
+    })
+  }
+  return clips
+}
+
 // ── main ──────────────────────────────────────────────────────────────────
 async function main() {
   let chromium
@@ -453,6 +507,7 @@ async function main() {
           rec.shots = {
             viewport: { file: `${name}-viewport.png`, sha256: sha(vp), bytes: vp.length },
             full: { file: `${name}-full.png`, sha256: sha(fp), bytes: fp.length, cssHeight: full, settledAfter: tries },
+            clips: await clipScrolledBlocks(page, name),
           }
         }
         await context.close()
