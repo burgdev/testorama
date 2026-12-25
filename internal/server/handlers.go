@@ -359,11 +359,12 @@ func (s *Server) handleStorageDelete(w http.ResponseWriter, r *http.Request) {
 	// Both roots are listed before anything is deleted (add-cold-storage-
 	// tier, design §6.2): a cold root that cannot answer deletes nothing.
 	roots := []storage.Storage{s.store}
-	if cold := storage.ColdOf(s.store); cold != nil {
-		if err := s.coldPacksReachable(r.Context(), cold, testRun); err != nil {
-			s.writeErr(w, err)
-			return
-		}
+	cold := storage.ColdOf(s.store)
+	if err := s.coldPacksReachable(r.Context(), cold, testRun); err != nil {
+		s.writeErr(w, err)
+		return
+	}
+	if cold != nil {
 		roots = append(roots, cold.Store())
 	}
 	var keys []string
@@ -411,8 +412,8 @@ func (s *Server) handleStorageDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 // coldPacksReachable refuses a manual delete of a run with a cold pack
-// while the cold root's marker is absent (an unmounted disk lists nothing,
-// which would read as "deleted").
+// while the cold root is unset or its marker is absent (an unmounted disk
+// lists nothing, which would read as "deleted").
 func (s *Server) coldPacksReachable(ctx context.Context, cold *storage.Cold, testRun string) error {
 	var n int
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
@@ -421,6 +422,9 @@ func (s *Server) coldPacksReachable(ctx context.Context, cold *storage.Cold, tes
 	}
 	if n == 0 {
 		return nil
+	}
+	if cold == nil {
+		return storage.ErrColdUnavailable
 	}
 	marked, err := cold.HasMarker(ctx)
 	if err != nil {

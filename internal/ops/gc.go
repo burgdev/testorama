@@ -1841,6 +1841,9 @@ func verifyBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOp
 	now := opts.Now().UnixMilli()
 	for _, k := range keys {
 		c := candidates[k]
+		if c.place == blobledger.PlaceCold && !cold.ready() {
+			continue // the root went away during this phase
+		}
 		named, other, otherPlace := store, storage.Storage(nil), blobledger.PlaceCold
 		if cold.ready() {
 			other = cold.root.Store()
@@ -1871,7 +1874,7 @@ func verifyBlobs(ctx context.Context, d *db.DB, store storage.Storage, opts GCOp
 		mayFlag := true
 		if !present && c.live {
 			var merr error
-			if mayFlag, merr = cold.mayFlag(ctx, d); merr != nil {
+			if mayFlag, merr = cold.mayFlag(ctx, d, opts, s); merr != nil {
 				return merr
 			}
 		}

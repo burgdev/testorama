@@ -25,7 +25,8 @@ does not name.
 `[storage] cold_url`, env `TESTORAMA_STORAGE_COLD`, config dir key `storage_cold`; the two forms of
 the hot URL, parsed by the same function: `fs://dir` or
 `s3://bucket/prefix?region=…&endpoint=…&pathstyle=1`. Unset (the default) means no tier: no move, no
-extra storage request, and no extra query but the boot's one indexed look for cold rows (§5.1).
+extra storage request, and no extra query but the boot's indexed look for cold rows (§5.1) and the
+manual storage delete's look for the run's cold packs (§6.2).
 
 - **C1: boot-time, like the hot URL.** It is frozen across reloads (`freezeBoot`), listed as pending
   by `pendingBoot`, redacted in every export. A malformed URL fails the boot naming the key and the
@@ -57,7 +58,8 @@ empty directory, and a mistyped bucket is an empty bucket: both answer not-found
 without the marker one day of reads and one sweep would flag every cold object missing. With no marker
 while a row says cold, the cold root is UNAVAILABLE: its reads answer an error, nothing is flagged,
 nothing is moved, one ERROR line says so. The marker is checked at boot, at the start of each sweep,
-and before a cold miss flags a row (one extra request, on a miss only).
+before a move is recorded, and before a miss flags a row, by a read or by the sweep (one extra
+request, on a miss only).
 
 ### 2.4 The construction
 
@@ -131,13 +133,14 @@ For one object, in the gc job, under its lease:
 
 1. **Copy** the STORED bytes unchanged to the same key in the cold root through `PutStored` (no decode
    and re-encode: a blob keeps its zstd frame, a pack is byte-exact, `compressed_size` stays true).
-   Streamed, never held in memory.
+   Streamed, never held in memory. A copy a stopped pass left there is read first (one probe): whole,
+   it is kept, never written over (the hot copy may have rotted since); else it is copied again.
 2. **Verify** by reading the cold copy back: a blob's decoded bytes hash to its key, a pack's stored
    bytes hash to `raw_packs.sha256`.
 3. **Record**: one UPDATE sets the place cold and `placed_at` to now, guarded on the whole condition
    of §3.2 as it stands in the row (hot, unflagged, still referenced, still unread). Zero rows changed
-   means the object was read, landed or died meanwhile: the cold copy is deleted and the object stays
-   hot.
+   means the object was read, landed or died meanwhile: the copy this pass wrote is deleted and the
+   object stays hot.
 4. **Delete** the hot copy.
 
 - **C15: the read-back is worth its request.** Step 4 removes the only other copy. The read-back also
@@ -146,7 +149,7 @@ For one object, in the gc job, under its lease:
 
 | Stopped after | State | Recovery |
 | --- | --- | --- |
-| copy or verify | row hot, both copies | reads are hot; the next pass repeats the move over the same key |
+| copy or verify | row hot, both copies | reads are hot; the next pass records a whole cold copy, else copies again |
 | record | row cold, both copies | reads are cold; the sweep removes the hot residue (§6.2) |
 | delete | row cold, cold copy | done |
 | a lost commit of the record after the delete (a power cut) | row hot, cold copy only | reads take the second look (§5.3); the sweep corrects the row (§6.2) |
@@ -242,8 +245,8 @@ from the rows and lists nothing. Oldest effective access first, blobs and packs 
 - **C21: at most one hour of moves per sweep** (checked before each object; the one in flight
   finishes). Turning the tier on over a large store would otherwise hold the maintenance job, and the
   deletes behind it, for days. The rest is counted as pending and continues the next night.
-- **Cost per object**: from the hot root one read and one delete, to the cold root one write and one
-  read; one row update.
+- **Cost per object**: from the hot root one read and one delete, to the cold root one probe, one write,
+  one read and one look at the marker; one row update.
 
 ### 6.2 The object sweeps over two roots
 
@@ -280,7 +283,7 @@ also counts what this sweep's purge would release: an upper bound.
 
 ## 7. The cost of a cold read (the owner's third question)
 
-- **Moving**: §6.1's four requests and one row update, once per object. Packs keep that small: one per
+- **Moving**: §6.1's six requests and one row update, once per object. Packs keep that small: one per
   upload batch.
 - **Reading**: the first byte waits for the cold medium. A second disk or Garage bucket: its own
   latency, milliseconds to a spun-down disk's seconds. S3 Standard-IA or Glacier Instant Retrieval:

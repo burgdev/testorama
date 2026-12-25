@@ -288,7 +288,8 @@ pack the root it was found in, hot when it is in both.
 ### Requirement: The cold storage root
 The server SHALL accept an optional second storage root beside the hot one (the
 capability config, "The cold storage settings"). Without it no object moves,
-no storage request is added, and no query but one look for cold rows at boot. Both roots use the same key grammar, the
+no storage request is added, and no query but one look for cold rows at boot and
+one for the run's cold packs at a manual storage delete. Both roots use the same key grammar, the
 same compression settings and the same credentials. A cold backend that cannot
 write byte-exact and read by range SHALL turn the moves off with one warning;
 the check reads the backend itself, not the layer around it.
@@ -322,8 +323,11 @@ rows SHALL never move.
 
 A move SHALL copy the stored bytes unchanged to the same key, read the cold copy
 back and verify its hash, record the new place, and only then delete the hot
-copy. The record SHALL take effect only if the object still meets the condition;
-otherwise the cold copy is deleted and the object stays hot. An object absent from the
+copy. A cold copy already standing at that key SHALL be read first: when it
+verifies it SHALL be recorded as it stands and never written over, else it is
+copied again. The record SHALL take effect only if the object still meets the
+condition; otherwise the copy this move wrote is deleted and the object stays
+hot. An object absent from the
 hot root SHALL be left to the object sweeps and no copy of it deleted. A copy SHALL be
 deleted only while the other root's copy is known to stand, so that a stop at
 any point loses no object and no reader misses one.
@@ -360,7 +364,13 @@ nothing to either root or to the ledger. A move's own reads SHALL NOT stamp.
 
 #### Scenario: An object is read while it moves
 - **WHEN** a read is recorded between the copy and the record
-- **THEN** the object stays hot and the cold copy is deleted
+- **THEN** the object stays hot and the copy the move wrote is deleted
+
+#### Scenario: A stopped move left a whole cold copy
+- **WHEN** the next sweep moves an object whose cold copy verifies and whose hot
+  copy has rotted since
+- **THEN** the cold copy is not written over, the row says cold and the hot copy
+  is gone
 
 #### Scenario: The first night over a large store
 - **WHEN** more objects qualify than an hour can move
@@ -395,7 +405,8 @@ root SHALL be corrected to that root; with the cold root unset or unavailable, a
 row that says cold becomes hot only when its object is in the hot root. A failed cold listing SHALL count one error
 and leave every cold row and object alone. A run's hard delete and the manual
 run-storage delete SHALL cover the run's prefix in both roots, and a run with a
-cold pack SHALL NOT be hard-deleted while the cold root is unavailable.
+cold pack SHALL NOT be hard-deleted while the cold root is unavailable; the manual
+delete of such a run SHALL then answer an error and delete nothing.
 
 #### Scenario: A cold object reaches its delete age
 - **WHEN** a cold blob or pack meets the conditions for deletion

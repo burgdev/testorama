@@ -222,6 +222,9 @@ written to the hot root again.
   missing and objects are cold (an unmounted disk, a wrong bucket), reads
   of those objects answer an error, nothing is moved and nothing is
   flagged missing. Mount the disk or fix the setting and they are back.
+- If a cold disk is lost for good, put an empty `tier/cold-root` file on
+  the new, empty one. The next sweep flags the lost objects as missing,
+  and the tier pass moves objects there again.
 - `/readyz` checks the hot root only, so a dead cold root does not stop
   ingest. `testorama doctor` reports the cold root and its marker. The
   storage metrics count its operations under the backend `cold-fs` or

@@ -4,8 +4,8 @@ package ops
 // §4, §6): what one sweep knows of the cold root, and the tier pass that
 // moves unread objects there.
 //
-// THE MOVE is copy, verify, RECORD, delete (C14): the record comes before
-// the hot delete, so a stop at any point leaves at most a duplicate. THE
+// THE MOVE is probe, copy, verify, RECORD, delete (C14): the record comes
+// before the hot delete, so a stop at any point leaves at most a duplicate. THE
 // INVARIANT of every delete here and in the object sweeps: a copy is
 // deleted only while the other root's copy is known to stand (or the
 // object itself is due for deletion).
@@ -100,16 +100,36 @@ func (c *coldSweep) holdsCold(ctx context.Context, d *db.DB) (bool, error) {
 
 // mayFlag reports whether "absent from every root asked" is evidence for a
 // hot row (design §6.2: the flag only when both roots answer absent and the
-// cold root is not UNAVAILABLE).
-func (c *coldSweep) mayFlag(ctx context.Context, d *db.DB) (bool, error) {
+// cold root is not UNAVAILABLE). The marker is read again here, one request
+// on a miss only (design §2.3): the tier pass may have run for an hour since
+// the sweep began, and a disk unmounted meanwhile answers absent for every
+// key.
+func (c *coldSweep) mayFlag(ctx context.Context, d *db.DB, opts GCOptions, s *GCSummary) (bool, error) {
 	if c.failed || c.unavailable {
 		return false, nil
 	}
-	if c.root != nil {
+	if c.root == nil {
+		any, err := c.holdsCold(ctx, d)
+		return !any, err
+	}
+	marked, err := c.root.HasMarker(ctx)
+	if err != nil {
+		c.fail(opts, s, "marker", err)
+		return false, ctx.Err()
+	}
+	if marked {
 		return true, nil
 	}
-	any, err := c.holdsCold(ctx, d)
-	return !any, err
+	any, err := blobledger.AnyCold(ctx, d.Read) // read fresh: this sweep may have moved the first object
+	if err != nil {
+		return false, fmt.Errorf("gc: cold row read: %w", err)
+	}
+	if any {
+		c.unavailable = true
+		opts.Log.Error("gc: the cold root went away during the sweep: rows say cold and its marker is absent; nothing more is flagged",
+			"marker", storage.ColdMarkerKey)
+	}
+	return !any, nil
 }
 
 // fail records the cold root's first failed answer of a sweep: one error,
@@ -399,22 +419,32 @@ func moveObject(ctx context.Context, d *db.DB, store storage.Storage, cold *stor
 	before int64, pace pacer, opts GCOptions, s *GCSummary) (moveOutcome, error) {
 	fail := func(what string, err error) {
 		s.ColdErrors++
-		opts.Log.Warn("gc: tier move failed (the object stays hot)", "key", c.key, "step", what, "err", err.Error())
+		opts.Log.Warn("gc: tier move step failed", "key", c.key, "step", what, "err", err.Error())
 	}
 	coldDown := func(what string, err error) (moveOutcome, error) {
 		s.ColdErrors++
 		opts.Log.Error("gc: the cold root failed: no more moves in this sweep", "key", c.key, "step", what, "err", err.Error())
 		return moveColdDown, ctx.Err()
 	}
-	// dropCopy removes the cold copy THIS pass wrote; the hot copy stands.
+	// dropCopy removes the cold copy THIS pass wrote; the hot copy stands. A
+	// copy that stood before is never dropped: it may be the only good one.
+	wroteCopy := false
 	dropCopy := func() {
+		if !wroteCopy {
+			return
+		}
 		if err := cold.Store().Delete(ctx, c.key); err != nil {
 			s.ColdErrors++
 			opts.Log.Warn("gc: tier: the unused cold copy could not be deleted (a later sweep takes it)", "key", c.key, "err", err.Error())
 		}
 	}
 
-	// 1. COPY the stored bytes unchanged, streamed.
+	// THE ORDER (design §4): PROBE the cold root, then RECORD, and only after
+	// the record DELETE the hot copy. A cold copy a stopped pass left behind
+	// that reads back whole is recorded as it stands, never written over (the
+	// hot copy may have rotted since); an absent or rotten one is copied and
+	// verified first. So the hot copy goes only beside a cold copy that was
+	// read whole.
 	rc, err := storage.GetStored(ctx, store, c.key)
 	if errors.Is(err, storage.ErrNotFound) {
 		// An ABSENT hot copy may leave the cold copy as the only one (a
@@ -426,56 +456,78 @@ func moveObject(ctx context.Context, d *db.DB, store storage.Storage, cold *stor
 		fail("hot read", err)
 		return moveKept, ctx.Err()
 	}
-	sum := sha256.New()
-	src := &sourceReader{r: io.TeeReader(rc, sum)}
-	_, err = storage.StoredOr(cold.Store()).PutStored(ctx, c.key, src)
-	_ = rc.Close()
-	if src.err != nil {
-		fail("hot read", src.err)
-		return moveKept, ctx.Err()
-	}
+	standing, err := coldCopyWhole(ctx, cold.Store(), c)
 	if err != nil {
-		return coldDown("copy", err)
+		_ = rc.Close()
+		return coldDown("probe", err)
 	}
-	if err := stepDone(stepCopy, c.key); err != nil {
-		return moveKept, err
-	}
-
-	// 2. VERIFY by reading the cold copy back (C15).
-	if c.isPack() {
-		if hex.EncodeToString(sum.Sum(nil)) != c.packSum {
-			dropCopy()
-			return moveKept, flagBadPack(ctx, d, c, opts, s)
-		}
-		got, err := hashOfRead(storage.GetStored(ctx, cold.Store(), c.key))
-		if err != nil {
-			dropCopy()
-			return coldDown("read-back", err)
-		}
-		if got != c.packSum {
-			dropCopy()
-			fail("read-back", errors.New("the cold copy does not hash to the pack"))
-			return moveKept, nil
-		}
+	if standing {
+		_ = rc.Close()
 	} else {
-		got, err := hashOfRead(cold.Store().Get(ctx, c.key))
-		if err != nil && !errors.Is(err, storage.ErrCorrupt) {
-			dropCopy()
-			return coldDown("read-back", err)
+		// 1. COPY the stored bytes unchanged, streamed.
+		sum := sha256.New()
+		src := &sourceReader{r: io.TeeReader(rc, sum)}
+		wroteCopy = true
+		_, err = storage.StoredOr(cold.Store()).PutStored(ctx, c.key, src)
+		_ = rc.Close()
+		if src.err != nil {
+			fail("hot read", src.err)
+			return moveKept, ctx.Err()
 		}
-		if got != c.hash {
-			dropCopy()
-			// Which copy is bad: the hot one, read and decoded, decides.
-			hot, herr := hashOfRead(storage.HotOf(store).Get(ctx, c.key))
-			if errors.Is(herr, storage.ErrCorrupt) || (herr == nil && hot != c.hash) {
-				return moveKept, flagBadBlob(ctx, d, c, opts, s)
+		if err != nil {
+			return coldDown("copy", err)
+		}
+		if err := stepDone(stepCopy, c.key); err != nil {
+			return moveKept, err
+		}
+
+		// 2. VERIFY by reading the cold copy back (C15).
+		if c.isPack() {
+			if hex.EncodeToString(sum.Sum(nil)) != c.packSum {
+				dropCopy()
+				return moveKept, flagBadPack(ctx, d, c, opts, s)
 			}
-			fail("read-back", errors.New("the cold copy does not hash to the key"))
-			return moveKept, nil
+			got, err := hashOfRead(storage.GetStored(ctx, cold.Store(), c.key))
+			if err != nil {
+				dropCopy()
+				return coldDown("read-back", err)
+			}
+			if got != c.packSum {
+				dropCopy()
+				fail("read-back", errors.New("the cold copy does not hash to the pack"))
+				return moveKept, nil
+			}
+		} else {
+			got, err := hashOfRead(cold.Store().Get(ctx, c.key))
+			if err != nil && !errors.Is(err, storage.ErrCorrupt) {
+				dropCopy()
+				return coldDown("read-back", err)
+			}
+			if got != c.hash {
+				dropCopy()
+				// Which copy is bad: the hot one, read and decoded, decides.
+				hot, herr := hashOfRead(storage.HotOf(store).Get(ctx, c.key))
+				if errors.Is(herr, storage.ErrCorrupt) || (herr == nil && hot != c.hash) {
+					return moveKept, flagBadBlob(ctx, d, c, opts, s)
+				}
+				fail("read-back", errors.New("the cold copy does not hash to the key"))
+				return moveKept, nil
+			}
 		}
 	}
 	if err := stepDone(stepVerify, c.key); err != nil {
 		return moveKept, err
+	}
+
+	// The marker still stands: a disk unmounted since the sweep began takes
+	// the copy into the empty mount point, and it reads back there.
+	marked, err := cold.HasMarker(ctx)
+	if err == nil && !marked {
+		err = errors.New("the marker is absent (the cold root went away during the pass)")
+	}
+	if err != nil {
+		dropCopy()
+		return coldDown("marker", err)
 	}
 
 	// 3. RECORD, guarded on the condition as it stands in the row.
@@ -504,6 +556,23 @@ func moveObject(ctx context.Context, d *db.DB, store storage.Storage, cold *stor
 		return moveDone, ctx.Err()
 	}
 	return moveDone, stepDone(stepDelete, c.key)
+}
+
+// coldCopyWhole reads the cold root's copy of c, if it has one: true only
+// when it hashes to the object. An absent and a rotten copy answer false; an
+// error is the cold root's own.
+func coldCopyWhole(ctx context.Context, cold storage.Storage, c tierCandidate) (bool, error) {
+	open, want := cold.Get, c.hash
+	if c.isPack() {
+		open, want = func(ctx context.Context, key string) (io.ReadCloser, error) {
+			return storage.GetStored(ctx, cold, key)
+		}, c.packSum
+	}
+	got, err := hashOfRead(open(ctx, c.key))
+	if errors.Is(err, storage.ErrNotFound) || errors.Is(err, storage.ErrCorrupt) {
+		return false, nil
+	}
+	return got == want, err
 }
 
 // hashOfRead reads an opened object to its end and answers the sha256.

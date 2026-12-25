@@ -395,6 +395,7 @@ func sweepPacks(ctx context.Context, d *db.DB, store storage.Storage, view Reten
 					return err
 				}
 				ok, perr := named.Exists(ctx, p.key)
+				corrected := false
 				if perr == nil && !ok && cold.ready() {
 					// The second root, before the object counts as gone.
 					other, otherPlace := cold.root.Store(), blobledger.PlaceCold
@@ -405,6 +406,7 @@ func sweepPacks(ctx context.Context, d *db.DB, store storage.Storage, view Reten
 						if err := correctPackPlace(ctx, d, opts, s, &p, otherPlace); err != nil {
 							return err
 						}
+						corrected = p.place == otherPlace
 					}
 				}
 				if perr != nil {
@@ -413,7 +415,7 @@ func sweepPacks(ctx context.Context, d *db.DB, store storage.Storage, view Reten
 					continue
 				}
 				if !ok {
-					mayFlag, merr := cold.mayFlag(ctx, d)
+					mayFlag, merr := cold.mayFlag(ctx, d, opts, s)
 					if merr != nil {
 						return merr
 					}
@@ -428,7 +430,10 @@ func sweepPacks(ctx context.Context, d *db.DB, store storage.Storage, view Reten
 						opts.Log.Warn("gc: pack flagged missing (its live packed attachments are missed until it is back or a landing repoints them)", "pack", p.key, "testrun", r.testRunID)
 					}
 				}
-				continue
+				if !corrected {
+					continue
+				}
+				inListing = true // found in the other root: an older flag goes with the correction
 			}
 			if inListing && p.missingAt > 0 && p.missingAt < sweepStart {
 				// Back in the listing: a flag older than the sweep is cleared.

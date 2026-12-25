@@ -289,6 +289,35 @@ func TestColdK18ManualDeleteIT(t *testing.T) {
 	}
 }
 
+// K18 (the manual delete, the cold root unset) — a run with a cold pack is
+// refused: an OK would leave the pack behind unseen.
+func TestColdK18ManualDeleteRootUnsetIT(t *testing.T) {
+	e := newColdIT(t)
+	runID, _, _ := e.coldRun(t, "ci#unset")
+	e.sweep(t, 20)
+	e.sql(t, `UPDATE attachments SET deleted_at = 1 WHERE testrun_id = ?`, runID)
+	cfg := *e.cfg
+	cfg.StorageColdURL = ""
+	srv := server.New(&cfg, e.dbh, e.hot, ingest.NewService(e.dbh, e.hot, ingest.Options{}), nil)
+	ts := httptest.NewServer(srv.Handler())
+	t.Cleanup(func() {
+		ts.Close()
+		srv.Close()
+	})
+	resp, err := ts.Client().Do(mustRequest(t, http.MethodDelete, ts.URL+"/api/v1/projects/p1/testruns/"+runID+"/storage", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	left, err := e.cold.List(context.Background(), "p/p1/l/"+runID)
+	if err != nil || len(left) == 0 {
+		t.Fatalf("the cold pack: %v %v", left, err)
+	}
+	if resp.StatusCode < 500 {
+		t.Errorf("delete = %d with %d cold objects left, want an error", resp.StatusCode, len(left))
+	}
+}
+
 // C19 — a cold root that is gone: an error, never a miss; the boot says so;
 // the manual delete of a run with a cold pack deletes nothing.
 func TestColdUnavailableIT(t *testing.T) {

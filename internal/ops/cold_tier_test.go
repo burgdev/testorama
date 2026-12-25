@@ -497,6 +497,73 @@ func (e *coldEnv) restoreHot() {
 	e.exec(`UPDATE raw_packs SET place = 'hot', placed_at = 0`)
 }
 
+// A stopped pass left both copies. A whole cold one is recorded and never
+// written over, although the hot one rotted meanwhile, and it stays when the
+// record is refused; a rotten cold one is copied again.
+func TestReviewRottenHotOverGoodCold(t *testing.T) {
+	const good = "the good bytes"
+	const moved, readFirst, rottenCold = "moved", "read before the record", "rotten cold copy"
+	for _, kind := range []string{"blob", "pack"} {
+		for _, cell := range []string{moved, readFirst, rottenCold} {
+			t.Run(kind+"/"+cell, func(t *testing.T) {
+				e := newColdEnv(t)
+				e.noExpiry()
+				// The clock here runs ahead of the files' own times: without
+				// this the night-old leftover would already be past the grace
+				// window, where the leftover delete asks only whether the named
+				// copy exists.
+				e.opts.GraceDays = 1000
+				hash, key := e.blob("R1", 20, good)
+				ref := key
+				if kind == "pack" {
+					var refs map[string]string
+					key, refs = e.pack(b1, 20, map[string]string{"one.txt": good})
+					ref = refs["one.txt"]
+				}
+				stop := errors.New("the process dies here")
+				onStep(t, func(s, k string) error {
+					if s == stepCopy && k == key {
+						return stop
+					}
+					return nil
+				})
+				if _, err := RunGC(context.Background(), e.d, e.pair, e.view, e.opts); !errors.Is(err, stop) {
+					t.Fatalf("the sweep did not stop: %v", err)
+				}
+				e.wantAt(key, true, true)
+				whole := fileBytes(t, e.cold, key)
+				rotten := e.store
+				if cell == rottenCold {
+					rotten = e.cold
+				}
+				writeFile(t, rotten, key, []byte("rotten on the disk"))
+				onStep(t, func(s, k string) error {
+					if cell == readFirst && s == stepVerify && k == key {
+						now := e.fakeNow.Unix()
+						e.exec(`UPDATE blobs SET last_accessed_at = ? WHERE hash = ?`, now, hash)
+						e.exec(`UPDATE raw_packs SET last_accessed_at = ? WHERE storage_key = ?`, now, key)
+					}
+					return nil
+				})
+
+				s := e.gc()
+
+				if !stands(t, e.cold, key) || !bytes.Equal(fileBytes(t, e.cold, key), whole) {
+					t.Fatal("no good copy stands in the cold root")
+				}
+				if cell == readFirst {
+					return // the row stays hot; the good copy stands beside it
+				}
+				e.wantAt(key, false, true)
+				e.wantRead(ref, good)
+				if s.ColdErrors != 0 || s.BlobsMissingFlagged != 0 || s.PacksFlagged != 0 {
+					t.Errorf("errors=%d flagged blobs=%d packs=%d", s.ColdErrors, s.BlobsMissingFlagged, s.PacksFlagged)
+				}
+			})
+		}
+	}
+}
+
 // K12 — the second look: row hot, object only cold.
 func TestColdK12SecondLook(t *testing.T) {
 	for _, age := range []string{"young for the pass", "met by the tier pass first"} {
@@ -661,6 +728,91 @@ func TestColdK14RootAway(t *testing.T) {
 	})
 }
 
+// swapColdRoot parks the cold root and leaves an empty directory, as a lost
+// mount does; the answer puts the disk back.
+func (e *coldEnv) swapColdRoot() (remount func()) {
+	e.t.Helper()
+	parked, under := e.coldDir+"-parked", e.coldDir+"-under"
+	must := func(err error) {
+		e.t.Helper()
+		if err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	must(os.Rename(e.coldDir, parked))
+	must(os.MkdirAll(e.coldDir, 0o700))
+	return func() {
+		e.t.Helper()
+		must(os.Rename(e.coldDir, under))
+		must(os.Rename(parked, e.coldDir))
+	}
+}
+
+// K14 — the disk goes away while the sweep runs: the marker read at its
+// start is no evidence at its end, so nothing is flagged; and a move that
+// would land in the empty mount point is not recorded.
+func TestColdK14RootLostDuringTheSweep(t *testing.T) {
+	t.Run("the object sweeps flag nothing", func(t *testing.T) {
+		e := newColdEnv(t)
+		hash, _ := e.blob("R1", 20, "on the cold disk")
+		pkey, refs := e.pack(b1, 20, map[string]string{"one.txt": "cold member"})
+		e.gc()
+		e.blob("R2", 20, "the second sweep's one move")
+		remount := func() {}
+		onStep(t, func(s, _ string) error {
+			if s == stepDelete {
+				remount = e.swapColdRoot()
+			}
+			return nil
+		})
+		s := e.gc()
+		tierStepDone = nil
+		if s.BlobsMissingFlagged != 0 || s.PacksFlagged != 0 || e.flag(hash) != 0 || e.packFlag(pkey) != 0 {
+			t.Errorf("flagged with the cold root gone: blobs=%d packs=%d", s.BlobsMissingFlagged, s.PacksFlagged)
+		}
+		remount()
+		e.wantRead(refs["one.txt"], "cold member")
+	})
+	t.Run("no later move is recorded", func(t *testing.T) {
+		e := newColdEnv(t)
+		_, first := e.blob("R1", 30, "moved while mounted")
+		hash, second := e.blob("R2", 20, "due after the mount was lost")
+		remount := func() {}
+		onStep(t, func(s, k string) error {
+			if s == stepDelete && k == first {
+				remount = e.swapColdRoot()
+			}
+			return nil
+		})
+		s := e.gc()
+		tierStepDone = nil
+		remount()
+		e.wantAt(first, false, true)
+		e.wantAt(second, true, false)
+		if place, _ := e.place(hash); place != "hot" || s.ColdMovedBlobs != 1 || s.ColdErrors != 1 || s.ColdPending != 1 {
+			t.Errorf("place=%s moved=%d errors=%d pending=%d", place, s.ColdMovedBlobs, s.ColdErrors, s.ColdPending)
+		}
+		e.wantRead(second, "due after the mount was lost")
+	})
+}
+
+// K12 — a flag older than the sweep goes with the place's correction, also
+// for a pack whose run had no cold row, so its cold prefix was not listed.
+func TestColdK12OldFlagGoesWithThePlace(t *testing.T) {
+	e := newColdEnv(t)
+	hash, _ := e.blob("R1", 20, "only cold")
+	pkey, _ := e.pack(b1, 20, map[string]string{"one.txt": "cold member"})
+	e.gc()
+	e.restoreHot()
+	e.exec(`UPDATE blobs SET missing_at = ? WHERE hash = ?`, e.ago(1), hash)
+	e.exec(`UPDATE raw_packs SET missing_at = ?`, e.ago(1))
+	e.view.ColdAfterDays = 400
+	s := e.gc()
+	if e.flag(hash) != 0 || e.packFlag(pkey) != 0 || e.packPlace(pkey) != "cold" || s.PackFlagsCleared != 1 {
+		t.Errorf("blob flag=%d pack flag=%d place=%s cleared=%d", e.flag(hash), e.packFlag(pkey), e.packPlace(pkey), s.PackFlagsCleared)
+	}
+}
+
 // K15 — a cold hash uploaded again lands one hot write and stays hot.
 func TestColdK15UploadedAgain(t *testing.T) {
 	e := newColdEnv(t)
@@ -745,11 +897,13 @@ func TestColdK17LastCopyStays(t *testing.T) {
 	}
 }
 
-// refusingStore refuses one key's delete, or every object's write.
+// refusingStore refuses one key's delete, every object's write, or the
+// probe's.
 type refusingStore struct {
 	storage.Storage
 	refuseDelete string
 	refusePut    bool
+	refuseProbe  bool
 	puts         int
 }
 
@@ -763,6 +917,9 @@ func (f *refusingStore) Delete(ctx context.Context, key string) error {
 }
 
 func (f *refusingStore) PutStored(ctx context.Context, key string, r io.Reader) (storage.Object, error) {
+	if f.refuseProbe && strings.HasPrefix(key, "tier/probe-") {
+		return storage.Object{}, errors.New("injected: the probe cannot be written")
+	}
 	if f.refusePut && key != storage.ColdMarkerKey && !strings.HasPrefix(key, "tier/") {
 		f.puts++
 		return storage.Object{}, errors.New("injected: the cold disk is full")
@@ -924,6 +1081,39 @@ func TestColdK19OneStoreTwoNames(t *testing.T) {
 				t.Errorf("residues deleted = %d", s.ColdResiduesDeleted)
 			}
 		})
+	}
+}
+
+// K19 — a probe that cannot be written proves nothing: no move and no
+// leftover's delete, while the deletions that are due still cover both roots.
+func TestColdK19ProbeNotWritten(t *testing.T) {
+	e := newColdEnv(t)
+	e.noExpiry()
+	_, spare := e.blob("R1", 20, "cold, with a hot leftover")
+	due, dueKey := e.blob("R2", 20, "cold and due")
+	e.gc()
+	writeFile(t, e.store, spare, []byte("cold, with a hot leftover"))
+	e.exec(`UPDATE attachments SET deleted_at = ? WHERE hash = ?`, e.ago(2), due)
+	e.exec(`UPDATE blobs SET refcount = 0 WHERE hash = ?`, due)
+	_, fresh := e.blob("R3", 20, "due to move")
+	e.refusing(&refusingStore{refuseProbe: true})
+
+	s := e.gc()
+
+	e.wantAt(fresh, true, false)
+	e.wantAt(spare, true, true)
+	e.wantAt(dueKey, false, false)
+	if s.ColdMovedBlobs != 0 || s.ColdResiduesDeleted != 0 || s.ColdErrors != 1 || s.BlobsDeleted != 1 {
+		t.Errorf("moved=%d residues=%d errors=%d deleted=%d", s.ColdMovedBlobs, s.ColdResiduesDeleted, s.ColdErrors, s.BlobsDeleted)
+	}
+
+	// The probe written again: the move and the leftover's delete resume.
+	e.open()
+	s = e.gc()
+	e.wantAt(fresh, false, true)
+	e.wantAt(spare, false, true)
+	if s.ColdMovedBlobs != 1 || s.ColdResiduesDeleted != 1 {
+		t.Errorf("after the probe is back: moved=%d residues=%d", s.ColdMovedBlobs, s.ColdResiduesDeleted)
 	}
 }
 
