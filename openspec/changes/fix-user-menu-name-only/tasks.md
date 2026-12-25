@@ -26,7 +26,8 @@ and seen red, then the code. Focused cells run through the devtool;
 - [ ] 3.1 The panel on `TorPopover` with the head, the items, the
       separator and the arrow keys (R4, R5).
 - [ ] 3.2 Its width, wrap and rows; delete `App.vue`'s `.whoami` rules
-      (R6).
+      and correct the comments that cite them (`App.vue`,
+      `BottomBar.vue`) (R6).
 - [ ] 3.3 `App.vue` passes identity and items to both homes; the Settings
       gate and the `?project=` target are unchanged.
 - [ ] 3.4 The roles summary in sentence case (`stores/auth.ts`).

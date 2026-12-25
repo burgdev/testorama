@@ -53,7 +53,7 @@ with a staged signed-in profile (design, "The measured state"):
 
 ## Impact
 
-Nine files outside `openspec/`, no new component, no new dependency. The
+Ten files outside `openspec/`, no new component, no new dependency. The
 zone map is in the design. The 14 key-view baselines that show the
 anonymous chip move by 872 px each against a tolerance of 1,296, so they
 are expected to pass without a retake.

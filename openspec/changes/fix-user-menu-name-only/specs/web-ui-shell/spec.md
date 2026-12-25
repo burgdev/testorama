@@ -37,14 +37,16 @@ the other three states SHALL NOT change.
 
 #### Scenario: A long name
 
-- **WHEN** the display name is 47 characters long
+- **WHEN** the display name is wider than the room its trigger has, at 1440
+  and at 390
 - **THEN** the name stays on one line and ends in an ellipsis, no wider than
   160px at 1440 and inside its row at 390, the page no wider than its
   viewport, and the `title` holds the whole name
 
 #### Scenario: The house style reaches the chip
 
-- **WHEN** the chip renders signed in, with an API key or anonymous
+- **WHEN** the chip renders signed in, with an API key, anonymous, or signed
+  out (the Sign in door, read while the first profile request is held)
 - **THEN** its computed border is 1px solid in the state's token colour and
   its height 28px, never the browser's own button style
 
@@ -66,7 +68,8 @@ selector in the rail. Sessions and access tokens SHALL stay in Preferences.
 The menu SHALL render through `ui/TorPopover` with `kind="menu"` and keep the
 popover keyboard contract at every tier. Its accessible name SHALL say who is
 signed in: "Signed in as", the name and, when there is one, the email. Opening
-it SHALL move focus to an item. The Down and Up arrows SHALL walk the items,
+it SHALL move focus to the first item; Down on the trigger SHALL open it at
+the first item and Up at the last. The Down and Up arrows SHALL walk the items,
 Home and End SHALL go to the first and the last, and Tab from an item SHALL
 close the menu and land on the control after the trigger. Escape SHALL close
 the menu alone and return focus to the trigger, also inside the More sheet.
@@ -103,6 +106,13 @@ at least 44px tall.
   Home and Tab
 - **THEN** focus moves to the second item, the last and the first, then the
   menu closes with focus on the theme toggle
+
+#### Scenario: The trigger's arrows open the menu
+
+- **WHEN** focus is on the trigger, the menu is closed and the reader presses
+  Up
+- **THEN** the menu opens with focus on Sign out, and Home moves it to
+  Preferences
 
 #### Scenario: The menu on a phone
 

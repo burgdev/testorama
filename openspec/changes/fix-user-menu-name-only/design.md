@@ -76,9 +76,13 @@ Nothing a reader has in the menu today is removed.
 
 **R5. The engine is `TorPopover`, `kind="menu"`.** Naive's dropdown is
 lawful (it is outside L38), but it is outside the layer stack, which is
-why Escape reaches the sheet, and it sets no roles. `MilestoneRowMenu`
-is the pattern to follow: the engine owns open, outside press, Escape
-and focus return; the host owns the arrow keys. Down and Up walk the
+why Escape reaches the sheet, and it sets no roles. The
+engine owns open, outside press, Escape and focus return; the host owns
+the arrow keys, as `MilestoneRowMenu` does, with two differences. Every
+item carries `tabindex="-1"`: a tabbable item keeps Tab inside the panel
+until the last one. Down or Up on the trigger opens through the trigger
+slot's `pin`, never by setting `open`: there the engine's own focus on
+its panel lands after the host's and the arrows die. Down and Up walk the
 items, Home and End jump, Down or Up on the trigger opens at the first
 or last item, and Tab from any item closes the menu and lands on the
 theme toggle. A menu's plain text is skipped by many screen readers, so
@@ -117,6 +121,7 @@ email).
 | `web/src/App.vue` | passes identity and items; the dead and `.whoami` rules leave |
 | `web/src/stores/auth.ts` | the roles summary's sentence case |
 | `web/src/components/nav/SpaceGlyph.vue` | its comments name the removed avatar |
+| `web/src/components/nav/BottomBar.vue` | its comment cites the removed `.whoami` rules |
 | `web/tests/identityChip.spec.ts` | the unit cells below |
 | `web/tests/shellNavOverhaul.spec.ts` | its Settings cell finds the menu through `NDropdown` |
 | `web/tests/auth.spec.ts` | the roles summary's pin |
@@ -136,8 +141,9 @@ with and without the settings capability; one separator, before Sign
 out; the panel's label.
 
 Journey (`identity-menu.e2e.ts`, `/api/v1/me` staged signed in, at 1440
-and at 390 with touch, light and dark) pins: the trigger's text; its
-computed border and height; a long name on one line within its cap; the
+and at 390 with touch, light and dark) pins: the trigger's text; the
+computed border and height of the chip in its four states (Sign in read
+while the first `/me` is held); a long name on one line within its cap; the
 menu's box inside the viewport at the 8 px gutter with the page no
 wider; 44 px rows and trigger hit area at 390, by the
 `elementFromPoint` walk; the arrow keys, Tab and Escape, with the sheet
@@ -151,6 +157,8 @@ critical violation.
 | The rules left in `App.vue`'s scoped sheet | the computed border |
 | The name's cap dropped | the long-name cell |
 | `NDropdown` back as the engine | Escape at 390, and the roles |
+| The items left tabbable (no `tabindex="-1"`) | Tab from the first item: the menu stays open |
+| Down or Up on the trigger sets `open` instead of calling `pin` | the item focused on open |
 | The Settings gate dropped | the items' order for a viewer |
 | Sign out moved up, or the separator dropped | the order and separator pins |
 | The email line kept without an email | the no-email cell |
@@ -165,7 +173,10 @@ asserts, because the base reds. Each side's log names its commit and
 every shot's sha256; the UI review also reads axe and the contrast of
 the name and the head's three lines.
 
-## Questions for the owner
+## Questions, ruled by the master (Dec 25; the owner may reverse)
+
+Q1: the chevron goes. Q2: all four states regain their paint. Q3: no.
+Q4: the roles line stays. The questions as asked:
 
 - **Q1.** The chevron goes with the initials ("only name"). Should it
   stay as the sign of a menu? Keeping it is one line and one pin.
