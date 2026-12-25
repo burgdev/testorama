@@ -2708,7 +2708,10 @@ the focus SHALL return to the element the refused action was pressed on;
 the viewer's own attachment modal SHALL be neither hidden nor closed by
 the notice; the standing and the missed copies SHALL NOT show for a
 refusal; a refusal that arrives while the notice is open or closing SHALL
-show nothing again. THE COPY IS A RECORDED DIFFERENCE FROM THE ORACLE
+show nothing again; CLOSING LASTS until the shell has heard the dialog's
+`close` event, which follows the dialog's leaving the screen (a hidden
+notice still marked `is-closing` is closing), so a script that raises one
+refusal after another waits for that mark to be lifted. THE COPY IS A RECORDED DIFFERENCE FROM THE ORACLE
 (parity's ruling): the vendored report saves a 404's body as the
 attachment's file under a vanished object, and Testorama's storage can
 outlive its data under the lazy law, so the shell refuses the vendored
@@ -2767,6 +2770,16 @@ path and says what happened in Testorama's own words.
 - **THEN** no file is saved and the notice shows its failed copy: the
   failed title and text, the refused copy hidden, Close focused; with
   every refusal shown in the refused copy red
+
+#### Scenario: A refusal after a closed notice shows its own state
+- **WHEN** the refused notice is raised by the storage's not-found answer,
+  closed by its Close button, and, once it is hidden and its `is-closing`
+  mark is lifted, raised again by a routed 500, at 1440 and at 390
+- **THEN** each show is the notice of its own answer (the refused class
+  without the failed one, then both) with that state's text read whole;
+  with the `close` event heard late and the mark not awaited the second
+  notice never shows (red), and with the second answer left the storage's
+  not-found the failed class never shows (red)
 
 #### Scenario: The guard reads what the call names
 - **WHEN** a script in the Awesome mount's document fetches through the
