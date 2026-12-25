@@ -18,7 +18,7 @@
  * against @allurereport/core-api + web-commons — first cut is the plain
  * typed preview (decision recorded in tasks.md).
  */
-import { computed, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, onUnmounted, ref, watch, type Directive } from 'vue'
 import { h as ph } from 'preact'
 import { api, apiBlob } from '@/api/client'
 import type { ViewerAttachmentLink } from '@/api/types'
@@ -29,7 +29,7 @@ import { useTheme } from '@/composables/useTheme'
 import { CATEGORICAL_PALETTE } from '@/styles/statusPalette'
 import { VChart, useChartTheme } from '@/lib/echartsCore'
 import { OptionUnsafeError, sanitizeOption } from '@/lib/metricCharts'
-import { IconButton } from '@allurereport/web-components/core'
+import { IconButton, ImageDiff } from '@allurereport/web-components/core'
 import { CodeViewer } from '@allurereport/web-components/CodeViewer'
 import { MarkdownPreview } from '@allurereport/web-components'
 import { humanBytes } from '@/lib/format'
@@ -65,6 +65,13 @@ const href = computed(
   () => props.hrefOverride ?? attachmentUrl(props.testrunId, props.resultId, props.link.id),
 )
 const name = computed(() => props.link.name || props.link.originalFileName || 'attachment')
+/** the bare page of a result's attachment (R11). A file of the test run
+ *  itself has none: the page serves results alone */
+const tabHref = computed(() =>
+  props.hrefOverride
+    ? ''
+    : `/testruns/${encodeURIComponent(props.testrunId)}/attachments/${encodeURIComponent(props.link.id)}`,
+)
 
 /** every VChart here reads the registered tor theme (§6.2): axis/legend
  *  text follows the scheme and re-pixels on flips */
@@ -76,7 +83,7 @@ const { chartTheme } = useChartTheme()
 const { resolved: resolvedTheme } = useTheme()
 const attEl = ref<HTMLElement | null>(null)
 
-type Kind = 'image' | 'video' | 'csv' | 'html' | 'text' | 'markdown' | 'echarts' | 'download' | 'missed'
+type Kind = 'image' | 'video' | 'imagediff' | 'csv' | 'html' | 'text' | 'markdown' | 'echarts' | 'download' | 'missed'
 const MIME_RE = /^([a-z0-9.+-]+)\/([a-z0-9.+-]+)$/i
 
 /**
@@ -102,6 +109,8 @@ function classify(ct: string, fileName: string): Kind {
   const m = ct.trim().toLowerCase()
   if (ATTACHMENT_IMAGE_MIMES.has(m)) return 'image'
   if (ATTACHMENT_VIDEO_MIMES.has(m)) return 'video'
+  // the screen-diff plugins' comparison (expected, actual, diff as JSON)
+  if (m === 'application/vnd.allure.image.diff') return 'imagediff'
   // rendered-view kinds (user round 7): CSV gets a TABLE, HTML a sandboxed
   // preview — both with a source(code) switch; everything text-ish stays
   // code-only.
@@ -136,6 +145,16 @@ const kind = computed<Kind>(() => (props.link.missed ? 'missed' : classify(props
 const open = ref(false)
 const text = ref('')
 const textError = ref('')
+/** the failed read's HTTP status: bytes that are gone (the placeholder's
+ *  404) are not asked for again */
+const errorStatus = ref(0)
+const retryable = computed(() => textError.value !== '' && errorStatus.value !== 404)
+function readFailed(err: unknown) {
+  textError.value = (err as Error).message
+  errorStatus.value = (err as { status?: number }).status ?? 0
+}
+/** the text of the read that answered (an empty file is an answer too) */
+const textRead = ref(false)
 let seq = 0
 
 /** rendered-view vs source for the kinds that HAVE a rendered view
@@ -231,7 +250,7 @@ async function loadObjectUrl() {
     objectUrl.value = URL.createObjectURL(typed)
   } catch (err) {
     if (my !== urlSeq) return
-    textError.value = (err as Error).message
+    readFailed(err)
   } finally {
     if (my === urlSeq) loading.value = false
   }
@@ -297,6 +316,7 @@ async function loadText() {
     const rawText = await blob.text()
     if (mySeq !== seq) return
     text.value = rawText
+    textRead.value = true
     // echarts loading (two paths):
     // 1. kind='echarts': the MIME declared it (vnd.echarts+json) — parse,
     //    sanitize, and guard against canvas/richText image URLs once
@@ -337,7 +357,7 @@ async function loadText() {
     }
   } catch (err) {
     if (mySeq !== seq) return
-    textError.value = (err as Error).message
+    readFailed(err)
   }
 }
 
@@ -374,18 +394,11 @@ const effectiveKind = computed<Kind>(() => {
   return kind.value
 })
 
+/** closing forgets a failed read, so that reopening asks again (R10) */
 function toggle() {
   open.value = !open.value
-  if (open.value && ['text', 'csv', 'html', 'echarts', 'markdown'].includes(kind.value) && !tooBigForInline.value && !text.value && !textError.value) void loadText()
-  // HTML: also fetch the object URL for the iframe src (progressive paint)
-  // — the SAME inline cap as text: an oversized html preview is
-  // download-only (the template's too-large note), so fetching a
-  // multi-MB blob here would be a wasted download (found by the
-  // adversarial spec: the guard existed for text, not the html lane)
-  if (open.value && kind.value === 'html' && !tooBigForInline.value && !objectUrl.value && !textError.value) void loadObjectUrl()
-  if (open.value && (kind.value === 'image' || kind.value === 'video') && !objectUrl.value && !textError.value) {
-    void loadObjectUrl()
-  }
+  if (open.value) ensurePreviewLoaded()
+  else textError.value = ''
 }
 
 /** the EXPANDED posture (overhaul-test-detail, the Attachments tab's
@@ -394,12 +407,7 @@ function toggle() {
  *  the immediate run never trips their initialization. */
 function applyExpanded() {
   open.value = props.expanded
-  if (!props.expanded) return
-  if (['text', 'csv', 'html', 'echarts', 'markdown'].includes(kind.value) && !tooBigForInline.value && !text.value && !textError.value)
-    void loadText()
-  if (kind.value === 'html' && !tooBigForInline.value && !objectUrl.value && !textError.value) void loadObjectUrl()
-  if ((kind.value === 'image' || kind.value === 'video') && !objectUrl.value && !textError.value)
-    void loadObjectUrl()
+  if (props.expanded) ensurePreviewLoaded()
 }
 watch(() => props.expanded, applyExpanded, { immediate: true })
 
@@ -462,15 +470,68 @@ const expandBtn = ref<HTMLSpanElement | null>(null)
  *  implementation, driven by the fullscreen watcher so a URL-driven
  * open loads exactly like a click-driven one */
 function ensurePreviewLoaded() {
-  // BUG FIX (kept): HTML kind also needs loadText (was text-only — the
-  // fullscreen appeared after collapse-reopen because the INLINE toggle
-  // had already loaded it; opening fullscreen FIRST showed nothing)
-  if (['text', 'html', 'csv', 'echarts', 'markdown'].includes(kind.value) && !tooBigForInline.value && !text.value && !textError.value) void loadText()
-  if ((kind.value === 'image' || kind.value === 'video') && !objectUrl.value && !textError.value) void loadObjectUrl()
-  // HTML fullscreen renders via object-URL iframe (progressive paint on
-  // multi-MB docs — srcdoc re-serializes the entire string attribute);
-  // the inline cap applies here too (download-only past it)
-  if (kind.value === 'html' && !tooBigForInline.value && !objectUrl.value && !textError.value) void loadObjectUrl()
+  // HTML needs both: the text (the source view) and the object URL (the
+  // sandboxed render, progressive on multi-MB documents); past the inline
+  // cap the text kinds are download-only
+  if (['text', 'html', 'csv', 'echarts', 'markdown'].includes(kind.value) && !tooBigForInline.value && !text.value) void loadText()
+  if (kind.value === 'html' && !tooBigForInline.value && !objectUrl.value) void loadObjectUrl()
+  if ((kind.value === 'image' || kind.value === 'video') && !objectUrl.value) void loadObjectUrl()
+  // the comparison is its two images: no text cap on it
+  if (kind.value === 'imagediff' && !textRead.value) void loadText()
+}
+
+/** Retry asks again for what failed: the open preview's bytes, else the
+ *  download's */
+function retry() {
+  if (!open.value && !fullscreen.value) {
+    void download()
+    return
+  }
+  textError.value = ''
+  ensurePreviewLoaded()
+}
+
+/** THE COMPARISON (`application/vnd.allure.image.diff`): JSON with the
+ *  expected, the actual and the diff picture. Only inline image data is
+ *  taken: an address in an uploaded file would be fetched by the reader's
+ *  browser. Unreadable without both sides. */
+const DATA_IMAGE = /^data:image\/(png|jpe?g|gif|webp|bmp);base64,/i
+const imageDiff = computed(() => {
+  if (kind.value !== 'imagediff' || !textRead.value) return null
+  try {
+    const raw = JSON.parse(text.value) as Record<string, unknown> | null
+    const picture = (v: unknown) => (typeof v === 'string' && DATA_IMAGE.test(v) ? v : undefined)
+    const expected = picture(raw?.expected)
+    const actual = picture(raw?.actual)
+    if (!expected || !actual) return null
+    return { name: name.value, expected, actual, diff: picture(raw?.diff) }
+  } catch {
+    return null
+  }
+})
+
+/** THE COMPARISON'S PICTURES ARE NAMED: the package draws them with no
+ *  `alt` and takes none as a prop, so each takes the side its source
+ *  shows, again whenever the reader changes the view */
+type Sides = NonNullable<typeof imageDiff.value>
+const sideWatchers = new WeakMap<HTMLElement, MutationObserver>()
+function nameSides(el: HTMLElement, sides: Sides) {
+  for (const img of el.querySelectorAll('img')) {
+    const src = img.getAttribute('src')
+    const side = src === sides.actual ? 'actual' : src === sides.expected ? 'expected' : 'difference'
+    img.alt = `${sides.name}: ${side}`
+  }
+}
+const vNamedSides: Directive<HTMLElement, Sides> = {
+  mounted(el, { value }) {
+    nameSides(el, value)
+    const watcher = new MutationObserver(() => nameSides(el, value))
+    watcher.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] })
+    sideWatchers.set(el, watcher)
+  },
+  unmounted(el) {
+    sideWatchers.get(el)?.disconnect()
+  },
 }
 
 /** THE RUNG'S SINGLE WATCHER (the fix-round review's must-fix 1):
@@ -553,6 +614,7 @@ watch(href, () => {
   open.value = false
   text.value = ''
   textError.value = ''
+  textRead.value = false
   echartsOption.value = null
   echartsError.value = ''
   sourceMode.value = false
@@ -565,6 +627,7 @@ const icon = computed(() => {
   switch (kind.value) {
     case 'image': return 'image'
     case 'video': return 'play-circle'
+    case 'imagediff': return 'image'
     case 'text': return 'file'
     case 'missed': return 'x-circle'
     default: return 'download'
@@ -890,6 +953,21 @@ function prettyHtml(src: string): string {
             :island-props="{ icon: torAllureId('fullscreen'), style: 'ghost', size: 's', iconSize: 's', title: `Open ${name} fullscreen`, 'aria-label': `Open ${name} fullscreen`, onClick: openFullscreen }"
           />
         </span>
+        <a
+          v-if="tabHref"
+          class="att-open tor-ring-inset"
+          :href="tabHref"
+          target="_blank"
+          rel="noopener"
+          :title="`Open ${name} in a new tab`"
+          :aria-label="`Open ${name} in a new tab`"
+          data-testid="att-open-tab"
+        >
+          <TorIcon
+            name="external"
+            :size="16"
+          />
+        </a>
         <span v-if="kind !== 'download'">
           <PreactIsland
             :comp="IconButton"
@@ -897,6 +975,19 @@ function prettyHtml(src: string): string {
           />
         </span>
       </span>
+    </div>
+
+    <!-- a failed read with no open preview to say it in: the download's -->
+    <div
+      v-if="textError && !open"
+      class="att-failed"
+    >
+      <p
+        class="att-text-err"
+        role="alert"
+      >
+        Failed to load attachment: {{ textError }}
+      </p>
     </div>
 
     <!-- the inline preview (the original bug: this now works) -->
@@ -944,6 +1035,36 @@ function prettyHtml(src: string): string {
         controls
         preload="metadata"
       />
+    </div>
+    <div
+      v-else-if="open && kind === 'imagediff'"
+      class="att-preview"
+      data-testid="att-preview-imagediff"
+    >
+      <p
+        v-if="textError"
+        class="att-text-err"
+        role="alert"
+      >
+        Failed to load attachment: {{ textError }}
+      </p>
+      <span
+        v-else-if="!textRead"
+        class="att-loading"
+      >loading…</span>
+      <PreactIsland
+        v-else-if="imageDiff"
+        v-named-sides="imageDiff"
+        class="att-diff"
+        :comp="ImageDiff"
+        :island-props="{ diff: imageDiff }"
+      />
+      <p
+        v-else
+        class="att-text-err"
+      >
+        This image comparison cannot be shown: use the download button.
+      </p>
     </div>
     <div
       v-else-if="open && kind === 'csv' && !sourceMode"
@@ -1135,6 +1256,24 @@ function prettyHtml(src: string): string {
          layer and the focus return are the primitive's; RENDERED BY
          THE DOM-ORDER CLAIMER ONLY (the same attachment can mount on
          several chips; one URL, one preview) -->
+    <div
+      v-if="retryable"
+      class="att-retry"
+    >
+      <button
+        type="button"
+        class="att-retry-btn tor-ring-inset"
+        data-testid="att-retry"
+        @click="retry"
+      >
+        <TorIcon
+          name="refresh"
+          :size="14"
+        />
+        Retry
+      </button>
+    </div>
+
     <TorFullscreen url-key="fs"
       :open="fullscreen && rendersModal"
       :title="name"
@@ -1178,13 +1317,46 @@ function prettyHtml(src: string): string {
         class="att-modal-body"
         data-testid="att-modal"
       >
-        <p
+        <div
           v-if="textError"
-          class="att-text-err"
-          role="alert"
+          class="att-failed"
         >
-          Failed to load attachment: {{ textError }}
+          <p
+            class="att-text-err"
+            role="alert"
+          >
+            Failed to load attachment: {{ textError }}
+          </p>
+          <button
+            v-if="retryable"
+            type="button"
+            class="att-retry-btn tor-ring-inset"
+            @click="retry"
+          >
+            <TorIcon
+              name="refresh"
+              :size="14"
+            />
+            Retry
+          </button>
+        </div>
+        <PreactIsland
+          v-else-if="kind === 'imagediff' && imageDiff"
+          v-named-sides="imageDiff"
+          class="att-diff"
+          :comp="ImageDiff"
+          :island-props="{ diff: imageDiff }"
+        />
+        <p
+          v-else-if="kind === 'imagediff' && textRead"
+          class="att-text-err"
+        >
+          This image comparison cannot be shown: use the download button.
         </p>
+        <span
+          v-else-if="kind === 'imagediff'"
+          class="att-loading"
+        >loading…</span>
         <img
           v-else-if="kind === 'image' && objectUrl"
           :src="objectUrl"
@@ -1338,6 +1510,20 @@ function prettyHtml(src: string): string {
 .att-actions :deep(.preact-island) {
   display: inline-flex;
 }
+/* the one verb that is a link: the icon buttons' own box */
+.att-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--tor-radius-control);
+  color: var(--color-text-secondary);
+}
+.att-open:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
 /* the 18px icon slot: the class rides TorIcon's island (display:
  * contents — no box of its own, fix-icon-consistency 2.5), so the
  * slot's geometry lives on the glyph — 16px + 1px of air each side;
@@ -1432,6 +1618,27 @@ function prettyHtml(src: string): string {
   margin: 0;
   color: var(--color-intent-danger-text);
   font-size: var(--tor-text-xs);
+}
+.att-failed,
+.att-retry {
+  padding: var(--tor-space-1) var(--tor-space-2);
+}
+.att-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 var(--tor-space-3);
+  border-radius: var(--tor-radius-control);
+  border: 1px solid var(--color-border-default);
+  background: var(--color-control-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.att-retry-btn:hover {
+  background: var(--color-control-bg-hover);
 }
 
 /* the fullscreen overlay: body-level fixed (Teleported), outside every
@@ -1633,6 +1840,13 @@ function prettyHtml(src: string): string {
  * and below now reads the verbs 24 by 24 and the row 32 (the width line's
  * floor gone: the pointer's law) ══ */
 @media (pointer: coarse) {
+  .att-retry-btn {
+    min-height: 44px;
+  }
+  .att-open {
+    width: 44px;
+    height: 44px;
+  }
   .att-row {
     min-height: 44px;
   }

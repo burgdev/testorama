@@ -80,7 +80,8 @@ prev/next buttons (`←`/`→` work too). Its header names the test
   across runs, filterable, with a columns picker), **Matrix** (the
   parameter variants of this run), **Retries** (the same-run chain),
   **Metrics** (the case's series, when collected) and **Attachments**
-  (every attachment of the result).
+  (every attachment of the result, in run order, under *Set up*, *Test
+  body*, *Test result* and *Tear down* when there is more than one).
 
 A tab with nothing to show is dimmed. With the tab strip focused,
 `←`/`→` move between the tabs instead of the tests. The open tab is
@@ -95,6 +96,41 @@ totals card (donut, pass rate, status chips, flaky / untriaged /
 known figures), the trend (every bar is a run link), and the
 environment and executor cards. The **Overview** button returns here
 from any selection.
+
+### Steps
+
+A step starts closed, unless it failed or broke or a step below it did:
+the way to a failure is open on arrival. A step opens when it has
+something inside: child steps, attachments or an error of its own.
+Parameters alone stand on the row. A closed row says what it hides: how
+many steps below did not pass (by status), how many steps and
+attachments there are, and how long they took. Each section counts and
+numbers its own rows. The chevron button beside a section header opens or
+closes its steps together.
+
+On a computer, hovering a step (or reaching it with the keyboard) shows
+**Copy link to this step**. The link (`?step=<id>`) opens *Results* with
+the step's section and every step above it open, and the row marked. It
+belongs to its test: selecting another test or tab drops it. It works in
+the report and on the external page, on phones too; a comparison has
+none.
+
+### Attachments
+
+An attachment stands where it was taken: in its step, or at the end of
+the test body when it belongs to the test itself. A row opens its
+preview, and nothing is downloaded before that. Images, videos, text,
+CSV, HTML, Markdown, charts and image comparisons
+(`application/vnd.allure.image.diff`: expected, actual and difference)
+preview in place; every other kind downloads. Text past 512 KiB is a
+download. Opening one full screen lays it over the tab you are on, and
+closing it (`Esc`, the close button or the browser's Back) leaves you
+where you were; a shared full screen link opens over *Attachments*.
+
+**Open in a new tab** shows one attachment on a page of its own: image,
+video or text, with every script in an HTML document blocked. A read
+that fails says why and offers **Retry**; a file that retention or a
+deletion has removed says so.
 
 While a run is **live**, everything updates as results stream in:
 counters tick, rows slide into open branches, and your selection is

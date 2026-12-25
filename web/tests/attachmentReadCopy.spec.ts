@@ -57,6 +57,8 @@ vi.spyOn(console, 'error').mockImplementation(() => {})
 const { apiBlobMock } = { apiBlobMock: vi.mocked((await import('@/api/client')).apiBlob) }
 const { ApiError } = await import('@/api/client')
 const AttachmentChip = (await import('@/components/report/AttachmentChip.vue')).default
+const { ImageDiff } = await import('@allurereport/web-components/core')
+const { PreactIsland } = await import('@/lib/preactIsland')
 import type { ViewerAttachmentLink } from '@/api/types'
 
 /** the server's two answers, verbatim (the writer's envelope; the placeholder's four keys) */
@@ -116,6 +118,115 @@ describe('the attachment chip\'s line by kind', () => {
     expect(alert.text()).toBe(line)
     // the two kinds are told apart by the server's words alone
     expect(alert.text()).not.toBe(thrown === SLOW ? 'Failed to load attachment: the attachment blob is pruned or missing from storage' : 'Failed to load attachment: the object storage did not answer within its budget (server); the request was not served')
+    w.unmount()
+  })
+})
+
+// ── openspec improve-test-view-steps-attachments (R10): a failed read is
+// asked again, and the image comparison opens. ──────────────────────────
+
+const log: ViewerAttachmentLink = { id: 'hash2', name: 'server.log', contentType: 'text/plain', contentLength: 6 }
+const receipt: ViewerAttachmentLink = { id: 'hash3', name: 'receipt.imagediff', contentType: 'application/vnd.allure.image.diff', contentLength: 200 }
+const shot = 'data:image/png;base64,iVBORw0KGgo='
+/** a text answer: the DOM here has no Blob.text() of its own */
+const textBlob = (text: string): Blob => Object.assign(new Blob([text]), { text: () => Promise.resolve(text) })
+
+async function chipFor(l: ViewerAttachmentLink) {
+  const w = mount(AttachmentChip, { props: { testrunId: 't1', resultId: 'r1', link: l }, attachTo: document.body })
+  return w
+}
+async function press(w: Awaited<ReturnType<typeof chipFor>>, selector: string) {
+  await w.find(selector).trigger('click')
+  await flushPromises()
+  await flushPromises()
+}
+const retryButton = (w: Awaited<ReturnType<typeof chipFor>>) => w.find('[data-testid="att-retry"]')
+
+describe('a failed read is asked again (P23)', () => {
+  it('Retry asks again after a 503 and shows the attachment', async () => {
+    apiBlobMock.mockRejectedValueOnce(SLOW).mockResolvedValue(textBlob('hello\n'))
+    const w = await chipFor(log)
+    await press(w, '[data-testid="att-chip-text"]')
+    expect(w.find('[role="alert"]').text()).toContain(SLOW.message)
+    await press(w, '[data-testid="att-retry"]')
+    expect(apiBlobMock).toHaveBeenCalledTimes(2)
+    expect(w.find('[role="alert"]').exists()).toBe(false)
+    expect(w.text()).toContain('hello')
+    w.unmount()
+  })
+
+  it('closing and reopening the row asks again', async () => {
+    apiBlobMock.mockRejectedValue(SLOW)
+    const w = await chipFor(log)
+    await press(w, '[data-testid="att-chip-text"]')
+    await press(w, '[data-testid="att-chip-text"]')
+    await press(w, '[data-testid="att-chip-text"]')
+    expect(apiBlobMock).toHaveBeenCalledTimes(2)
+    w.unmount()
+  })
+
+  it('bytes that are gone offer no Retry', async () => {
+    apiBlobMock.mockRejectedValue(PLACEHOLDER)
+    const w = await chipFor(log)
+    await press(w, '[data-testid="att-chip-text"]')
+    expect(w.find('[role="alert"]').text()).toContain(PLACEHOLDER.message)
+    expect(retryButton(w).exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('a download that fails says so and offers Retry', async () => {
+    apiBlobMock.mockRejectedValue(SLOW)
+    const w = await chipFor({ id: 'hash4', name: 'trace.zip', contentType: 'application/zip', contentLength: 9 })
+    await press(w, '[data-testid="att-download"]')
+    expect(w.find('[role="alert"]').text()).toContain(SLOW.message)
+    await press(w, '[data-testid="att-retry"]')
+    expect(apiBlobMock).toHaveBeenCalledTimes(2)
+    w.unmount()
+  })
+})
+
+describe('the image comparison (P22)', () => {
+  const serve = (body: string) => apiBlobMock.mockResolvedValue(textBlob(body))
+
+  it('opens as the package\'s comparison of the two images', async () => {
+    serve(JSON.stringify({ expected: shot, actual: shot, diff: shot }))
+    const w = await chipFor(receipt)
+    await press(w, '[data-testid="att-chip-imagediff"]')
+    // the component's own tabs appear when the pictures have loaded, which
+    // no DOM here does: the journey reads them; here, what it is handed
+    const island = w.findAllComponents(PreactIsland).find((c) => c.props('comp') === ImageDiff)!
+    expect(island.props('islandProps')).toEqual({ diff: { name: 'receipt.imagediff', expected: shot, actual: shot, diff: shot } })
+    w.unmount()
+  })
+
+  it('names each picture the package draws by the side it shows', async () => {
+    const before = `${shot}AAAA`
+    serve(JSON.stringify({ expected: before, actual: shot }))
+    const w = await chipFor(receipt)
+    await press(w, '[data-testid="att-chip-imagediff"]')
+    // a picture the package adds after its own load
+    const drawn = [before, shot, 'data:image/png;base64,ZGlmZg=='].map((src) => {
+      const img = document.createElement('img')
+      img.setAttribute('src', src)
+      w.find('.att-diff').element.appendChild(img)
+      return img
+    })
+    await flushPromises()
+    expect(drawn.map((img) => img.alt)).toEqual(['receipt.imagediff: expected', 'receipt.imagediff: actual', 'receipt.imagediff: difference'])
+    w.unmount()
+  })
+
+  it.each([
+    ['text that is no JSON', '{this is not the comparison'],
+    ['one image alone', JSON.stringify({ actual: shot })],
+    ['an address that is not image data', JSON.stringify({ expected: 'https://example.org/a.png', actual: shot })],
+  ])('says it cannot be shown and offers the download: %s', async (_kind, body) => {
+    serve(body)
+    const w = await chipFor(receipt)
+    await press(w, '[data-testid="att-chip-imagediff"]')
+    expect(w.find('[data-testid="att-preview-imagediff"]').text()).toContain('cannot be shown')
+    expect(w.find('[aria-label^="Download receipt.imagediff"]').exists()).toBe(true)
+    expect(w.find('img').exists()).toBe(false)
     w.unmount()
   })
 })

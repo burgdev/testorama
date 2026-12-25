@@ -140,6 +140,29 @@ if (testviewRunId) {
       settle: 2500,
     },
   )
+  // improve-test-view-steps-attachments: one passed test with a step
+  // opened and its image comparison shown, on both viewers
+  const files = 'keeps the order history'
+  const filesRid = await fetch(`${base}/api/v1/projects/testview/testruns/${testviewRunId}/results?limit=50`)
+    .then((r) => r.json())
+    .then((list) => (list.data ?? []).find((r) => r.name === files && r.isLatest)?.id)
+  VIEWS.push(
+    {
+      name: 'step-attachment',
+      path: () => `/projects/testview/testruns/${testviewRunId}/report/#${filesRid}`,
+      openStep: 'compare the receipts',
+      openAttachment: 'receipt.imagediff',
+    },
+    {
+      name: 'awesome-step-attachment',
+      path: () => `/testruns/${testviewRunId}/report/awesome/`,
+      selectNode: files,
+      expandSuite: 'Cart',
+      openStep: 'compare the receipts',
+      openAttachment: 'receipt.imagediff',
+      settle: 2500,
+    },
+  )
 } else {
   console.log('parity: journey-testview#2 not seeded — the results-first pair is left out')
 }
@@ -282,6 +305,14 @@ try {
           } else {
             await selectTestoramaNode(page, view, nodeName)
           }
+        }
+        if (view.openStep) {
+          // prove-or-fail: each click waits for its own row
+          await page.getByText(view.openStep, { exact: true }).first().click({ timeout: 8000 })
+          const row = page.getByText(view.openAttachment, { exact: true }).first()
+          await row.click({ timeout: 8000 })
+          await page.getByText('Expected', { exact: true }).first().waitFor({ state: 'visible', timeout: 8000 })
+          await row.evaluate((el) => el.scrollIntoView({ block: 'start' }))
         }
         // report-v3 item 3: reveal the trace (the message is the toggle)
         // so the pair shows the clipped body + the "…" row, not the

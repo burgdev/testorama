@@ -176,13 +176,13 @@ function rulesOf(text: string): Record<string, Set<string>> {
 const outsideMedia = blanked.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, (m) => m.replace(/[^\n]/g, ' '))
 
 describe('the Attachments chip\'s island verbs are named (fix-narrow-tier-overflow, item 3; P3.1): a source read of every mount', () => {
-  it('P1 the read is not vacuous: seven IconButton mounts (the row\'s four and the fullscreen header\'s three) and three viewer mounts', () => {
+  it('P1 the read is not vacuous: seven IconButton mounts (the row\'s four and the fullscreen header\'s three) and five viewer mounts', () => {
     expect(verbs.map((v) => v.where).sort(), 'the row\'s four and the header\'s three').toEqual(['header', 'header', 'header', 'row', 'row', 'row', 'row'])
-    expect(viewers.map((v) => v.comp).sort(), 'the three viewers: MarkdownPreview and CodeViewer twice').toEqual(['CodeViewer', 'CodeViewer', 'MarkdownPreview'])
+    expect(viewers.map((v) => v.comp).sort(), 'the viewers: MarkdownPreview, CodeViewer and the image comparison, each inline and fullscreen but the markdown').toEqual(['CodeViewer', 'CodeViewer', 'ImageDiff', 'ImageDiff', 'MarkdownPreview'])
     expect(islands.some((i) => i.where === 'elsewhere'), 'no verb stands outside the two clusters the design names (a mount elsewhere is a fold for the master)').toBe(false)
   })
 
-  it('P3.1: every IconButton mount passes title AND aria-label in its island-props (the row\'s four and the fullscreen header\'s three); the three viewer mounts carry neither; no wrapper span carries a title beside a verb', () => {
+  it('P3.1: every IconButton mount passes title AND aria-label in its island-props (the row\'s four and the fullscreen header\'s three); the viewer mounts carry neither; no wrapper span carries a title beside a verb', () => {
     for (const v of verbs) {
       expect(v.keys, `${verbName(v)} passes title (m3-a: one verb's two keys dropped)`).toContain('title')
       expect(v.keys, `${verbName(v)} passes aria-label`).toContain('aria-label')

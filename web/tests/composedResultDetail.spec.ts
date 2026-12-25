@@ -391,7 +391,7 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
-  it('steps: roots start OPEN (the oracle first-level-only default), the failed path fully open (item 12 study — measured on the vendored awesome)', async () => {
+  it('steps: the failed path stands fully open, params and attachment included (R7: everything else starts closed)', async () => {
     const w = await mountDetail()
     const steps = w.find('[data-testid="composed-steps"]')
     expect(steps.exists()).toBe(true)
@@ -427,7 +427,7 @@ describe('ComposedResultDetail — composed sections', () => {
     const head = err.find('[data-testid="body-error-head"]')
     expect(head.exists()).toBe(true)
     expect(head.attributes('aria-expanded')).toBe('true') // root, open by default
-    expect(head.find('.body-error-index').text()).toBe('5') // steps s0,s1,s1-1 + the attachment child + error = 5
+    expect(head.find('.body-error-index').text()).toBe('6') // the section's own rows: s0, s1, the result's three attachments, then the error
     expect(head.find('.body-error-name').text()).toContain('AssertionError: 5898 != 6797')
     // the counter counts steps + the error item (awesome: "Test body 2"
     // on the demo run = attachment + error)
@@ -454,7 +454,7 @@ describe('ComposedResultDetail — composed sections', () => {
   it('item 12 regression: a stepless failed test numbers the error row 1 and counts it ("Test body 1")', async () => {
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
-      if (u.includes('/document')) return { ...doc, steps: [] }
+      if (u.includes('/document')) return { ...doc, steps: [], attachments: [] }
       if (u.includes('/metrics/series')) return seriesEnv
       if (u.includes('/testcases/')) return historyEnv
       return { data: {} }
@@ -856,14 +856,14 @@ describe('ComposedResultDetail — composed sections', () => {
     }
     const stageOf = (w: W, tid: string) => w.find(`[data-testid="${tid}"]`)
 
-    it('P1: a leaf-only stage closes and reopens — Set up, Tear down, and a Test body whose only step with a child carries an attachment', async () => {
+    it('P1: a leaf-only stage closes and reopens — Set up, Tear down, and a Test body whose only step carries parameters alone', async () => {
       const d = passedDoc()
       d.setup = [leaf('su0'), leaf('su1')]
       d.teardown = [leaf('td0'), leaf('td1')]
-      // an attachment is not content: this step is a leaf (the demo's shape A)
+      // parameters are not content: this step is a leaf, they read inline
       d.steps = [{
-        stepId: 'b0', name: 'attach the log', status: 'passed', type: 'step', parameters: [],
-        steps: [{ type: 'attachment', name: 'out.log', link: { id: 'hash-out', name: 'out.log', contentType: 'text/plain', contentLength: 207 } }],
+        stepId: 'b0', name: 'add to cart', status: 'passed', type: 'step',
+        parameters: [{ name: 'sku', value: 'A-1' }], steps: [],
       }]
       const w = await mountStage(d)
       const setup = stageOf(w, 'composed-setup')
@@ -904,7 +904,7 @@ describe('ComposedResultDetail — composed sections', () => {
       w.unmount()
     })
 
-    it('P2: the ghost renders only for a stage with an expandable node — none on a leaf-only stage, exactly one beside the header on roots-only and on nested; on roots-only its first click closes every root row, the second opens them', async () => {
+    it('P2: the ghost renders only for a stage with an expandable node — none on a leaf-only stage, exactly one beside the header on roots-only and on nested; on roots-only its first click opens every root row, the second closes them', async () => {
       const d = passedDoc()
       d.setup = [leaf('su0'), leaf('su1')]                                             // shape A
       d.teardown = [{ ...leaf('td0'), steps: [leaf('td0-1')] }]                       // shape B
@@ -923,16 +923,16 @@ describe('ComposedResultDetail — composed sections', () => {
       expect(ghosts(teardown)).toHaveLength(1)
       await clickHead(teardown)
       expect(ghosts(teardown)).toHaveLength(1)
-      // its first click closes every root row; its second opens them; the
+      // its first click opens every root row; its second closes them; the
       // ghost never closes the section
-      expect(rowOpen(teardown, 'td0')).toBe(true)
-      await clickGhost(teardown, 'teardown')
-      expect(expanded(teardown)).toBe('true')
-      expect(openCount(teardown)).toBe(0)
+      expect(rowOpen(teardown, 'td0')).toBe(false)
       await clickGhost(teardown, 'teardown')
       expect(expanded(teardown)).toBe('true')
       expect(openCount(teardown)).toBe(1)
       expect(rowOpen(teardown, 'td0')).toBe(true)
+      await clickGhost(teardown, 'teardown')
+      expect(expanded(teardown)).toBe('true')
+      expect(openCount(teardown)).toBe(0)
       // C: exactly one
       expect(ghosts(body)).toHaveLength(1)
       w.unmount()
@@ -974,6 +974,9 @@ describe('ComposedResultDetail — composed sections', () => {
         expect(teardown.text()).toContain('td0')
         expect(teardown.text()).not.toContain('td1')
         expect(ghosts(teardown)).toHaveLength(1)
+        // every root stands closed: the first level, then all
+        expect(actName(teardown, 'teardown')).toBe('Show the first level only in Tear down')
+        await clickGhost(teardown, 'teardown')
         expect(actName(teardown, 'teardown')).toBe('Expand all steps in Tear down')
         await clickGhost(teardown, 'teardown')
         // the fixtures shown again: Set up's ghost is back, and the act
@@ -1142,27 +1145,27 @@ describe('ComposedResultDetail — composed sections', () => {
       const body2 = stageOf(w2, 'composed-steps')
       const setup2 = stageOf(w2, 'composed-setup')
       const actName = (sec: Sec, stage: string) => ghostButton(sec, stage).attributes('title')
-      // the body: open at the start; the act it names is all (the first level only, nothing remembered)
+      // the body: open at the start, its rows closed; the act it names is the first level
       expect(expanded(body2)).toBe('true')
-      expect(actName(body2, 'body')).toBe('Expand all steps in Test body')
+      expect(actName(body2, 'body')).toBe('Show the first level only in Test body')
       await clickHead(body2) // the header alone closes
       expect(expanded(body2)).toBe('false')
       expect(bodyOf(body2)).toBe(false)
       expect(ghosts(body2)).toHaveLength(1) // the ghost stays, still naming its act
-      expect(actName(body2, 'body')).toBe('Expand all steps in Test body')
+      expect(actName(body2, 'body')).toBe('Show the first level only in Test body')
       await clickGhost(body2, 'body') // the ghost opens the section, the act applied
       expect(bodyOf(body2)).toBe(true)
       expect(expanded(body2)).toBe('true')
-      expect(openCount(body2)).toBe(2) // all
+      expect(openCount(body2)).toBe(1) // the first level
       await clickGhost(body2, 'body') // the cycle goes on, the section still open
       expect(expanded(body2)).toBe('true')
-      expect(openCount(body2)).toBe(1) // the first level
+      expect(openCount(body2)).toBe(2) // all
       // Set up: never opened, closed at the start; its ghost opens it with its act applied
       expect(expanded(setup2)).toBe('false')
-      expect(actName(setup2, 'setup')).toBe('Expand all steps in Set up')
+      expect(actName(setup2, 'setup')).toBe('Show the first level only in Set up')
       await clickGhost(setup2, 'setup')
       expect(expanded(setup2)).toBe('true')
-      expect(openCount(setup2)).toBe(2) // all
+      expect(openCount(setup2)).toBe(1) // the first level
       w2.unmount()
     })
 
@@ -1185,11 +1188,12 @@ describe('ComposedResultDetail — composed sections', () => {
       const w = await mountDetail({ result: { ...result, id: 'r-p4-a', status: 'passed' } })
       const body = () => stageOf(w, 'composed-steps')
       const keysBefore = Object.keys(localStorage).sort().join(',')
-      // the store's default for a passing subtree: the root open, the
-      // nested row closed
-      expect(rowOpen(body(), 'b0')).toBe(true)
+      // the store's default for a passing subtree: every row closed
+      expect(rowOpen(body(), 'b0')).toBe(false)
       expect(rowOpen(body(), 'b1')).toBe(false)
-      // the reader opens the nested row by its own caret
+      // the reader opens the root, then the nested row, by their own carets
+      await detailNamed(body(), 'b0')!.find('summary').trigger('click')
+      await flushPromises()
       await detailNamed(body(), 'b1')!.find('summary').trigger('click')
       await flushPromises()
       expect(rowOpen(body(), 'b1')).toBe(true)
@@ -1309,6 +1313,10 @@ describe('ComposedResultDetail — composed sections', () => {
       const name = (sec: Sec, stage: string) => ghostButton(sec, stage).attributes('title')
 
       const body = stageOf(w, 'composed-steps')
+      // every root closed: the act is FIRST, it opens them — the single chevron down
+      expect(glyph(body, 'body')).toBe(DOWN)
+      expect(name(body, 'body')).toBe('Show the first level only in Test body')
+      await clickGhost(body, 'body')
       // the first level only, nothing remembered: the act is ALL
       expect(glyph(body, 'body')).toBe(DOWN_DOUBLE)
       expect(name(body, 'body')).toBe('Expand all steps in Test body')
@@ -1321,7 +1329,7 @@ describe('ComposedResultDetail — composed sections', () => {
       expect(glyph(body, 'body')).toBe(UP_DOUBLE)
       expect(name(body, 'body')).toBe('Collapse all steps in Test body')
       await clickGhost(body, 'body')
-      // collapsed: the act is FIRST, it opens the roots — the single chevron down
+      // collapsed again: the act is FIRST
       expect(glyph(body, 'body')).toBe(DOWN)
       expect(name(body, 'body')).toBe('Show the first level only in Test body')
 
@@ -1330,13 +1338,13 @@ describe('ComposedResultDetail — composed sections', () => {
       // chevron) — read beside the closed header and after it opens
       const teardown = stageOf(w, 'composed-teardown')
       expect(expanded(teardown)).toBe('false')
-      expect(glyph(teardown, 'teardown')).toBe(UP)
-      expect(name(teardown, 'teardown')).toBe('Collapse all steps in Tear down')
-      await clickHead(teardown)
-      expect(glyph(teardown, 'teardown')).toBe(UP)
-      await clickGhost(teardown, 'teardown')
       expect(glyph(teardown, 'teardown')).toBe(DOWN)
       expect(name(teardown, 'teardown')).toBe('Expand all steps in Tear down')
+      await clickHead(teardown)
+      expect(glyph(teardown, 'teardown')).toBe(DOWN)
+      await clickGhost(teardown, 'teardown')
+      expect(glyph(teardown, 'teardown')).toBe(UP)
+      expect(name(teardown, 'teardown')).toBe('Collapse all steps in Tear down')
       w.unmount()
     })
   })

@@ -252,6 +252,11 @@ NOW=$(date +%s000)
 #        name without a space
 #     "shows the cart"        passed, beside it, no description
 #     "bare check"            passed, no label, link or parameter at all
+#     "keeps the order history"  passed, for the steps and attachments of
+#        improve-test-view-steps-attachments: nested steps, one content
+#        attached under two names (on a step and of the test's own), an
+#        image comparison, a malformed one, an HTML document with a script,
+#        a text log
 # Idempotent: a run that exists is skipped.
 testview_seed() {
   PROJECT=testview
@@ -267,7 +272,7 @@ testview_seed() {
     "$BASE/api/v1/projects/$PROJECT/settings/label-kinds/seedsecret" >/dev/null
   tmp=$(mktemp -d "$SEED_TMP/fixture.XXXXXX")
   python3 - "$tmp" "$NOW" <<'TESTVIEW_PY'
-import json, struct, sys, zlib
+import base64, json, struct, sys, zlib
 
 out, now = sys.argv[1], int(sys.argv[2])
 full = "com.journey.testview.checkout.pricing.DiscountServiceIntegrationTest.appliesThePercentageDiscountBeforeTaxes"
@@ -401,6 +406,56 @@ rows = b"".join(b"\x00" + bytes((70, 90, 140)) * w for _ in range(h))
 png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
        + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 open(f"{out}/checkout-attachment.png", "wb").write(png)
+
+
+def picture(rgb):
+    pw, ph = 160, 90
+    body = b"".join(
+        b"\x00" + b"".join(bytes(rgb if 40 <= x < 120 and 25 <= y < 65 else (232, 232, 236)) for x in range(pw))
+        for y in range(ph))
+    data = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", pw, ph, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(body)) + chunk(b"IEND", b""))
+    return "data:image/png;base64," + base64.b64encode(data).decode()
+
+
+signin = step("sign in", "passed", now - 1200)
+signin["parameters"] = [{"name": "user", "value": "ada"}]
+export = "order,total\n1001,81.00\n1002,12.50\n"
+json.dump({
+    "uuid": "tv-files", "historyId": "journey-testview-files", "name": "keeps the order history",
+    "fullName": "com.journey.testview.checkout.OrderHistoryTest.keepsTheOrderHistory",
+    "status": "passed", "stage": "finished", "start": now - 1300, "stop": now - 1000,
+    "labels": labels(("parentSuite", "Checkout"), ("suite", "Cart")),
+    "steps": [
+        signin,
+        step("open the orders", "passed", now - 1180, steps=[
+            step("load the first page", "passed", now - 1170,
+                 attachments=[att("orders.json", "orders-attachment.json", "application/json")]),
+        ]),
+        step("export the orders", "passed", now - 1140,
+             attachments=[att("export.csv", "export-attachment.csv", "text/csv")]),
+        step("compare the receipts", "passed", now - 1100, attachments=[
+            att("receipt.imagediff", "receipt-attachment.imagediff", "application/vnd.allure.image.diff"),
+            att("banner.imagediff", "banner-attachment.imagediff", "application/vnd.allure.image.diff"),
+        ]),
+        step("render the invoice", "passed", now - 1060,
+             attachments=[att("invoice.html", "invoice-attachment.html", "text/html")]),
+    ],
+    "attachments": [
+        att("export-final.csv", "exportfinal-attachment.csv", "text/csv"),
+        att("server.log", "server-attachment.log", "text/plain"),
+    ],
+}, open(f"{out}/tv-files-result.json", "w"))
+open(f"{out}/orders-attachment.json", "w").write('{"orders": [1001, 1002]}\n')
+open(f"{out}/export-attachment.csv", "w").write(export)
+open(f"{out}/exportfinal-attachment.csv", "w").write(export)
+json.dump({"expected": picture((70, 90, 140)), "actual": picture((60, 130, 80)), "diff": picture((190, 40, 60))},
+          open(f"{out}/receipt-attachment.imagediff", "w"))
+open(f"{out}/banner-attachment.imagediff", "w").write("{this is not the comparison\n")
+open(f"{out}/invoice-attachment.html", "w").write(
+    "<!doctype html>\n<meta charset=\"utf-8\">\n<h1>Invoice 1001</h1>\n<p id=\"state\">static document</p>\n"
+    "<script>document.getElementById('state').textContent = 'the script ran'</script>\n")
+open(f"{out}/server-attachment.log", "w").write("10:00:01 GET /orders 200\n10:00:02 GET /orders/1001 200\n")
 TESTVIEW_PY
   if id=$(create_testrun "journey-testview#1" "Journey test view, the prior run"); then
     testview_upload "$id" "$tmp/tv-prior-result.json"
@@ -408,7 +463,8 @@ TESTVIEW_PY
   fi
   if id=$(create_testrun "journey-testview#2" "Journey test view"); then
     testview_upload "$id" "$tmp/tv-try-1-result.json" "$tmp/tv-try-2-result.json" "$tmp/tv-final-result.json" \
-      "$tmp/tv-container.json" "$tmp/tv-cart-result.json" "$tmp/tv-bare-result.json" "$tmp"/*-attachment.*
+      "$tmp/tv-container.json" "$tmp/tv-cart-result.json" "$tmp/tv-bare-result.json" \
+      "$tmp/tv-files-result.json" "$tmp"/*-attachment.*
     say "journey-testview#2 seeded ($id)"
   fi
   rm -rf "$tmp"
@@ -424,6 +480,8 @@ testview_upload() { # <testrun-id> <file>...
     case "$name" in
       *.json) type="application/json" ;;
       *.png) type="image/png" ;;
+      *.csv) type="text/csv" ;;
+      *.html) type="text/html" ;;
       *) type="text/plain" ;;
     esac
     parts+=(-F "file=@$f;filename=$name;type=$type")
