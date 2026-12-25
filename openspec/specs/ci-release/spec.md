@@ -37,14 +37,22 @@ The repository SHALL expose exactly three verify tiers through `just`:
 The version-cut flow SHALL be `just release cut [major|minor|patch]
 [--pre rc|beta|alpha]` (it tags a release and never runs tests).
 
-Every `justfile` recipe that runs `pnpm install` in the working tree
-(`_web-install`, `_web-build`, `_web-build-steps`, `journey`, `scale`,
-`visual` and `security-browser` over `web/node_modules`, and
-`_docs-install` over `docs-site/node_modules`) SHALL refuse with exit
-2 before starting a scratch server, taking a compile slot or invoking
-`pnpm` whenever its `node_modules` path is a symlink (live or
-dangling), naming the law that a clone running an installing gate
-carries a real, private install (`fix-micro-2026-12-12`).
+No `justfile` recipe SHALL run `pnpm install` in the working tree
+through a symlinked `node_modules`. The recipes that exist to install or
+to build (`_web-install`, `_web-build`, `_web-build-steps`, `scale` and
+`security-browser` over `web/node_modules`, and `_docs-install` over
+`docs-site/node_modules`) SHALL refuse with exit 2 before starting a
+scratch server, taking a compile slot or invoking `pnpm` whenever their
+`node_modules` path is a symlink (live or dangling), naming the law that
+a clone running an installing gate carries a real, private install
+(`fix-micro-2026-12-12`). `journey` and `visual`, the gates a lane runs
+by hand, SHALL accept a `web/node_modules` symlink that leads to a
+directory and then run on it with no install at all; a symlink that
+leads to no directory they refuse with exit 2 before the scratch server
+starts; a real or absent `web/node_modules` they install as before.
+Their `pnpm exec` SHALL turn pnpm's own dependency check off
+(`--config.verify-deps-before-run=false`): that check can run an install
+through the link (`fix-micro-2026-12-25`).
 `journey-viewer-cookie` runs no install and builds no SPA: it runs on
 the `node_modules` it finds and refuses (exit 2) when
 `web/distembed_gen.go` is absent, the SPA being `_web-build`'s.
@@ -180,17 +188,32 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   package at the same time), after the parallel sweep, which does not
   include it; Tier 2 does not read the manifest
 
-#### Scenario: The journey recipe refuses a symlinked node_modules before installing
-- **WHEN** `web/node_modules` is a symlink (live or dangling) and
-  `just journey` — or any other working-tree installing recipe
-  (`_web-install`, `_web-build`, `_web-build-steps`, `scale`, `visual`,
-  `security-browser`) — runs
+#### Scenario: An installing recipe refuses a symlinked node_modules before installing
+- **WHEN** `web/node_modules` is a symlink (live or dangling) and a
+  working-tree installing recipe (`_web-install`, `_web-build`,
+  `_web-build-steps`, `scale`, `security-browser`) — runs
 - **THEN** the recipe refuses with exit 2 before starting
   `_journey-serve`, before taking a compile slot and before invoking
   `pnpm`, naming `web/node_modules` as a symlink and stating the law
   that a clone running the gate carries a real, private install;
   `_docs-install` refuses a symlinked `docs-site/node_modules` the same
   way before invoking `pnpm`
+
+#### Scenario: A hand-run gate on a linked install
+- **WHEN** `web/node_modules` is a symlink that leads to a directory and
+  `just journey` or `just visual` runs
+- **THEN** the recipe starts its scratch server and runs Playwright on
+  the linked install, `pnpm install` is never invoked and the linked
+  directory's `.modules.yaml` is unchanged, also where pnpm's
+  `verifyDepsBeforeRun` is set to `install`; with the install left
+  unconditional the run installs through the link, and with the refusal
+  kept the recipe exits 2 (each red)
+
+#### Scenario: A hand-run gate on a dangling link
+- **WHEN** `web/node_modules` is a symlink that leads to no directory and
+  `just journey` or `just visual` runs
+- **THEN** the recipe exits 2 naming the link and its target, before
+  `_journey-serve` and before invoking `pnpm`
 
 #### Scenario: The viewer-cookie cells run under their own world
 - **WHEN** a push to `main` runs the tier-3 tail (`e2e-dogfood`)
@@ -2719,4 +2742,28 @@ it.
 - **WHEN** all three attempts of a step fail
 - **THEN** the step exits non-zero after one error line naming the URL
   and the three attempts, and the job's red names the download
+
+### Requirement: The Go files are gofmt-clean
+`gofmt -l`, run with the gofmt of the toolchain the module selects, SHALL
+name no Go file of the tree (tracked or newly written; `.git`,
+`node_modules`, `_work` and `.claude` are not the tree's). The pin SHALL
+compare and never rewrite.
+
+#### Scenario: A file lands off gofmt's form
+- **WHEN** a change leaves a Go file that `gofmt -l` names
+- **THEN** the static pin of `cmd/devtool`, `TestGofmtCleanTree`, fails
+  naming the file; `gofmt -w` applied to it turns the pin green
+
+### Requirement: The token lint answers the same on every run
+`scripts/token-lint.sh` SHALL decide whether a referenced token is defined
+without a pipe whose writer can die under `pipefail` when the reader
+leaves at its match: a defined token never reads as missing, whatever the
+timing or the size of the definitions list.
+
+#### Scenario: A large definitions list
+- **WHEN** the lint runs over a tree whose definitions list is many pipe
+  buffers long and whose one referenced token sorts first
+- **THEN** it exits 0 (`TestTokenLintReadsADefinedTokenAsDefined`); with
+  the membership test piped into `grep -q` the pin reds, the token read
+  as missing
 
