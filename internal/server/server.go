@@ -31,6 +31,7 @@ import (
 
 	"github.com/burgdev/testorama/internal/apiversion"
 	"github.com/burgdev/testorama/internal/auth"
+	"github.com/burgdev/testorama/internal/blobledger"
 	"github.com/burgdev/testorama/internal/blobstore"
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/db"
@@ -281,6 +282,14 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	if backend != "" {
 		st = obs.NewMeteredStore(st, backend, metrics)
 	}
+	// The cold root's operations count in the same series under cold-fs or
+	// cold-s3 (add-cold-storage-tier, design §8). It reports nothing to the
+	// S3 wire plane: a cold store is slow on purpose.
+	if cold := storage.ColdOf(st); cold != nil {
+		cold.Meter(func(inner storage.Storage) storage.Storage {
+			return obs.NewMeteredStore(inner, "cold-"+cold.Backend(), metrics)
+		})
+	}
 	svc.AttachMetrics(metrics, backend)
 	// STORAGE BACKPRESSURE (openspec add-storage-backpressure, design
 	// sections 1, 3 and 4), wired here so every construction (the full
@@ -302,6 +311,7 @@ func NewWithOptions(cfg *config.Config, d *db.DB, st storage.Storage, svc *inges
 	// flags the ledger row. The ledger-aware door is built over the final
 	// store; nothing probes presence on a write path.
 	st = blobstore.NewReader(st, d)
+	warnColdUnavailable(d, st, slog.Default())
 	s := &Server{cfg: cfg, db: d, store: st, blobs: blobstore.NewDoor(st, d), svc: svc, checker: checker,
 		log: slog.Default(), mux: http.NewServeMux(), opt: opts,
 		metrics: metrics}
@@ -989,6 +999,34 @@ func (s *Server) routes() {
 	s.routesGroupingPresets(m) // fix-dashboards-grouping [FLAGGED shared-wiring mount: 1 line — grouping-presets CRUD; auth table + openapi entries in the same change]
 	s.routesDetectors(m)       // add-js-detector-runtime task 9 [FLAGGED shared-wiring mount: 1 line — the authoring surface; auth table + openapi entries in the same change]
 	s.routesDetectionPolicy(m) // add-policy-picker task 5 [FLAGGED shared-wiring mount: 1 line — the two reads; auth table + openapi entries in the same change]
+}
+
+// warnColdUnavailable logs the boot's one ERROR line when rows say cold and
+// the cold root is unset or its marker is absent (add-cold-storage-tier,
+// design §5.3). It never refuses the start: the hot data and new uploads
+// still work.
+func warnColdUnavailable(d *db.DB, st storage.Storage, log *slog.Logger) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	anyCold, err := blobledger.AnyCold(ctx, d.Read)
+	if err != nil {
+		log.Warn("storage: the look for cold rows failed", "err", err.Error())
+		return
+	}
+	if !anyCold {
+		return
+	}
+	cold := storage.ColdOf(st)
+	if cold == nil {
+		log.Error("storage: rows say cold and storage.cold_url (TESTORAMA_STORAGE_COLD) is unset: reads of those objects fail until it is set again")
+		return
+	}
+	marked, err := cold.HasMarker(ctx)
+	if err != nil {
+		log.Error("storage: the cold root does not answer: reads of cold objects fail until it does", "err", err.Error())
+	} else if !marked {
+		log.Error("storage: rows say cold and the cold root's marker is absent (an unmounted disk or a wrong bucket): reads of those objects fail until it is back", "marker", storage.ColdMarkerKey)
+	}
 }
 
 // storageScheme extracts the backend name for metric labels

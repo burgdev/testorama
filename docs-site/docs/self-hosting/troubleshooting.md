@@ -14,6 +14,7 @@ questions.
 | `unknown key "sever"` (with a nearest-match suggestion) | The config loader rejects typos at boot instead of dropping them: fix the key. |
 | `auth.admin_token is a secret` (startup error) | Secrets never live in the config file: move it to env (`TESTORAMA_ADMIN_TOKEN`). |
 | Migration failed at boot | The server aborted and kept the old schema; restart with the previous image. See [Upgrade](upgrade.md). |
+| Old attachments answer errors (`500 internal`), and the boot logged `storage: rows say cold …` | The cold root is unset, unmounted or wrong. **Nothing is lost and nothing is flagged missing.** Mount the disk, fix the bucket or set `storage.cold_url` (`TESTORAMA_STORAGE_COLD`) again, and the reads work. To retire the root on purpose, follow [Leaving the tier](database-storage.md#leaving-the-tier). |
 | Serverless boot: `sqlite:// refused` | The srv flavor is Postgres-only. See [Serverless](serverless.md). |
 
 ## Ingest

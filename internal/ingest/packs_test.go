@@ -134,7 +134,7 @@ func TestPackIndexLookups(t *testing.T) {
 		t.Fatalf("packMemberByRef = ok %v err %v", ok, err)
 	}
 	want := blobstore.PackMember{PackID: gBatchA, StorageKey: keyA, ProjectID: "demo", TestRunID: "run_01", FormatVersion: 1,
-		Hash: gHashA, FrameOffset: 6, FrameLen: 143, Size: 3200, Encoding: "zstd"}
+		Hash: gHashA, FrameOffset: 6, FrameLen: 143, Size: 3200, Encoding: "zstd", Place: "hot"}
 	if m != want {
 		t.Fatalf("packMemberByRef = %+v, want %+v", m, want)
 	}

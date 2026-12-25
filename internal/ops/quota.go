@@ -342,6 +342,12 @@ func RunQuota(ctx context.Context, d *db.DB, store storage.Storage, view Retenti
 	gcOpts := GCOptions{DryRun: opts.DryRun, GraceDays: DefaultGCGraceDays,
 		MaxDeletesPerSec: 100, Metrics: opts.Metrics, Now: opts.Now, Log: opts.Log}
 	var gcS GCSummary
+	// A run holding a cold pack is kept while the cold root is away
+	// (add-cold-storage-tier, design §6.2): the guard and the purge below
+	// read the same state.
+	if _, err := gcS.coldState(ctx, d, store, gcOpts); err != nil {
+		return nil, err
+	}
 	if err := guardSweep(ctx, d, view, projects, gcOpts, &gcS); err != nil {
 		if !errors.Is(err, ErrSweepConfirmRequired) {
 			return nil, err

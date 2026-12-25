@@ -48,6 +48,8 @@ carries the layering and the loader's rules:
 | `server.base_url` | `TESTORAMA_BASE_URL` | *(off)* | the externally visible URL (links, webhooks) |
 | `db.url` | `TESTORAMA_DB` | `sqlite://data/testorama.db` | SQLite path or Postgres DSN |
 | `storage.url` | `TESTORAMA_STORAGE` | `fs://data` | `fs://<dir>` or `s3://bucket/prefix` |
+| `storage.cold_url` | `TESTORAMA_STORAGE_COLD` | *(off)* | a second root for objects nobody reads: `fs://<dir>` or `s3://bucket/prefix`. Boot-time; see [Cold storage](database-storage.md#cold-storage). In a config dir: `storage_cold` |
+| `cold_after_days` (`retention.yaml`) | `TESTORAMA_RETENTION_COLD_AFTER_DAYS` | `14` | days without a read, write or move before an object goes to the cold root; a whole number, `0` = no new moves. Global only; no effect without `storage.cold_url` |
 | `storage.disk_cap` | `TESTORAMA_DISK_CAP` | `0.9` | disk alarm ratio; at/over, ingest pauses with `507 disk-full` |
 | `storage.max_inflight` | `TESTORAMA_STORAGE_MAX_INFLIGHT` | `8` | most storage writes (`PUT`/`POST`/`DELETE` at the wire) in flight per server; `0` = no bound. Boot-time; see [Slow storage](database-storage.md#slow-storage) |
 | `storage.inflight_wait` | `TESTORAMA_STORAGE_INFLIGHT_WAIT` | `2s` | how long a write waits for a slot before it is refused — and the `Retry-After` of a `429 storage-slow`. Minimum `100ms`. Boot-time |

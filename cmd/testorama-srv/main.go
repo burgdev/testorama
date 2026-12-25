@@ -180,6 +180,7 @@ section misc
 
 configuration: ENV ONLY — TESTORAMA_DB (postgres:// DSN; sqlite is
   refused in this flavor), TESTORAMA_STORAGE (s3:// or fs://),
+  TESTORAMA_STORAGE_COLD (the optional cold root, same two forms),
   TESTORAMA_AUTH (keys|single-admin — a public serverless endpoint must
   not run auth=none outside loopback), TESTORAMA_UI_EXTERNAL_URL (the
   hosted SPA: shell paths redirect there), TESTORAMA_SSE_NOTIFY

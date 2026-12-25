@@ -126,7 +126,7 @@ func Serve(args []string) error {
 			"addr", eff.Addr)
 	}
 
-	st, err := storage.OpenWith(eff.StorageURL, eff.StorageOptions())
+	st, err := storage.OpenPair(eff.StorageURL, eff.StorageColdURL, eff.StorageOptions())
 	if err != nil {
 		return err
 	}

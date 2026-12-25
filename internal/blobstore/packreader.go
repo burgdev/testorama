@@ -55,6 +55,7 @@ type PackMember struct {
 	FrameLen      int64  // the whole frame: header plus payload
 	Size          int64  // the original bytes' length
 	Encoding      string // storage.PackEncodingZstd or storage.PackEncodingRaw
+	Place         string // the storage root that holds the pack (blobledger.PlaceHot or PlaceCold)
 }
 
 // Ref is the member's ref: the pack's key, then its hash.
@@ -70,12 +71,12 @@ type packQuerier interface {
 }
 
 const packMemberColumns = `p.id, p.storage_key, p.project_id, p.testrun_id, p.format_version, p.missing_at,
-	m.hash, m.frame_offset, m.frame_len, m.size, m.encoding`
+	m.hash, m.frame_offset, m.frame_len, m.size, m.encoding, p.place`
 
 func scanPackMember(sc interface{ Scan(dest ...any) error }) (PackMember, error) {
 	var r PackMember
 	err := sc.Scan(&r.PackID, &r.StorageKey, &r.ProjectID, &r.TestRunID, &r.FormatVersion, &r.MissingAt,
-		&r.Hash, &r.FrameOffset, &r.FrameLen, &r.Size, &r.Encoding)
+		&r.Hash, &r.FrameOffset, &r.FrameLen, &r.Size, &r.Encoding, &r.Place)
 	return r, err
 }
 
@@ -147,13 +148,17 @@ func FlagPackMissing(ctx context.Context, ex blobledger.Execer, rebind func(stri
 // whole before a byte is answered; a failed read flags the pack); every
 // other key through store.Get as before. The server's own store (Reader)
 // carries this dispatch in its Get; a reader outside that store — the
-// ingest service's read-backs — calls OpenRef directly.
+// ingest service's read-backs — calls OpenRef directly. Both shapes open
+// in the root their row names (tier.go).
 func OpenRef(ctx context.Context, store storage.Storage, d *db.DB, ref string) (io.ReadCloser, error) {
 	packKey, hash, ok := storage.PackRefParts(ref)
 	if !ok {
+		if org, h, isBlob := storage.BlobKeyParts(ref); isBlob {
+			return openBlob(ctx, store, d, slog.Default(), ref, org, h)
+		}
 		return store.Get(ctx, ref)
 	}
-	content, err := readPackMember(ctx, storage.StoredOr(store), d, slog.Default(), wallClock, packKey, hash, "open")
+	content, err := readPackMember(ctx, store, d, slog.Default(), wallClock, packKey, hash, "open")
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +171,7 @@ func ReadPackBytes(ctx context.Context, store storage.Storage, d *db.DB, log *sl
 	if log == nil {
 		log = slog.Default()
 	}
-	return readPackMember(ctx, storage.StoredOr(store), d, log, wallClock, packKey, hash, op)
+	return readPackMember(ctx, store, d, log, wallClock, packKey, hash, op)
 }
 
 // wallClock is the clock a reader outside the server's store reads.
@@ -176,7 +181,7 @@ func wallClock() int64 { return time.Now().UnixMilli() }
 // flag's short-circuit, ONE ranged read of exactly the frame, and the
 // verification — each failure answering exactly as the design's §6 says.
 // The clock runs once per flag statement (a test counts them through it).
-func readPackMember(ctx context.Context, st storage.Stored, d *db.DB, log *slog.Logger, now func() int64, packKey, hash, op string) ([]byte, error) {
+func readPackMember(ctx context.Context, store storage.Storage, d *db.DB, log *slog.Logger, now func() int64, packKey, hash, op string) ([]byte, error) {
 	m, ok, err := PackMemberByRef(ctx, d.Read, d.Rebind, storage.PackRef(packKey, hash))
 	if err != nil {
 		return nil, fmt.Errorf("blobstore: pack index read %s: %w", packKey, err) // a DB error: evidence of nothing
@@ -191,7 +196,10 @@ func readPackMember(ctx context.Context, st storage.Stored, d *db.DB, log *slog.
 	if m.Flagged() {
 		return nil, storage.ErrNotFound // a known-missing pack: no request is spent on it
 	}
-	frame, err := st.GetRange(ctx, packKey, m.FrameOffset, m.FrameLen)
+	rowCold := func() (bool, error) { return m.Place == blobledger.PlaceCold, nil }
+	frame, err := readNamed(ctx, store, d, log, packKey, rowCold, func(s storage.Storage) ([]byte, error) {
+		return storage.StoredOr(s).GetRange(ctx, packKey, m.FrameOffset, m.FrameLen)
+	})
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			flagPack(ctx, d, log, m, op, "the ranged read answered not-found (the pack is gone, or the frame's range is not inside the object)", now())

@@ -143,6 +143,111 @@ exceeds `[storage] slow_p95_ms` the server logs one WARN line per method
 per window (`storage: s3 put p95 over threshold`). See
 [Monitoring](monitoring.md#alerts-worth-having).
 
+## Cold storage
+
+A second, cheaper root for bytes nobody reads: another disk, another
+directory, another bucket. Testorama moves objects there by how long
+they have not been **read**, and reads them from there without moving
+them back. It is off until you name the root:
+
+```toml
+[storage]
+cold_url = "fs:///mnt/cold/testorama"   # env: TESTORAMA_STORAGE_COLD
+```
+
+The value takes the same two forms as `storage.url` (`fs://<dir>` or
+`s3://bucket/prefix?…`). It is read at boot. The cold root must not be
+the storage root, inside it or around it; the server refuses to start
+otherwise. **Both roots use the same credentials** and the same
+compression settings.
+
+### What moves, and when
+
+The daily `gc` job moves an object once it has not been read, written or
+moved for `cold_after_days` (`retention.yaml`, or
+`TESTORAMA_RETENTION_COLD_AFTER_DAYS`; default **14**, `0` = no new
+moves). The age is one for the whole installation: a project cannot set
+its own.
+
+Attachment blobs and packs move. Files at or above the pack ceiling that
+keep their own `raw/` object, snapshots and database rows stay where they
+are, and so do space icons and the packs of a running testrun. Pinned
+runs' files move like any other: the pin keeps them, it does not keep
+them fast.
+
+Moving is not deleting. Each delete age of the [retention
+ladder](#retention) stays as it is:
+
+| Bytes nobody reads | Hot | Cold | Deleted |
+| --- | --- | --- | --- |
+| Large attachments | 0 to 7 d | never reached | 7 d |
+| Attachments, as blobs or in a pack | 0 to 14 d | 14 to 30 d | 30 d |
+| A pack held by passed raw only | 0 to 14 d | not reached | 14 d |
+| A pack held by failed raw | 0 to 14 d | 14 to 180 d | 180 d |
+| A pinned run's files | 0 to 14 d | from 14 d | never |
+
+A move copies the object, reads the copy back and checks its hash,
+records the new place, and only then deletes the hot copy, so a stop at
+any point leaves at most a duplicate that a later sweep removes. One
+sweep moves for at most an hour; the rest is counted as `cold_pending`
+and continues the next night. `testo admin job run gc --dry-run` shows
+what would move (an upper bound). The job's summary counts what moved
+(`cold_moved_blobs`, `cold_moved_packs` and their bytes) and what failed
+(`cold_errors`).
+
+:::note A fresh upgrade has no access history yet
+Objects written before the server recorded reads count as unread, so
+everything older than the age moves at the first sweeps, even a report
+somebody opened last week. To avoid that, set the cold root two weeks
+after the upgrade.
+:::
+
+### What a cold read costs
+
+Only the first byte waits for the cold medium. The run page and the
+report tree come from the database; each attachment you open is one read
+(a packed one a single ranged read). A second disk or a second bucket
+costs its own latency. On S3, Standard-IA and Glacier Instant Retrieval
+answer in milliseconds but charge per GB read and bill a minimum storage
+time (30 and 90 days) even when the delete age is shorter. **A storage
+class that needs a restore first (Glacier Flexible Retrieval, Deep
+Archive) cannot be used.** An upload of content that is already cold is
+written to the hot root again.
+
+### Running two roots
+
+- **Back up both.** A backup of the hot root alone misses every moved
+  object. Cold bytes count toward quotas like hot ones.
+- The cold root holds a marker object, `tier/cold-root`. While it is
+  missing and objects are cold (an unmounted disk, a wrong bucket), reads
+  of those objects answer an error, nothing is moved and nothing is
+  flagged missing. Mount the disk or fix the setting and they are back.
+- `/readyz` checks the hot root only, so a dead cold root does not stop
+  ingest. `testorama doctor` reports the cold root and its marker. The
+  storage metrics count its operations under the backend `cold-fs` or
+  `cold-s3`.
+- While objects are cold, the setting cannot be changed from the admin
+  settings (`409 storage-move-refused`).
+
+### Leaving the tier
+
+Setting `cold_after_days: 0` stops new moves; cold objects stay readable
+and are still deleted when due. To remove the cold root:
+
+1. Stop the server.
+2. Copy the cold root's objects over the storage root: the same kind of
+   backend, the same keys.
+3. Unset `cold_url` (and `TESTORAMA_STORAGE_COLD`).
+4. Start the server. Reads find the objects in the storage root, and the
+   next sweep corrects their records.
+
+### The alternative: the provider's lifecycle rules
+
+An S3 provider with storage classes can move objects of the hot bucket
+by its own lifecycle rules, with no setting here (Garage has no storage
+classes). Those rules go by **age, not by access**, Testorama does not
+see them, and only classes that answer a `GET` at once may be targets.
+
 ## Back up
 
 The safe backup of a running single-box install is stop, copy, start,
@@ -214,6 +319,7 @@ and per-project overrides may only shorten a tier, never extend it.
 | Result rows | raw TTL + 30 d | `…_RESULT_GRACE_DAYS` |
 | Testrun rows | 365 d | `…_TESTRUN_DAYS` |
 | Access grace (a hold, not a tier) | 14 d (`0` = off) | `…_ACCESS_GRACE_DAYS` |
+| Cold age (a move, not a delete; see [Cold storage](#cold-storage)) | 14 d (`0` = no new moves) | `…_COLD_AFTER_DAYS` |
 
 The **access grace** holds every tier: a layer is deleted only when
 its age is past the tier's TTL *and* the run's effective last access

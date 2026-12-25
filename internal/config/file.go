@@ -165,6 +165,7 @@ func applyFileRoot(f *fileRoot, c *Config, path string) error {
 	}
 	if st := f.Storage; st != nil {
 		setStr(st.URL, "TESTORAMA_STORAGE", &c.StorageURL)
+		setStr(st.ColdURL, "TESTORAMA_STORAGE_COLD", &c.StorageColdURL)
 		if st.DiskCap != nil {
 			c.DiskCapRatio = *st.DiskCap
 			fs["TESTORAMA_DISK_CAP"] = true

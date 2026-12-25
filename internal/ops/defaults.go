@@ -141,7 +141,16 @@ func (dd DefaultDeps) RegisterDefaults(r *Registry) error {
 				"access_held_packs":            summary.AccessHeldPacks,
 				"access_held_pack_bytes":       summary.AccessHeldPackBytes,
 				"access_held_blobs":            summary.AccessHeldBlobs,
-				"access_held_blob_bytes":       summary.AccessHeldBlobBytes}
+				"access_held_blob_bytes":       summary.AccessHeldBlobBytes,
+				"cold_after_days":              summary.ColdAfterDays,
+				"cold_moved_blobs":             summary.ColdMovedBlobs,
+				"cold_moved_blob_bytes":        summary.ColdMovedBlobBytes,
+				"cold_moved_packs":             summary.ColdMovedPacks,
+				"cold_moved_pack_bytes":        summary.ColdMovedPackBytes,
+				"cold_pending":                 summary.ColdPending,
+				"cold_residues_deleted":        summary.ColdResiduesDeleted,
+				"cold_places_corrected":        summary.ColdPlacesCorrected,
+				"cold_errors":                  summary.ColdErrors}
 			return out, err
 		}
 		return nil, err

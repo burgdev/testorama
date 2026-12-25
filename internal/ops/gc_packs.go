@@ -20,9 +20,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
+	"github.com/burgdev/testorama/internal/blobledger"
 	"github.com/burgdev/testorama/internal/blobstore"
 	"github.com/burgdev/testorama/internal/db"
 	"github.com/burgdev/testorama/internal/storage"
@@ -79,6 +81,7 @@ type runPack struct {
 	createdAt    int64
 	lastAccessed int64
 	missingAt    int64
+	place        string // the root the row names (add-cold-storage-tier)
 	members      []blobstore.PackMember
 }
 
@@ -86,7 +89,7 @@ type runPack struct {
 // to their pack so the ref is one concatenation).
 func loadRunPacks(ctx context.Context, d *db.DB, testRunID string) ([]runPack, error) {
 	rows, err := d.Read.QueryContext(ctx, d.Rebind(`
-		SELECT p.id, p.storage_key, p.size, p.created_at, p.last_accessed_at, p.missing_at, m.hash, m.frame_offset, m.frame_len, m.size, m.encoding
+		SELECT p.id, p.storage_key, p.size, p.created_at, p.last_accessed_at, p.missing_at, p.place, m.hash, m.frame_offset, m.frame_len, m.size, m.encoding
 		FROM raw_packs p LEFT JOIN raw_pack_members m ON m.pack_id = p.id
 		WHERE p.testrun_id = ?
 		ORDER BY p.created_at, p.id, m.hash`), testRunID)
@@ -97,19 +100,19 @@ func loadRunPacks(ctx context.Context, d *db.DB, testRunID string) ([]runPack, e
 	var packs []runPack
 	byID := map[string]int{}
 	for rows.Next() {
-		var id, key string
+		var id, key, place string
 		var size, createdAt, lastAccessed, missingAt int64
 		var hash sql.NullString
 		var off, flen, msize sql.NullInt64
 		var enc sql.NullString
-		if err := rows.Scan(&id, &key, &size, &createdAt, &lastAccessed, &missingAt, &hash, &off, &flen, &msize, &enc); err != nil {
+		if err := rows.Scan(&id, &key, &size, &createdAt, &lastAccessed, &missingAt, &place, &hash, &off, &flen, &msize, &enc); err != nil {
 			return nil, err
 		}
 		i, ok := byID[id]
 		if !ok {
 			i = len(packs)
 			byID[id] = i
-			packs = append(packs, runPack{id: id, key: key, size: size, createdAt: createdAt, lastAccessed: lastAccessed, missingAt: missingAt})
+			packs = append(packs, runPack{id: id, key: key, size: size, createdAt: createdAt, lastAccessed: lastAccessed, missingAt: missingAt, place: place})
 		}
 		if hash.Valid {
 			packs[i].members = append(packs[i].members, blobstore.PackMember{PackID: id, StorageKey: key, Hash: hash.String,
@@ -232,9 +235,18 @@ func packRuns(ctx context.Context, d *db.DB) ([]packRun, error) {
 // older than the sweep is cleared when the object is back. The dry run
 // counts and writes nothing. A healthy instance spends one listing per
 // run and no probe.
+//
+// With a cold root (add-cold-storage-tier, design §6.2) a run holding a
+// cold pack is listed in both roots; a pack is judged at the root its row
+// names, leaves both roots before its row goes, and is flagged only when
+// both answer absent.
 func sweepPacks(ctx context.Context, d *db.DB, store storage.Storage, view RetentionView, opts GCOptions, s *GCSummary, sweepStart int64) error {
 	graceCutoff := opts.Now().Add(-time.Duration(opts.GraceDays) * 24 * time.Hour).UnixMilli()
 	pace := newPacer(opts)
+	cold, err := s.coldState(ctx, d, store, opts)
+	if err != nil {
+		return err
+	}
 	runs, err := packRuns(ctx, d)
 	if err != nil {
 		return err
@@ -256,8 +268,9 @@ func sweepPacks(ctx context.Context, d *db.DB, store storage.Storage, view Reten
 		if err != nil {
 			return err
 		}
+		prefix := storage.PacksPrefix(r.projectID, r.testRunID)
 		listed := map[string]storage.Object{}
-		objs, lerr := store.List(ctx, storage.PacksPrefix(r.projectID, r.testRunID))
+		objs, lerr := store.List(ctx, prefix)
 		if lerr != nil {
 			s.Errors++
 			opts.Log.Warn("gc: pack listing failed", "testrun", r.testRunID, "err", lerr.Error())
@@ -266,11 +279,57 @@ func sweepPacks(ctx context.Context, d *db.DB, store storage.Storage, view Reten
 		for _, o := range objs {
 			listed[o.Key] = o
 		}
+		coldListed := map[string]storage.Object{}
 		byKey := map[string]bool{}
+		hasCold := false
 		for _, p := range packs {
 			byKey[p.key] = true
+			hasCold = hasCold || p.place == blobledger.PlaceCold
+		}
+		if hasCold && cold.ready() {
+			found, cerr := cold.root.Store().List(ctx, prefix)
+			if cerr != nil {
+				cold.fail(opts, s, "pack listing", cerr)
+			}
+			for _, o := range found {
+				coldListed[o.Key] = o
+			}
 		}
 		for _, p := range packs {
+			rowCold := p.place == blobledger.PlaceCold
+			if rowCold && !cold.ready() {
+				if _, inHot := listed[p.key]; !inHot || !cold.stranded() {
+					continue // not judged without its root
+				}
+				// The cold root is unset or unavailable and the object is
+				// back in the hot root: the row becomes hot.
+				if err := correctPackPlace(ctx, d, opts, s, &p, blobledger.PlaceHot); err != nil {
+					return err
+				}
+				rowCold = false
+			}
+			// A copy in the root the row does not name.
+			if cold.ready() {
+				named, other, otherList, otherPlace := store, cold.root.Store(), coldListed, blobledger.PlaceCold
+				if rowCold {
+					named, other, otherList, otherPlace = other, named, listed, blobledger.PlaceHot
+				}
+				if obj, ok := otherList[p.key]; ok {
+					verdict, removed, err := settleCopy(ctx, cold, opts, s, pace, p.key, named, other, obj)
+					if err != nil {
+						return err
+					}
+					if removed {
+						delete(otherList, p.key)
+					}
+					if verdict == copyMisplaced {
+						if err := correctPackPlace(ctx, d, opts, s, &p, otherPlace); err != nil {
+							return err
+						}
+						rowCold = otherPlace == blobledger.PlaceCold
+					}
+				}
+			}
 			// The holds: any row naming any member keeps the pack.
 			held := false
 			for _, m := range p.members {
@@ -279,7 +338,6 @@ func sweepPacks(ctx context.Context, d *db.DB, store storage.Storage, view Reten
 					break
 				}
 			}
-			_, inListing := listed[p.key]
 			if !held && p.createdAt < graceCutoff {
 				// The pack's own stamp (0 = never read, which holds
 				// nothing): a recently read pack stands one grace, counted
@@ -297,9 +355,20 @@ func sweepPacks(ctx context.Context, d *db.DB, store storage.Storage, view Reten
 				if err := pace.wait(ctx); err != nil {
 					return err
 				}
+				// Both roots, then the rows: a failed delete keeps them.
 				if derr := store.Delete(ctx, p.key); derr != nil && !isMissing(derr) {
 					s.Errors++
 					opts.Log.Warn("gc: pack delete failed (rows kept for the next sweep)", "pack", p.key, "err", derr.Error())
+					continue
+				}
+				if cold.ready() {
+					if derr := cold.root.Store().Delete(ctx, p.key); derr != nil && !isMissing(derr) {
+						s.Errors++
+						s.ColdErrors++
+						opts.Log.Warn("gc: cold pack delete failed (rows kept for the next sweep)", "pack", p.key, "err", derr.Error())
+						continue
+					}
+				} else if cold.failed && rowCold {
 					continue
 				}
 				// The object is gone; the rows follow (the members cascade).
@@ -312,18 +381,45 @@ func sweepPacks(ctx context.Context, d *db.DB, store storage.Storage, view Reten
 				s.BytesFreed += p.size
 				continue
 			}
+			named, namedList := store, listed
+			if rowCold {
+				if !cold.ready() {
+					continue // a correction above could not make it readable
+				}
+				named, namedList = cold.root.Store(), coldListed
+			}
+			_, inListing := namedList[p.key]
 			if !inListing && !opts.DryRun {
 				// Absent from the listing: one confirming probe, then the flag.
 				if err := pace.wait(ctx); err != nil {
 					return err
 				}
-				ok, perr := store.Exists(ctx, p.key)
+				ok, perr := named.Exists(ctx, p.key)
+				if perr == nil && !ok && cold.ready() {
+					// The second root, before the object counts as gone.
+					other, otherPlace := cold.root.Store(), blobledger.PlaceCold
+					if rowCold {
+						other, otherPlace = store, blobledger.PlaceHot
+					}
+					if ok, perr = other.Exists(ctx, p.key); perr == nil && ok {
+						if err := correctPackPlace(ctx, d, opts, s, &p, otherPlace); err != nil {
+							return err
+						}
+					}
+				}
 				if perr != nil {
 					s.Errors++
 					opts.Log.Warn("gc: pack probe failed", "pack", p.key, "err", perr.Error())
 					continue
 				}
 				if !ok {
+					mayFlag, merr := cold.mayFlag(ctx, d)
+					if merr != nil {
+						return merr
+					}
+					if !mayFlag {
+						continue
+					}
 					if wrote, ferr := blobstore.FlagPackMissing(ctx, d.Write, d.Rebind, p.key, opts.Now().UnixMilli()); ferr != nil {
 						s.Errors++
 						opts.Log.Warn("gc: pack flag failed", "pack", p.key, "err", ferr.Error())
@@ -353,25 +449,52 @@ func sweepPacks(ctx context.Context, d *db.DB, store storage.Storage, view Reten
 		}
 		// Orphans: an object under the prefix with no row, past the grace
 		// window (a write whose rows are still in flight stays).
-		for key, o := range listed {
-			if byKey[key] || o.ModTime.After(opts.Now()) || o.ModTime.UnixMilli() >= graceCutoff {
-				continue
-			}
-			if opts.DryRun {
+		orphans := []struct {
+			root   storage.Storage
+			listed map[string]storage.Object
+		}{{store, listed}}
+		if cold.ready() {
+			orphans = append(orphans, struct {
+				root   storage.Storage
+				listed map[string]storage.Object
+			}{cold.root.Store(), coldListed})
+		}
+		for _, side := range orphans {
+			for key, o := range side.listed {
+				if byKey[key] || o.ModTime.After(opts.Now()) || o.ModTime.UnixMilli() >= graceCutoff {
+					continue
+				}
+				if opts.DryRun {
+					s.PackOrphansDeleted++
+					continue
+				}
+				if err := pace.wait(ctx); err != nil {
+					return err
+				}
+				if derr := side.root.Delete(ctx, key); derr != nil && !isMissing(derr) {
+					s.Errors++
+					opts.Log.Warn("gc: orphan pack delete failed", "pack", key, "err", derr.Error())
+					continue
+				}
 				s.PackOrphansDeleted++
-				continue
 			}
-			if err := pace.wait(ctx); err != nil {
-				return err
-			}
-			if derr := store.Delete(ctx, key); derr != nil && !isMissing(derr) {
-				s.Errors++
-				opts.Log.Warn("gc: orphan pack delete failed", "pack", key, "err", derr.Error())
-				continue
-			}
-			s.PackOrphansDeleted++
 		}
 	}
+	return nil
+}
+
+// correctPackPlace records the root a pack's object was found in.
+func correctPackPlace(ctx context.Context, d *db.DB, opts GCOptions, s *GCSummary, p *runPack, place string) error {
+	if !opts.DryRun {
+		if err := setPackPlace(ctx, d, p.id, place, opts.Now().UnixMilli()); err != nil {
+			s.Errors++
+			opts.Log.Warn("gc: pack place correction failed", "pack", p.key, "err", err.Error())
+			return ctx.Err()
+		}
+		opts.Log.Warn("gc: the pack stands in the other root; the row's place is corrected", "pack", p.key, "place", place)
+	}
+	p.place = place
+	s.ColdPlacesCorrected++
 	return nil
 }
 
@@ -380,32 +503,67 @@ func sweepPacks(ctx context.Context, d *db.DB, store storage.Storage, view Reten
 // lives there) — the row-less raw objects of today's leak and any pack the
 // phases above never saw; the run's pack rows go with their objects. The
 // dry run counts and writes nothing.
+//
+// With a cold root both are listed (add-cold-storage-tier, design §6.2),
+// and a pack's row goes only after its object left both.
 func sweepRunPrefix(ctx context.Context, d *db.DB, store storage.Storage, projectID, testRunID string, opts GCOptions, s *GCSummary) error {
 	prefix := "p/" + projectID + "/l/" + testRunID
-	objs, err := store.List(ctx, prefix)
+	cold, err := s.coldState(ctx, d, store, opts)
 	if err != nil {
-		s.Errors++
-		opts.Log.Warn("gc: dying run listing failed", "testrun", testRunID, "err", err.Error())
-		return nil
+		return err
 	}
-	if opts.DryRun {
-		s.DyingRunObjectsDeleted += int64(len(objs))
-		return nil
+	roots := []storage.Storage{store}
+	if cold.ready() {
+		roots = append(roots, cold.root.Store())
 	}
-	for _, o := range objs {
-		if !strings.HasPrefix(o.Key, prefix+"/") {
-			continue
-		}
-		if derr := store.Delete(ctx, o.Key); derr != nil && !isMissing(derr) {
+	kept := map[string]bool{} // keys an object may still stand under
+	keepAll := cold.failed    // a root that did not answer keeps every row
+	for i, root := range roots {
+		objs, err := root.List(ctx, prefix)
+		if err != nil {
 			s.Errors++
-			opts.Log.Warn("gc: dying run object delete failed", "key", o.Key, "err", derr.Error())
+			opts.Log.Warn("gc: dying run listing failed", "testrun", testRunID, "err", err.Error())
+			if i == 0 {
+				return nil
+			}
+			cold.fail(opts, s, "dying run listing", err)
+			keepAll = true
 			continue
 		}
-		s.DyingRunObjectsDeleted++
+		if opts.DryRun {
+			s.DyingRunObjectsDeleted += int64(len(objs))
+			continue
+		}
+		for _, o := range objs {
+			if !strings.HasPrefix(o.Key, prefix+"/") {
+				continue
+			}
+			if derr := root.Delete(ctx, o.Key); derr != nil && !isMissing(derr) {
+				s.Errors++
+				kept[o.Key] = true
+				opts.Log.Warn("gc: dying run object delete failed", "key", o.Key, "err", derr.Error())
+				continue
+			}
+			s.DyingRunObjectsDeleted++
+		}
+	}
+	if opts.DryRun || keepAll {
+		return nil
 	}
 	// The run's pack rows: their objects are gone, and nothing of a dead
-	// run holds them.
-	if _, err := d.Write.ExecContext(ctx, d.Rebind(`DELETE FROM raw_packs WHERE testrun_id = ?`), testRunID); err != nil {
+	// run holds them. A row whose object a delete left stands: the pack
+	// phase takes it later.
+	query, args := `DELETE FROM raw_packs WHERE testrun_id = ?`, []any{testRunID}
+	if len(kept) > 0 {
+		keys := make([]string, 0, len(kept))
+		for k := range kept {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		ph, in := inListPlaceholders(keys)
+		query, args = query+` AND storage_key NOT IN (`+ph+`)`, append(args, in...)
+	}
+	if _, err := d.Write.ExecContext(ctx, d.Rebind(query), args...); err != nil {
 		s.Errors++
 		opts.Log.Warn("gc: dying run pack rows delete failed", "testrun", testRunID, "err", err.Error())
 	}

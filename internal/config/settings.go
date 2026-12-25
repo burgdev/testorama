@@ -46,6 +46,7 @@ var lockedEnv = map[string]string{
 	"auth.admin_token": "TESTORAMA_ADMIN_TOKEN",
 	"db.url":           "TESTORAMA_DB",
 	"storage.url":      "TESTORAMA_STORAGE",
+	"storage.cold_url": "TESTORAMA_STORAGE_COLD",
 	"base.url":         "TESTORAMA_BASE_URL",
 }
 

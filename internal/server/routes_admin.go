@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/burgdev/testorama/internal/auth"
+	"github.com/burgdev/testorama/internal/blobledger"
 	"github.com/burgdev/testorama/internal/config"
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/model"
@@ -290,6 +291,22 @@ func (s *Server) handleSettingsSet(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// The cold root does not move while objects stand in it
+	// (add-cold-storage-tier, design §2.1 C1): their rows name the root,
+	// not the URL.
+	if body.Name == "storage.cold_url" && body.Value != s.effectiveStorageColdURL(r) {
+		cold, err := blobledger.AnyCold(r.Context(), s.db.Read)
+		if err != nil {
+			s.writeErr(w, err)
+			return
+		}
+		if cold {
+			s.writeJSON(w, http.StatusConflict, &ingest.APIError{Status: 409, Code: "storage-move-refused",
+				Message:  "cannot change the cold storage root while objects are cold",
+				Guidance: "leave the tier first: copy the cold objects back to the hot root, unset storage.cold_url and run the gc job, which turns their rows hot"})
+			return
+		}
+	}
 	// THE SAVE-TIME HOOK (add-js-detector-runtime task 7 — routes_settings.go's
 	// jsPolicyHook): the instance plane's fingerprint policy row never names a
 	// js:* entry (the operator planes' grammar) — refused before the write.
@@ -337,6 +354,14 @@ func (s *Server) effectiveStorageURL(r *http.Request) string {
 		return v.Value
 	}
 	return s.cfg.StorageURL
+}
+
+// effectiveStorageColdURL is effectiveStorageURL for the cold root.
+func (s *Server) effectiveStorageColdURL(r *http.Request) string {
+	if v, ok, err := s.settings.Get(r.Context(), "storage.cold_url"); err == nil && ok {
+		return v.Value
+	}
+	return s.cfg.StorageColdURL
 }
 
 // --- audit ---------------------------------------------------------------------
