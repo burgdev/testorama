@@ -2198,6 +2198,13 @@ describe('the run view head (openspec improve-run-view)', () => {
     await w.find('[data-testid="quick-failures"]').trigger('click')
     await flushPromises()
     expect(lists(w)[0]!.isVisible()).toBe(true)
+    // the Defect quick filter is no RSQL chip (client-derived): pinned apart
+    await w.find('[data-testid="quick-defect"]').trigger('click')
+    await flushPromises()
+    expect(lists(w)[0]!.isVisible()).toBe(false)
+    await w.find('[data-testid="quick-defect"]').trigger('click')
+    await flushPromises()
+    expect(lists(w)[0]!.isVisible()).toBe(true)
     await router.push(`${at}#summary`)
     await vi.waitFor(() => expect(document.querySelector('[data-testid="detail-sheet"] .overview .ov-meta')).not.toBeNull())
     expect(document.querySelector('[data-testid="detail-sheet"] [data-testid="run-attention"]')).toBeNull()

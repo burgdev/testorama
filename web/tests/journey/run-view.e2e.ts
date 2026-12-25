@@ -577,3 +577,110 @@ for (const scheme of ['light', 'dark'] as const) {
     })
   }
 }
+
+// ── the two reviews' folds: the card's long names, Retry, the cap ──────────
+const LONG = 'checkout keeps the discount line and the total in step when the coupon has expired and the basket is empty'
+
+/** a finished run of the cell's own, on a branch of its own (it is no other
+ *  run's default base), every named test failed */
+async function failedRun(page: Page, what: string, names: string[]): Promise<string> {
+  const ref = `journey-runview-fold-${Date.now()}`
+  const made = (await (
+    await page.request.post(API, { data: { external_ref: ref, title: `Journey run view, ${what}` } })
+  ).json()) as { id?: string; data?: { id: string } }
+  const id = made.data?.id ?? made.id ?? ''
+  const res = await page.request.post(`${API}/${id}/results`, {
+    data: names.map((name, i) => ({
+      uuid: `${ref}-${i}`,
+      historyId: `journey-runview-fold-${name}`,
+      name,
+      fullName: `com.journey.runview.fold.case${i}`,
+      status: 'failed',
+      statusDetails: { message: 'AssertionError: expected 81.00 but was 85.05' },
+      stage: 'finished',
+      start: Date.now() - 60000 + i * 500,
+      stop: Date.now() - 60000 + i * 500 + 400,
+      labels: [{ name: 'suite', value: 'fold' }, { name: 'branch', value: 'journey-fold' }],
+    })),
+  })
+  expect(res.ok(), `the run takes its results (${res.status()})`).toBe(true)
+  const done = await page.request.post(`${API}/${id}/finish`, { data: {} })
+  expect(done.ok(), `the run finishes (${done.status()})`).toBe(true)
+  return id
+}
+
+/** which end of a one-line text its box cuts off */
+const cutEnds = (loc: Locator): Promise<{ start: boolean; end: boolean }> =>
+  loc.evaluate((el) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    let node: Node = el
+    while (walker.nextNode()) if (walker.currentNode.textContent!.trim()) node = walker.currentNode
+    const box = el.getBoundingClientRect()
+    const glyph = (i: number) => {
+      const range = document.createRange()
+      range.setStart(node, i)
+      range.setEnd(node, i + 1)
+      return range.getBoundingClientRect()
+    }
+    return { start: glyph(0).left < box.left - 1, end: glyph(node.textContent!.length - 1).right > box.right + 1 }
+  })
+
+test('@pair run-view H 390: a long name keeps its end', async ({ page, clean }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await theme(page, 'light')
+  const id = await failedRun(page, 'a long name', [LONG])
+  await openReport(page, id)
+  await shot(page, 'h-390-light')
+  const row = rows(page).first()
+  expect(await cutEnds(row.locator('.attn-name')), 'the name loses its front, never its end').toEqual({ start: true, end: false })
+  expect(await cutEnds(row.getByTestId('run-attention-message')), 'the error line keeps its start').toMatchObject({ start: false })
+  clean('a long name')
+})
+
+for (const size of [WIDTHS[0], WIDTHS[2]]) {
+  test(`@pair run-view I ${size.w}: Retry by keyboard keeps the focus`, async ({ page }) => {
+    await page.setViewportSize({ width: size.w, height: size.h })
+    await theme(page, 'light')
+    const s = await seeded(page)
+    const list = (u: URL) => u.pathname === `${API}/${s.run}/results` && (u.searchParams.get('filter') ?? '').startsWith('latest==true')
+    await page.route(list, (r) =>
+      r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'unavailable', message: 'the store is busy' }) }),
+    )
+    await openReport(page, s.run)
+    const retry = tid(page, 'run-attention-retry')
+    // the base has no card: its picture is the report as it arrived
+    let again = false
+    if (await retry.count()) {
+      await retry.focus()
+      const failed = page.waitForResponse((r) => list(new URL(r.url())))
+      await page.keyboard.press('Enter')
+      await failed
+      await settle(page)
+      again = await retry.evaluate((el) => el === document.activeElement)
+      await page.unroute(list)
+      await retry.focus()
+      await page.keyboard.press('Enter')
+      await expect(rows(page).first()).toBeVisible()
+      await settle(page)
+    }
+    await shot(page, `i-${size.w}-light`)
+    expect(again, 'a read that failed again leaves focus on the new Retry').toBe(true)
+    await expect(rows(page).first(), 'a read that answered takes focus to its first row').toBeFocused()
+  })
+}
+
+for (const size of [WIDTHS[0], WIDTHS[2]]) {
+  test(`@pair run-view J ${size.w}: sixty failures, the card collapsed`, async ({ page, clean }) => {
+    await page.setViewportSize({ width: size.w, height: size.h })
+    await theme(page, 'light')
+    const id = await failedRun(page, 'sixty failures', Array.from({ length: 60 }, (_, i) => `bulk/check-${String(i + 1).padStart(2, '0')}`))
+    await openReport(page, id)
+    await shot(page, `j-${size.w}-light`)
+    await expect(rows(page)).toHaveCount(size.w >= 1024 ? 5 : 3)
+    await expect(tid(page, 'run-attention-capped'), 'not said while the list is folded').toHaveCount(0)
+    await tid(page, 'run-attention-all').click()
+    await expect(rows(page)).toHaveCount(50)
+    await expect(tid(page, 'run-attention-capped')).toBeVisible()
+    clean('sixty failures')
+  })
+}

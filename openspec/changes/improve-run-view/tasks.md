@@ -27,10 +27,7 @@ whole under this change's MODIFIED requirements, with four changes and no other:
   overview's totals count the result" becomes "without a reload the left head
   changes to "failed" and the overview's totals count the result".
 
-THE PENDING WORDS. Section 3 waits for the word on the dot, section 4 for the
-word on the card. A "no" drops its section and its requirements whole; the other
-sections do not depend on them. A "yes" strikes its PENDING parenthesis from the
-delta before the landing.
+THE OWNER's WORDS (Dec 25, 14:40: "Use the opus defaults.", on Opus's recommendations): the dot (section 3) and the card (section 4) are RULED: both stand, and their PENDING parentheses are struck from the delta, the design and the proposal (done before the implementation's review; this file's headings followed at the fold round).
 
 THE ZONE (nothing else is touched; a need outside it goes back to the master):
 
@@ -84,13 +81,13 @@ field, `CompareModeView.vue`, `CompareShell.vue`, any Go file.
 - [x] 2.5 The Overview verb's rule and its focus.
       Evidence: mutants M4, M5a, M5b.
 
-## 3. The dot (R5, PENDING)
+## 3. The dot (R5, ruled: yes)
 
 - [x] 3.1 P5, red, then the rule in the report's head.
       Evidence: ruled in (the owner, Dec 25); `showLiveDot`; red at the base
       (vitest-base-red-dot.log); mutants M7, M8 (mutants/rerun-dot.out).
 
-## 4. The failures named (R6, R7, PENDING)
+## 4. The failures named (R6, R7, ruled: yes)
 
 - [x] 4.1 P6, P7, P8 and P9, red.
       Evidence: runAttention.spec.ts; mutants M9a to M13b.

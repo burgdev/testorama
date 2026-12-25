@@ -259,7 +259,10 @@ The card SHALL show five rows. With more, a control "Show all (N)" SHALL
 open the rest in place, up to fifty; beyond fifty the card SHALL say so and
 name the Failures filter as the full list. The card's count and the run
 totals SHALL agree. When the list cannot be read, the card SHALL say so and
-offer Retry, and the rest of the overview SHALL render.
+offer Retry, and the rest of the overview SHALL render. When the list
+is read and answers no row while the run's counters show failures, the card
+SHALL say that the failed tests are not listed and SHALL NOT keep its loading
+line.
 
 #### Scenario: The failures are named first
 

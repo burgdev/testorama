@@ -120,8 +120,8 @@ never yanked away.
 ## Beyond the two panels
 
 - **Compare with previous run** (the 3-dot menu) compares this run
-  with the earlier finished run on its branch; see
-  [Compare runs](compare.md).
+  with the previous finished run under the project's history policy (by
+  default on its branch); see [Compare runs](compare.md).
 - **External report** (the 3-dot menu) opens the executor's own report,
   when the upload named one.
 - **Full size** opens the details alone in a dialog.

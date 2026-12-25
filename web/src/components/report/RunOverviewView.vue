@@ -528,6 +528,8 @@ const metaTitle = computed(() => {
 }
 .ov-attention {
   grid-column: 1 / -1;
+  /* the sibling cards' inset, so the three headings share one line */
+  padding: var(--tor-space-4) var(--tor-space-5);
 }
 .ov-card h3 {
   margin: 0 0 var(--tor-space-3);

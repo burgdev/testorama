@@ -139,6 +139,8 @@ describe('the rows', () => {
   it('beyond fifty the Failures filter is named as the full list', async () => {
     answer(Array.from({ length: 50 }, (_, i) => row(i + 1)))
     const { w } = await mountCard(testrun(548, 0))
+    expect(w.find('[data-testid="run-attention-capped"]').exists()).toBe(false)
+    await w.find('[data-testid="run-attention-all"]').trigger('click')
     expect(w.find('[data-testid="run-attention-capped"]').text()).toBe('Only the first 50 are listed here. The Failures filter lists all 548.')
     w.unmount()
   })
@@ -174,6 +176,14 @@ describe('the rows', () => {
 })
 
 describe('it can fail alone', () => {
+  it('an empty answer while the counts show failures is said, never a standing Loading', async () => {
+    answer([])
+    const { w } = await mountCard(testrun(7, 0))
+    expect(w.text()).toContain('The failed tests are not listed')
+    expect(w.text()).not.toContain('Loading')
+    w.unmount()
+  })
+
   it('says what failed and offers Retry, which reads again', async () => {
     apiMock.mockImplementation(async () => {
       throw Object.assign(new Error('the store is busy'), { status: 503 })
@@ -186,6 +196,25 @@ describe('it can fail alone', () => {
     await flushPromises()
     expect(rowsOf(w)).toHaveLength(2)
     expect(w.find('[role="alert"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('Retry leaves with its press: focus moves to the new Retry, or to the first row it read', async () => {
+    apiMock.mockImplementation(async () => {
+      throw Object.assign(new Error('the store is busy'), { status: 503 })
+    })
+    const { w } = await mountCard(testrun(2, 0))
+    const retry = () => w.find<HTMLButtonElement>('[data-testid="run-attention-retry"]')
+    const press = async () => {
+      retry().element.focus()
+      await retry().trigger('click')
+      await flushPromises()
+    }
+    await press()
+    expect(document.activeElement, 'the read failed again').toBe(retry().element)
+    answer([row(1), row(2)])
+    await press()
+    expect(document.activeElement, 'the read answered').toBe(rowsOf(w)[0]!.element)
     w.unmount()
   })
 })

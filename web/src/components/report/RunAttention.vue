@@ -63,7 +63,10 @@ const showHidden = computed(() => route.query.show === 'hidden')
 const tests = ref<ResultItem[]>([])
 const error = ref('')
 const expanded = ref(false)
+/** the read came back: an empty list is then an answer, not a wait */
+const answered = ref(false)
 const listEl = ref<HTMLElement | null>(null)
+const retryEl = ref<HTMLButtonElement | null>(null)
 let seq = 0
 
 async function load(reread: boolean) {
@@ -85,6 +88,7 @@ async function load(reread: boolean) {
     )
     if (mine !== seq) return
     tests.value = Array.isArray(env.data) ? env.data : []
+    answered.value = true
   } catch (err) {
     if (mine !== seq) return
     error.value = failText('The failed tests could not be loaded', err)
@@ -98,6 +102,7 @@ watch(
     if (!sameRun) {
       tests.value = []
       expanded.value = false
+      answered.value = false
     }
     if (!id || count.value === 0) {
       seq++
@@ -141,6 +146,14 @@ function linkTo(rid: string) {
 function showAll() {
   expanded.value = true
   void nextTick(() => listEl.value?.querySelectorAll<HTMLElement>('a')[props.rows]?.focus())
+}
+
+/** Retry leaves with its press too: focus moves to the first row it read,
+ *  or to the new Retry when the read failed again */
+async function retry() {
+  await load(true)
+  await nextTick()
+  ;(listEl.value?.querySelector<HTMLElement>('a') ?? retryEl.value)?.focus()
 }
 </script>
 
@@ -186,10 +199,14 @@ function showAll() {
             />
           </span>
           <span class="attn-text">
-            <span class="attn-name"><span class="attn-sr">{{ `${item.status} ` }}</span>{{ item.name }}</span>
+            <span
+              class="attn-name"
+              :title="item.name"
+            ><span class="attn-sr">{{ `${item.status} ` }}</span><span class="end-bidi">{{ item.name }}</span></span>
             <span
               v-if="item.line"
               class="attn-msg"
+              :title="item.line"
               data-testid="run-attention-message"
             >{{ item.line }}</span>
           </span>
@@ -200,7 +217,7 @@ function showAll() {
       v-else-if="!error"
       class="attn-state"
     >
-      Loading the failed tests…
+      {{ answered ? 'The failed tests are not listed: their results may have been removed by retention.' : 'Loading the failed tests…' }}
     </p>
     <template v-if="error">
       <p
@@ -210,10 +227,11 @@ function showAll() {
         {{ error }}
       </p>
       <button
+        ref="retryEl"
         type="button"
         class="attn-more tor-hit"
         data-testid="run-attention-retry"
-        @click="load(true)"
+        @click="retry"
       >
         Retry
       </button>
@@ -228,7 +246,7 @@ function showAll() {
       Show all ({{ count.toLocaleString() }})
     </button>
     <p
-      v-if="count > CAP"
+      v-if="expanded && count > CAP"
       class="attn-state"
       data-testid="run-attention-capped"
     >
@@ -292,6 +310,12 @@ function showAll() {
   width: 18px;
   height: 18px;
 }
+/* the island is a block with a baseline of its own: without this the glyph
+ * sits 1.7px above the row's middle (TreeNodeRow's rule) */
+.attn-sicon :deep(.preact-island),
+.attn-sicon :deep(svg) {
+  display: inline-flex;
+}
 .attn-text {
   display: flex;
   flex-direction: column;
@@ -338,5 +362,17 @@ function showAll() {
 }
 .attn-more:hover {
   text-decoration: underline;
+}
+/* the owner's end-truncation law, as the tree under the card wears it
+ * (TreeNodeRow): a long test name clips the FRONT on a phone. The message
+ * keeps its start: that is where an error says what it is */
+@media (max-width: 640px) {
+  .attn-name {
+    direction: rtl;
+    text-align: left;
+  }
+  .attn-name .end-bidi {
+    unicode-bidi: plaintext;
+  }
 }
 </style>

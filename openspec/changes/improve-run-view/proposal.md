@@ -21,9 +21,9 @@ The run view is the page a reader opens when something failed. Today it:
 
 1. **THE HEAD.** "External report" moves into the menu. The run's title and
    verdict stand once, on the left. "Overview" is offered once.
-2. **THE DOT** (PENDING THE OWNER'S WORD): none on a finished run while the
+2. **THE DOT** (THE OWNER'S RULING, Dec 25): none on a finished run while the
    connection is healthy.
-3. **THE FAILURES NAMED** (PENDING THE OWNER'S WORD): a "Needs attention" card
+3. **THE FAILURES NAMED** (THE OWNER'S RULING, Dec 25): a "Needs attention" card
    first on the overview; on a phone the same list above the tests.
 4. **THE COMPARE DOOR.** "Compare with previous run" leads the menu; the guide's
    sentence and the page's words for a first run are cured with it.

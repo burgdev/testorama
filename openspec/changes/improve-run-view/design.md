@@ -90,8 +90,8 @@ and back goes one level down. The separate verb yields instead:
 - Below 1024 the verb always stands: it is the one way to the sheet.
 - When its press removes it, focus goes to the back verb, never to the body.
 
-**R5. PENDING THE OWNER'S WORD: no connection dot on a finished run.** The
-master recommends yes, and so does this spec.
+**R5. THE OWNER'S RULING (Dec 25): no connection dot on a finished run.** The
+master recommended yes, and so did this spec.
 
 - Why: the pulsing dot with the word "live" is also how the lists mark a run in
   progress. On a finished run it reads as a false state.
@@ -105,8 +105,8 @@ master recommends yes, and so does this spec.
 
 ## 2. The failures named
 
-**R6. PENDING THE OWNER'S WORD: the "Needs attention" card.** The master
-recommends yes. A RECORDED DIFFERENCE FROM ALLURE (hard rule 6): Allure's
+**R6. THE OWNER'S RULING (Dec 25): the "Needs attention" card.** The master
+recommended yes. A RECORDED DIFFERENCE FROM ALLURE (hard rule 6): Allure's
 overview names no test. Why we differ: opening a failed run and asking what
 failed is the most frequent task here, and the answer stood behind a scroll or a
 filter. The report's default order stays run order: that is parity, and the card
@@ -141,7 +141,7 @@ removes the reason to change it.
   component, `RunAttention.vue`, mounted by both hosts below. `CaseOverview` is
   not touched: its rows carry runs and age, not errors.
 
-**R7. PENDING with R6: below 1024 the list stands above the filter, three rows.**
+**R7. With R6: below 1024 the list stands above the filter, three rows.**
 
 - Why above the filter and not between filter and tree: the filter is sticky and
   about 150 px high. Above it, the first failure is on the first screen.
