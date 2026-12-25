@@ -17,17 +17,18 @@
  *   TrOverview      top error block FIRST (status-tinted bg + 2px left
  *   parity          accent bar — TrError's exact treatment), then the
  *                   three stage groups as collapsible section headers
- *                   over Awesome-style step rows.
+ *                   over Awesome-style step rows, then the Parameters.
+ *
+ * improve-test-view-results-first (results first, then metadata):
+ *   TABS     Results (the default: error, stages, parameters) ·
+ *            Metadata (ResultMetadata.vue: tags, description, labels,
+ *            links, identity, environment) · Defects · History ·
+ *            Matrix · Retries · Metrics · Attachments, in the shared
+ *            pane strip (PaneTabStrip). The open tab rides ?tab= and
+ *            belongs to its test; a detail beside another one keeps it
+ *            to itself.
  *
  * add-report-refinements (lane D) → report-v3 item 1 sweep:
- *   META     v2 turned Summary/Parameters/Links/Labels/Environment
- *   INLINE   into tabs; v3 returns them as COLLAPSIBLE SECTIONS in the
- *            main detail body (Allure's TrOverview anatomy: parameters →
- *            labels → links, ours adds environment) — open by default,
- *            show-more over 8 rows, rendered ONLY when non-empty.
- *   TABS     the strip trims to the data tabs (History/Matrix/Retries/
- *            Metrics/Attachments); Summary (error/steps) stays the
- *            default tab; icons + emptiness-dimming stay (items 7+14).
  *   ITEM 3   the top error block's title owns Download + Fullscreen
  *            (next to Copy; TracebackView stripActions=false), long
  *            traces clip behind a "…" row, and a wrap toggle rides the
@@ -49,7 +50,7 @@
  * dialog, and the testorama report style render THIS component; the
  * compare page renders it inline as the embeddable surface.
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type {
@@ -65,33 +66,33 @@ import type {
 import { absTime, humanDuration, relTime, stripAnsi, allureDuration } from '@/lib/format'
 
 import { reportRoutePath } from '@/lib/reportUrls'
-import { safeHref } from '@/lib/safeUrl'
 import { parseFs } from '@/composables/useOverlayRoute'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { isSafeQueryKey } from '@/lib/chromeFlags'
 import { normalizeGroups } from '@/lib/metricCharts'
 import { PreactIsland } from '@/lib/preactIsland'
-import { Button, Counter, Heading, IconButton, StatusLabel, Tag, TreeItemIcon, ArrowButton } from '@allurereport/web-components/core'
+import { Counter, Heading, IconButton, StatusLabel, Tag, TreeItemIcon, ArrowButton } from '@allurereport/web-components/core'
 import { reapplyTheme } from '@/composables/useTheme'
 import MetricPlot from '@/components/MetricPlot.vue'
 import TorIcon, { torAllureId } from '@/components/ui/TorIcon.vue'
 import TorCopyButton from '@/components/ui/TorCopyButton.vue'
-import TorPopover from '@/components/ui/TorPopover.vue'
 import TorFilter from '@/components/filter/TorFilter.vue'
+import PaneTabStrip from './PaneTabStrip.vue'
+import type { PaneTabDef } from './paneTabStrip.types'
 import { fetchResultDoc } from './resultDoc'
 import CompareButton from './compare/CompareButton.vue'
 import ParamVariantTable from './compare/ParamVariantTable.vue'
 import type { MatrixVariant } from './compare/matrixMode'
 import AttachmentChip from './AttachmentChip.vue'
 import MetadataSection from './MetadataSection.vue'
-import TagLabelPopup from './TagLabelPopup.vue'
 import StepRows from './StepRows.vue'
 import TracebackView from './TracebackView.vue'
 import ResultErrorBlock from './ResultErrorBlock.vue'
 import ResultDefectsTab from './ResultDefectsTab.vue'
 import TorEntityId from '@/components/ui/TorEntityId.vue'
 import HistoryKeyPicker from './HistoryKeyPicker.vue'
-import DescriptionSection from './DescriptionSection.vue'
+import ResultMetadata from './ResultMetadata.vue'
+import LastRunsStrip from '@/components/analytics/LastRunsStrip.vue'
 import { parseHistoryColumnKey, useHistoryPrefs } from '@/stores/historyPrefs'
 import { historyFilterHints, matchesHistory } from '@/lib/historyFilter'
 import { collectExpandable, expansionOf, hasStepContent, sharedFixturesHidden } from './stepExpansion'
@@ -138,7 +139,11 @@ function sessionFlags(): Record<string, string> {
  *  (browser Back gets it from the replaced history entry either way). */
 function compareFlags(): Record<string, string> {
   const out = sessionFlags()
-  if (activeTab.value !== 'summary') out.tab = activeTab.value
+  if (props.sideBySide) {
+    // side by side the URL's tab is the way back's, not this detail's
+    const tab = Array.isArray(route.query.tab) ? route.query.tab[0] : route.query.tab
+    if (tab) out.tab = String(tab)
+  } else if (activeTab.value !== 'results') out.tab = activeTab.value
   return out
 }
 
@@ -151,6 +156,10 @@ const props = withDefaults(
      *  supplied by list-aware hosts (the compare harness, the style view);
      *  absent in bare embeds */
     neighbors?: { prev?: ResultItem; next?: ResultItem; index: number; total: number }
+    /** the page shows this detail beside another one (the comparison):
+     *  the open tab is this detail's own, neither read from the URL nor
+     *  written to it */
+    sideBySide?: boolean
     /** offer the tag/label chips' Filter action (add-report-refinements
      *  item 11): the two-panel report passes true — its Filter composes
      *  the token into the search bar; bare embeds (external view, compare)
@@ -206,10 +215,9 @@ onBeforeUnmount(() => {
 })
 
 // --- tabs (D0.4; icons + emptiness: add-report-refinements items 7+14;
- // report-v3 item 1: the META tabs are gone — Parameters/Links/Labels/
- // Environment render as collapsible sections in the Summary body; the
- // strip carries Summary + the data tabs) — the TrTabs parity counters
- // ride the countable tabs
+ // improve-test-view-results-first: Results (error, stages, parameters)
+ // first, Metadata (what describes the test) second, then the data tabs
+ // — the TrTabs parity counters ride the countable tabs
 
 /** TAB ICONS (item 14): awesome's own tabs carry none — icons are the
  *  user's explicit order, so they wear the TorIcon registry: Allure's
@@ -219,14 +227,15 @@ onBeforeUnmount(() => {
  *  switch-vertical stays the SORT concept it already serves (one icon
  *  per concept; the collision was the review's finding). */
 type TabDef = { key: Tab; label: string; icon?: string }
-type Tab = 'summary' | 'defects' | 'history' | 'matrix' | 'retries' | 'metrics' | 'attachments'
+type Tab = 'results' | 'metadata' | 'defects' | 'history' | 'matrix' | 'retries' | 'metrics' | 'attachments'
 const TABS: TabDef[] = [
-  { key: 'summary', label: 'Summary', icon: 'list' },
+  { key: 'results', label: 'Results', icon: 'list' },
+  { key: 'metadata', label: 'Metadata', icon: 'info' },
   // THE TEST'S DEFECT TAB (fix-report-defects-ux task 3, the owner:
   // "I also want to see a defect tab when I open a test, I would
   // most time expect a defect for each test"): the per-test defect
-  // surface sits SECOND — the owner expects a defect on most failing
-  // tests, so the tab is always reachable, one click from the open
+  // surface sits right behind Results and Metadata — the owner expects
+  // a defect on most failing tests, so the tab is always reachable
   { key: 'defects', label: 'Defects', icon: ENTITY_GLYPH.defects },
   { key: 'history', label: 'History', icon: 'clock' },
   { key: 'matrix', label: 'Matrix', icon: 'matrix-grid' },
@@ -241,19 +250,55 @@ const TABS: TabDef[] = [
 /** M7 (?tab= in the URL): the active tab rides route.query.tab — read
  *  on mount and on every landing that keeps the query (browser
  *  back/forward, the compare view's Back, the history-dot push); an
- *  unknown/absent value means Summary (the default). */
-function tabFromQuery(): Tab {
+ *  unknown/absent value means Results (the default;
+ *  the retired `summary` key included). A detail beside
+ *  another one never reads it. */
+function urlTab(): Tab {
   const raw = route.query.tab
   const v = (Array.isArray(raw) ? raw[0] : raw)?.toString()
-  return v && TABS.some((t) => t.key === v) ? (v as Tab) : 'summary'
+  return v && TABS.some((t) => t.key === v) ? (v as Tab) : 'results'
 }
+const tabFromQuery = (): Tab => (props.sideBySide ? 'results' : urlTab())
 const activeTab = ref<Tab>(tabFromQuery())
+
+/** the query a link to this test in ANOTHER run carries: the flags of
+ *  the page and the tab that is open here; a rung stays behind */
+function sameTestQuery() {
+  return {
+    ...route.query,
+    tab: activeTab.value === 'results' ? undefined : activeTab.value,
+    fs: undefined,
+  }
+}
+
+/** open a tab, and write it to the URL: REPLACE, never push (opus M7:
+ *  a tab switch is not a history entry); Results = the ABSENT param
+ *  (clean report URLs); the hash (the selection) and every other query
+ *  flag (the `?fs=` rung included) ride along. */
+function openTab(tab: Tab) {
+  activeTab.value = tab
+  if (props.sideBySide || urlTab() === tab) return
+  const query = new Map<string, string>()
+  for (const [k, v] of Object.entries(route.query)) {
+    if (k === 'tab' || !isSafeQueryKey(k)) continue
+    const first = Array.isArray(v) ? v[0] : v
+    if (first !== null && first !== undefined) query.set(k, String(first))
+  }
+  if (tab !== 'results') query.set('tab', tab)
+  void router.replace({ query: Object.fromEntries(query), hash: route.hash })
+}
+
+/** the ids of this instance's tabs and panels: two details stand on
+ *  the compare page */
+const uid = useId()
+const tabDomId = (key: Tab) => `${uid}-detail-tab-${key}`
+const panelDomId = (key: Tab) => `${uid}-detail-panel-${key}`
 
 /** TAB PERSISTENCE (fix-report-defects-ux task 2, the owner's ask 2:
  *  "Same for Meta, when I collapse something it should stay (at least
  *  as long I have this test open)"): every tab body mounts on FIRST
  *  visit and stays mounted (v-show) for this test's lifetime — a
- *  Summary → History → Summary round trip keeps the collapsed
+ *  Results → History → Results round trip keeps the collapsed
  *  sections, the expanded steps, the scroll. The component is keyed
  *  per result in the report pane, so a NEW test starts fresh (the
  *  fresh-mount reset the owner expects). */
@@ -276,22 +321,6 @@ watch(
     if (t !== activeTab.value) activeTab.value = t
   },
 )
-
-/** tab → URL: REPLACE, never push (opus M7: a tab switch is not a
- *  history entry); Summary = the ABSENT param (clean report URLs);
- *  the hash (the selection) and every other query flag (the `?fs=`
- *  rung included) ride along. */
-watch(activeTab, (tab) => {
-  if (tabFromQuery() === tab) return
-  const query = new Map<string, string>()
-  for (const [k, v] of Object.entries(route.query)) {
-    if (k === 'tab' || !isSafeQueryKey(k)) continue
-    const first = Array.isArray(v) ? v[0] : v
-    if (first !== null && first !== undefined) query.set(k, String(first))
-  }
-  if (tab !== 'summary') query.set('tab', tab)
-  void router.replace({ query: Object.fromEntries(query), hash: route.hash })
-})
 
 /** fix-history-matrix (the badge/list agreement law): the badge
  *  counts the COLLAPSED set — ONE entry per testrun. The doc's
@@ -333,14 +362,14 @@ function tabCount(key: Tab): number {
  *  (only once loaded — pre-load the answer is honestly unknown),
  *  Retries 0, History 0, Metrics no-data, Attachments 0. The v3 meta
  *  sections never tab (item 1) — they simply do not render when empty.
- *  Summary is never empty (error/steps/empty-state — it IS the
+ *  Results is never empty (error/steps/empty-state — it IS the
  *  fallback).
  *  M7: the doc-derived counts read UNKNOWN while a selection's doc
  *  swaps (loading/doc null ⇒ not empty) — the tab now PERSISTS across
  *  selections, and a transient zero must not heal it away mid-swap. */
 const matrixLoaded = ref(false)
 function tabEmpty(key: Tab): boolean {
-  if (key === 'summary') return false
+  if (key === 'results' || key === 'metadata') return false
   if (loading.value || !doc.value) return false // unknown during the doc swap
   switch (key) {
     case 'history': return historyCount.value === 0
@@ -348,7 +377,7 @@ function tabEmpty(key: Tab): boolean {
     case 'retries': return retriesCount.value === 0
     case 'metrics': return metricsCount.value === 0
     case 'attachments': return attachmentsCount.value === 0
-    default: return false // summary: never empty
+    default: return false // results, metadata, defects: never empty
   }
 }
 
@@ -362,13 +391,22 @@ function tabEmptyTitle(key: Tab): string | undefined {
   return undefined
 }
 
+const stripTabs = computed<PaneTabDef[]>(() =>
+  TABS.map((t) => ({
+    ...t,
+    count: tabCount(t.key),
+    disabled: tabEmpty(t.key),
+    title: tabEmptyTitle(t.key),
+  })),
+)
+
 /** a tab that EMPTIES while active (the Matrix case: fetch lands 0
- *  entries) falls back to Summary — a disabled tab can never stay
+ *  entries) falls back to Results — a disabled tab can never stay
  *  selected (the aria-selected/disabled contradiction). */
 watch(
   () => [activeTab.value, tabEmpty(activeTab.value)] as const,
   ([tab, empty]) => {
-    if (empty && tab !== 'summary') activeTab.value = 'summary'
+    if (empty && tab !== 'results') openTab('results')
   },
 )
 
@@ -450,9 +488,8 @@ const severity = computed(() => doc.value?.groupedLabels?.severity?.[0] ?? '')
 
 /**
  * The label-kind registry (bug-5 + bug-4f): non-hidden kinds — the SAME
- * registry the badge picker reads. Hidden kinds vanish from the header
- * chips AND the Labels section; the promoted set (tag + severity) is
- * excluded from the Labels section to prevent double-rendering.
+ * registry the badge picker reads. Hidden kinds vanish from the
+ * Metadata tab (ResultMetadata reads this map).
  */
 const registryKinds = ref<Map<string, { hidden?: boolean }>>(new Map())
 onMounted(async () => {
@@ -557,7 +594,7 @@ async function goToHistoryDot(dot: { id: string }) {
       await router.push({
         path: reportRoutePath(props.project, hit.testrun!.id, projectParams(props.project).spaceId),
         hash: `#${encodeURIComponent(hit.id)}`,
-        query: { ...route.query },
+        query: sameTestQuery(),
       })
     }
   } catch {
@@ -565,20 +602,20 @@ async function goToHistoryDot(dot: { id: string }) {
   }
 }
 
-/** M7 (tab persistence): a selection change KEEPS the active tab when
- *  the new test's tab is non-empty (M5's upfront count makes 'empty'
- *  knowable); the empty-heal watcher above owns the reset when the new
- *  test's tab lands empty. Only the Matrix emptiness returns to
- *  honestly-unknown (item 7: pre-load the tab cannot dim on
- *  speculation) and the hydrated sibling docs reset with it. */
+/** A new result on the same instance starts on Results (openTab drops
+ *  ?tab=). Its Metadata counts as unvisited, the Matrix emptiness returns
+ *  to honestly-unknown (item 7: pre-load the tab cannot dim on
+ *  speculation), and the hydrated sibling docs and the stage collapse
+ *  flags reset with it. */
 watch(
   () => props.result.id,
   () => {
-    // Owner ruling: a new test selection ALWAYS starts on Summary
-    // (the ?tab= URL still works for browser back). 
-    if (activeTab.value !== 'summary') {
-      activeTab.value = 'summary'
-    }
+    // Owner ruling: a new test selection ALWAYS starts on the first tab
+    // (the ?tab= URL still works for browser back).
+    openTab('results')
+    // the next test's Metadata is not visited until the reader goes
+    // there: its test case is not asked before that
+    tabVisited.delete('metadata')
     matrixLoaded.value = false
     matrixDocs.value = {}
     // fix-report-steps: the stage collapse flags reset — a new test
@@ -617,70 +654,10 @@ const errorTrace = computed(() => stripAnsi(doc.value?.error?.trace ?? ''))
  *  tinted card + title actions + strip-actions=false traceback), so
  *  every defect surface renders exactly this anatomy. */
 
-/** the tag-kind labels — extracted to header CHIPS (bug-4 rework).
- *  Hidden kinds never chip; long sets collapse to +N with a tooltip. */
-const MAX_TAGS = 5
-const allTags = computed(() => {
-  const tagReg = registryKinds.value.get('tag')
-  if (tagReg?.hidden) return [] // the tag kind itself is hidden — no chips
-  return doc.value?.groupedLabels?.tag ?? []
-})
-const visibleTags = computed(() => allTags.value.slice(0, MAX_TAGS))
-const hiddenTags = computed(() => allTags.value.slice(MAX_TAGS))
-const hiddenTagCount = computed(() => hiddenTags.value.length)
-const expandedTags = ref(false)
-
-/** ITEM 11 (the tag popup, S6): each tag chip rides TorPopover — the
- *  layer stack owns outside-close, Esc and the focus return (the old
- *  anchor bookkeeping retired with it). One popup at a time. */
-const openTag = ref('')
-function closeTagPopup() {
-  openTag.value = ''
-}
-function onTagFilter(token: string) {
-  if (props.offerFilterTags) emit('filter-tag', token)
-  closeTagPopup()
-}
-
-/** TrMetadata parity: grouped labels as key → values rows — minus the
- *  kinds promoted out of the metadata list (tag + severity → their header
- *  treatments) AND hidden kinds (bug-5: the registry governs visibility;
- *  the same non-hidden set the badge picker reads) */
-const labelRows = computed(() => {
-  const g = doc.value?.groupedLabels ?? {}
-  return Object.entries(g)
-    .filter(([name]) => name !== 'tag' && name !== 'severity')
-    .filter(([name]) => {
-      const reg = registryKinds.value.get(name)
-      return !reg?.hidden
-    })
-    .map(([name, values]) => ({ name, values }))
-})
-
 /** TrParameters parity: parameters as key → value rows */
 const paramRows = computed(() =>
   (doc.value?.parameters ?? []).map((p) => ({ name: p.name, values: [String(p.value ?? '')] })),
 )
-
-/** ITEM 13 (Environment tab): the doc's environment block — the
- *  synthesized doc carries a single environment name ("default");
- *  absent ⇒ the tab is empty (dimmed, item 7). */
-const environmentRows = computed(() => {
-  const env = doc.value?.environment
-  return env ? [{ name: 'environment', values: [env] }] : []
-})
-
-/** report-v3 item 1: the Links section's own show-more (the section
- *  mounts through MetadataSection's #body slot — anchors, not kv-popup
- *  chips — so the slice + the expander live here; limit matches the
- *  metadata show-more rhythm: 8) */
-const LINK_LIMIT = 8
-const linksExpanded = ref(false)
-const visibleLinks = computed(() => {
-  const l = doc.value?.links ?? []
-  return linksExpanded.value ? l : l.slice(0, LINK_LIMIT)
-})
-const linkOverflow = computed(() => (doc.value?.links?.length ?? 0) - LINK_LIMIT)
 
 // --- the three stage groups (D0.4: first-class, collapsible sections) ----------
 
@@ -944,8 +921,18 @@ watch(
   ([att, list]) => {
     if (!att) return
     if (list.some((a) => a.link.id === att) && activeTab.value !== 'attachments') {
-      activeTab.value = 'attachments'
+      openTab('attachments')
     }
+  },
+  { immediate: true },
+)
+
+/** THE DESCRIPTION RUNG: a shared `?fs=desc:<id>` naming this result
+ *  lands on Metadata, where the description and its dialog live */
+watch(
+  () => parseFs(route.query.fs),
+  (fs) => {
+    if (fs?.kind === 'desc' && fs.key === props.result.id && activeTab.value !== 'metadata') openTab('metadata')
   },
   { immediate: true },
 )
@@ -1642,197 +1629,50 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
           >{{ timing }}</span>
         </div>
 
-        <!-- the description (report-UX slice 3): free markdown under the
-             title; clamp + fullscreen for long docs. Dark until the
-             synthesized doc carries `description` (reports lane pickup). -->
-        <DescriptionSection
-          :description="doc?.description"
-          :fs-key="result.id"
+        <!-- the tab strip (the shared pane strip): Counter badges, ICONS
+             on every tab, and empty-tab honesty: a tab without content
+             is native-disabled + aria-disabled + dimmed -->
+        <PaneTabStrip
+          class="detail-strip"
+          :tabs="stripTabs"
+          :model-value="activeTab"
+          label="Test detail sections"
+          id-prefix="detail-tab"
+          panel-prefix="detail-panel"
+          :uid="uid"
+          @update:model-value="(key) => openTab(key as Tab)"
         />
-
-        <!-- tab bar (D0.4 + items 7/14; v3 item 1: the meta tabs are GONE —
-             only Summary + the data tabs remain): Counter badges (TrTabs
-             parity), ICONS on every tab (item 14 — the user's order;
-             awesome carries none), and empty-tab honesty (item 7): a tab
-             without content is native-disabled (keyboard-skip by
-             construction) + aria-disabled + dimmed -->
-        <div
-          class="tabs"
-          role="tablist"
-          aria-label="Test detail sections"
-        >
-          <button
-            v-for="t in TABS"
-            :key="t.key"
-            class="tab tor-ring-inset"
-            type="button"
-            role="tab"
-            :aria-selected="activeTab === t.key"
-            :disabled="tabEmpty(t.key)"
-            :aria-disabled="tabEmpty(t.key)"
-            :data-empty="tabEmpty(t.key)"
-            :title="tabEmptyTitle(t.key)"
-            :data-testid="`detail-tab-${t.key}`"
-            @click="activeTab = t.key"
-          >
-            <TorIcon
-              v-if="t.icon"
-              class="tab-icon"
-              :name="t.icon"
-              :size="12"
-            />
-            <span class="tab-label">{{ t.label }}</span>
-            <PreactIsland
-              v-if="tabCount(t.key) > 0"
-              :comp="Counter"
-              :island-props="{ count: tabCount(t.key), size: 's' }"
-            />
-          </button>
-        </div>
       </header>
 
-      <!-- SUMMARY (report-v3 item 1: v2's meta tabs came home): error →
-           tags → the meta sections as COLLAPSIBLE sections (Parameters →
-           Labels → Links → Environment — Awesome's TrOverview order;
-           environment is ours beyond parity) → stage groups. Each section
-           renders ONLY when non-empty, opens by default, show-more > 8. -->
+      <!-- RESULTS: the outcome alone — the error, the stages, the
+           parameters (which variant this result is). What describes the
+           test stands on Metadata -->
       <div
-        v-if="tabVisited.has('summary')"
-        v-show="activeTab === 'summary'"
-        class="tabpanel"
+        v-show="activeTab === 'results'"
+        :id="panelDomId('results')"
+        class="tabpanel tor-ring-inset"
         role="tabpanel"
-        data-testid="detail-panel-summary"
+        tabindex="0"
+        :aria-labelledby="tabDomId('results')"
+        data-testid="detail-panel-results"
       >
-        <!-- the top error block FIRST (TrOverview order): ResultErrorBlock
+        <template v-if="tabVisited.has('results')">
+          <!-- the top error block FIRST (TrOverview order): ResultErrorBlock
              (V3-0) — the extraction is VERBATIM (tinted card + the title's
              Copy/Download/Fullscreen + TracebackView strip-actions=false);
              `failed` stays here (the report mounts it for failed|broken
              results only), the message/trace presence guard lives inside
              the component. Zero visual change — the gate is the spec set
              passing unchanged + the before/after parity pair. -->
-        <ResultErrorBlock
-          v-if="failed"
-          :status="doc!.status"
-          :message="errorMessage"
-          :trace="errorTrace"
-          :fs-key="result.id"
-        />
+          <ResultErrorBlock
+            v-if="failed"
+            :status="doc!.status"
+            :message="errorMessage"
+            :trace="errorTrace"
+            :fs-key="result.id"
+          />
 
-        
-        <!-- TAGS (work order A): below the title, above the labels —
-             the +N chip opens the full list as an inline expansion.
-             ITEM 11: every tag chip is a BUTTON opening the action popup
-             (Copy + Filter by tag:<value> where the host offers it) -->
-        <div
-          v-if="allTags.length"
-          class="tags-below"
-          data-testid="result-tags"
-        >
-          <span
-            v-for="t in expandedTags ? allTags : visibleTags"
-            :key="t"
-            class="tag-anchor"
-          >
-            <TorPopover
-              :open="openTag === t"
-              kind="menu"
-              :label="`Actions for ${t}`"
-              placement="bottom-start"
-              @update:open="(v: boolean) => (v ? (openTag = t) : openTag === t && closeTagPopup())"
-            >
-              <template #trigger="{ props: tp }">
-                <button
-                  v-bind="tp"
-                  type="button"
-                  class="hdr-chip tag-chip"
-                  :title="t"
-                  :data-testid="`result-tag-${t}`"
-                >{{ t }}</button>
-              </template>
-              <TagLabelPopup
-                :text="t"
-                :token="offerFilterTags ? `tag:${t}` : undefined"
-                @filter="onTagFilter"
-                @close="closeTagPopup"
-              />
-            </TorPopover>
-          </span>
-          <button
-            v-if="hiddenTagCount > 0 || expandedTags"
-            class="hdr-chip tag-chip more-chip"
-            type="button"
-            :title="expandedTags ? 'Show fewer' : `+${hiddenTagCount} more`"
-            data-testid="tags-more"
-            @click="expandedTags = !expandedTags"
-          >
-            {{ expandedTags ? '−' : `+${hiddenTagCount}` }}
-          </button>
-        </div>
-
-        <!-- ITEM 13 → v3 item 1: parameters, labels, links and environment
-             RETURN as collapsible sections in the main body (they were
-             v2's meta tabs); the summary carries error → tags → these →
-             stage groups. Order = Awesome's TrOverview (parameters →
-             labels → links); environment trails (ours beyond parity).
-             Only non-empty sections render. -->
-        <MetadataSection
-          v-if="paramRows.length"
-          title="Parameters"
-          :rows="paramRows"
-          data-testid="composed-parameters"
-        />
-        <MetadataSection
-          v-if="labelRows.length"
-          title="Labels"
-          :rows="labelRows"
-          :filter-enabled="offerFilterTags"
-          data-testid="composed-properties"
-          @filter="onTagFilter"
-        />
-        <MetadataSection
-          v-if="doc.links?.length"
-          title="Links"
-          :count="doc.links.length"
-          data-testid="composed-links"
-        >
-          <template #body>
-            <div class="chips">
-              <template
-                v-for="l in visibleLinks"
-                :key="`${l.name}-${l.url}`"
-              >
-                <a
-                  v-if="safeHref(l.url)"
-                  class="link-chip"
-                  :href="safeHref(l.url)"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >{{ l.name || l.url }}</a>
-                <span
-                  v-else
-                  class="link-chip inert"
-                  :title="'non-http link not made clickable'"
-                >{{ l.name || l.url }}</span>
-              </template>
-            </div>
-            <PreactIsland
-              v-if="linkOverflow > 0"
-              class="meta-more"
-              :comp="Button"
-              :island-props="{ text: linksExpanded ? 'Show less' : 'Show more', style: 'ghost', size: 's' }"
-              data-testid="links-show-more"
-              @click="linksExpanded = !linksExpanded"
-            />
-          </template>
-        </MetadataSection>
-        <MetadataSection
-          v-if="environmentRows.length"
-          title="Environment"
-          :rows="environmentRows"
-          data-testid="composed-environment"
-        />
-
-        <!-- the three stage groups: collapsible section headers over
+          <!-- the three stage groups: collapsible section headers over
              Awesome-style step rows (attachments render inline).
              fix-report-steps: the headers carry the stage DURATION (the
              window span — a ruling; Allure's headers show only the
@@ -1842,198 +1682,198 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
              SIBLING of the head button in the steps-head-row wrapper,
              fix round: a button inside a button is invalid HTML and
              misbehaves in Firefox). -->
-        <section
-          v-if="setupSteps.length"
-          class="sec steps-sec"
-          aria-label="Set up"
-          data-testid="composed-setup"
-        >
-          <div class="steps-head-row">
-            <button
-              type="button"
-              class="steps-head tor-ring-inset"
-              :aria-expanded="setupOpen"
-              @click="onSetupToggle(!setupOpen)"
-            >
-              <span
-                class="steps-caret"
-                aria-hidden="true"
-                :class="{ closed: !setupOpen }"
+          <section
+            v-if="setupSteps.length"
+            class="sec steps-sec"
+            aria-label="Set up"
+            data-testid="composed-setup"
+          >
+            <div class="steps-head-row">
+              <button
+                type="button"
+                class="steps-head tor-ring-inset"
+                :aria-expanded="setupOpen"
+                @click="onSetupToggle(!setupOpen)"
               >
+                <span
+                  class="steps-caret"
+                  aria-hidden="true"
+                  :class="{ closed: !setupOpen }"
+                >
+                  <TorIcon
+                    name="chevron-down"
+                    :size="16"
+                  />
+                </span>
                 <TorIcon
-                  name="chevron-down"
+                  class="steps-head-icon"
+                  name="clock"
                   :size="16"
                 />
-              </span>
-              <TorIcon
-                class="steps-head-icon"
-                name="clock"
-                :size="16"
-              />
-              <span class="steps-title">Set up</span>
-              <span
-                class="steps-head-arrow"
-                aria-hidden="true"
-              >
-                <TorIcon
-                  name="chevron-down"
-                  :size="16"
+                <span class="steps-title">Set up</span>
+                <span
+                  class="steps-head-arrow"
+                  aria-hidden="true"
+                >
+                  <TorIcon
+                    name="chevron-down"
+                    :size="16"
+                  />
+                </span>
+                <PreactIsland
+                  :comp="Counter"
+                  :island-props="{ count: stepCount(setupSteps), size: 's' }"
                 />
-              </span>
-              <PreactIsland
-                :comp="Counter"
-                :island-props="{ count: stepCount(setupSteps), size: 's' }"
-              />
-              <span
-                v-if="setupDuration"
-                class="steps-head-dur tor-nums"
-                title="Set up duration"
-              >{{ setupDuration }}</span>
-            </button>
-            <!-- the stage's SUBTREE toggle (fix-report-stage-toggle R2):
+                <span
+                  v-if="setupDuration"
+                  class="steps-head-dur tor-nums"
+                  title="Set up duration"
+                >{{ setupDuration }}</span>
+              </button>
+              <!-- the stage's SUBTREE toggle (fix-report-stage-toggle R2):
                  Allure's own ghost IconButton, a SIBLING of the head
                  button (never its child), for a stage with an expandable
                  VISIBLE row (the guard reads the visible list, the act the
                  full one); it stays while the section is closed. The
                  package draws its box and its focus ring (L14) -->
-            <PreactIsland
-              v-if="hasExpandableNode(visibleSetupSteps)"
-              class="stage-subtree-toggle"
-              :comp="IconButton"
-              :island-props="subtreeToggleProps('setup', setupSteps)"
-              data-testid="stage-subtree-toggle-setup"
-            />
-            <!-- the shared-fixture toggle (fix-report-steps): present only
+              <PreactIsland
+                v-if="hasExpandableNode(visibleSetupSteps)"
+                class="stage-subtree-toggle"
+                :comp="IconButton"
+                :island-props="subtreeToggleProps('setup', setupSteps)"
+                data-testid="stage-subtree-toggle-setup"
+              />
+              <!-- the shared-fixture toggle (fix-report-steps): present only
                  when this result actually CARRIES shared stages; hides them
                  across BOTH stages (session-wide state). A SIBLING of the
                  head button, never its child (fix round — invalid HTML) -->
-            <button
-              v-if="hasSharedStages"
-              type="button"
-              class="shared-toggle tor-ring-inset"
-              :aria-pressed="sharedFixturesHidden"
-              :title="
-                sharedFixturesHidden
-                  ? 'Show fixtures that ran outside this test'
-                  : 'Hide fixtures that ran outside this test'
-              "
-              data-testid="shared-fixture-toggle"
-              @click="sharedFixturesHidden = !sharedFixturesHidden"
-            >
-              <TorIcon
-                name="report-eye"
-                :size="16"
-              />
-            </button>
-          </div>
-          <div
-            v-if="setupOpen"
-            class="steps-body"
-          >
-            <StepRows
-              v-if="visibleSetupSteps.length"
-              :steps="visibleSetupSteps"
-              :testrun-id="testrunId"
-              :result-id="result.id"
-              :result-uid="resultUid"
-            />
-            <p
-              v-else
-              class="shared-all-hidden"
-              data-testid="setup-all-shared"
-            >
-              All setup fixtures ran outside this test.
               <button
+                v-if="hasSharedStages"
                 type="button"
-                class="shared-restore tor-ring-inset"
-                @click="sharedFixturesHidden = false"
+                class="shared-toggle tor-ring-inset"
+                :aria-pressed="sharedFixturesHidden"
+                :title="
+                  sharedFixturesHidden
+                    ? 'Show fixtures that ran outside this test'
+                    : 'Hide fixtures that ran outside this test'
+                "
+                data-testid="shared-fixture-toggle"
+                @click="sharedFixturesHidden = !sharedFixturesHidden"
               >
-                Show them
+                <TorIcon
+                  name="report-eye"
+                  :size="16"
+                />
               </button>
-            </p>
-          </div>
-        </section>
+            </div>
+            <div
+              v-if="setupOpen"
+              class="steps-body"
+            >
+              <StepRows
+                v-if="visibleSetupSteps.length"
+                :steps="visibleSetupSteps"
+                :testrun-id="testrunId"
+                :result-id="result.id"
+                :result-uid="resultUid"
+              />
+              <p
+                v-else
+                class="shared-all-hidden"
+                data-testid="setup-all-shared"
+              >
+                All setup fixtures ran outside this test.
+                <button
+                  type="button"
+                  class="shared-restore tor-ring-inset"
+                  @click="sharedFixturesHidden = false"
+                >
+                  Show them
+                </button>
+              </p>
+            </div>
+          </section>
 
-        <!-- Test body: the "Test body" header appears only when there IS a
+          <!-- Test body: the "Test body" header appears only when there IS a
              body — real steps, OR a failed test whose error stands in AS the
              body (user round 9). When fixtures carry the run the section is
              hidden; when the whole result is empty a centered empty state
              stands alone BELOW, with no section header (Awesome's
              TestStepsEmpty). -->
-        <section
-          v-if="testSteps.length || (failed && (errorMessage || errorTrace))"
-          class="sec steps-sec"
-          aria-label="Test steps"
-          data-testid="composed-steps"
-        >
-          <!-- the header rides the steps-head-row wrapper its two
+          <section
+            v-if="testSteps.length || (failed && (errorMessage || errorTrace))"
+            class="sec steps-sec"
+            aria-label="Test steps"
+            data-testid="composed-steps"
+          >
+            <!-- the header rides the steps-head-row wrapper its two
                siblings use (fix-report-stage-toggle): the row seats the
                subtree toggle beside it -->
-          <div class="steps-head-row">
-            <button
-              type="button"
-              class="steps-head tor-ring-inset"
-              :aria-expanded="testOpen"
-              @click="onTestToggle(!testOpen)"
-            >
-              <span
-                class="steps-caret"
-                aria-hidden="true"
-                :class="{ closed: !testOpen }"
+            <div class="steps-head-row">
+              <button
+                type="button"
+                class="steps-head tor-ring-inset"
+                :aria-expanded="testOpen"
+                @click="onTestToggle(!testOpen)"
               >
+                <span
+                  class="steps-caret"
+                  aria-hidden="true"
+                  :class="{ closed: !testOpen }"
+                >
+                  <TorIcon
+                    name="chevron-down"
+                    :size="16"
+                  />
+                </span>
                 <TorIcon
-                  name="chevron-down"
+                  class="steps-head-icon"
+                  name="play-circle"
                   :size="16"
                 />
-              </span>
-              <TorIcon
-                class="steps-head-icon"
-                name="play-circle"
-                :size="16"
-              />
-              <span class="steps-title">Test body</span>
-              <span
-                class="steps-head-arrow"
-                aria-hidden="true"
-              >
-                <TorIcon
-                  name="chevron-down"
-                  :size="16"
+                <span class="steps-title">Test body</span>
+                <span
+                  class="steps-head-arrow"
+                  aria-hidden="true"
+                >
+                  <TorIcon
+                    name="chevron-down"
+                    :size="16"
+                  />
+                </span>
+                <PreactIsland
+                  v-if="bodyCount > 0"
+                  :comp="Counter"
+                  :island-props="{ count: bodyCount, size: 's' }"
                 />
-              </span>
-              <PreactIsland
-                v-if="bodyCount > 0"
-                :comp="Counter"
-                :island-props="{ count: bodyCount, size: 's' }"
-              />
-              <span
-                v-if="bodyDuration !== 'unknown'"
-                class="steps-head-dur tor-nums"
-                title="Test body duration"
-              >{{ bodyDuration }}</span>
-            </button>
-            <!-- the stage's SUBTREE toggle (fix-report-stage-toggle R2):
+                <span
+                  v-if="bodyDuration !== 'unknown'"
+                  class="steps-head-dur tor-nums"
+                  title="Test body duration"
+                >{{ bodyDuration }}</span>
+              </button>
+              <!-- the stage's SUBTREE toggle (fix-report-stage-toggle R2):
                  the same sibling ghost as Set up and Tear down -->
-            <PreactIsland
-              v-if="hasExpandableNode(testSteps)"
-              class="stage-subtree-toggle"
-              :comp="IconButton"
-              :island-props="subtreeToggleProps('body', testSteps)"
-              data-testid="stage-subtree-toggle-body"
-            />
-          </div>
-          <div
-            v-if="testOpen"
-            class="steps-body"
-          >
-            <StepRows
-              v-if="testSteps.length"
-              :steps="testSteps"
-              :testrun-id="testrunId"
-              :result-id="result.id"
-              :result-uid="resultUid"
-            />
-            <!-- ITEM 12 (awesome parity): the result's own error renders
+              <PreactIsland
+                v-if="hasExpandableNode(testSteps)"
+                class="stage-subtree-toggle"
+                :comp="IconButton"
+                :island-props="subtreeToggleProps('body', testSteps)"
+                data-testid="stage-subtree-toggle-body"
+              />
+            </div>
+            <div
+              v-if="testOpen"
+              class="steps-body"
+            >
+              <StepRows
+                v-if="testSteps.length"
+                :steps="testSteps"
+                :testrun-id="testrunId"
+                :result-id="result.id"
+                :result-uid="resultUid"
+              />
+              <!-- ITEM 12 (awesome parity): the result's own error renders
                  INSIDE the Test body as the FINAL numbered step row — their
                  TrBodyItems appends an "error"-typed item after the steps
                  (data-tr-focus-id __test-error__:{resultId}), counted in the
@@ -2043,44 +1883,44 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                  block (message as the trace toggle). Renders for EVERY
                  failed/broken result with an error, steps or not — the old
                  v-else (error only when stepless) was the item-12 bug. -->
-            <div
-              v-if="hasBodyError"
-              class="body-error"
-              :class="`err-${doc.status}`"
-              data-testid="body-error"
-            >
-              <button
-                type="button"
-                class="body-error-head tor-ring-inset"
-                :aria-expanded="errorItemOpen"
-                data-testid="body-error-head"
-                @click="toggleErrorItem"
-              >
-                <span
-                  class="body-error-caret"
-                  aria-hidden="true"
-                >
-                  <PreactIsland
-                    :comp="ArrowButton"
-                    :island-props="{ isOpened: errorItemOpen, iconSize: 'xs', buttonSize: 'xs' }"
-                  />
-                </span>
-                <PreactIsland
-                  class="body-error-icon"
-                  :comp="TreeItemIcon"
-                  :island-props="{ status: doc.status }"
-                />
-                <span class="body-error-index tor-nums">{{ bodyErrorIndex }}</span>
-                <span
-                  class="body-error-name"
-                  :title="errorMessage || 'Error'"
-                >{{ errorTitle }}</span>
-              </button>
               <div
-                v-if="errorItemOpen"
-                class="body-error-content"
+                v-if="hasBodyError"
+                class="body-error"
+                :class="`err-${doc.status}`"
+                data-testid="body-error"
               >
-                <!-- oracle anatomy: the body item's content is the TRACE
+                <button
+                  type="button"
+                  class="body-error-head tor-ring-inset"
+                  :aria-expanded="errorItemOpen"
+                  data-testid="body-error-head"
+                  @click="toggleErrorItem"
+                >
+                  <span
+                    class="body-error-caret"
+                    aria-hidden="true"
+                  >
+                    <PreactIsland
+                      :comp="ArrowButton"
+                      :island-props="{ isOpened: errorItemOpen, iconSize: 'xs', buttonSize: 'xs' }"
+                    />
+                  </span>
+                  <PreactIsland
+                    class="body-error-icon"
+                    :comp="TreeItemIcon"
+                    :island-props="{ status: doc.status }"
+                  />
+                  <span class="body-error-index tor-nums">{{ bodyErrorIndex }}</span>
+                  <span
+                    class="body-error-name"
+                    :title="errorMessage || 'Error'"
+                  >{{ errorTitle }}</span>
+                </button>
+                <div
+                  v-if="errorItemOpen"
+                  class="body-error-content"
+                >
+                  <!-- oracle anatomy: the body item's content is the TRACE
                      STANDING OPEN (their test-result-error-trace pre — no
                      collapsed-message toggle; the message is the title
                      row). Empty message so TracebackView renders the
@@ -2089,151 +1929,178 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                      — this nested mount is NOT the error block; only the
                      top block's title owns the moved actions, slice 5 +
                      v3 item 3) -->
-                <TracebackView
-                  :message="''"
-                  :trace="errorTrace || errorMessage"
-                  variant="block"
-                  testid="body-error-trace"
-                  :fs-key="result.id"
-                />
+                  <TracebackView
+                    :message="''"
+                    :trace="errorTrace || errorMessage"
+                    variant="block"
+                    testid="body-error-trace"
+                    :fs-key="result.id"
+                  />
+                </div>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
 
-        <!-- truly empty result (no steps anywhere, no error to stand in as
+          <!-- truly empty result (no steps anywhere, no error to stand in as
              the body): Awesome's TestStepsEmpty — a big, centered message
              with NO "Test body" section header above it -->
-        <div
-          v-else-if="!setupSteps.length && !teardownSteps.length"
-          class="steps-empty"
-          data-testid="composed-steps-empty"
-        >
-          <div class="steps-empty-wrapper">
-            <TorIcon
-              class="steps-empty-icon"
-              name="code-square"
-              :size="24"
-            />
-            <span class="steps-empty-text">No test steps to display</span>
-          </div>
-        </div>
-
-        <section
-          v-if="teardownSteps.length"
-          class="sec steps-sec"
-          aria-label="Tear down"
-          data-testid="composed-teardown"
-        >
-          <div class="steps-head-row">
-            <button
-              type="button"
-              class="steps-head tor-ring-inset"
-              :aria-expanded="teardownOpen"
-              @click="onTeardownToggle(!teardownOpen)"
-            >
-              <span
-                class="steps-caret"
-                aria-hidden="true"
-                :class="{ closed: !teardownOpen }"
-              >
-                <TorIcon
-                  name="chevron-down"
-                  :size="16"
-                />
-              </span>
-              <TorIcon
-                class="steps-head-icon"
-                name="flag"
-                :size="16"
-              />
-              <span class="steps-title">Tear down</span>
-              <span
-                class="steps-head-arrow"
-                aria-hidden="true"
-              >
-                <TorIcon
-                  name="chevron-down"
-                  :size="16"
-                />
-              </span>
-              <PreactIsland
-                :comp="Counter"
-                :island-props="{ count: stepCount(teardownSteps), size: 's' }"
-              />
-              <span
-                v-if="teardownDuration"
-                class="steps-head-dur tor-nums"
-                title="Tear down duration"
-              >{{ teardownDuration }}</span>
-            </button>
-            <!-- the stage's SUBTREE toggle (fix-report-stage-toggle R2):
-                 the same sibling ghost as Set up: the guard reads the
-                 visible list, the act the full one -->
-            <PreactIsland
-              v-if="hasExpandableNode(visibleTeardownSteps)"
-              class="stage-subtree-toggle"
-              :comp="IconButton"
-              :island-props="subtreeToggleProps('teardown', teardownSteps)"
-              data-testid="stage-subtree-toggle-teardown"
-            />
-            <!-- the shared-fixture toggle: SIBLING in the row (the same
-                 pattern as Set up — never a button inside a button) -->
-            <button
-              v-if="hasSharedStages"
-              type="button"
-              class="shared-toggle tor-ring-inset"
-              :aria-pressed="sharedFixturesHidden"
-              :title="
-                sharedFixturesHidden
-                  ? 'Show fixtures that ran outside this test'
-                  : 'Hide fixtures that ran outside this test'
-              "
-              data-testid="shared-fixture-toggle-teardown"
-              @click="sharedFixturesHidden = !sharedFixturesHidden"
-            >
-              <TorIcon
-                name="report-eye"
-                :size="16"
-              />
-            </button>
-          </div>
           <div
-            v-if="teardownOpen"
-            class="steps-body"
+            v-else-if="!setupSteps.length && !teardownSteps.length"
+            class="steps-empty"
+            data-testid="composed-steps-empty"
           >
-            <StepRows
-              v-if="visibleTeardownSteps.length"
-              :steps="visibleTeardownSteps"
-              :testrun-id="testrunId"
-              :result-id="result.id"
-              :result-uid="resultUid"
-            />
-            <p
-              v-else
-              class="shared-all-hidden"
-              data-testid="teardown-all-shared"
-            >
-              All teardown fixtures ran outside this test.
+            <div class="steps-empty-wrapper">
+              <TorIcon
+                class="steps-empty-icon"
+                name="code-square"
+                :size="24"
+              />
+              <span class="steps-empty-text">No test steps to display</span>
+            </div>
+          </div>
+
+          <section
+            v-if="teardownSteps.length"
+            class="sec steps-sec"
+            aria-label="Tear down"
+            data-testid="composed-teardown"
+          >
+            <div class="steps-head-row">
               <button
                 type="button"
-                class="shared-restore tor-ring-inset"
-                @click="sharedFixturesHidden = false"
+                class="steps-head tor-ring-inset"
+                :aria-expanded="teardownOpen"
+                @click="onTeardownToggle(!teardownOpen)"
               >
-                Show them
+                <span
+                  class="steps-caret"
+                  aria-hidden="true"
+                  :class="{ closed: !teardownOpen }"
+                >
+                  <TorIcon
+                    name="chevron-down"
+                    :size="16"
+                  />
+                </span>
+                <TorIcon
+                  class="steps-head-icon"
+                  name="flag"
+                  :size="16"
+                />
+                <span class="steps-title">Tear down</span>
+                <span
+                  class="steps-head-arrow"
+                  aria-hidden="true"
+                >
+                  <TorIcon
+                    name="chevron-down"
+                    :size="16"
+                  />
+                </span>
+                <PreactIsland
+                  :comp="Counter"
+                  :island-props="{ count: stepCount(teardownSteps), size: 's' }"
+                />
+                <span
+                  v-if="teardownDuration"
+                  class="steps-head-dur tor-nums"
+                  title="Tear down duration"
+                >{{ teardownDuration }}</span>
               </button>
-            </p>
-          </div>
-        </section>
+              <!-- the stage's SUBTREE toggle (fix-report-stage-toggle R2):
+                 the same sibling ghost as Set up: the guard reads the
+                 visible list, the act the full one -->
+              <PreactIsland
+                v-if="hasExpandableNode(visibleTeardownSteps)"
+                class="stage-subtree-toggle"
+                :comp="IconButton"
+                :island-props="subtreeToggleProps('teardown', teardownSteps)"
+                data-testid="stage-subtree-toggle-teardown"
+              />
+              <!-- the shared-fixture toggle: SIBLING in the row (the same
+                 pattern as Set up — never a button inside a button) -->
+              <button
+                v-if="hasSharedStages"
+                type="button"
+                class="shared-toggle tor-ring-inset"
+                :aria-pressed="sharedFixturesHidden"
+                :title="
+                  sharedFixturesHidden
+                    ? 'Show fixtures that ran outside this test'
+                    : 'Hide fixtures that ran outside this test'
+                "
+                data-testid="shared-fixture-toggle-teardown"
+                @click="sharedFixturesHidden = !sharedFixturesHidden"
+              >
+                <TorIcon
+                  name="report-eye"
+                  :size="16"
+                />
+              </button>
+            </div>
+            <div
+              v-if="teardownOpen"
+              class="steps-body"
+            >
+              <StepRows
+                v-if="visibleTeardownSteps.length"
+                :steps="visibleTeardownSteps"
+                :testrun-id="testrunId"
+                :result-id="result.id"
+                :result-uid="resultUid"
+              />
+              <p
+                v-else
+                class="shared-all-hidden"
+                data-testid="teardown-all-shared"
+              >
+                All teardown fixtures ran outside this test.
+                <button
+                  type="button"
+                  class="shared-restore tor-ring-inset"
+                  @click="sharedFixturesHidden = false"
+                >
+                  Show them
+                </button>
+              </p>
+            </div>
+          </section>
 
-        <!-- NOTE (user call): NO metrics section on the Summary — the
-             Metrics TAB is the surface (attachment-driven custom metric
-             cards land later); the tab badge carries the count -->
+          <!-- the parameters: inputs, not outcome, so they follow the
+             stages; collapsible, open, show-more over 8 -->
+          <MetadataSection
+            v-if="paramRows.length"
+            title="Parameters"
+            :rows="paramRows"
+            data-testid="composed-parameters"
+          />
+        </template>
       </div>
 
-      <!-- (v2's Parameters/Links/Labels/Environment tab panels retired —
-           report-v3 item 1: the sections render inside the Summary body
-           above, only when non-empty) -->
+      <!-- METADATA: mounted on the first visit, so the test case's
+           description is read then -->
+      <div
+        v-show="activeTab === 'metadata'"
+        :id="panelDomId('metadata')"
+        class="tabpanel tor-ring-inset"
+        role="tabpanel"
+        tabindex="0"
+        :aria-labelledby="tabDomId('metadata')"
+        data-testid="detail-panel-metadata"
+      >
+        <ResultMetadata
+          v-if="tabVisited.has('metadata')"
+          :key="result.id"
+          :doc="doc"
+          :project="project"
+          :result-id="result.id"
+          :testrun-id="testrunId"
+          :case-id="doc.testorama?.caseId ?? result.caseId"
+          :offer-filter-tags="offerFilterTags"
+          :registry-kinds="registryKinds"
+          @filter-tag="(token) => emit('filter-tag', token)"
+        />
+      </div>
 
       <!-- DEFECTS (fix-report-defects-ux task 3, the heart): the test's
            own defect surface — the same master-detail as the defects
@@ -2245,8 +2112,11 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
            mounted, v-show keeps it hidden until its tab -->
       <div
         v-show="activeTab === 'defects'"
-        class="tabpanel"
+        :id="panelDomId('defects')"
+        class="tabpanel tor-ring-inset"
         role="tabpanel"
+        tabindex="0"
+        :aria-labelledby="tabDomId('defects')"
         data-testid="detail-panel-defects"
       >
         <ResultDefectsTab
@@ -2260,151 +2130,164 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
 
       <!-- HISTORY: the case's attempts across testruns (OURS) -->
       <div
-        v-if="tabVisited.has('history')"
         v-show="activeTab === 'history'"
-        class="tabpanel"
+        :id="panelDomId('history')"
+        class="tabpanel tor-ring-inset"
         role="tabpanel"
+        tabindex="0"
+        :aria-labelledby="tabDomId('history')"
         data-testid="detail-panel-history"
       >
-        <div
-          class="chipbar"
-          aria-label="History filters"
-        >
-          <span class="chipbar-label">status:</span>
-          <button
-            v-for="s in STATUS_CHIPS"
-            :key="s"
-            class="fchip"
-            type="button"
-            :class="{ active: historyStatusFilter.has(s), [s]: true }"
-            :aria-pressed="historyStatusFilter.has(s)"
-            :data-testid="`history-chip-${s}`"
-            @click="toggleStatusChip(s)"
-          >
-            {{ s }}
-          </button>
-          <span
-            class="chipbar-sep"
-            aria-hidden="true"
+        <template v-if="tabVisited.has('history')">
+          <!-- the last-10 history strip (add-analytics-foundations §4),
+             fetch mode, the viewed run's cell marked: how earlier runs
+             went, so it stands here and not above this run's verdict -->
+          <LastRunsStrip
+            class="history-lastruns"
+            :project="project"
+            :case-id="doc.testorama?.caseId ?? result.caseId"
+            :current-run-id="testrunId"
+            data-testid="report-lastruns"
           />
-          <!-- report-v3 item 5: the client-side token filter over the
+          <div
+            class="chipbar"
+            aria-label="History filters"
+          >
+            <span class="chipbar-label">status:</span>
+            <button
+              v-for="s in STATUS_CHIPS"
+              :key="s"
+              class="fchip"
+              type="button"
+              :class="{ active: historyStatusFilter.has(s), [s]: true }"
+              :aria-pressed="historyStatusFilter.has(s)"
+              :data-testid="`history-chip-${s}`"
+              @click="toggleStatusChip(s)"
+            >
+              {{ s }}
+            </button>
+            <span
+              class="chipbar-sep"
+              aria-hidden="true"
+            />
+            <!-- report-v3 item 5: the client-side token filter over the
                LOADED attempts (same grammar as the filter bar; ANDs with
                the status chips above). fix-filter-unification: the ONE
                component's text-mode shell carries it. -->
-          <TorFilter
-            class="hfilter-torf"
-            mode="text"
-            testid="history-filter"
-            label="Filter the loaded attempts"
-            placeholder="filter: platform==Elara"
-            :filter="historyText"
-            @update:filter="historyText = $event"
-          />
-          <button
-            v-if="historyQuick"
-            class="hclear"
-            type="button"
-            data-testid="history-filter-clear-all"
-            @click="clearClientFilter"
+            <TorFilter
+              class="hfilter-torf"
+              mode="text"
+              testid="history-filter"
+              label="Filter the loaded attempts"
+              placeholder="filter: platform==Elara"
+              :filter="historyText"
+              @update:filter="historyText = $event"
+            />
+            <button
+              v-if="historyQuick"
+              class="hclear"
+              type="button"
+              data-testid="history-filter-clear-all"
+              @click="clearClientFilter"
+            >
+              clear
+            </button>
+            <HistoryKeyPicker
+              :rows="historyRows"
+              :project="project"
+            />
+          </div>
+          <p
+            v-if="historyHints.length"
+            class="chipbar-note hints"
+            data-testid="history-filter-hints"
           >
-            clear
-          </button>
-          <HistoryKeyPicker
-            :rows="historyRows"
-            :project="project"
-          />
-        </div>
-        <p
-          v-if="historyHints.length"
-          class="chipbar-note hints"
-          data-testid="history-filter-hints"
-        >
-          {{ historyHints.join(' · ') }}
-        </p>
-        <p
-          v-else-if="(historyQuick || historyText) && historyRows.length"
-          class="chipbar-note"
-          data-testid="history-filter-count"
-        >
-          {{ visibleHistory.length }} of {{ historyRunRows.length }} runs
-        </p>
-        <p
-          v-if="historyLoading"
-          class="empty-note"
-          aria-busy="true"
-        >
-          loading history…
-        </p>
-        <p
-          v-else-if="historyError"
-          class="empty-note"
-          role="alert"
-        >
-          History failed to load: {{ historyError }}
-        </p>
-        <ul
-          v-else-if="historyRows.length && visibleHistory.length"
-          class="rows"
-          data-testid="composed-history"
-        >
-          <!-- fix-history-matrix: ONE row per testrun (the latest
+            {{ historyHints.join(' · ') }}
+          </p>
+          <p
+            v-else-if="(historyQuick || historyText) && historyRows.length"
+            class="chipbar-note"
+            data-testid="history-filter-count"
+          >
+            {{ visibleHistory.length }} of {{ historyRunRows.length }} runs
+          </p>
+          <p
+            v-if="historyLoading"
+            class="empty-note"
+            aria-busy="true"
+          >
+            loading history…
+          </p>
+          <p
+            v-else-if="historyError"
+            class="empty-note"
+            role="alert"
+          >
+            History failed to load: {{ historyError }}
+          </p>
+          <ul
+            v-else-if="historyRows.length && visibleHistory.length"
+            class="rows"
+            data-testid="composed-history"
+          >
+            <!-- fix-history-matrix: ONE row per testrun (the latest
                attempt), the earlier attempts expanding IN PLACE behind
                the count marker (owner refinement — collapsed by
                default; per-attempt detail stays in the Retries tab) -->
-          <template
-            v-for="run in visibleHistory"
-            :key="run.runId || run.latest.id"
-          >
-            <li
-              class="row"
-              :class="{ current: run.isThisRun, 'tor-row-on': run.isThisRun }"
-              :data-testid="`history-run-${run.runId || run.latest.id}`"
+            <template
+              v-for="run in visibleHistory"
+              :key="run.runId || run.latest.id"
             >
-              <!-- M6 (the compare affordance): the FIRST cell is the ONE
+              <li
+                class="row"
+                :class="{ current: run.isThisRun, 'tor-row-on': run.isThisRun }"
+                :data-testid="`history-run-${run.runId || run.latest.id}`"
+              >
+                <!-- M6 (the compare affordance): the FIRST cell is the ONE
                    icon button — a real router-link (middle-click = new
                    tab), the git-compare glyph, 24px. THIS RUN's entry
                    carries the Base glyph in that slot (it is what every
                    other row compares against); the trailing 'vs' text is
                    gone. -->
-              <CompareButton
-                v-if="!run.isThisRun"
-                :to="{
-                  name: 'compare-mode',
-                  params: { ...projectParams(project), mode: 'history' },
-                  query: { run: testrunId, result: result.id, ...compareFlags() },
-                  hash: `#${encodeURIComponent(run.latest.id)}`,
-                }"
-                label="Compare with this result"
-                :data-testid="`history-compare-${run.latest.id}`"
-              />
-              <CompareButton
-                v-else
-                base
-                :data-testid="`history-compare-base-${run.latest.id}`"
-              />
-              <span
-                class="row-icon"
-                :title="run.latest.status"
-                :aria-label="run.latest.status"
-              >
-                <PreactIsland
-                  :comp="TreeItemIcon"
-                  :island-props="{ status: run.latest.status }"
+                <CompareButton
+                  v-if="!run.isThisRun"
+                  :to="{
+                    name: 'compare-mode',
+                    params: { ...projectParams(project), mode: 'history' },
+                    query: { run: testrunId, result: result.id, ...compareFlags() },
+                    hash: `#${encodeURIComponent(run.latest.id)}`,
+                  }"
+                  label="Compare with this result"
+                  :data-testid="`history-compare-${run.latest.id}`"
                 />
-              </span>
-              <span class="row-main">
-                <router-link
-                  v-if="run.runId && !run.isThisRun"
-                  class="row-link tor-mono"
-                  :to="{ path: reportRoutePath(project, run.runId, projectParams(project).spaceId), hash: '#' + encodeURIComponent(run.latest.id), query: { ...route.query } }"
-                  :title="`Open this exact test in ${run.latest.testrun?.title || run.latest.testrun?.externalRef || run.runId}`"
-                >{{ run.latest.testrun?.title || run.latest.testrun?.externalRef || shortId('run', run.runId) }}</router-link>
-                <span
+                <CompareButton
                   v-else
-                  class="row-link current-run"
-                >this testrun</span>
-              </span>
-              <!-- THE DEFECT BADGES (fix-defect-surfaces-2 B, carried to
+                  base
+                  :data-testid="`history-compare-base-${run.latest.id}`"
+                />
+                <span
+                  class="row-icon"
+                  :title="run.latest.status"
+                  :aria-label="run.latest.status"
+                >
+                  <PreactIsland
+                    :comp="TreeItemIcon"
+                    :island-props="{ status: run.latest.status }"
+                  />
+                </span>
+                <span class="row-main">
+                  <router-link
+                    v-if="run.runId && !run.isThisRun"
+                    class="row-link tor-mono"
+                    :to="{ path: reportRoutePath(project, run.runId, projectParams(project).spaceId), hash: '#' + encodeURIComponent(run.latest.id), query: sameTestQuery() }"
+                    :title="`Open this exact test in ${run.latest.testrun?.title || run.latest.testrun?.externalRef || run.runId}`"
+                  >{{ run.latest.testrun?.title || run.latest.testrun?.externalRef || shortId('run', run.runId) }}</router-link>
+                  <span
+                    v-else
+                    class="row-link current-run"
+                  >this testrun</span>
+                </span>
+                <!-- THE DEFECT BADGES (fix-defect-surfaces-2 B, carried to
                    the design system by S3): one per defect the run
                    carried — the state-toned bug glyph + DFC-<last 7>
                    (AGENTS.md rule 9), the full id in the title; hover
@@ -2413,149 +2296,150 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                    entity-id-defect-* on the trigger, entity-card* on
                    the card). Three fit; the overflow scopes the
                    registry to this case. -->
-              <span
-                v-if="runDefectPairs(run).length"
-                class="row-defects"
-                data-testid="history-run-defects"
-              >
-                <TorEntityId
-                  v-for="d in runDefectPairs(run).slice(0, RUN_BADGE_CAP)"
-                  :id="d.id"
-                  :key="d.id"
-                  kind="defect"
-                  :state="d.state"
-                  action="card"
-                  variant="chip"
-                  glyph
-                  :project="project"
-                />
-                <router-link
-                  v-if="runDefectPairs(run).length > RUN_BADGE_CAP"
-                  class="row-defects-more tor-nums"
-                  :to="{ name: 'defects', params: projectParams(project), query: { filter: `testcase==${run.latest.caseId}` } }"
-                  :title="`${runDefectPairs(run).length - RUN_BADGE_CAP} more: ${runDefectPairs(run).slice(RUN_BADGE_CAP).map((d) => `${d.id} (${d.state})`).join(', ')}. Open the case's defects in the registry`"
-                  :data-testid="`history-run-defects-more-${run.runId || run.latest.id}`"
-                >+{{ runDefectPairs(run).length - RUN_BADGE_CAP }}</router-link>
-              </span>
-              <!-- the collapse/expand affordance (owner refinement): the
+                <span
+                  v-if="runDefectPairs(run).length"
+                  class="row-defects"
+                  data-testid="history-run-defects"
+                >
+                  <TorEntityId
+                    v-for="d in runDefectPairs(run).slice(0, RUN_BADGE_CAP)"
+                    :id="d.id"
+                    :key="d.id"
+                    kind="defect"
+                    :state="d.state"
+                    action="card"
+                    variant="chip"
+                    glyph
+                    :project="project"
+                  />
+                  <router-link
+                    v-if="runDefectPairs(run).length > RUN_BADGE_CAP"
+                    class="row-defects-more tor-nums"
+                    :to="{ name: 'defects', params: projectParams(project), query: { filter: `testcase==${run.latest.caseId}` } }"
+                    :title="`${runDefectPairs(run).length - RUN_BADGE_CAP} more: ${runDefectPairs(run).slice(RUN_BADGE_CAP).map((d) => `${d.id} (${d.state})`).join(', ')}. Open the case's defects in the registry`"
+                    :data-testid="`history-run-defects-more-${run.runId || run.latest.id}`"
+                  >+{{ runDefectPairs(run).length - RUN_BADGE_CAP }}</router-link>
+                </span>
+                <!-- the collapse/expand affordance (owner refinement): the
                    attempt-count marker IS the toggle — ×N with the
                    chevron, aria-expanded carrying the state -->
-              <button
-                v-if="run.attempts.length > 1"
-                class="row-toggle"
-                type="button"
-                :aria-expanded="runExpanded(run)"
-                :aria-label="runExpanded(run) ? `Hide this testrun's ${run.attempts.length - 1} earlier attempts` : `Show this testrun's ${run.attempts.length - 1} earlier attempts (the latest is shown)`"
-                :title="runExpanded(run) ? `Hide this testrun's ${run.attempts.length - 1} earlier attempts` : `Show this testrun's ${run.attempts.length - 1} earlier attempts (the latest is shown)`"
-                :data-testid="`history-run-toggle-${run.runId || run.latest.id}`"
-                @click="toggleRunAttempts(run)"
-              >
-                <span
-                  class="row-toggle-caret"
-                  :class="{ open: runExpanded(run) }"
-                  aria-hidden="true"
+                <button
+                  v-if="run.attempts.length > 1"
+                  class="row-toggle"
+                  type="button"
+                  :aria-expanded="runExpanded(run)"
+                  :aria-label="runExpanded(run) ? `Hide this testrun's ${run.attempts.length - 1} earlier attempts` : `Show this testrun's ${run.attempts.length - 1} earlier attempts (the latest is shown)`"
+                  :title="runExpanded(run) ? `Hide this testrun's ${run.attempts.length - 1} earlier attempts` : `Show this testrun's ${run.attempts.length - 1} earlier attempts (the latest is shown)`"
+                  :data-testid="`history-run-toggle-${run.runId || run.latest.id}`"
+                  @click="toggleRunAttempts(run)"
                 >
-                  <TorIcon
-                    name="chevron-down"
-                    :size="12"
-                  />
-                </span>
-                <span class="tor-nums">×{{ run.attempts.length }}</span>
-              </button>
-              <!-- item 5: DATES not "n times ago" — absolute, the relative
+                  <span
+                    class="row-toggle-caret"
+                    :class="{ open: runExpanded(run) }"
+                    aria-hidden="true"
+                  >
+                    <TorIcon
+                      name="chevron-down"
+                      :size="12"
+                    />
+                  </span>
+                  <span class="tor-nums">×{{ run.attempts.length }}</span>
+                </button>
+                <!-- item 5: DATES not "n times ago" — absolute, the relative
                    age as the tooltip -->
-              <span
-                class="row-meta tor-nums"
-                :title="relTime(run.latest.createdAt)"
-                data-testid="history-row-date"
-              >{{ humanDuration(run.latest.duration) }} · {{ absTime(run.latest.createdAt) }}</span>
-              <!-- the chosen subset renders per run (the latest attempt's
+                <span
+                  class="row-meta tor-nums"
+                  :title="relTime(run.latest.createdAt)"
+                  data-testid="history-row-date"
+                >{{ humanDuration(run.latest.duration) }} · {{ absTime(run.latest.createdAt) }}</span>
+                <!-- the chosen subset renders per run (the latest attempt's
                    values): LABELS as quick filter chips (click
                    platform=Elara → only Elara), run properties as quiet
                    chips -->
-              <span class="row-dims">
-                <template
-                  v-for="d in historyDims(run.latest)"
-                  :key="`${d.lane}:${d.key}=${d.value}`"
-                >
-                  <button
-                    v-if="d.lane === 'label'"
-                    class="dimchip quick"
-                    type="button"
-                    :class="{ active: historyQuick === `label.${d.key}==${d.value}` }"
-                    :aria-pressed="historyQuick === `label.${d.key}==${d.value}`"
-                    :title="`Filter to ${d.key}: ${d.value}`"
-                    :data-testid="`history-dim-${d.key}`"
-                    @click="toggleQuickChip(d.key, d.value)"
-                  >({{ d.key }}|{{ d.value }})</button>
-                  <span
-                    v-else
-                    class="dimchip prop"
-                    :title="`run property ${d.key}`"
-                    :data-testid="`history-prop-${d.key}`"
-                  >{{ d.key }}={{ d.value }}</span>
-                </template>
-              </span>
-            </li>
-            <!-- the run's EARLIER attempts (only while expanded): quiet
+                <span class="row-dims">
+                  <template
+                    v-for="d in historyDims(run.latest)"
+                    :key="`${d.lane}:${d.key}=${d.value}`"
+                  >
+                    <button
+                      v-if="d.lane === 'label'"
+                      class="dimchip quick"
+                      type="button"
+                      :class="{ active: historyQuick === `label.${d.key}==${d.value}` }"
+                      :aria-pressed="historyQuick === `label.${d.key}==${d.value}`"
+                      :title="`Filter to ${d.key}: ${d.value}`"
+                      :data-testid="`history-dim-${d.key}`"
+                      @click="toggleQuickChip(d.key, d.value)"
+                    >({{ d.key }}|{{ d.value }})</button>
+                    <span
+                      v-else
+                      class="dimchip prop"
+                      :title="`run property ${d.key}`"
+                      :data-testid="`history-prop-${d.key}`"
+                    >{{ d.key }}={{ d.value }}</span>
+                  </template>
+                </span>
+              </li>
+              <!-- the run's EARLIER attempts (only while expanded): quiet
                  sub-rows — status icon, the attempt's ordinal, duration +
                  date; prior-run attempts deep-link their exact result -->
-            <li
-              v-for="(h, hi) in runExpanded(run) ? run.attempts.slice(1) : []"
-              :key="h.id"
-              class="row sub"
-              :data-testid="`history-attempt-${h.id}`"
-            >
-              <span
-                class="row-icon"
-                :title="h.status"
-                :aria-label="h.status"
+              <li
+                v-for="(h, hi) in runExpanded(run) ? run.attempts.slice(1) : []"
+                :key="h.id"
+                class="row sub"
+                :data-testid="`history-attempt-${h.id}`"
               >
-                <PreactIsland
-                  :comp="TreeItemIcon"
-                  :island-props="{ status: h.status }"
-                />
-              </span>
-              <span class="row-main">
-                <router-link
-                  v-if="run.runId && h.id !== result.id"
-                  class="row-link tor-mono"
-                  :to="{ path: reportRoutePath(project, run.runId, projectParams(project).spaceId), hash: '#' + encodeURIComponent(h.id), query: { ...route.query } }"
-                  title="Open this exact attempt"
-                >attempt {{ attemptOrdinal(run, hi + 1) }}</router-link>
                 <span
-                  v-else
-                  class="row-link current-run"
-                  title="This attempt is open"
-                >attempt {{ attemptOrdinal(run, hi + 1) }} · viewing</span>
-              </span>
-              <span
-                class="row-meta tor-nums"
-                :title="relTime(h.createdAt)"
-              >{{ humanDuration(h.duration) }} · {{ absTime(h.createdAt) }}</span>
-            </li>
-          </template>
-        </ul>
-        <p
-          v-else-if="historyRows.length"
-          class="empty-note"
-        >
-          No attempts match the current filter.
-          <button
-            class="state-btn"
-            type="button"
-            data-testid="history-filter-clear-empty"
-            @click="clearClientFilter"
+                  class="row-icon"
+                  :title="h.status"
+                  :aria-label="h.status"
+                >
+                  <PreactIsland
+                    :comp="TreeItemIcon"
+                    :island-props="{ status: h.status }"
+                  />
+                </span>
+                <span class="row-main">
+                  <router-link
+                    v-if="run.runId && h.id !== result.id"
+                    class="row-link tor-mono"
+                    :to="{ path: reportRoutePath(project, run.runId, projectParams(project).spaceId), hash: '#' + encodeURIComponent(h.id), query: sameTestQuery() }"
+                    title="Open this exact attempt"
+                  >attempt {{ attemptOrdinal(run, hi + 1) }}</router-link>
+                  <span
+                    v-else
+                    class="row-link current-run"
+                    title="This attempt is open"
+                  >attempt {{ attemptOrdinal(run, hi + 1) }} · viewing</span>
+                </span>
+                <span
+                  class="row-meta tor-nums"
+                  :title="relTime(h.createdAt)"
+                >{{ humanDuration(h.duration) }} · {{ absTime(h.createdAt) }}</span>
+              </li>
+            </template>
+          </ul>
+          <p
+            v-else-if="historyRows.length"
+            class="empty-note"
           >
-            Clear filter
-          </button>
-        </p>
-        <p
-          v-else
-          class="empty-note"
-        >
-          No prior history for this case.
-        </p>
+            No attempts match the current filter.
+            <button
+              class="state-btn"
+              type="button"
+              data-testid="history-filter-clear-empty"
+              @click="clearClientFilter"
+            >
+              Clear filter
+            </button>
+          </p>
+          <p
+            v-else
+            class="empty-note"
+          >
+            No prior history for this case.
+          </p>
+        </template>
       </div>
 
       <!-- MATRIX: same-testrun parameter siblings (add-result-compare's
@@ -2565,177 +2449,193 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
            row IS its parameter values + the chosen label columns (the
            same picker pattern the history tab has). -->
       <div
-        v-if="tabVisited.has('matrix')"
         v-show="activeTab === 'matrix'"
-        class="tabpanel"
+        :id="panelDomId('matrix')"
+        class="tabpanel tor-ring-inset"
         role="tabpanel"
+        tabindex="0"
+        :aria-labelledby="tabDomId('matrix')"
         data-testid="detail-panel-matrix"
       >
-        <div
-          class="chipbar"
-          aria-label="Matrix columns"
-        >
-          <HistoryKeyPicker
-            :rows="matrixPickerRows"
-            :project="project"
-          />
-        </div>
-        <p
-          v-if="matrixLoading"
-          class="empty-note"
-          aria-busy="true"
-        >
-          Loading parameter siblings…
-        </p>
-        <p
-          v-else-if="matrixError"
-          class="empty-note"
-          role="alert"
-        >
-          {{ matrixError }}
-        </p>
-        <!-- S5 (fix-compare-unified): the tab renders the SAME
+        <template v-if="tabVisited.has('matrix')">
+          <div
+            class="chipbar"
+            aria-label="Matrix columns"
+          >
+            <HistoryKeyPicker
+              :rows="matrixPickerRows"
+              :project="project"
+            />
+          </div>
+          <p
+            v-if="matrixLoading"
+            class="empty-note"
+            aria-busy="true"
+          >
+            Loading parameter siblings…
+          </p>
+          <p
+            v-else-if="matrixError"
+            class="empty-note"
+            role="alert"
+          >
+            {{ matrixError }}
+          </p>
+          <!-- S5 (fix-compare-unified): the tab renders the SAME
              ParamVariantTable the shell's matrix mode renders — the
              current variant INCLUDED and marked base, the varying
              params as columns, the constants under the Shared caption.
              One component, two mounts: they cannot drift. -->
-        <ParamVariantTable
-          v-else-if="matrixRows.length"
-          class="matrix-table"
-          data-testid="composed-matrix"
-          :variants="matrixVariants"
-          :base-rid="result.id"
-          base-label="current"
-          :labels-of="(rid: string) => matrixDims(matrixRows.find((m) => m.id === rid) ?? ({ id: rid } as ResultItem))"
-        >
-          <template #lead="{ variant }">
-            <CompareButton
-              v-if="variant.rid !== result.id"
-              :to="{
-                name: 'compare-mode',
-                params: { ...projectParams(project), mode: 'matrix' },
-                query: { run: testrunId, result: result.id, ...compareFlags() },
-                hash: `#${encodeURIComponent(variant.rid)}`,
-              }"
-              label="Compare with this variant"
-              :data-testid="`matrix-compare-${variant.rid}`"
-            />
-          </template>
-        </ParamVariantTable>
-        <p
-          v-else
-          class="empty-note"
-        >
-          No other parameter combinations of this test in this testrun.
-        </p>
+          <ParamVariantTable
+            v-else-if="matrixRows.length"
+            class="matrix-table"
+            data-testid="composed-matrix"
+            :variants="matrixVariants"
+            :base-rid="result.id"
+            base-label="current"
+            :labels-of="(rid: string) => matrixDims(matrixRows.find((m) => m.id === rid) ?? ({ id: rid } as ResultItem))"
+          >
+            <template #lead="{ variant }">
+              <CompareButton
+                v-if="variant.rid !== result.id"
+                :to="{
+                  name: 'compare-mode',
+                  params: { ...projectParams(project), mode: 'matrix' },
+                  query: { run: testrunId, result: result.id, ...compareFlags() },
+                  hash: `#${encodeURIComponent(variant.rid)}`,
+                }"
+                label="Compare with this variant"
+                :data-testid="`matrix-compare-${variant.rid}`"
+              />
+            </template>
+          </ParamVariantTable>
+          <p
+            v-else
+            class="empty-note"
+          >
+            No other parameter combinations of this test in this testrun.
+          </p>
+        </template>
       </div>
 
       <!-- RETRIES: the same-testrun attempt chain -->
       <div
-        v-if="tabVisited.has('retries')"
         v-show="activeTab === 'retries'"
-        class="tabpanel"
+        :id="panelDomId('retries')"
+        class="tabpanel tor-ring-inset"
         role="tabpanel"
+        tabindex="0"
+        :aria-labelledby="tabDomId('retries')"
         data-testid="detail-panel-retries"
       >
-        <ul
-          v-if="doc.retries.length"
-          class="rows"
-          data-testid="composed-retries"
-        >
-          <li
-            v-for="r in doc.retries"
-            :key="r.id"
-            class="row"
+        <template v-if="tabVisited.has('retries')">
+          <ul
+            v-if="doc.retries.length"
+            class="rows"
+            data-testid="composed-retries"
           >
-            <span
-              class="row-icon"
-              :title="r.status"
-              :aria-label="r.status"
+            <li
+              v-for="r in doc.retries"
+              :key="r.id"
+              class="row"
             >
-              <PreactIsland
-                :comp="TreeItemIcon"
-                :island-props="{ status: r.status }"
-              />
-            </span>
-            <span class="row-main">{{ r.name || 'attempt' }}</span>
-            <span class="row-meta tor-nums">{{ humanDuration(r.duration) }} · {{ relTime(r.start) }}</span>
-          </li>
-        </ul>
-        <p
-          v-else
-          class="empty-note"
-        >
-          No retried attempts for this test.
-        </p>
+              <span
+                class="row-icon"
+                :title="r.status"
+                :aria-label="r.status"
+              >
+                <PreactIsland
+                  :comp="TreeItemIcon"
+                  :island-props="{ status: r.status }"
+                />
+              </span>
+              <span class="row-main">{{ r.name || 'attempt' }}</span>
+              <span class="row-meta tor-nums">{{ humanDuration(r.duration) }} · {{ relTime(r.start) }}</span>
+            </li>
+          </ul>
+          <p
+            v-else
+            class="empty-note"
+          >
+            No retried attempts for this test.
+          </p>
+        </template>
       </div>
 
       <!-- METRICS: full plots per metric ref -->
       <div
-        v-if="tabVisited.has('metrics')"
         v-show="activeTab === 'metrics'"
-        class="tabpanel"
+        :id="panelDomId('metrics')"
+        class="tabpanel tor-ring-inset"
         role="tabpanel"
+        tabindex="0"
+        :aria-labelledby="tabDomId('metrics')"
         data-testid="detail-panel-metrics"
       >
-        <template v-if="metricHistory.length">
-          <section
-            v-for="mh in metricHistory"
-            :key="mh.ref.name"
-            class="sec"
-            :aria-label="`Metric ${mh.ref.name}`"
+        <template v-if="tabVisited.has('metrics')">
+          <template v-if="metricHistory.length">
+            <section
+              v-for="mh in metricHistory"
+              :key="mh.ref.name"
+              class="sec"
+              :aria-label="`Metric ${mh.ref.name}`"
+            >
+              <h3 class="sec-title tor-mono">
+                {{ mh.ref.name }}<template v-if="mh.ref.unit">
+                  ({{ mh.ref.unit }})
+                </template>
+              </h3>
+              <MetricPlot
+                :option="plotOption(mh)"
+                height="220px"
+              />
+            </section>
+            <router-link
+              class="metrics-open"
+              :to="{ name: 'case-metrics', params: { ...projectParams(project), caseId: doc.testorama?.caseId ?? result.caseId } }"
+            >View full series →</router-link>
+          </template>
+          <p
+            v-else
+            class="empty-note"
           >
-            <h3 class="sec-title tor-mono">
-              {{ mh.ref.name }}<template v-if="mh.ref.unit">
-                ({{ mh.ref.unit }})
-              </template>
-            </h3>
-            <MetricPlot
-              :option="plotOption(mh)"
-              height="220px"
-            />
-          </section>
-          <router-link
-            class="metrics-open"
-            :to="{ name: 'case-metrics', params: { ...projectParams(project), caseId: doc.testorama?.caseId ?? result.caseId } }"
-          >View full series →</router-link>
+            No metric series for this case.
+          </p>
         </template>
-        <p
-          v-else
-          class="empty-note"
-        >
-          No metric series for this case.
-        </p>
       </div>
 
       <!-- ATTACHMENTS: every attachment of the result, one list -->
       <div
-        v-if="tabVisited.has('attachments')"
         v-show="activeTab === 'attachments'"
-        class="tabpanel"
+        :id="panelDomId('attachments')"
+        class="tabpanel tor-ring-inset"
         role="tabpanel"
+        tabindex="0"
+        :aria-labelledby="tabDomId('attachments')"
         data-testid="detail-panel-attachments"
       >
-        <div
-          v-if="allAttachments.length"
-          class="atts"
-          data-testid="composed-attachments"
-        >
-          <AttachmentChip
-            v-for="(a, i) in allAttachments"
-            :key="a.link.id"
-            :testrun-id="testrunId"
-            :result-id="result.id"
-            :link="a.link"
-            :index="i + 1"
-          />
-        </div>
-        <p
-          v-else
-          class="empty-note"
-        >
-          No attachments on this result.
-        </p>
+        <template v-if="tabVisited.has('attachments')">
+          <div
+            v-if="allAttachments.length"
+            class="atts"
+            data-testid="composed-attachments"
+          >
+            <AttachmentChip
+              v-for="(a, i) in allAttachments"
+              :key="a.link.id"
+              :testrun-id="testrunId"
+              :result-id="result.id"
+              :link="a.link"
+              :index="i + 1"
+            />
+          </div>
+          <p
+            v-else
+            class="empty-note"
+          >
+            No attachments on this result.
+          </p>
+        </template>
       </div>
     </template>
   </div>
@@ -2972,23 +2872,6 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   flex: 0 1 auto;
   overflow: hidden;
 }
-/* the unified header chip: severity AND tags share the shape */
-.hdr-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 8px;
-  border-radius: var(--tor-radius-control);
-  border: 1px solid var(--color-border-default);
-  background: var(--color-control-bg);
-  color: var(--color-text-secondary);
-  font-size: var(--tor-text-2xs);
-  line-height: 18px;
-  white-space: nowrap;
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 /* ITEM 8 (awesome mirror): severity is a plain icon+text row — the
  * chip skin is gone. Only the ICON carries color, per severity, via
  * INTENT tokens (their severity-* classes: blocker=danger-text,
@@ -3027,52 +2910,6 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   font-weight: 600;
   color: var(--color-text-secondary);
 }
-/* tags below the title (work order A) */
-.tags-below {
-  display: flex;
-  flex-wrap: wrap;
-  /* ITEM 8: tags rendered too close together (user's pass) — 4px read
-   * as one blob; 8px separates chips while keeping the group compact */
-  gap: 8px;
-  padding: 0 24px;
-  min-height: 22px;
-}
-/* (fix-phone-tier-report-and-picker-defects, item 7: this base rule stood
- * AFTER the file's closing style tag since 9628e6c6, where the SFC
- * compiler drops top-level text in silence — it never reached the built
- * CSS; moved inside the block ahead of the phone tier's own .tags-below
- * padding rule, which must win the cascade at ≤640; the values as written.
- * Law L39. Never spell the closing style tag inside a style comment: the
- * tokenizer ends the block there.) */
-.tag-chip {
-  background: var(--color-accent-bg-subtle);
-  border-color: var(--color-accent-border);
-  color: var(--color-intent-primary-text);
-}
-/* ITEM 11: tag chips are BUTTONS now (they open the action popup) —
- * button-reset + pointer + focus ring; the anchor span positions the
- * popup under its own chip */
-.tag-anchor {
-  position: relative;
-  display: inline-flex;
-  min-width: 0;
-}
-button.tag-chip {
-  font: inherit;
-  font-size: var(--tor-text-2xs);
-  cursor: pointer;
-}
-button.tag-chip:hover {
-  border-color: var(--color-accent-border, var(--color-border-strong));
-  filter: brightness(0.97);
-}
-.tag-chip.more-chip {
-  background: var(--color-control-bg);
-  border-color: var(--color-border-default);
-  color: var(--color-text-secondary);
-  cursor: default;
-}
-
 .info-duration {
   color: var(--color-text-secondary);
   font-weight: 600;
@@ -3191,6 +3028,33 @@ button.tag-chip:hover {
 
 /* [V3-0] the .tabs/.tab/.tabpanel family moved VERBATIM into
  * ../../styles/detail-chrome.css (the shared detail chrome). */
+/* the last-runs strip at History's top, a soft rule under it. It reads
+ * on the tab's first visit, so its loaded height is held from the start:
+ * the rows below never jump when it lands */
+.history-lastruns {
+  min-height: 101px;
+  padding-bottom: var(--tor-space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+@media (max-width: 640px) {
+  .history-lastruns {
+    min-height: 108px;
+  }
+}
+/* the shared strip in the detail: it bleeds to the pane's edges, its
+ * first label stands on the panels' own inset. Two classes, so the
+ * strip's own rule never wins by load order */
+.rp-pane-tabs.detail-strip {
+  margin: 0 -24px;
+  padding: 0 16px;
+  background: transparent;
+}
+@media (max-width: 640px) {
+  .rp-pane-tabs.detail-strip {
+    margin: 0 -12px;
+    padding: 0 6px;
+  }
+}
 
 /* sections */
 .sec {
@@ -3241,12 +3105,6 @@ button.tag-chip:hover {
   color: var(--color-text-secondary);
   font-size: var(--tor-text-sm);
 }
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 /* the top error block (user round 7 redesign): ONE background — the
  * status tint; message and trace render FLAT on it (Awesome's TrError
  * has no inner boxes), compact paddings, the trace separated by its
@@ -3349,27 +3207,6 @@ button.tag-chip:hover {
 .err-trace-actions :deep(.preact-island) {
   display: inline-flex;
 }
-.link-chip {
-  padding: 2px 8px;
-  border: 1px solid var(--tor-chip-border);
-  border-radius: var(--tor-radius-control);
-  background: var(--tor-chip-bg);
-  color: var(--color-link-text);
-  font-size: var(--tor-text-xs);
-  text-decoration: none;
-  max-width: 280px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.link-chip:hover {
-  color: var(--color-link-text-hover);
-}
-.link-chip.inert {
-  color: var(--color-text-muted);
-  cursor: default;
-}
-
 /* the stage-group section headers (TrSetup/TrTeardown dropdown parity) */
 .steps-sec {
   gap: 4px;
@@ -3917,9 +3754,6 @@ button.dimchip.quick.active {
    * 20px top drops, every section keeps its hairlines */
   .info {
     padding: 12px 12px 0;
-  }
-  .tags-below {
-    padding: 0 12px;
   }
   .chipbar {
     gap: 4px;

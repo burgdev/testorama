@@ -49,7 +49,14 @@ const LEDGER: Record<string, [number, number]> = {
   'src/views/TestRunCompareView.vue': [1, 0],
   'src/views/CompareResultsView.vue': [1, 0],
   'src/components/report/CompareSection.vue': [5, 9], // +1: the compact stack's BASE/CURRENT row labels (fix-b1b-musts B1B-02, tertiary side markers)
-  'src/components/report/ComposedResultDetail.vue': [2, 3], // +1 content (fix-defect-surfaces-2 B): the history row's +N defect overflow chip (a count the reader acts on)
+  // +1 content (fix-defect-surfaces-2 B): the history row's +N defect
+  // overflow chip (a count the reader acts on); −2 aux
+  // (improve-test-view-results-first): the header chip and tag chip
+  // rules left with the tags
+  'src/components/report/ComposedResultDetail.vue': [0, 3],
+  // improve-test-view-results-first: the tag chips on the Metadata tab,
+  // auxiliary as they were under the title
+  'src/components/report/ResultMetadata.vue': [1, 0],
   'src/components/report/compare/AttachmentPairView.vue': [2, 3],
   'src/components/report/RunGlobalsFold.vue': [2, 2],
   // fix-mobile-report: +1 aux — the compact tier's duration column

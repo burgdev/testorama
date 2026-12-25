@@ -428,7 +428,8 @@ describe('the deep-link law (B1A-02): a URL selecting one test opens it at EVERY
     const dialog = sheet()
     const tabs = dialog?.querySelectorAll('[data-testid^="detail-tab-"]') ?? []
     const ids = Array.from(tabs).map((t) => t.getAttribute('data-testid'))
-    expect(ids).toContain('detail-tab-summary')
+    expect(ids).toContain('detail-tab-results')
+    expect(ids).toContain('detail-tab-metadata')
     expect(ids).toContain('detail-tab-history')
     expect(ids).toContain('detail-tab-retries')
     w.unmount()

@@ -792,8 +792,12 @@ function writeReportHash(hash: string, mode: 'push' | 'replace') {
   // the `?fs=` rung DROPS on every hash write (the rung law carried
   // over from fix-attachment-back): selection/tab/summary interactions
   // happen with the fullscreens closed — a stale artifact flag never
-  // rides a fresh selection entry
-  const to = { hash, query: { ...route.query, fs: undefined } }
+  // rides a fresh selection entry. The open TAB belongs to its test
+  // too (`?tab=`, improve-test-view-results-first): a write that selects
+  // another test, or dismisses the one shown, drops it; the session
+  // flags and a write about the same test keep it
+  const otherTest = parseReportHash(hash, PANE_TAB_KEYS).rid !== parsedHash.value.rid
+  const to = { hash, query: { ...route.query, fs: undefined, ...(otherTest ? { tab: undefined } : {}) } }
   return mode === 'push' ? router.push(to) : router.replace(to)
 }
 
@@ -3198,7 +3202,8 @@ function switchRun(r: SwitchRun) {
   void router.push({
     name: 'testrun-report',
     params: { ...projectParams(project.value), testrunId: r.id },
-    query: { ...route.query },
+    // another run without a test: what belonged to the test stays behind
+    query: { ...route.query, tab: undefined, fs: undefined },
   })
 }
 
@@ -5903,6 +5908,7 @@ const durationText = computed(() => {
       <div class="rp-fullsize-body">
         <ComposedResultDetail
           v-if="selected"
+          :key="selected.id"
           :project="project"
           :testrun-id="testrunId"
           :result="selected"
@@ -5972,7 +5978,7 @@ const durationText = computed(() => {
  * visuals live in --tor-split-* tokens + the component — nothing
  * hand-rolled here anymore */
 
-/* [R3] the .rp-overview / .rp-detail / .rp-detail-body / .rp-lastruns /
+/* [R3] the .rp-overview / .rp-detail / .rp-detail-body /
  * .rp-detail-state / .rp-detail-card / .rp-card-title rules moved
  * VERBATIM into components/report/ReportDetailBody.vue — the payload
  * owns its states' styles now (the pane and the sheet render the same
