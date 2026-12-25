@@ -135,10 +135,30 @@ export function allureDuration(ms: number | undefined): string {
 
 /** THE pass rate (ux-overhaul P1-3, awesome parity): passed/total.
  * Skipped never counts as passed, failed and broken stay labeled
- * separately. ONE definition for every surface — dashboards, report
- * summaries, overviews. null when there is nothing to rate. */
+ * separately. ONE definition for every whole-number surface. null when
+ * there is nothing to rate.
+ * ROUNDED DOWN, never to the nearest (openspec fix-pass-rate-rounding):
+ * 100 only when every test passed, so 996 of 1,000 reads 99; 0 means
+ * fewer than one in a hundred passed. Multiply before dividing: the
+ * other order reads 28 for 29 of 100. */
 export function passRatePct(counts: { passed: number; total: number }): number | null {
-  return counts.total > 0 ? Math.round((counts.passed / counts.total) * 100) : null
+  return counts.total > 0 ? Math.floor((counts.passed * 100) / counts.total) : null
+}
+
+/** a binary ratio sits a hair under its decimal (0.29 × 100 is
+ *  28.999999999999996): added before rounding down, as the Go
+ *  synthesizer's donut math does */
+const RATIO_EPSILON = 1e-9
+
+/** passRatePct's rule for a ratio the server computed (0 to 1) */
+export function ratioPct(ratio: number): number {
+  return Math.floor(ratio * 100 + RATIO_EPSILON)
+}
+
+/** the same rule to one decimal, always printed ("99.9", "100.0"): the
+ *  dashboards' pass rate */
+export function ratioPctTenth(ratio: number): string {
+  return (Math.floor(ratio * 1000 + RATIO_EPSILON) / 10).toFixed(1)
 }
 
 /** THE pass share, Allure's own floor rule (fix-report-overview DESIGN
@@ -146,9 +166,8 @@ export function passRatePct(counts: { passed: number; total: number }): number |
  * floor to TWO decimals, printed without trailing zeros — 996/1000
  * reads "99.6%", never a rounded "100%" while four tests failed; 0
  * total reads the EMPTY_VALUE dash (Allure prints "0"; our empty law
- * carries the em dash). Only the donut's center adopts it this round;
- * passRatePct keeps its callers (the ruling's §6 backlog owns the
- * wider switch — it moves numbers on many surfaces). */
+ * carries the em dash). The donut's center alone keeps the two decimals;
+ * the whole-number surfaces round down too (passRatePct). */
 export function formatPassShare(counts: { passed: number; total: number }): string {
   if (counts.total <= 0) return '—'
   const pct = Math.floor((counts.passed / counts.total) * 10000) / 100

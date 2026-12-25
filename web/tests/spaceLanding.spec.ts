@@ -261,6 +261,17 @@ describe('the space says only what it can sum whole (fix-false-facts)', () => {
     expect(member(w, 'alpha').text()).not.toContain('% pass')
   })
 
+  it('a few failures in a thousand read 99 on the line and the row, never 100 (openspec fix-pass-rate-rounding)', async () => {
+    const w = await mountSpace(
+      [proj('alpha', 'sp-42', { testruns: 1 }), proj('beta', 'sp-42', { testruns: 1 })],
+      { alpha: run('r1', 'failed', { passed: 996, failed: 4 }), beta: run('r2', 'passed', { passed: 1000, failed: 0 }) },
+    )
+    // summed: 1,996 of 2,000
+    expect(head(w)).toContain('Latest runs 99% (2,000 tests)')
+    expect(member(w, 'alpha').text()).toContain('Latest run 99% (1,000 tests)')
+    expect(member(w, 'beta').text()).toContain('Latest run 100% (1,000 tests)')
+  })
+
   it.each([['held'], ['failed']] as const)('a member’s latest run %s: no rate on the line, nothing said of it, in no roll-up row', async (how) => {
     const w = await mountSpace(
       [proj('alpha', 'sp-42', { testruns: 18 }), proj('beta', 'sp-42', { testruns: 19 })],

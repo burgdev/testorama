@@ -55,3 +55,5 @@ func openLedgerPG(t *testing.T) *db.DB {
 func TestRegisteredProbePostgres(t *testing.T)                { registeredProbePin(t, openLedgerPG(t)) }
 func TestLandedClearsFlagAndRecordsSizePostgres(t *testing.T) { landedPin(t, openLedgerPG(t)) }
 func TestFlagMissingWritesOncePostgres(t *testing.T)          { flagMissingPin(t, openLedgerPG(t)) }
+func TestAnyColdPostgres(t *testing.T)                        { anyColdPin(t, openLedgerPG(t)) }
+func TestAnyColdPlanPostgres(t *testing.T)                    { anyColdPlanPin(t, openLedgerPG(t)) }

@@ -2535,7 +2535,11 @@ tiers as before, and at the fine-pointer tiers only a strip that
 overflows (openspec unify-defects-runs-look, the fifth ruling, RULED by the owner's word of 2026-12-07); the snap stays a touch-tier property; the owner's
 M4 ruling stands for the status chips). The quick row's parts SHALL
 read, in order, the sort trigger, the Group by control, Category and
-Override, with no spacer. Below 1024 and on a coarse pointer the
+Override, with no spacer. While the server refuses the filter, the bar's
+refusal line stands in the search row under the field, and that row alone is
+taller, by the line and by the edited field's second line (openspec
+simplify-filter-field, "The inline refusal line carries its verbs and covers
+nothing"). Below 1024 and on a coarse pointer the
 select-all SHALL leave the quick row for the Select mode's bar, which
 SHALL carry "All shown" at its start from zero selected, on EVERY host
 that mounts the lane: the report's Defects tab SHALL pass the Select

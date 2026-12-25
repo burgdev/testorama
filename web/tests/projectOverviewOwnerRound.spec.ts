@@ -227,6 +227,39 @@ describe('the pass curve links to the latest run (owner round 3, item 9: trends 
   })
 })
 
+describe('a run with a few failures in a thousand never reads 100 (openspec fix-pass-rate-rounding)', () => {
+  const stubNearly = () =>
+    stubApi({
+      projects: [{ id: 'alpha', name: 'Alpha', createdAt: 1, testruns: 2, lastTestRunAt: 500 }],
+      runs: { alpha: [run('r2', 500, { passed: 996, total: 1000 }, 'failed'), run('r1', 100, { passed: 10, total: 10 })] },
+    })
+
+  it('the ring, its arc, its name, the curve’s name and the card’s foot read 99', async () => {
+    stubNearly()
+    const w = await mountLanding()
+    const card = w.find('.pcard')
+    const ring = card.find('[data-testid="project-card-ring"]')
+    expect(ring.find('.ring-num').text()).toBe('99')
+    expect(ring.attributes('aria-label')).toBe('latest run failed: 99% pass')
+    expect(ring.find('.ring-arc').attributes('stroke-dasharray')).toBe(`${(99 / 100) * (2 * Math.PI * 18)} ${2 * Math.PI * 18}`)
+    expect(card.find('[data-testid="project-card-trend-link"]').attributes('aria-label')).toBe(
+      'pass rate over the last 2 runs, latest 99%, opens the latest run\'s report',
+    )
+    expect(card.find('.pc-meta').text()).toContain('Latest run 99% (1,000 tests)')
+    w.unmount()
+  })
+
+  it('the table’s cell reads 99%', async () => {
+    stubNearly()
+    const w = await mountLanding()
+    await w.find('[data-testid="projects-view-list"]').trigger('click')
+    const row = w.findAll('.ptable tbody tr')[0]
+    expect(row.text()).toContain('99%')
+    expect(row.text()).not.toContain('100%')
+    w.unmount()
+  })
+})
+
 describe('the list view keeps its columns (the toggle still works)', () => {
   it('list mode renders the projects table with verdict + pass rate', async () => {
     stubApi()

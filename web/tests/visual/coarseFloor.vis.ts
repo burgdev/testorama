@@ -242,28 +242,31 @@ test.describe.serial('the coarse floor at 390 with touch (fix-a11y-floors-and-po
       await page.waitForTimeout(250)
     }
 
-    // ── the Defects registry: the filter bar's four icon-only actions ─────
+    // ── the Defects registry: the filter bar's icon-only actions ──────────
     // (fix-journey-preexisting-reds, D-B: the icon-only rule is GENERAL —
     // STYLEGUIDE "A11y floors", the first site outside design 5's table). The
-    // + and the three actions wear .tor-hit, whose band reaches up and down
+    // + and the two actions wear .tor-hit, whose band reaches up and down
     // only: without TorFilter.vue's coarse rule they sweep 24×44 on a phone
-    // (the mutant that drops the rule reds this row naming the four); with
-    // it their own box stands 44 wide and the sweep reads 44×44
-    await prepareView(page, 'light', '/projects/demo/defects', 'defect-list', now)
+    // (the mutant that drops the rule reds this row naming the three); with
+    // it their own box stands 44 wide and the sweep reads 44×44. Save and
+    // Expand stand only with an applied filter (openspec
+    // simplify-filter-field, R7), so the registry is opened under one
+    await prepareView(page, 'light', '/projects/demo/defects?filter=status%3D%3Dnew', 'defect-list', now)
     failures.push(...(await floorOf(page, 'Defects registry (the filter bar)', [
       { sel: '[data-testid="filter-add"]', iconOnly: true },
       { sel: '[data-testid="filter-save"]', iconOnly: true },
       { sel: '[data-testid="filter-expand"]', iconOnly: true },
-      { sel: '[data-testid="filter-help"]', iconOnly: true },
     ])))
     {
-      // a REAL tap 1px inside the help action's LEFT edge (the width the
-      // coarse rule gave it: the point the topmost element must be the
-      // control at, never a neighbour) opens the syntax help, and Escape
-      // closes it. The row's own verdict is the sweep's list above: a dropped
-      // coarse rule reds this cell NAMING THE FOUR ("sweeps 24×44, needs
-      // 44×44"), never this tap (1px inside a 24-wide box is still inside it)
-      const sel = '[data-testid="filter-help"]'
+      // the syntax help is the picker's foot verb (R7): a text control, 44
+      // tall by its own box; a REAL tap 1px inside its LEFT edge opens the
+      // help, and Escape closes it
+      const add = await tapPoint(page, '[data-testid="filter-add"]', 'below')
+      await page.touchscreen.tap(add.x, add.y)
+      const sel = '[data-testid="filter-picker-help"]'
+      await expect(page.locator(sel), 'the picker\'s foot shows the syntax verb').toBeVisible()
+      await page.waitForTimeout(250)
+      failures.push(...(await floorOf(page, 'Defects registry (the picker\'s foot)', [{ sel }])))
       const sw = await sweep(page, sel)
       const x = sw.cx - sw.walks.l + 1
       const top = await page.evaluate(
@@ -276,7 +279,7 @@ test.describe.serial('the coarse floor at 390 with touch (fix-a11y-floors-and-po
       expect(top, `${sel}: something is at the tap point`).not.toBeNull()
       expect(top!.isControl, `${sel}: the topmost element 1px inside the swept left edge is the control (found ${top!.tag})`).toBe(true)
       await page.touchscreen.tap(x, sw.cy)
-      await expect(page.getByTestId('filter-help-dialog'), 'the help action\'s left-edge tap opened the syntax help').toBeVisible()
+      await expect(page.getByTestId('filter-help-dialog'), 'the syntax verb\'s left-edge tap opened the syntax help').toBeVisible()
       await page.keyboard.press('Escape')
       await expect(page.getByTestId('filter-help-dialog'), 'Escape closed the syntax help').toBeHidden()
       await page.waitForTimeout(250)

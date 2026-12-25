@@ -355,20 +355,25 @@ describe('task 5b: the value step PREFILLS the current token value (the owner: "
 })
 
 describe('task 7: the expand dialog in embedded mode (the owner: "In dialog mode don\'t show the fullscreen icon and question mark")', () => {
-  it('an embedded bar hides its own expand + help actions (the dialog footer carries Help)', () => {
+  it('an embedded bar hides its own expand action and syntax verb (the dialog footer carries Help)', async () => {
     const w = mount(TorFilter, {
       props: { filter: 'status==failed', context: 'defects', layout: 'block', embedded: true, pickersInline: true },
       global: { plugins: [createRouter({ history: createMemoryHistory(), routes })] },
     })
     expect(w.find('[data-testid="filter-expand"]').exists()).toBe(false)
-    expect(w.find('[data-testid="filter-help"]').exists()).toBe(false)
-    // a plain bar keeps them
+    await w.get('[data-testid="filter-add"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="filter-picker-search"]').exists()).toBe(true)
+    expect(w.find('[data-testid="filter-picker-help"]').exists()).toBe(false)
+    // a plain bar keeps them: Expand in the bar, the syntax verb in its picker's foot
     const w2 = mount(TorFilter, {
       props: { filter: 'status==failed', context: 'defects' },
       global: { plugins: [createRouter({ history: createMemoryHistory(), routes })] },
     })
     expect(w2.find('[data-testid="filter-expand"]').exists()).toBe(true)
-    expect(w2.find('[data-testid="filter-help"]').exists()).toBe(true)
+    await w2.get('[data-testid="filter-add"]').trigger('click')
+    await flushPromises()
+    expect(document.querySelector('[data-testid="filter-picker-help"]')).not.toBeNull()
     w.unmount()
     w2.unmount()
   })

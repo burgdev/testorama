@@ -176,7 +176,11 @@ message and guidance copy plus BOTH the retry and the back link. A
 declarative mount with no captured error (the router-level 404) renders
 the not-found posture with its explicit title and hint. List-level
 failures that are not missing resources keep their list error state
-with retry (a failed runs list is an outage, not a missing run).
+with retry (a failed runs list is an outage, not a missing run), save
+for a filter the server cannot read: asking again returns the same
+refusal, so that state offers Edit filter and Clear filter in Retry's
+place (openspec simplify-filter-field, "A list whose filter cannot be
+read offers Edit and Clear").
 
 THE COPY OF THE PROJECTS LIST'S FAILURE IS BY FAILURE KIND, composed through
 the one error-copy helper (`errorText.ts`) — the two projects-list states
@@ -206,7 +210,10 @@ value kept, the copy derived, the operation named once as the `what`:
 "<Thing> unavailable"), so on a 5xx each reads "server error (<status>)"
 with the correlation id whole as sent and never names the API key, a
 network failure and a 401 or 403 keep the reachability hint, and a 4xx
-keeps its own message and guidance. What yields to the table: a literal
+keeps its own message and guidance, save for the `filter` kind (a 400
+whose code is `bad-filter` or `unknown-field`), whose title is "This
+filter cannot be read" and whose guidance is the server's reason
+(openspec simplify-filter-field). What yields to the table: a literal
 guidance that named no next step a reader can take (the milestones
 list's and the unassigned lane's developer notes), a title's claim about
 the server's mounting that the server no longer answers (a 404 on the
@@ -2894,6 +2901,14 @@ nothing.
   tests)", the ring reads 90, and neither "no runs" nor "0 runs" stands on the
   page; taking the listing's 0 for "no runs" reds the cell
 
+#### Scenario: A run with a few failures in a thousand
+- **WHEN** a project's newest run passed 996 of its 1000 tests and the project
+  renders as a card, as a phone row, in the projects table and in its space
+- **THEN** the ring reads 99 and its accessible name "99% pass", the curve's link
+  ends "latest 99%", the table's cell reads "99%", and the card's foot, the phone
+  row and the space's row read "Latest run 99% (1,000 tests)"; a rate rounded to
+  the nearest reds the cells
+
 ### Requirement: A live test run's card states its verdict
 The test run card SHALL show the verdict the server answers for the run, live
 or finished, exactly as the table's row does: a live run with a failing result
@@ -2905,4 +2920,103 @@ verdict SHALL read "unknown" in both views.
   then as the table
 - **THEN** both read "failed" and both carry the live mark; replacing a live
   run's verdict with "unknown" reds the cell
+
+### Requirement: A printed pass rate never reads greener than the truth
+Every pass rate the web UI prints SHALL be rounded down, never to the nearest, so
+that it reads 100 only when every test passed. A whole-number pass rate SHALL be
+the largest whole number not above passed over total: 996 of 1000 reads "99%".
+It reads "0%" when fewer than one test in a hundred passed, none included: "0%"
+SHALL NOT be read as a promise that no test passed. The rule holds for the ring's
+number, its arc and its accessible name, the curve's points and its link's name,
+the sentence on the projects overview and a space's page, the projects table, the
+test runs lists' rows and group headers, the cases overview's accessible
+sentence and the case page's requirements tab (the share of a requirement's cases
+that pass), through shared helpers in `lib/format`; no surface rounds for itself.
+A dashboard's "pass rate" tile and its widgets' "Pass rate" column keep one
+decimal and SHALL round that decimal down: 1999 of 2000 reads "99.9%", never
+"100.0%". The report's donut keeps its own rule, two decimals rounded down
+("99.6%"). A rate with no tests to rate reads the empty mark or says there are no
+results, as each surface rules it. Shares that are not a pass rate are outside
+this requirement.
+
+#### Scenario: Only a fully passed run reads 100
+- **WHEN** the rate is printed for 1000 of 1000, 996 of 1000 and 1999 of 2000
+  passed tests
+- **THEN** the whole-number surfaces read "100%", "99%" and "99%"; rounding to
+  the nearest reds the cells
+
+#### Scenario: A low rate
+- **WHEN** the rate is printed for 0 of 1000, 4 of 1000 and 29 of 100 passed
+  tests
+- **THEN** it reads "0%", "0%" and "29%"; dividing and rounding down before the
+  multiplication reds the last
+
+#### Scenario: A server's ratio
+- **WHEN** a group of test runs is served with a success ratio of 0.996, 0.29 or
+  1
+- **THEN** its row reads "99%", "29%" or "100%"
+
+#### Scenario: A requirement's cases on the case page
+- **WHEN** 199 of a requirement's 200 cases pass and one of them opens its
+  requirements tab
+- **THEN** the row reads "99% passing under this requirement"; rounding to the
+  nearest reds the cell
+
+#### Scenario: The dashboards' one decimal
+- **WHEN** a "pass rate" tile and a widget's table hold a run that passed 1999 of
+  2000 tests
+- **THEN** both read "99.9%"; a run that passed every test reads "100.0%"; the
+  raw ratio printed to one decimal reds the cells
+
+### Requirement: A list whose filter cannot be read offers Edit and Clear
+
+Test runs and Test cases SHALL show one error state in the list's place when
+the server refuses the filter (a 400 whose code is `bad-filter` or
+`unknown-field`): the title "This filter cannot be read", the server's reason
+without its "malformed filter:" lead and without its character position, and two
+verbs, Edit filter and Clear filter. No Retry SHALL be offered. The state SHALL
+be the same whether the refused filter came with the address or was typed over
+a loaded list: rows from the filter before it SHALL NOT stay on screen, no
+"could not refresh" note SHALL show, and nothing on the page SHALL state a count
+or a result for the refused filter (the header's count and its details, the
+status counts, the cases overview, the export). An arriving live event SHALL NOT
+ask the server again for a refused filter.
+
+Edit filter SHALL focus the filter's text input with the filter unchanged.
+Clear filter SHALL remove `filter` and `saved` from the address and keep every
+choice the address holds under another key (Test cases' quick filters and
+status picks, grouping, sorting); a saved filter's chip is part of `filter`
+and leaves with it. After a Clear by keyboard,
+focus SHALL land on the filter's text input; a Clear by pointer SHALL NOT focus
+it, so no phone keyboard opens. Every other failure SHALL keep its state, its
+note over kept rows and its Retry.
+
+#### Scenario: A refused filter in the address
+- **WHEN** Test runs opens with `?filter=verdict==broken` at 1440, 390 and 360
+- **THEN** the state reads "This filter cannot be read" and a reason that
+  starts "Invalid value" and names `verdict`, with Edit filter and Clear
+  filter and no Retry, and the header shows no count; with the kind dropped
+  from the copy table the state reads "Test runs unavailable" with a Retry
+
+#### Scenario: A refused filter typed over a loaded list
+- **WHEN** Test cases shows its rows and the reader types `nofield==1`
+- **THEN** no row, no count, no status count and no "could not refresh" note
+  is on the page, the state is the one the address gives, and the overview
+  states no result; with the rows kept the count of rows reads above zero
+
+#### Scenario: The two verbs
+- **WHEN** the reader chooses Edit filter, then Clear filter, on Test runs
+  with a grouping set and on Test cases with the Flaky quick filter on
+- **THEN** Edit lands on the filter's text input with the condition still
+  there; Clear leaves the grouping and Flaky, removes `filter` and `saved` from the
+  address and the rows return
+
+#### Scenario: A live event under a refused filter
+- **WHEN** a test run arrives while Test runs shows the refused state
+- **THEN** no list request is sent and the state does not flash a skeleton
+
+#### Scenario: A failure that is not the filter's
+- **WHEN** the list answers 500, or 400 with another code, with a filter set
+- **THEN** the state and the note over kept rows are as before, with Retry
+  and without Edit filter
 

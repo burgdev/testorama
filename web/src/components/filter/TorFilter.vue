@@ -67,6 +67,7 @@ import TorIcon from '@/components/ui/TorIcon.vue'
 import FilterHelpDialog from '@/components/FilterHelpDialog.vue'
 import TorDialog from '@/components/ui/TorDialog.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
+import { FILTER_REFUSED_TITLE, readFilterRefusal } from '@/lib/errorText'
 import TorFilterPicker from './TorFilterPicker.vue'
 import TorFilterValueStep from './TorFilterValueStep.vue'
 import TorFilterLane from './TorFilterLane.vue'
@@ -96,9 +97,9 @@ const props = withDefaults(
     pickersInline?: boolean
     /** EMBEDDED (fix-report-defects-ux task 7, the owner's ask 9): this
      *  bar renders INSIDE the expand dialog (or the named-card edit) —
-     *  the dialog's own chrome carries Expand and Help (the footer's
-     *  Help button), so the nested bar hides its fullscreen and
-     *  question-mark actions (Save stays: it saves the DRAFT, which is
+     *  the dialog's own chrome carries Help (the footer's button), so the
+     *  nested bar hides its Expand action and its picker's syntax verb
+     *  (Save stays, under the bar's own rule: it saves the DRAFT, which is
      *  this bar's own model). */
     embedded?: boolean
     /** grammar hook for free-typed input (fix 6b): the report's
@@ -988,6 +989,15 @@ watch([() => props.filter, () => props.layout, editing, hiddenCount], () => sche
 
 // ── the picker (§6) ───────────────────────────────────────────────────
 
+/** the picker's foot verb: the input takes focus BEFORE the card closes, so
+ *  it is the help dialog's opener and Escape returns there (openspec
+ *  simplify-filter-field, R7) */
+function openHelp() {
+  inputEl.value?.focus()
+  closePopovers()
+  helpOpen.value = true
+}
+
 function openPicker() {
   condWork.value = null
   namedCard.value = null
@@ -1307,6 +1317,40 @@ function dialogDirty(): boolean {
 watch(dialogOpen, (open) => {
   if (!open) scheduleCollapse()
 })
+
+/** a dialog whose opener is gone (a filter emptied there takes Expand along)
+ *  would leave focus on <body>. TorDialog reports its close BEFORE the layer
+ *  leaves and returns focus, so the landing looks a tick later (openspec
+ *  simplify-filter-field, R7) */
+function landAfterDialog() {
+  void nextTick(() => {
+    const at = document.activeElement
+    if (!at || at === document.body) inputEl.value?.focus()
+  })
+}
+
+// ── a refused filter (openspec simplify-filter-field, R6) ─────────────
+
+/** the reason when the host's error is the server refusing the filter text,
+ *  else null: any other error shows as it is, without verbs */
+const refusal = computed(() => (props.error ? readFilterRefusal(props.error) : null))
+
+function editRefused() {
+  inputEl.value?.focus()
+}
+
+/** Clear leaves with the line. By keyboard focus lands on the input; a
+ *  pointer Clear focuses nothing (a phone would open its keyboard over the
+ *  rows the reader asked for) */
+function clearRefused(e: MouseEvent) {
+  emit('update:filter', '')
+  emit('update:saved', '')
+  if (e.detail === 0) inputEl.value?.focus()
+}
+
+/** the BLOCK frame shows focus while the text input holds it (the bar
+ *  layout's editing frame carries the focus colour already) */
+const textFocused = ref(false)
 
 function onBarKeydown(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
@@ -1963,7 +2007,7 @@ defineExpose({
       <div
         :ref="(el) => setRoot(el, trig)"
         class="torf"
-        :class="{ block: layout === 'block' }"
+        :class="{ block: layout === 'block', refused: refusal !== null }"
         data-testid="tor-filter"
         v-bind="$attrs"
         @keydown="onBarKeydown"
@@ -1989,7 +2033,7 @@ defineExpose({
          only while editing (fix 1: a permanent slot doubled the root to
          64px and hung the bar ~16px below the breadcrumb baseline) -->
             <div
-              v-if="layout === 'bar' && editing"
+              v-if="layout === 'bar' && editing && refusal === null"
               class="torf-slot"
               aria-hidden="true"
             />
@@ -1999,6 +2043,7 @@ defineExpose({
               :class="{
                 editing: editing && layout === 'bar',
                 block: layout === 'block',
+                focused: layout === 'block' && textFocused,
                 active: !!filter.trim(),
                 haserror: !!error,
               }"
@@ -2451,27 +2496,35 @@ defineExpose({
                 <input
                   ref="inputEl"
                   v-model="input"
-                  class="torf-input"
+                  class="torf-input tor-ring-framed"
                   type="text"
-                  :placeholder="editing ? 'Add field or saved filter...' : (placeholder || `Filter ${noun}`)"
+                  :placeholder="editing ? 'Add field or saved filter...' : filter.trim() ? '' : (placeholder || `Filter ${noun}`)"
+                  :aria-label="label || placeholder || `Filter ${noun}`"
                   spellcheck="false"
                   data-testid="filter-input"
+                  @focus="textFocused = true"
+                  @blur="textFocused = false"
                   @keydown="onInputKeydown"
                 >
               </div>
             </div>
           </div><!-- /.torf-field -->
 
-          <!-- actions: Save, Expand, Help (§1.2) — OUTSIDE the field (task 4:
-           the ring scopes to the input; the icons right-align beside it).
-           Quiet ghost icons at rest (the hover tint only); .tor-hit gives
-           each the coarse-pointer floor without visual height -->
-          <span class="torf-actions">
+          <!-- actions: Save, Expand (§1.2) — OUTSIDE the field (task 4: the
+           ring scopes to the input; the icons right-align beside it). Quiet
+           ghost icons at rest (the hover tint only); .tor-hit gives each the
+           coarse-pointer floor without visual height. THEY STAND ONLY WITH
+           SOMETHING TO ACT ON (openspec simplify-filter-field, R7): no
+           filter, no icon and no reserved room; the syntax help is the
+           picker's foot verb -->
+          <span
+            v-if="filter.trim()"
+            class="torf-actions"
+          >
             <button
               class="torf-action tor-hit"
               type="button"
-              :disabled="!filter.trim()"
-              :title="filter.trim() ? 'Save this query as a named filter' : 'Build a query first to save it'"
+              title="Save this query as a named filter"
               aria-label="Save this query as a named filter"
               data-testid="filter-save"
               @click.stop="popKind === 'save' ? closePopovers() : openSave()"
@@ -2492,20 +2545,6 @@ defineExpose({
             >
               <TorIcon
                 name="fullscreen"
-                :size="12"
-              />
-            </button>
-            <button
-              v-if="!embedded"
-              class="torf-action tor-hit"
-              type="button"
-              title="Filter syntax help"
-              aria-label="Filter syntax help"
-              data-testid="filter-help"
-              @click.stop="helpOpen = true"
-            >
-              <TorIcon
-                name="help"
                 :size="12"
               />
             </button>
@@ -2532,7 +2571,12 @@ defineExpose({
           data-testid="filter-move-live"
         >{{ moveLive }}</span>
 
-        <!-- the error line: what happened + what to do (§7) -->
+        <!-- the error line: what happened + what to do (§7). A REFUSED
+         FILTER (openspec simplify-filter-field, R6) reads the lists' words
+         and carries their two verbs; it stands in the flow. The verbs' press
+         does not move focus: the line is inside the field's root, so a press
+         that focused a verb would grow the field and drop the line before
+         the button is up -->
         <p
           v-if="error"
           class="torf-errorline"
@@ -2542,7 +2586,30 @@ defineExpose({
             name="alert"
             :size="12"
           />
-          {{ error }}
+          <template v-if="refusal !== null">
+            <span class="torf-errortext">{{ FILTER_REFUSED_TITLE }}. {{ refusal }}</span>
+            <span class="torf-errorverbs">
+              <button
+                class="tor-verb"
+                type="button"
+                @pointerdown.prevent
+                @click="editRefused"
+              >
+                Edit filter
+              </button>
+              <button
+                class="tor-verb"
+                type="button"
+                @pointerdown.prevent
+                @click="clearRefused"
+              >
+                Clear filter
+              </button>
+            </span>
+          </template>
+          <template v-else>
+            {{ error }}
+          </template>
         </p>
 
         <component
@@ -2565,7 +2632,7 @@ defineExpose({
          inline ask and closes nothing; the footer's Cancel is the host's own
          discard and asks nothing; a clean dialog closes as before. -->
         <!-- eslint-disable-next-line vue/max-attributes-per-line --><!-- L19: transient rides the tag line -->
-        <TorDialog transient :open="dialogOpen" :title="`Filter ${noun}`" :width="640" :dirty="dialogDirty" dirty-label="Discard the unsaved filter changes?" data-testid="filter-dialog" @update:open="(v: boolean) => (dialogOpen = v)">
+        <TorDialog transient :open="dialogOpen" :title="`Filter ${noun}`" :width="640" :dirty="dialogDirty" dirty-label="Discard the unsaved filter changes?" data-testid="filter-dialog" @update:open="(v: boolean) => (dialogOpen = v)" @close="landAfterDialog">
           <div
             class="torf-dialog-body"
             @keydown.ctrl.enter.prevent="applyDialog"
@@ -2681,8 +2748,10 @@ defineExpose({
           :values-for="valuesFor"
           :closed-vocab="closedVocab"
           :scalar-allowed="scalarAllowed"
+          :help="!embedded"
           @apply="pickerApply"
           @apply-saved="pickerApplySaved"
+          @help="openHelp"
         />
       </div>
 
@@ -2988,16 +3057,12 @@ defineExpose({
   min-width: 0;
   flex: 0 1 auto;
 }
+/* FOCUS COSTS NO HEIGHT (openspec simplify-filter-field, R2): while the bar
+ * wraps, the lane has no box of its own, so the conditions share the last
+ * line with + and the input, and an empty lane takes no line at all */
 .torf-bar.editing .torf-tokens,
 .torf-bar.block .torf-tokens {
-  flex-wrap: wrap;
-  flex: 1 1 100%;
-  overflow: visible;
-  /* the lane is a bar CHILD (the 24px law hits it); wrapping states
-   * escape the cap so rows grow — min-height keeps the empty lane
-   * at one token height */
-  height: auto;
-  min-height: var(--tor-filter-token-h);
+  display: contents;
 }
 /* the editing overlay (§2.2): absolute over the 32px host slot.
  * THE FOCUS LAW (fix-b2-tokens B2-07): while editing, the bar takes
@@ -3019,12 +3084,21 @@ defineExpose({
   overflow-y: auto;
   animation: tor-fade-in var(--tor-motion-fast) var(--tor-ease-out);
 }
+/* under a refusal line the edited field is in the flow too: grown over the
+ * line it would cover the reason just when the reader needs it (R6) */
+.torf.refused .torf-bar.editing {
+  position: static;
+}
 .torf-bar.editing .inputrow {
   position: sticky;
   bottom: 0;
   background: inherit;
-  margin: calc(var(--tor-filter-gap) * -1) 0;
-  padding: var(--tor-filter-gap) 0;
+  /* the row paints one gap above itself, over chips scrolled under it, and
+   * takes one token of the line whether it shares that line or stands alone
+   * (a negative margin below it let a lone row ride up over the chips) */
+  height: calc(var(--tor-filter-token-h) + var(--tor-filter-gap));
+  margin-top: calc(var(--tor-filter-gap) * -1);
+  padding-top: var(--tor-filter-gap);
 }
 /* the block layout (§2.4): in-flow wrap, 5 lines then scroll */
 .torf-bar.block {
@@ -3032,6 +3106,9 @@ defineExpose({
   flex-wrap: wrap;
   max-height: calc(var(--tor-control-h) + 4 * var(--tor-filter-line));
   overflow-y: auto;
+}
+.torf-bar.block.focused {
+  border-color: var(--color-focus-ring);
 }
 
 /* ── tokens ─────────────────────────────────────────────────────────── */
@@ -3307,20 +3384,15 @@ defineExpose({
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.torf-action:disabled {
-  cursor: default;
-}
 /* THE FLOOR (fix-journey-preexisting-reds, D-B; STYLEGUIDE "A11y floors",
- * TorToolbarMore.vue's shape for the same rule): the + and the three
+ * TorToolbarMore.vue's shape for the same rule): the + and the
  * actions are icon-only, and .tor-hit's band reaches up and down only —
  * never sideways into an adjacent inline target — so on a coarse pointer
  * they hit 24 wide. An icon-only trigger stands 44 WIDE under a coarse
  * pointer with its height kept: the box takes the width. A fine pointer
- * is untouched (the rule sits under the media). At 390 the four targets
- * cost the input lane 80px and the Defects placeholder clips at rest:
- * RULING R1 (the change's design 3), accepted and recorded — the
- * placeholder is the bar's hint at rest, decorative by the bar's own law
- * (the .inputrow note above). */
+ * is untouched (the rule sits under the media). With a filter applied the
+ * + and the two actions cost the input lane their widths; without one
+ * only the + stands (openspec simplify-filter-field, R7). */
 @media (pointer: coarse) {
   .tok.add,
   .torf-action {
@@ -3344,6 +3416,32 @@ defineExpose({
   background: var(--color-bg-overlay);
   color: var(--color-intent-danger-text);
   font-size: var(--tor-text-xs);
+}
+/* A REFUSED FILTER's line stands in the flow, under the field: it covers
+ * neither the quick row nor the counts (openspec simplify-filter-field, R6) */
+.torf.refused .torf-errorline {
+  position: static;
+  flex-wrap: wrap;
+  column-gap: var(--tor-space-3);
+  margin: 2px var(--tor-filter-pad-x) 0;
+}
+.torf-errortext {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.torf-errorverbs {
+  display: inline-flex;
+  gap: var(--tor-space-3);
+}
+/* the fine-pointer floor (STYLEGUIDE "A11y floors"); 44 by touch below */
+.torf-errorverbs > button {
+  min-height: 24px;
+}
+@media (pointer: coarse) {
+  .torf-errorverbs > button {
+    min-height: 44px;
+  }
 }
 
 /* ── popovers ────────────────────────────────────────────────────────

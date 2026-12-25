@@ -382,10 +382,10 @@ test('tag/label popup (item 11): Copy + Filter — Filter composes the token int
   // reopen below (a click inside the popover's exit fade is swallowed:
   // the grouping-tabs journey's comment names the measurement)
   await expect(pop).toHaveCount(0)
-  // the narrow pane collapses the chip behind +N at rest; opening the
-  // editing overlay (the +N click) renders every token
-  await page.getByTestId('filter-overflow').click()
+  // the narrow pane holds this one condition whole at rest: the syntax help
+  // left the bar (openspec simplify-filter-field, R7), and no +N hides it
   await expect(page.locator('.rp-search .tok.value')).toContainText(/rendering/i)
+  await expect(page.getByTestId('filter-overflow')).toHaveCount(0)
   await expect(page.locator('.rp-flat')).toBeVisible()
   await expect(page.locator('.rp-flat')).toContainText('charts/echarts-renders')
 

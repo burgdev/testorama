@@ -50,6 +50,9 @@ edits preview on the grid immediately.
 | `quality-stack` | known/new/flaky counts per run |
 | `kpi` | one number tile over the latest run (pass rate, new fails, ...) |
 
+A pass rate is rounded down to its one decimal: 100.0% means every
+test passed.
+
 Charts that plot per-run data are clickable: click a bar and
 Testorama opens that run's report. Run ids shown short (`RUN-` plus
 the last 7 characters of the id) hover to the full id.

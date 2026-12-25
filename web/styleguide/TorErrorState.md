@@ -20,11 +20,20 @@ Row-level or field-level errors (inline marks); absent resources are
 | `guidance` | `string` | — | the next step |
 | `correlationId` | `string` | — | a server correlation id to cite back: one line between the message and the guidance, "Correlation id" and the id in the id type, the same string in `title` |
 
-Emits `retry`.
+| Slot | Meaning |
+|---|---|
+| `actions` | the host's own verbs, in Retry's place. Without it the state renders exactly as before |
+
+Emits `retry` (from the default verb only).
+
+Fill `actions` only for a failure that asking again cannot cure (the two
+lists' refused filter: Edit filter and Clear filter, `tor-btn ghost
+tor-hit`). Every other failure keeps Retry.
 
 ## The contract
 
-- Errors are never swallowed: the reason renders, retry is a verb.
+- Errors are never swallowed: the reason renders, and the way out is a
+  verb (Retry, or the host's `actions`).
 - The copy of a failed load is BY FAILURE KIND (`loadFailureCopy` in
   `lib/errorText.ts`), and EVERY host derives it by ONE shape
   (`useErrorCopy(what)` in `composables/`; the projects store's `errorCopy`

@@ -11,6 +11,7 @@ import { computed, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
 import type { ListEnvelope } from '@/api/types'
 import { errorText } from '@/lib/errorText'
+import { passRatePct } from '@/lib/format'
 import { safeHref } from '@/lib/safeUrl'
 import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import TorSkeleton from '@/components/ui/TorSkeleton.vue'
@@ -113,7 +114,7 @@ const sourceLabel = computed(() => (s: string) =>
           <span class="rt-meta tor-nums">
             {{ sourceLabel(r.source) }}
             <template v-if="r.coveragePct !== null && r.coveragePct !== undefined">
-              · {{ Math.round(r.coveragePct) }}% passing under this requirement
+              · {{ passRatePct({ passed: r.passed, total: r.cases }) }}% passing under this requirement
             </template>
           </span>
           <p

@@ -216,6 +216,13 @@ a:hover {
 .tor-row-on:focus-visible {
   outline: none;
 }
+/* A FIELD WHOSE FRAME SHOWS FOCUS (openspec simplify-filter-field, R3): a
+ * text input inside a frame that takes the focus colour on its border draws
+ * no second ring of its own. The frame carries it; the input takes this class
+ * (the filter bar's text input is the first site). */
+.tor-ring-framed:focus-visible {
+  outline: none;
+}
 :focus-visible,
 .tor-elev,
 .tor-row-on.tor-row-on.tor-row-on {
@@ -235,6 +242,7 @@ a:hover {
     outline-offset: 2px;
   }
   .tor-ring-inset.tor-ring-inset:focus-visible,
+  .tor-ring-framed.tor-ring-framed:focus-visible,
   .tor-row-on.tor-row-on.tor-row-on:focus-visible {
     outline: 2px solid Highlight;
     outline-offset: -2px;

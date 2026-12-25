@@ -50,8 +50,9 @@ function exampleSegments(example: string): string[] {
         Filters run over every testrun dimension: built-in fields plus the properties your uploads
         carry (branch, env, device, anything). Fields and values autocomplete in the filter bar;
         the chip builder covers AND conditions. Use
-        <span class="tor-mono">,</span> and <span class="tor-mono">( )</span> in power mode (the
-        terminal icon) when you need OR or grouping.
+        <span class="tor-mono">,</span> and <span class="tor-mono">( )</span> when you need OR or
+        grouping: type them in the field, or use Expand (the "Expand the filter" icon, Ctrl+Shift+F;
+        the icon stands once a filter is applied).
       </p>
       <table class="ops">
         <tbody>

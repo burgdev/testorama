@@ -45,7 +45,7 @@ import type { CaseItem, Counts, ListEnvelope } from '@/api/types'
 import { relTime } from '@/lib/format'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { isSafeQueryKey } from '@/lib/chromeFlags'
-import { errorText } from '@/lib/errorText'
+import { errorText, failureKind } from '@/lib/errorText'
 import { useErrorCopy } from '@/composables/useErrorCopy'
 import { flakyShare, healthRank } from '@/lib/caseHealth'
 import { useViewport } from '@/lib/viewport'
@@ -180,6 +180,24 @@ const walking = ref(false)
  *  table through `useErrorCopy` — fix-error-copy-by-kind-everywhere); the
  *  stale note over kept rows reads the server's message alone (R5) */
 const { failure: error, copy: errorCopy } = useErrorCopy('Test cases unavailable')
+/** THE SERVER REFUSES THE FILTER TEXT (openspec simplify-filter-field, R5):
+ *  asking again cures nothing, so the state offers Edit and Clear, and
+ *  nothing that answers another filter stays beside it: rows, the count, the
+ *  status counts, the overview. A live event asks nothing already: the merge
+ *  needs loaded rows */
+const refused = computed(() => failureKind(error.value) === 'filter')
+const filterField = ref<InstanceType<typeof TorFilter> | null>(null)
+function editFilter() {
+  filterField.value?.focus()
+}
+/** the verbs leave with the state: by keyboard focus lands on the field's
+ *  input; a pointer Clear focuses nothing (a phone would open its keyboard
+ *  over the rows the reader asked for). The quick filters, the status picks
+ *  and the grouping stand under other keys and stay */
+function clearFilter(e: MouseEvent) {
+  if (e.detail === 0) filterField.value?.focus()
+  patchQuery({ filter: undefined, saved: undefined })
+}
 /** the stale note's reason: the server's message, exactly what `.message` gave */
 const staleReason = computed(() => (error.value === null || error.value === '' ? '' : errorText(error.value).message))
 const staleDays = ref(30)
@@ -247,8 +265,9 @@ async function fetchCases() {
   } catch (err) {
     if (mySeq !== seq) return
     // a failed walk keeps every page already landed (the stale-note
-    // pattern); a walk another project owns is dropped
-    if (loadedProject !== project.value) {
+    // pattern); a walk another project owns is dropped, and so are the rows
+    // under a refused filter: they answer another one
+    if (loadedProject !== project.value || failureKind(err) === 'filter') {
       cases.value = []
       total.value = 0
     }
@@ -984,7 +1003,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
         <TorPaneHeader
           :level="1"
           title="Test cases"
-          :count="{ n: total, noun: 'test case' }"
+          :count="refused ? undefined : { n: total, noun: 'test case' }"
           :meta="countMeta"
           data-testid="cases-head"
         >
@@ -1047,10 +1066,11 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
         <TorFilterBar label="Filter test cases">
           <template #search>
             <TorFilter
+              ref="filterField"
               class="torfilter"
               context="cases"
               :filter="filter"
-              placeholder="Search cases: words, milestone:v1.2, owner:u-alice"
+              placeholder="Search: words, milestone:v1.2"
               label="Search test cases (words match names; key:value tokens match the case fields)"
               @update:filter="(v) => onQuickPatch({ filter: v })"
             />
@@ -1116,7 +1136,10 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
               @update:model-value="onGroupLevels"
             />
           </template>
-          <template #status>
+          <template
+            v-if="!refused"
+            #status
+          >
             <!-- THE STATUS ROW IS THE GROUP (fix-report-overview §5.3):
                  TorStatusCounts with the measured name ladder — each
                  .rp-sbtn hosts a TorStatusCount chip (quiet name + the
@@ -1187,7 +1210,27 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
         :guidance="errorCopy.guidance"
         :correlation-id="errorCopy.correlationId"
         @retry="fetchCases()"
-      />
+      >
+        <template
+          v-if="refused"
+          #actions
+        >
+          <button
+            class="tor-btn ghost tor-hit"
+            type="button"
+            @click="editFilter"
+          >
+            Edit filter
+          </button>
+          <button
+            class="tor-btn ghost tor-hit"
+            type="button"
+            @click="clearFilter"
+          >
+            Clear filter
+          </button>
+        </template>
+      </TorErrorState>
       <TorEmptyState
         v-else-if="!healthSorted.length"
         :title="anyFilterActive ? 'No test cases match these filters' : 'No test cases yet'"
@@ -1528,6 +1571,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
              noise — the overview already says it) -->
         <template v-if="selectedCase">
           <span
+            v-if="!refused"
             class="pager-pos tor-nums"
             :style="{ minWidth: `${String(pagerContext.total).length * 2 + 3}ch` }"
             data-testid="cases-pager-pos"
@@ -1618,6 +1662,15 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
              view's summary-card language — never a blank pane; the
              FILTERED flag (A5) qualifies the ring's window honestly
              when the filters narrow the list -->
+        <div
+          v-else-if="refused"
+          data-testid="case-overview-refused"
+        >
+          <TorEmptyState
+            title="No overview for this filter"
+            hint="It returns when the filter can be read."
+          />
+        </div>
         <CaseOverview
           v-else
           :cases="healthSorted"
@@ -1635,7 +1688,17 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
          already names the section -->
     <!-- eslint-disable-next-line vue/max-attributes-per-line --><!-- L19: route-bound rides the tag line (the sheet's open state rides the URL/navigation, never a URL key of its own) -->
     <TorSheet v-else route-bound :open="overviewOpen" title="Overview" label="Case overview" @close="overviewOpen = false">
+      <div
+        v-if="refused"
+        data-testid="case-overview-refused"
+      >
+        <TorEmptyState
+          title="No overview for this filter"
+          hint="It returns when the filter can be read."
+        />
+      </div>
       <CaseOverview
+        v-else
         :cases="healthSorted"
         :total="total"
         :stale-days="staleDays"
