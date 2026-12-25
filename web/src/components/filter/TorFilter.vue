@@ -3434,6 +3434,10 @@ defineExpose({
   display: inline-flex;
   gap: var(--tor-space-3);
 }
+/* the fine-pointer floor (STYLEGUIDE "A11y floors"); 44 by touch below */
+.torf-errorverbs > button {
+  min-height: 24px;
+}
 @media (pointer: coarse) {
   .torf-errorverbs > button {
     min-height: 44px;

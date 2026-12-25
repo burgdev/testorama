@@ -94,6 +94,7 @@ const emit = defineEmits<{ retry: [] }>()
   font-size: var(--tor-text-sm);
   color: var(--color-text-muted);
   max-width: 52ch;
+  overflow-wrap: anywhere;
 }
 .state-ref {
   margin: 0;

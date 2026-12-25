@@ -453,7 +453,9 @@ section for the living FLIP / expand / reveal demos.
   reserved key verbatim, any other key percent-encoded).
 - Focus ring everywhere: the global 1px/2px outline (candidate D);
   rows and tabs inside scrollers use `.tor-ring-inset` (L14 — no
-  component writes its own focus ring); a filled `tor-btn primary`
+  component writes its own focus ring); a text input whose frame takes
+  the focus colour uses `.tor-ring-framed`, so one ring shows
+  (simplify-filter-field); a filled `tor-btn primary`
   never wears it (L37 — the halo is its ring).
 - Status never by color alone; every chip/dot carries its label.
 - Breakpoints **640** and **1023** only (L8). A pointer query (`(pointer: coarse)`, `(pointer: fine)`) is not a width line: L8 reads width alone.

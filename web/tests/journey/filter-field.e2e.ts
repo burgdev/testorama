@@ -50,8 +50,8 @@ type Theme = 'light' | 'dark'
 
 /** the two lists: a filter they refuse, one they read, and the reason's start */
 const LISTS = [
-  { key: 'runs', path: RUNS, one: 'verdict==failed', refused: 'verdict==broken', reason: /^Invalid value "broken" for field "verdict"/, title: 'Test runs unavailable' },
-  { key: 'cases', path: CASES, one: 'current_status==failed', refused: 'nofield==1', reason: /^Unknown filter field "nofield"$/, title: 'Test cases unavailable' },
+  { key: 'runs', path: RUNS, one: 'verdict==failed', refused: 'verdict==broken', reason: /^Invalid value "broken" for field "verdict"/, title: 'Test runs unavailable', long: `verdict==${'x'.repeat(90)}` },
+  { key: 'cases', path: CASES, one: 'current_status==failed', refused: 'nofield==1', reason: /^Unknown filter field "nofield"$/, title: 'Test cases unavailable', long: `${'x'.repeat(90)}==1` },
 ] as const
 
 // ── the shots ────────────────────────────────────────────────────────
@@ -472,6 +472,24 @@ for (const theme of ['light', 'dark'] as const) {
           await typeFilter(page, list.refused)
           await shot(page, `refused-typed-${list.key}-${size.width}-${theme}`)
           await expectRefused(page, list, `${at} typed`)
+
+          // a 90-character value or field name: the reason wraps inside its box
+          await settled(page, `${list.path}?filter=${encodeURIComponent(list.long)}`)
+          await shot(page, `refused-long-${list.key}-${size.width}-${theme}`)
+          const reason = page.getByRole('alert').filter({ has: page.locator('.state-title') }).locator('.state-hint')
+          await expect.soft(reason, `${at} long: the reason names it`).toContainText('x'.repeat(90), { timeout: 4_000 })
+          if (await reason.count()) {
+            const edges = await reason.evaluate((el) => {
+              const text = document.createRange()
+              text.selectNodeContents(el)
+              const lines = Array.from(text.getClientRects())
+              const box = el.getBoundingClientRect()
+              return { left: Math.min(...lines.map((r) => r.left)), right: Math.max(...lines.map((r) => r.right)), boxLeft: box.left, boxRight: box.right, viewport: document.documentElement.clientWidth }
+            })
+            console.log(`reason ${at} long ${JSON.stringify(edges)}`)
+            expect.soft(edges.left, `${at} long: the reason starts inside the box`).toBeGreaterThanOrEqual(Math.max(0, edges.boxLeft) - 0.5)
+            expect.soft(edges.right, `${at} long: the reason ends inside the box`).toBeLessThanOrEqual(Math.min(edges.viewport, edges.boxRight) + 0.5)
+          }
         })
       }
     })
@@ -642,6 +660,16 @@ for (const size of [WIDE, PHONE]) {
         expect.soft(rest.field, `${at}: the field at rest`).toBe(32)
         expect.soft(focused.field, `${at}: the field focused`).toBe(32)
         expect.soft(focused.apply, `${at}: Apply does not move`).toBe(rest.apply)
+        // the block frame carries the one ring here (R3): the input draws none
+        const ring = await page.evaluate((sel) => {
+          const probe = document.createElement('div')
+          probe.style.color = 'var(--color-focus-ring)'
+          document.body.append(probe)
+          const want = getComputedStyle(probe).color
+          probe.remove()
+          return { border: getComputedStyle(document.querySelector<HTMLElement>(sel)!).borderTopColor, want }
+        }, `${pop} ${BAR}`)
+        expect.soft(ring.border, `${at}: the frame carries the ring`).toBe(ring.want)
       })
     })
   })

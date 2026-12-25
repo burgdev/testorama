@@ -973,6 +973,25 @@ describe('simplify-filter-field: a refused filter on the two lists', () => {
     w.unmount()
   })
 
+  it('P9: a live merge during the refused request does not drop the refusal', async () => {
+    mockListApi()
+    const list = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (path: string, opts?: { params?: Record<string, string | number | undefined> }) => {
+      if (opts?.params?.filter !== 'verdict==broken') return list(path, opts)
+      await new Promise((r) => setTimeout(r, 300)) // the refused answer is still out when the merge fires
+      throw refusal()
+    })
+    const { w, router } = await mountRuns({})
+    useLiveStore()._dispatch({ id: 'e1', event: 'testrun.started', data: [JSON.stringify({ project: PROJECT, testrun: 'n1' })] })
+    await vi.advanceTimersByTimeAsync(1400) // the merge's 1.5s debounce is armed
+    await router.push({ query: { filter: 'verdict==broken' } })
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(w.find('[data-testid="testrun-table"]').exists(), 'no rows of the filter before').toBe(false)
+    expect(w.find('.state-title').text()).toBe('This filter cannot be read')
+    w.unmount()
+  })
+
   it('P9 cases: the same for a testcase event', async () => {
     mockListApi()
     const healthy = await mountCases()

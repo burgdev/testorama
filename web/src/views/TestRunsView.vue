@@ -629,6 +629,13 @@ async function mergeArrivals() {
     void fetchTestruns() // grouped aggregates need the group plane
     return
   }
+  // a full load in flight owns the list: a merge taking its sequence here
+  // would drop its answer, a refusal included, and leave the rows of the
+  // filter before on screen
+  if (loading.value) {
+    scheduleRefetch()
+    return
+  }
   if (!items.value.length || walking.value) {
     if (items.value.length) scheduleRefetch() // retry once the walk lands
     else void fetchTestruns() // nothing to merge into — the full load
