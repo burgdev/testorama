@@ -21,7 +21,7 @@
 import { defineAsyncComponent } from 'vue'
 import LastRunsStrip from '@/components/analytics/LastRunsStrip.vue'
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
-import type { ResultItem } from '@/api/types'
+import type { ResultItem, TestRunDetail } from '@/api/types'
 
 /** async as in the view it moved from: the overview is the heavy
  *  (echarts) chunk and must stay out of the report's main bundle —
@@ -32,6 +32,8 @@ const RunOverview = defineAsyncComponent(() => import('@/components/report/RunOv
 defineProps<{
   project: string
   testrunId: string
+  /** the host's read of the test run, the overview's facts */
+  testrun?: TestRunDetail | null
   /** the #<result-hash> selection, when one is open (null → overview) */
   selected: ResultItem | null
   /** resolving a deep-linked #rid beyond the loaded page */
@@ -105,6 +107,7 @@ const emit = defineEmits<{ (e: 'filter-tag', tag: string): void; (e: 'defects-ch
       <RunOverview
         :project="project"
         :testrun-id="testrunId"
+        :testrun="testrun"
         embedded
       />
     </div>

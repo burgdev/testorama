@@ -96,7 +96,7 @@ const counterpart = computed(() => {
         class="pdp-note"
         data-testid="cmp-pair-counterpart"
       >
-        {{ counterpart.side === 'base' ? 'This case is not in the base run: every section below reads base-only.' : 'This case is not in the current run: every section below reads current-only.' }}
+        {{ counterpart.side === 'base' ? 'Not in the base run. Everything below is from the current run.' : 'Not in the current run. Everything below is from the base run.' }}
       </p>
 
       <!-- the body is gated on !loading TOO: a stale doc surviving the

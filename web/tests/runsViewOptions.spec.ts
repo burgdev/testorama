@@ -233,3 +233,25 @@ describe('fix-codeql-spa-sweep M3 — TestRunsView patchQuery omits prototype-ch
     wrapper.unmount()
   })
 })
+
+describe('a live test run’s card states its verdict (openspec fix-false-facts R4)', { timeout: 30_000 }, () => {
+  it('a failing live run reads "failed" beside its live mark, in cards as in the table', async () => {
+    const live: TestRunItem = {
+      ...ITEMS[2]!, id: 'live1', lifecycle: 'live', verdict: 'failed', externalRef: 'ci#live', title: 'Still running',
+    }
+    apiMock.mockImplementation(async (path: string) => {
+      if (String(path).endsWith('/testruns')) return { data: [live], page: { total: 1 } }
+      return { data: [] }
+    })
+    const wrapper = await mountView()
+    const row = wrapper.find('[data-testid="testrun-table"]')
+    expect(row.text()).toContain('failed')
+    await wrapper.find('[data-testid="runs-view-cards"]').trigger('click')
+    await flushPromises()
+    const head = wrapper.find('.card-head')
+    expect(head.text()).toContain('failed')
+    expect(head.text()).toContain('live')
+    expect(head.text()).not.toContain('unknown')
+    wrapper.unmount()
+  })
+})

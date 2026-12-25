@@ -86,7 +86,7 @@ import type {
   TriageSuggestion,
   ViewerAttachmentLink,
 } from '@/api/types'
-import { absTime, humanBytes, humanDuration, relTime } from '@/lib/format'
+import { absTime, humanBytes, humanDuration, relTime, runTimeFact } from '@/lib/format'
 import { shortId } from '@/lib/entityId'
 import { failText } from '@/lib/errorText'
 import { canPinRun } from '@/lib/collab'
@@ -1725,20 +1725,36 @@ const pagerContext = computed(() => {
   // guard: computeds can observe a mid-transition (non-array) moment —
   // the unhandled-rejection the full suite surfaced at teardown
   // ITEM 8: in flat mode the pager walks the COLLAPSED rows (the list
-  // the reader sees — one per case); the tree surface keeps the attempt
-  // set (its rows ARE attempts)
+  // the reader sees — one per case). THE PAGER COUNTS TESTS, never
+  // attempts (openspec fix-false-facts R8): the tree's rows are each
+  // test's last attempt, in the active order, and so is the pager's walk
   const visibleFlat = Array.isArray(visibleFlatRows.value) ? visibleFlatRows.value.map((r) => r.result) : []
-  const visible = Array.isArray(visibleList.value) ? visibleList.value : []
+  // a live retry waits in the pill while the pane still lists the attempt
+  // before it: that row stays its test's place until the reader takes it
+  // (a new order re-reads the set and the pill keeps its rows: a retry
+  // already loaded no longer keeps the attempt before it)
+  const loaded = new Set(results.value.map((r) => r.id))
+  const heldPrior = new Set(liveList.pending.value.filter((r) => !loaded.has(r.id)).map((r) => r.retryOf))
+  const isRow = (r: ResultItem) => r.isLatest || heldPrior.has(r.id)
+  const visible = Array.isArray(visibleList.value) ? visibleList.value.filter(isRow) : []
   const list = flatMode.value
     ? visibleFlat
-    : visible.some((r) => r.id === sel?.id)
+    : visible.some((r) => r.caseId === sel?.caseId)
       ? visible
-      : results.value
-  const idx = sel ? list.findIndex((r) => r.id === sel.id) : -1
+      : results.value.filter(isRow)
+  // an earlier attempt has no place of its own: it reads its test's
+  let idx = sel ? list.findIndex((r) => r.id === sel.id) : -1
+  if (sel && idx < 0) idx = list.findIndex((r) => r.caseId === sel.caseId)
+  // R9: a page holding only a part of the run states the run's own count
+  // of tests; under a filter it cannot know the number, so "+" (at least)
+  const partly = resultsTotal.value > results.value.length
+  const narrowed = filterChains.value.length > 0 || transition.value !== '' || defectOnly.value
+  const total = partly && !narrowed ? (run.value?.counters?.total ?? list.length) : list.length
   return {
     list,
     index: idx,
-    total: list.length,
+    total,
+    totalText: `${total.toLocaleString()}${partly && narrowed ? '+' : ''}`,
     prev: idx > 0 ? list[idx - 1] : undefined,
     next: idx >= 0 && idx < list.length - 1 ? list[idx + 1] : undefined,
   }
@@ -4170,7 +4186,7 @@ const durationText = computed(() => {
                 buildOrder ? { key: 'build' } : '',
                 commitLink && safeHref(commitLink.url) ? { key: 'commit' } : '',
                 run.externalRef && run.title && run.externalRef !== run.title ? String(run.externalRef) : '',
-                `started ${absTime(run.startedAt || run.createdAt)} (${relTime(run.startedAt || run.createdAt)})`,
+                `${runTimeFact(run).word} ${absTime(runTimeFact(run).at)} (${relTime(runTimeFact(run).at)})`,
                 durationText ? `ran ${durationText}` : '',
               ]"
             >
@@ -5331,9 +5347,9 @@ const durationText = computed(() => {
         <template v-if="selected">
           <span
             class="rp-pager-pos tor-nums"
-            :style="{ minWidth: `${String(pagerContext.total).length * 2 + 3}ch` }"
+            :style="{ minWidth: `${pagerContext.totalText.length * 2 + 3}ch` }"
             data-testid="report-pager-pos"
-          >{{ pagerContext.index >= 0 ? `${pagerContext.index + 1} / ${pagerContext.total}` : `${pagerContext.total} tests` }}</span>
+          >{{ pagerContext.index >= 0 ? `${(pagerContext.index + 1).toLocaleString()} / ${pagerContext.totalText}` : `${pagerContext.totalText} tests` }}</span>
           <button
             type="button"
             class="rp-iconbtn"
@@ -5553,6 +5569,7 @@ const durationText = computed(() => {
         v-else
         :project="project"
         :testrun-id="testrunId"
+        :testrun="run"
         :selected="selected"
         :select-loading="selectLoading"
         :select-missing="selectMissing"
@@ -5625,9 +5642,9 @@ const durationText = computed(() => {
         <template v-else-if="selected">
           <span
             class="rp-pager-pos tor-nums"
-            :style="{ minWidth: `${String(pagerContext.total).length * 2 + 3}ch` }"
+            :style="{ minWidth: `${pagerContext.totalText.length * 2 + 3}ch` }"
             data-testid="report-pager-pos"
-          >{{ pagerContext.index >= 0 ? `${pagerContext.index + 1} / ${pagerContext.total}` : `${pagerContext.total} tests` }}</span>
+          >{{ pagerContext.index >= 0 ? `${(pagerContext.index + 1).toLocaleString()} / ${pagerContext.totalText}` : `${pagerContext.totalText} tests` }}</span>
           <button
             type="button"
             class="rp-iconbtn"
@@ -5796,6 +5813,7 @@ const durationText = computed(() => {
         v-else
         :project="project"
         :testrun-id="testrunId"
+        :testrun="run"
         :selected="selected"
         :select-loading="selectLoading"
         :select-missing="selectMissing"
