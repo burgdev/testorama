@@ -3,7 +3,7 @@
 <change type="fix_micro" scope="internal/blobledger, openspec/specs/storage">The
 cure of a red `main`. One statement becomes a constant. A13's form: one
 lane, one review, one landing. Zero web, zero migrations, zero callers
-changed, no pixel moves.
+changed, no pixel moves.</change>
 
 ## Why
 
