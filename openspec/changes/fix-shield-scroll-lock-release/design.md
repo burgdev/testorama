@@ -46,7 +46,7 @@ message.
 
 ## 5. The reproduction
 
-CPU throttling through CDP (rate 6, two cores, 22 runs) and busy loops
+CPU throttling through CDP (rate 6, two cores, 24 runs) and busy loops
 sharing the two cores (rate 4, 8 runs) stayed green: they slow the reader of
 the page along with the page. What reds is a late frame alone: the page's
 `requestAnimationFrame` callback and the 35 ms fallback timer held back by
