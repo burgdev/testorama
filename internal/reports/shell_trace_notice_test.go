@@ -358,9 +358,9 @@ func TestShellTraceNoticeWording(t *testing.T) {
 		// state (an error answer on the mount's attachment path) and its failed
 		// variant — the copy verbatim, static text the Go wording law reads
 		`This attachment is not available right now`,
-		`The instance's storage did not give this attachment's file: it was removed, or the storage did not answer. Nothing was saved. Reload the page and try again; if the file was removed, the report shows it as not found after a reload (the browser keeps a finished test run's data for five minutes). To get it back, upload it again, or ask the test run's owner to.`,
+		`The instance's storage did not give this attachment's file: it was removed, or the storage did not answer. Nothing was saved. Reload the page and try again. If the file was removed, the report then shows it as not found; for a finished test run this can take up to five minutes. To get it back, upload it again, or ask the test run's owner to upload it.`,
 		`This attachment could not be loaded`,
-		`Nothing was saved. Try again; if it still fails, ask the test run's owner to.`,
+		`Nothing was saved. Try again; if it still fails, ask the test run's owner for the file.`,
 	} {
 		if !strings.Contains(markup, want) {
 			t.Errorf("the trace notice's <dialog> markup lacks the copy %q (verbatim, as the designs record it)", want)

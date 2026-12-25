@@ -38,7 +38,10 @@
 #      beside the shots (cell.log); its rc is recorded and checked against
 #      the side's expectation;
 #   4. the manifest: the side, the commit, the cell's rc, and every
-#      file's sha256 (sha256sum), the cell's own manifest included.
+#      file's sha256 (sha256sum), the cell's own manifest.json included.
+#      `sha256sum -c manifest.txt` in the side's directory exits 0:
+#      manifest.txt does not list itself, and the side's log takes its
+#      last line before the block and never the block.
 #
 # The output lands under ${RUN_BACKPRESSURE_PAIR_OUT:-<this repo>/_work/shots/
 # add-storage-backpressure}/<side>/ — UNTRACKED (never committed: the
@@ -125,12 +128,13 @@ done
 
 # ── 4. the manifest ─────────────────────────────────────────────────
 step "manifest"
+note "shots: $RUN_DIR_ABS"
+# Nothing is appended to the side's log from here: the block hashes it.
 {
   echo "side: $SIDE"
   echo "commit: $COMMIT"
   echo "cell: TestE2ETestoRunStorageSlowLineUnderTheFooter (rc $RC, $( [ "$RC" -eq 0 ] && echo green || echo 'red as expected'))"
   echo "standin: $(sha256sum "$STANDIN")"
   echo "files:"
-  ( cd "$RUN_DIR" && ls -1 cell.log manifest.json *.raw *.txt *.log *.json testorama 2>/dev/null | sort -u | xargs sha256sum )
-} | tee "$RUN_DIR/manifest.txt" | tee -a "$LOG"
-note "shots: $RUN_DIR_ABS"
+  ( cd "$RUN_DIR" && ls -1 cell.log manifest.json *.raw *.txt *.log *.json testorama 2>/dev/null | grep -vxF manifest.txt | sort -u | xargs sha256sum )
+} | tee "$RUN_DIR/manifest.txt"

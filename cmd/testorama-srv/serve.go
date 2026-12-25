@@ -56,6 +56,15 @@ var srvSignalContext = func() (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 }
 
+// closeServer is the server's teardown seam (the full binary's, in
+// internal/commands/full/serve.go): function-valued so the stop's pin can
+// read that it ran, and when.
+var closeServer = func(s *server.Server) { s.Close() }
+
+// shutdownBudget bounds the HTTP Shutdown on the stop signal. A var so the
+// stop's pin need not wait ten seconds.
+var shutdownBudget = 10 * time.Second
+
 func serve(args []string) error {
 	fs := pflag.NewFlagSet("serve", pflag.ContinueOnError)
 	commands.RegisterVerbosityFlags(fs)
@@ -224,6 +233,12 @@ func serve(args []string) error {
 		// Roles are forced to api above: NewWithOptions starts NO job
 		// registry, no janitors — the scheduler ruling.
 	})
+	// Every exit from here closes the server, the HTTP Shutdown ending late
+	// included, before the deferred database close (defers run last in, first
+	// out). Server.Close gives the accepted batches its shutdown grace, ends
+	// the server's planes and drains the tus completion pool (bounded: what
+	// it holds stays staged for the next boot's recovery pass).
+	defer closeServer(srv)
 
 	// ── step 4: swap in the full API ──────────────────────────────────
 	boot.swap(uiNoticeHandler(srv.Handler(), cfg.UIExternalURL))
@@ -247,16 +262,11 @@ func serve(args []string) error {
 			return err
 		}
 	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownBudget)
 		defer cancel()
 		if serr := httpSrv.Shutdown(shutdownCtx); serr != nil {
 			return serr
 		}
-		// Server.Close stops the live tailer, the SSE bridge, the triage
-		// consumer and the tus completion pool (bounded drain — the
-		// recovery law: whatever it holds stays staged for the next
-		// boot's recovery pass).
-		srv.Close()
 	}
 	return nil
 }
