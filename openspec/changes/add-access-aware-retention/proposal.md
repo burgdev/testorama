@@ -56,7 +56,7 @@ WHAT THE CODE SAYS TODAY (read by this lane; every claim by symbol):
 
 - **THE ACCESS STAMP** (design §2): one column per table
   (`last_accessed_at` on testruns, blobs, raw_packs), unix seconds, 0 =
-  never read (read as the row's own write, so a never-read object is
+  never read (0 holds nothing, so a never-read object is
   deletable at its TTL exactly as today). The stamp is taken at the
   REQUEST HANDLERS: the run-scoped reads stamp the run; the byte planes
   stamp the blob or the pack they serve. An in-memory touched set (the

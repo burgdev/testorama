@@ -77,8 +77,7 @@ func (e *gcEnv) runStamp(id string) int64 {
 
 // TestAccessGraceNeverReadRunDiesAtTTL pins design §7.1: an old run never
 // read since its write dies at its TTL exactly as the age-only ladder did
-// (its stamp reads 0, the effective access is its creation, which is past
-// the grace), and the guard's projection counts it the same way.
+// (its stamp reads 0, which holds nothing), and the guard's projection counts it the same way.
 func TestAccessGraceNeverReadRunDiesAtTTL(t *testing.T) {
 	e := newGCEnv(t, Ladder{}, nil) // the default ladder, grace 14 ON
 	e.seedAccessRun("L1", 400, namedBytes("att.bin", 200))
@@ -292,8 +291,8 @@ func TestAccessGraceQuotaWalkStaysAccessBlind(t *testing.T) {
 }
 
 // --- the migration's effective read at the sweep's comparison (§7.18's
-// third arm, over the ops seam): a blobs row's stamp reads 0 → its
-// effective access is its own write.
+// third arm, over the ops seam): a blobs row's stamp reads 0, which
+// holds nothing.
 
 func TestAccessGraceBlobSweepHoldsRecentlyReadUnreferencedBlob(t *testing.T) {
 	e := newGCEnv(t, Ladder{}, nil)

@@ -23,6 +23,7 @@ package ops
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"sort"
@@ -182,7 +183,7 @@ func (r *AccessRecorder) lenEntries() int {
 	return len(r.entries)
 }
 
-// Start launches the cadence loop on the caller's lifecycle (the
+// Start starts the cadence loop on the caller's lifecycle (the
 // server's own base context): one flush per cadence, ended by the
 // context. The loop does NOT flush on exit — Close owns the final
 // flush (a mid-close cadence tick under a cancelled context would
@@ -249,10 +250,22 @@ func (r *AccessRecorder) Flush(ctx context.Context) error {
 		return snap[i].key.b < snap[j].key.b
 	})
 
-	tx, err := r.db.Write.BeginTx(ctx, nil)
-	if err != nil {
-		r.warnFlush(err)
-		return err
+	// SQLite: one transaction, one turn of the serialized writer. Postgres:
+	// one statement, one commit: a transaction would hold every flushed row's
+	// lock to its end and close a lock cycle with an ingest transaction (the
+	// run row, then a blob row). A partial flush is safe: the merge is
+	// idempotent and a failure keeps every entry.
+	var ex interface {
+		ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	} = r.db.Write
+	commit, rollback := func() error { return nil }, func() {}
+	if r.db.Dialect != db.DialectPostgres {
+		tx, err := r.db.Write.BeginTx(ctx, nil)
+		if err != nil {
+			r.warnFlush(err)
+			return err
+		}
+		ex, commit, rollback = tx, tx.Commit, func() { _ = tx.Rollback() }
 	}
 	// The scalar max: MAX on SQLite, GREATEST on Postgres (one
 	// convention, stated per dialect — the merge never regresses).
@@ -262,9 +275,9 @@ func (r *AccessRecorder) Flush(ctx context.Context) error {
 	}
 	for _, e := range snap {
 		q, args := r.flushStatement(maxFn, e)
-		res, err := tx.ExecContext(ctx, r.db.Rebind(q), args...)
+		res, err := ex.ExecContext(ctx, r.db.Rebind(q), args...)
 		if err != nil {
-			_ = tx.Rollback()
+			rollback()
 			r.warnFlush(err)
 			return err
 		}
@@ -273,7 +286,7 @@ func (r *AccessRecorder) Flush(ctx context.Context) error {
 			r.rows.Add(n)
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	if err := commit(); err != nil {
 		r.warnFlush(err)
 		return err
 	}

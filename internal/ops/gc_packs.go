@@ -247,7 +247,7 @@ func sweepPacks(ctx context.Context, d *db.DB, store storage.Storage, view Reten
 		// quota tiers, the delete-intent lane; in the TTL flow the pack's
 		// reference is held by the same grace, so the object never reaches
 		// here while recently read).
-		packGate := newAccessGate(view.LadderFor(r.projectID).AccessGraceDays, opts.Now().Unix(), d.Dialect)
+		packGate := newAccessGate(view.LadderFor(r.projectID).AccessGraceDays, opts.Now().Unix())
 		holds, err := loadRunHolds(ctx, d, r.testRunID)
 		if err != nil {
 			return err
@@ -281,19 +281,13 @@ func sweepPacks(ctx context.Context, d *db.DB, store storage.Storage, view Reten
 			}
 			_, inListing := listed[p.key]
 			if !held && p.createdAt < graceCutoff {
-				// The pack's own stamp (0 = never read, read as its own
-				// write): a recently read pack stands one grace, counted
+				// The pack's own stamp (0 = never read, which holds
+				// nothing): a recently read pack stands one grace, counted
 				// (the dry run and the enforcing run alike).
-				if !packGate.off {
-					eff := p.lastAccessed
-					if v := p.createdAt / 1000; v > eff {
-						eff = v
-					}
-					if eff >= packGate.cutoff {
-						s.AccessHeldPacks++
-						s.AccessHeldPackBytes += p.size
-						continue
-					}
+				if !packGate.off && p.lastAccessed >= packGate.cutoff {
+					s.AccessHeldPacks++
+					s.AccessHeldPackBytes += p.size
+					continue
 				}
 				if opts.DryRun {
 					s.PacksDeleted++

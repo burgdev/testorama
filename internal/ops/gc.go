@@ -187,8 +187,7 @@ func RunGC(ctx context.Context, d *db.DB, store storage.Storage, view RetentionV
 	if err := view.Global.Validate(); err != nil {
 		return nil, err
 	}
-	s := &GCSummary{DryRun: opts.DryRun,
-		heldRunBlobs: map[blobKey]bool{}, heldResultBlobs: map[blobKey]bool{}}
+	s := &GCSummary{DryRun: opts.DryRun}
 	// The org (global) grace the sweep applied (design §4): the ladder
 	// rung resolved for the org — the per-project graces rode their own
 	// ladders through the purge phases above.
@@ -263,6 +262,14 @@ func RunGC(ctx context.Context, d *db.DB, store storage.Storage, view RetentionV
 // reconciles + enforces against post-sweep usage).
 func runRetentionPurge(ctx context.Context, d *db.DB, store storage.Storage, view RetentionView,
 	projects []string, opts GCOptions, s *GCSummary) error {
+	// Both callers' summaries (the gc job's and the quota job's zero value)
+	// need the held-bytes sets: a write to a nil map panics.
+	if s.heldRunBlobs == nil {
+		s.heldRunBlobs = map[blobKey]bool{}
+	}
+	if s.heldResultBlobs == nil {
+		s.heldResultBlobs = map[blobKey]bool{}
+	}
 	for _, p := range projects {
 		ladder := view.LadderFor(p)
 		if err := purgeAttachments(ctx, d, p, ladder, view.RulesFor(p), opts, s); err != nil {
@@ -306,7 +313,7 @@ func guardSweep(ctx context.Context, d *db.DB, view RetentionView, projects []st
 		// (A6 + add-access-aware-retention): the confirm token binds the
 		// access-aware set — a run the grace held is not in the projection,
 		// exactly as it is not in the delete.
-		gate := newAccessGate(ladder.AccessGraceDays, opts.Now().Unix(), d.Dialect)
+		gate := newAccessGate(ladder.AccessGraceDays, opts.Now().Unix())
 		rows, err := d.Read.QueryContext(ctx, d.Rebind(
 			`SELECT id FROM testruns WHERE `+ttlRunWhere(gate)),
 			append([]any{p, cutoff}, gate.args(p)...)...)
@@ -419,34 +426,22 @@ func ttlRunWhere(g accessGate) string {
 
 // accessGate is one sweep pass's resolved access grace (design §3.2):
 // the cutoff (unix SECONDS — effective access is second-granular, R1)
-// a run's effective last access must predate for its tiers to die, the
-// grace it came from, and the dialect's scalar max. The ZERO gate (off)
-// is the age-only ladder: no predicate, no held counts — today's
-// behaviour byte for byte.
+// a run's effective last access must predate for its tiers to die, and
+// the grace it came from. The ZERO gate (off) is the age-only ladder: no
+// predicate, no held counts — today's behaviour byte for byte.
 type accessGate struct {
 	off    bool
 	days   int
 	cutoff int64
-	maxFn  string // MAX (SQLite) / GREATEST (Postgres)
 }
 
 // newAccessGate resolves the gate for one ladder's grace at one sweep
 // clock. days <= 0 = OFF.
-func newAccessGate(days int, nowSec int64, dialect string) accessGate {
+func newAccessGate(days int, nowSec int64) accessGate {
 	if days <= 0 {
-		return accessGate{off: true, days: days, maxFn: scalarMaxFn(dialect)}
+		return accessGate{off: true, days: days}
 	}
-	return accessGate{days: days, cutoff: nowSec - int64(days)*86400, maxFn: scalarMaxFn(dialect)}
-}
-
-// scalarMaxFn is the dialect's 2-argument scalar max: MAX on SQLite,
-// GREATEST on Postgres (one convention, stated per dialect — the merge
-// and the effective-access comparison share it).
-func scalarMaxFn(dialect string) string {
-	if dialect == "postgres" {
-		return "GREATEST"
-	}
-	return "MAX"
+	return accessGate{days: days, cutoff: nowSec - int64(days)*86400}
 }
 
 // args is held's parameter list: (project, cutoff) once per arm.
@@ -459,7 +454,7 @@ func (g accessGate) args(project string) []any {
 
 // held is "runRef names a run of the project whose effective last access
 // is newer than the grace". The effective access is the newest of the
-// run's own stamp (0 = never read, read as its own write — R2), the
+// run's own stamp (0 = never read, which holds nothing — R2), the
 // stamps of the blob rows its live attachment and run-artifact refs name
 // (stored_as = 'blob': a packed member's ref names the pack, not a blob
 // object), and the stamps of its pack rows. Computed AT SWEEP TIME, never
@@ -471,15 +466,15 @@ func (g accessGate) held(runRef string) string {
 		return "(1 = 0)" // the off gate holds nothing and binds nothing
 	}
 	return fmt.Sprintf(`%[1]s IN (
-		SELECT xt.id FROM testruns xt WHERE xt.project_id = ? AND %[2]s(xt.last_accessed_at, xt.created_at/1000) >= ?
+		SELECT xt.id FROM testruns xt WHERE xt.project_id = ? AND xt.last_accessed_at >= ?
 		UNION SELECT xa.testrun_id FROM attachments xa JOIN blobs xb ON xb.org_id = xa.org_id AND xb.hash = xa.hash
 			WHERE xa.project_id = ? AND xa.deleted_at IS NULL AND xb.stored_as = 'blob'
-			AND %[2]s(xb.last_accessed_at, xb.stored_at/1000) >= ?
+			AND xb.last_accessed_at >= ?
 		UNION SELECT xra.testrun_id FROM run_artifacts xra JOIN blobs xrb ON xrb.org_id = xra.org_id AND xrb.hash = xra.hash
 			WHERE xra.project_id = ? AND xra.deleted_at IS NULL AND xra.hash != '' AND xrb.stored_as = 'blob'
-			AND %[2]s(xrb.last_accessed_at, xrb.stored_at/1000) >= ?
+			AND xrb.last_accessed_at >= ?
 		UNION SELECT xp.testrun_id FROM raw_packs xp
-			WHERE xp.project_id = ? AND %[2]s(xp.last_accessed_at, xp.created_at/1000) >= ?)`, runRef, g.maxFn)
+			WHERE xp.project_id = ? AND xp.last_accessed_at >= ?)`, runRef)
 }
 
 func purgeAttachments(ctx context.Context, d *db.DB, project string, ladder Ladder, rules []Rule, opts GCOptions, s *GCSummary) error {
@@ -501,7 +496,7 @@ func purgeAttachments(ctx context.Context, d *db.DB, project string, ladder Ladd
 	// candidate set the gate above already bounds); a held row's
 	// tombstone is counted, never written. The DELETE-intent scan below
 	// carries no flag: that lane is access-blind by ruling (R9).
-	acc := newAccessGate(ladder.AccessGraceDays, opts.Now().Unix(), d.Dialect)
+	acc := newAccessGate(ladder.AccessGraceDays, opts.Now().Unix())
 	heldCol := "0"
 	if !acc.off {
 		heldCol = "CASE WHEN " + acc.held("a.testrun_id") + " THEN 1 ELSE 0 END"
@@ -651,16 +646,17 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 	// grace); a held run's TTL tombstones and quarantine file deletes
 	// hold (counted, never written) while the DELETE-intent arms below
 	// stay access-blind (R9) — the flag never gates them.
-	acc := newAccessGate(ladder.AccessGraceDays, opts.Now().Unix(), d.Dialect)
+	acc := newAccessGate(ladder.AccessGraceDays, opts.Now().Unix())
 	rows, err := d.Read.QueryContext(ctx, d.Rebind(fmt.Sprintf(`
-		SELECT id, created_at, pinned, CASE WHEN %s THEN 1 ELSE 0 END FROM testruns
+		SELECT id, created_at, pinned, CASE WHEN %s THEN 1 ELSE 0 END,
+			CASE WHEN hidden = 1 AND purge = 1 AND hidden_at < ? THEN 1 ELSE 0 END FROM testruns
 		WHERE project_id = ? AND lifecycle != 'live' AND (
 			(pinned = 0 AND created_at < ?)
 			OR (hidden = 1 AND purge = 1 AND hidden_at < ?)
 			OR EXISTS (SELECT 1 FROM test_results pr WHERE pr.testrun_id = testruns.id
 				AND pr.hidden = 1 AND pr.purge = 1 AND pr.hidden_at < ?))`,
 		acc.held("testruns.id"))),
-		append(acc.args(project), project, daysBefore(nowMs, ladder.RawPassedDays), grace, grace)...)
+		append(acc.args(project), grace, project, daysBefore(nowMs, ladder.RawPassedDays), grace, grace)...)
 	if err != nil {
 		return fmt.Errorf("gc: testRun scan: %w", err)
 	}
@@ -670,15 +666,16 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 		createdAt int64
 		pinned    bool
 		held      bool
+		dying     bool // the run's own delete intent takes it this sweep (R9)
 	}
 	var testRuns []testRun
 	for rows.Next() {
 		var l testRun
-		var heldFlag int64
-		if err := rows.Scan(&l.id, &l.createdAt, &l.pinned, &heldFlag); err != nil {
+		var heldFlag, dyingFlag int64
+		if err := rows.Scan(&l.id, &l.createdAt, &l.pinned, &heldFlag, &dyingFlag); err != nil {
 			return err
 		}
-		l.held = heldFlag != 0
+		l.held, l.dying = heldFlag != 0, dyingFlag != 0
 		testRuns = append(testRuns, l)
 	}
 	if err := rows.Err(); err != nil {
@@ -743,8 +740,10 @@ func purgeRaw(ctx context.Context, d *db.DB, store storage.Storage, project stri
 			ttl := ladder.RawTTLFor(r.status)
 			if !l.pinned && r.createdAt < daysBefore(nowMs, ttl) {
 				if l.held {
-					s.AccessHeldRawResults++
-					heldRefs[r.filename] = true
+					if !l.dying {
+						s.AccessHeldRawResults++
+						heldRefs[r.filename] = true
+					}
 					continue
 				}
 				if opts.DryRun {
@@ -958,7 +957,7 @@ func purgeResultRows(ctx context.Context, d *db.DB, project string, ladder Ladde
 	// the run's effective access older than the grace; the DELETE-intent
 	// OR is access-blind (R9 — an explicit user delete is not a ladder
 	// sweep).
-	acc := newAccessGate(ladder.AccessGraceDays, opts.Now().Unix(), d.Dialect)
+	acc := newAccessGate(ladder.AccessGraceDays, opts.Now().Unix())
 	var heldIDs []string
 	for _, c := range cutoffs {
 		dryVerb := "DELETE"
@@ -1057,7 +1056,7 @@ func purgeTestRunRows(ctx context.Context, d *db.DB, store storage.Storage, proj
 	// arm — ttlRunWhere, the SAME fragment the guard projection mirrors —
 	// demands the run's effective access older than the grace; the
 	// DELETE-intent OR is access-blind (R9).
-	acc := newAccessGate(ladder.AccessGraceDays, opts.Now().Unix(), d.Dialect)
+	acc := newAccessGate(ladder.AccessGraceDays, opts.Now().Unix())
 	// The DELETE-intent OR (add-deletion-hiding): purge-marked runs die
 	// past the grace window whatever their age — the irreversible half of
 	// a DELETE (hide now, GC later).
@@ -1156,6 +1155,15 @@ func purgeTestRunRows(ctx context.Context, d *db.DB, store storage.Storage, proj
 		append(append([]any{project, cutoff}, acc.args(project)...), purgeGraceCutoff(opts))...)
 	if err != nil {
 		return fmt.Errorf("gc: testRun purge: %w", err)
+	}
+	// A run the delete spared keeps no tombstone. On Postgres each statement
+	// reads its own snapshot: a stamp flushed between the insert above and
+	// the delete holds a run the insert already marked.
+	if _, err := tx.ExecContext(ctx, d.Rebind(
+		`DELETE FROM run_purge_tombstones WHERE project_id = ? AND purged_at = ?
+		 AND run_id IN (SELECT id FROM testruns WHERE project_id = ?)`),
+		project, now, project); err != nil {
+		return fmt.Errorf("gc: run-purge tombstone settle: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("gc: testRun purge commit: %w", err)
@@ -1332,7 +1340,7 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, view Reten
 	// object, so the org (global) ladder resolves it. A blob with no
 	// ledger row is an orphan: no row, no stamp, the sweep's own window
 	// governs as before.
-	blobGate := newAccessGate(view.Global.AccessGraceDays, now.Unix(), d.Dialect)
+	blobGate := newAccessGate(view.Global.AccessGraceDays, now.Unix())
 	throttle := time.Duration(0)
 	if opts.MaxDeletesPerSec > 0 {
 		throttle = time.Second / time.Duration(opts.MaxDeletesPerSec)
@@ -1354,26 +1362,20 @@ func sweepBlobs(ctx context.Context, d *db.DB, store storage.Storage, view Reten
 		// the window). A read failure skips the delete (the sweep's own
 		// posture on its recheck): never delete what could not be checked.
 		if !blobGate.off {
-			var stamp, storedAt int64
+			var stamp int64
 			if serr := d.Read.QueryRowContext(ctx, d.Rebind(
-				`SELECT last_accessed_at, stored_at FROM blobs WHERE org_id = ? AND hash = ?`),
-				orgID, hash).Scan(&stamp, &storedAt); serr != nil {
+				`SELECT last_accessed_at FROM blobs WHERE org_id = ? AND hash = ?`),
+				orgID, hash).Scan(&stamp); serr != nil {
 				if !errors.Is(serr, sql.ErrNoRows) {
 					s.Errors++
 					opts.Log.Warn("gc: blob access-stamp read failed", "org", orgID, "hash", hash, "err", serr.Error())
 					continue
 				}
 				// no row: an orphan — no stamp, the window governs
-			} else {
-				eff := stamp
-				if v := storedAt / 1000; v > eff {
-					eff = v
-				}
-				if eff >= blobGate.cutoff {
-					s.AccessHeldBlobs++
-					s.AccessHeldBlobBytes += o.Size
-					continue
-				}
+			} else if stamp >= blobGate.cutoff {
+				s.AccessHeldBlobs++
+				s.AccessHeldBlobBytes += o.Size
+				continue
 			}
 		}
 		// Pre-delete re-check: the mark set is stale by design — the
@@ -1698,13 +1700,12 @@ func rawObjectSizes(ctx context.Context, d *db.DB, refs []string) (int64, error)
 
 // runsEffectiveAccess computes each candidate run's effective access
 // (unix seconds) — THE JOIN OVER THE CANDIDATE SET the design names
-// (§3.2): the run's own stamp (0 = never read, read as its own
-// write), the stamps of the blob rows its live attachment and
-// run-artifact refs name, the stamps of its pack rows. Chunked by the
+// (§3.2): the run's own stamp, the stamps of the blob rows its live
+// attachment and run-artifact refs name, the stamps of its pack rows —
+// reads only (0 = never read; a write is not an access, R2). Chunked by the
 // bounded IN-list law.
 func runsEffectiveAccess(ctx context.Context, d *db.DB, runIDs []string) (map[string]int64, error) {
 	out := map[string]int64{}
-	mx := scalarMaxFn(d.Dialect)
 	for start := 0; start < len(runIDs); start += inListChunk {
 		end := start + inListChunk
 		if end > len(runIDs) {
@@ -1717,19 +1718,19 @@ func runsEffectiveAccess(ctx context.Context, d *db.DB, runIDs []string) (map[st
 			args = append(args, ids...)
 		}
 		q := fmt.Sprintf(`SELECT run_id, MAX(sec) FROM (
-				SELECT xt.id AS run_id, %[1]s(xt.last_accessed_at, xt.created_at/1000) AS sec FROM testruns xt WHERE xt.id IN (%[2]s)
+				SELECT xt.id AS run_id, xt.last_accessed_at AS sec FROM testruns xt WHERE xt.id IN (%[1]s)
 				UNION ALL
-				SELECT xa.testrun_id, %[1]s(xb.last_accessed_at, xb.stored_at/1000) FROM attachments xa
+				SELECT xa.testrun_id, xb.last_accessed_at FROM attachments xa
 					JOIN blobs xb ON xb.org_id = xa.org_id AND xb.hash = xa.hash
-					WHERE xa.testrun_id IN (%[2]s) AND xa.deleted_at IS NULL AND xb.stored_as = 'blob'
+					WHERE xa.testrun_id IN (%[1]s) AND xa.deleted_at IS NULL AND xb.stored_as = 'blob'
 				UNION ALL
-				SELECT xra.testrun_id, %[1]s(xrb.last_accessed_at, xrb.stored_at/1000) FROM run_artifacts xra
+				SELECT xra.testrun_id, xrb.last_accessed_at FROM run_artifacts xra
 					JOIN blobs xrb ON xrb.org_id = xra.org_id AND xrb.hash = xra.hash
-					WHERE xra.testrun_id IN (%[2]s) AND xra.deleted_at IS NULL AND xra.hash != '' AND xrb.stored_as = 'blob'
+					WHERE xra.testrun_id IN (%[1]s) AND xra.deleted_at IS NULL AND xra.hash != '' AND xrb.stored_as = 'blob'
 				UNION ALL
-				SELECT xp.testrun_id, %[1]s(xp.last_accessed_at, xp.created_at/1000) FROM raw_packs xp
-					WHERE xp.testrun_id IN (%[2]s)
-			) GROUP BY run_id`, mx, ph)
+				SELECT xp.testrun_id, xp.last_accessed_at FROM raw_packs xp
+					WHERE xp.testrun_id IN (%[1]s)
+			) eff GROUP BY run_id`, ph)
 		if err := scanEffectiveAccess(ctx, d, out, q, args); err != nil {
 			return nil, fmt.Errorf("gc: effective access: %w", err)
 		}

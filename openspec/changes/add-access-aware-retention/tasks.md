@@ -166,3 +166,22 @@ not in it never stamps)
   DONE: check-vocabulary OK; typos at the recorded count 2 (access-impl-logs/finisher/vocab.log, typos.log).
 - [x] 8.4 `dev lint` ONCE, at the very end.
   DONE: run once: 6 findings, all this change's (access-impl-logs/finisher/dev-lint.log); fixed and run again: 0 issues (access-impl-logs/finisher/dev-lint-2.log).
+
+## 9. The fix round (the code review of fd9d10f5; logs under access-impl-logs/fixround/)
+
+- [x] 9.1 F1: the quota sweep over a held run no longer panics.
+  DONE: TestAccessGraceQuotaSweepOverAHeldRun (red-quota.log, green-pins.log).
+- [x] 9.2 F2: a Postgres flush commits per statement and kills no ingest.
+  DONE: TestAccessRecorderFlushSparesTheIngestPostgres (red-rest.log, green-pins.log).
+- [x] 9.3 F3: a run the delete spared keeps no purge tombstone.
+  DONE: TestAccessGraceSparedRunKeepsNoTombstonePostgres (red-rest.log, green-pins.log).
+- [x] 9.4 F4: a delete-intent run's raw results do not count as held.
+  DONE: TestAccessGraceDeleteIntentRawIsNotCountedHeld (red-rest.log, green-pins.log).
+- [x] 9.5 F5, F6: the vocabulary gate is green; the effective-access subquery has its alias (run on Postgres 17 only).
+  DONE: g-vocab.log, g-ops-families.log.
+- [x] 9.6 F7: the three surviving mutants red; the payload and wedged-close pins red under their own mutants.
+  DONE: mut-{packarm,artarm,guard,payload,wedge}.log, mutants.sha256.log.
+- [x] 9.7 D1 (ruled): the stamp alone holds; 0 holds nothing.
+  DONE: TestAccessGraceNeverReadDiesAtATTLUnderTheGrace (red-rest.log, green-pins.log).
+- [x] 9.8 D1's leftovers: the held run's logged effective access reads stamps only, and the sentences that still said "a never-read object counts from its write" say what the ruling says.
+  DONE: TestAccessGraceHeldLineNamesTheReadNotAWrite (red-effline.log, green-effline.log).

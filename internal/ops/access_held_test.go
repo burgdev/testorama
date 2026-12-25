@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/burgdev/testorama/internal/model"
 )
 
 // heldReportPin is the held report's body over whichever engine newEnv
@@ -47,6 +49,26 @@ func heldReportPin(t *testing.T, newEnv func(*testing.T) *gcEnv) {
 	}
 	if n := e.count(`SELECT COUNT(*) FROM testruns WHERE id IN ('L1','L2')`); n != 1 {
 		t.Fatalf("runs left = %d, want the held one alone", n)
+	}
+}
+
+// TestAccessGraceHeldLineNamesTheReadNotAWrite pins design R2 at the log
+// line: the effective access is the newest READ. A never-read pack written
+// after the run's last read does not replace it.
+func TestAccessGraceHeldLineNamesTheReadNotAWrite(t *testing.T) {
+	e := newGCEnv(t, Ladder{}, nil)
+	var logs bytes.Buffer
+	e.opts.Log = slog.New(slog.NewTextHandler(&logs, nil))
+	e.seedAccessRun("L1", 400, namedBytes("held.bin", 200))
+	e.seedFloorFillers()
+	read := e.fakeNow.Add(-10 * 24 * time.Hour).Unix()
+	e.stampRun("L1", read)
+	e.exec(`INSERT INTO raw_packs (id, org_id, project_id, testrun_id, storage_key, sha256, size, members, format_version, created_at, missing_at, last_accessed_at)
+	        VALUES ('b-L1', ?, 'p1', 'L1', 'p/p1/l/L1/packs/b-L1', 'x', 10, 1, 1, ?, 0, 0)`, model.DefaultOrgID, e.ago(2))
+	e.runGC()
+	at := "effective_access=" + time.Unix(read, 0).UTC().Format(time.RFC3339)
+	if !strings.Contains(logs.String(), "run=L1 "+at) {
+		t.Fatalf("the held run's log line must carry %q:\n%s", at, logs.String())
 	}
 }
 

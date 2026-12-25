@@ -286,11 +286,7 @@ func TestRetentionLadderEndToEnd(t *testing.T) {
 			e.runGC()
 
 			att30 := c.age >= 30
-			// add-access-aware-retention: a never-read object's effective
-			// access is its own write, so a tier dies at max(TTL, the
-			// access grace) — the large tier's 7d is under the 14d grace,
-			// and the 8-day-old case is HELD (the design's BOTH law).
-			att7 := c.age >= 7 && c.age >= e.view.Global.AccessGraceDays
+			att7 := c.age >= 7
 			// large layer (7d): tombstones once expired.
 			if got := e.attDeleted("a1"); got != att7 {
 				t.Errorf("large attachment tombstoned=%v, want %v", got, att7)
@@ -436,25 +432,21 @@ func TestPatternRulesFirstMatch(t *testing.T) {
 		mustRule(t, "*.log", false, 1),
 		mustRule(t, "*.log", true, 0),
 	}
-	// 20 days: past the 14-day access grace too (add-access-aware-
-	// retention: a never-read run's effective access is its own write, so
-	// a 10-day-old world would be HELD and the purge_after test would
-	// conflate the grace with the precedence).
 	e3 := newGCEnv(t, Ladder{}, rules3)
 	e3.seed(seedSpec{
-		testRunAgeDays: 20,
+		testRunAgeDays: 10,
 		results: []struct {
 			file   string
 			status string
 			age    int
-		}{{"res.json", "failed", 20}},
+		}{{"res.json", "failed", 10}},
 		attachments: []struct {
 			name   string
 			mime   string
 			size   int
 			age    int
 			onFile string
-		}{{"x.log", "text/plain", 40, 20, "res.json"}},
+		}{{"x.log", "text/plain", 40, 10, "res.json"}},
 	})
 	e3.runGC()
 	if !e3.attDeleted("a1") {

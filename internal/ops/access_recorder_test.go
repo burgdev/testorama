@@ -146,7 +146,7 @@ func TestAccessRecorderNeverRegresses(t *testing.T) {
 // TestAccessRecorderOverflowDropsOldest pins design §7.11 (and R4): with
 // the cap at C, C+1 distinct keys touched in one cadence keep the set at
 // the cap, and the entry with the OLDEST recorded read is dropped (its
-// stamp reverts to its flushed value or its write).
+// stamp reverts to its flushed value).
 func TestAccessRecorderOverflowDropsOldest(t *testing.T) {
 	e := newRecorderEnv(t)
 	// A tiny cap: 4.

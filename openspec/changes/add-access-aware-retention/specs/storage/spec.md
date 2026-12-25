@@ -9,9 +9,9 @@ tombstones so test run views and rendered reports stay coherent. Every TTL tier 
 ALSO demand the access grace: a layer is deleted only when BOTH hold — its age is past
 the tier's TTL AND its effective last access is older than the grace, a ladder rung
 (`access_grace_days`, default 14, 0 = off and the ladder is age-only as before this
-change). A never-read object's effective access is its own write (its stamp reads 0 and
-the sweep reads 0 as the row's creation, so a never-read object is deletable at its TTL
-exactly as before this change); a test run's effective access is the newest of its own
+change). A never-read object is held by nothing (its stamp reads 0, older than any
+grace, so a never-read object is deletable at its TTL exactly as before this change,
+also where that TTL is shorter than the grace); a test run's effective access is the newest of its own
 reads and its objects' reads — the run row's stamp, the stamps of the blob rows its
 live attachment and run-artifact refs name, and the stamps of its pack rows. The quota
 tiers and the delete-intent lane stay access-blind (a space trigger and an explicit
@@ -66,7 +66,7 @@ never lengthen it); a longer override clamps to the org default with a loud warn
 #### Scenario: A never-read run dies at its TTL
 - **WHEN** a non-live, unpinned run past its testrun TTL was never read since its write
 - **THEN** the sweep deletes it exactly as the age-only ladder did (its stamp reads 0,
-  the effective access is its creation, which is past the grace), and the guard's
+  which holds nothing, whatever the TTL and the grace), and the guard's
   projection counts it the same way
 
 #### Scenario: A run read yesterday stands past its TTL
@@ -331,7 +331,7 @@ pinned runs before scanning attachments.
 ### Requirement: The access stamp
 The server SHALL record the last access of a test run, of a blob and of a pack in one
 column per table (testruns, blobs, raw_packs: `last_accessed_at`, unix seconds, 0 =
-never read, read as the row's own write so a never-read object is deletable at its
+never read, which holds nothing, so a never-read object is deletable at its
 TTL). The stamp SHALL be taken at the REQUEST HANDLERS, never inside the computed
 path: the run-scoped reads stamp the run named in the path (the requirement "A run
 read stamps the run", testruns capability); the byte planes that stream object bytes
@@ -385,4 +385,4 @@ migration of it.
 #### Scenario: The overflow drops the oldest
 - **WHEN** more distinct keys are touched within one cadence than the cap admits
 - **THEN** the entry with the oldest recorded read is dropped (its stamp reverts to
-  its flushed value or its write) and the set stays bounded
+  its flushed value) and the set stays bounded

@@ -11,9 +11,8 @@
 --   raw_packs.last_accessed_at
 --                unix SECONDS (design R1 — the unit the cold tier's
 --                contract reads), BIGINT, 0 = never read. The sweep
---                compares MAX(last_accessed_at, the row's creation in
---                seconds) — a never-read object's effective access is
---                its own write (design R2), so the ladder's behaviour
+--                compares the stamp alone: 0 is older than any grace
+--                and holds nothing (design R2), so the ladder's behaviour
 --                on every existing row is exactly today's until a read
 --                lands, and a never-read object is deletable at its
 --                TTL. NO INSERT WRITER CHANGES: the stamp is written by

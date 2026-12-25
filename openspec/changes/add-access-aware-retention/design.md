@@ -30,14 +30,12 @@ timestamp column is unix ms and converts once at the comparison seam (divide
 by 1000) — one convention per plane, stated here so `add-cold-storage-tier`
 adds no migration and no conversion of the stamp.
 
-**R2: the initial value is 0 = never read, read as the row's own write.** The
-sweep compares `MAX(last_accessed_at, creation-seconds)` — a never-read
-object's effective access is its write, so it is deletable at its TTL exactly
-as today (otherwise the grace would spare everything for ever). Why 0 and not
-a backfill: the migration rewrites no data (the 00066 precedent) and no INSERT
-writer changes; the meaning "never read since write" is exact. The creation
-column per table: `testruns.created_at`, `blobs.stored_at`,
-`raw_packs.created_at`.
+**R2: the initial value is 0 = never read, and 0 holds nothing.** The sweep
+compares the stamp alone: 0 is older than any grace, so a never-read object is
+deletable at its TTL exactly as today, also where the TTL is shorter than the
+grace (the 7-day large tier, a `purge_after` rule): a write is not an access.
+Why 0 and not a backfill: the migration rewrites no data (the 00066 precedent)
+and no INSERT writer changes; the meaning "never read since write" is exact.
 ### 2.2 The closed list of stamping call sites
 
 **The stamp is taken at the REQUEST HANDLERS, never inside the computed path**
@@ -50,8 +48,9 @@ named in its path:
 - `handleTestRunCompare` — both runs it reads (the run and the base);
 - `handleRunArtifactList` and `handleRunArtifactBody` — the run's
   artifacts (the body is also a byte plane);
-- `handleResultDocument` and `handleResultAttachments` — the result's
-  document and attachments list on the API plane: run-scoped reads of
+- `handleResultDocument`, `handleResultAttachments` and
+  `handleResultDocumentAttachment` — the result's document, attachments
+  list and attachment bytes on the API plane: run-scoped reads of
   the run's data (the document is the report mount's synthesized bytes
   served through the API; the tree's own comments call both run-scoped
   reads);
@@ -82,8 +81,9 @@ request that answers from a server-side cache still stamps** — the memoized
 snapshot (`SnapshotFor`, internal/reports), the ETag memo, the tree-response
 cache, and a conditional request answered 304: the request entered the server
 and resolved the run. A miss (404) or a refusal (unauthorized) resolves
-nothing and stamps nothing. One request stamps the run once, whatever it
-reads.
+nothing and stamps nothing; the miss is the RUN's: a request that resolved the
+run and then misses a result, an artifact or an attachment stamps the run and
+no object. One request stamps the run once, whatever it reads.
 
 **A listing never stamps** (the runs list answers many runs; a case history is
 the case's surface, not the run's; the dashboards and trend reads are
@@ -131,7 +131,7 @@ add-storage-backpressure).
   OLDEST recorded read.** Why: the set stays bounded (a few MB at the
   cap); the oldest-stamped entry is the least protective (its access is
   the stalest within the cadence), so the loss is the least harmful; a
-  dropped entry reverts to its flushed value or its write.
+  dropped entry reverts to its flushed value.
 - **The flush merges, never regresses**: `last_accessed_at =
   MAX(last_accessed_at, ?)` (scalar MAX on both dialects), so a stale
   or retried flush cannot move a stamp backwards. A failed flush is
@@ -285,14 +285,14 @@ ONE new portable file (SQLite AND Postgres, the 00067 single-file law),
 - `ALTER TABLE raw_packs ADD COLUMN last_accessed_at BIGINT NOT NULL DEFAULT 0;`
 - Down drops the three columns in reverse.
 
-No data rewritten: every existing row reads 0 (never read) and its effective
-access is its write — the ladder's behaviour on existing data is exactly
+No data rewritten: every existing row reads 0 (never read), which holds
+nothing — the ladder's behaviour on existing data is exactly
 today's until a read lands. No index is required by the letter (the sweeps
 drive off the existing candidate indexes and read the stamp beside rows
 already in hand; an index may be added by the implementation if a plan demands
 it). The migration cells: the up/down cycle on both engines (the house's
-migration test family), the default-0 pin, and the effective-read (0 → the
-row's creation).
+migration test family), the default-0 pin, and the sweep's read of 0
+(holds nothing).
 ## 6. The next change's contract (`add-cold-storage-tier`)
 
 The cold tier reads THE SAME STAMP, with no migration of it:
@@ -375,7 +375,7 @@ run red, restored.
     read bytes. MUTANT: the quota walk consulting the stamp → the
     tombstone held → RED.
 18. **The migration cells**: the up/down cycle on both engines; the
-    columns default 0; the effective read (0 → the row's creation) at
+    columns default 0; 0 holds nothing at
     the sweep's comparison.
 19. **The run-read surfaces and the byte planes**: each family in
     §2.2's closed list stamps the run (a table-driven cell over the
