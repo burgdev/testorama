@@ -324,8 +324,9 @@ rows SHALL never move.
 A move SHALL copy the stored bytes unchanged to the same key, read the cold copy
 back and verify its hash, record the new place, and only then delete the hot
 copy. A cold copy already standing at that key SHALL be read first: when it
-verifies it SHALL be recorded as it stands and never written over, else it is
-copied again. The record SHALL take effect only if the object still meets the
+verifies it SHALL be recorded as it stands and never written over; when it does
+not, it is copied again; when it cannot be read, the object stays hot and the
+pass goes on. The record SHALL take effect only if the object still meets the
 condition; otherwise the copy this move wrote is deleted and the object stays
 hot. An object absent from the
 hot root SHALL be left to the object sweeps and no copy of it deleted. A copy SHALL be

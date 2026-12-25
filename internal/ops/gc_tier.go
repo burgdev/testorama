@@ -459,10 +459,29 @@ func moveObject(ctx context.Context, d *db.DB, store storage.Storage, cold *stor
 	standing, err := coldCopyWhole(ctx, cold.Store(), c)
 	if err != nil {
 		_ = rc.Close()
+		// One unreadable copy is not a failed root: the object stays hot.
+		if marked, merr := cold.HasMarker(ctx); merr == nil && marked {
+			fail("probe", err)
+			return moveKept, ctx.Err()
+		}
 		return coldDown("probe", err)
+	}
+	// The marker still stands: a disk unmounted since the sweep began takes
+	// the copy into the empty mount point, and it reads back there. Asked
+	// between the copy and its read-back, so a disk that went and came back
+	// around the copy fails the read-back.
+	markerStands := func() error {
+		marked, err := cold.HasMarker(ctx)
+		if err == nil && !marked {
+			err = errors.New("the marker is absent (the cold root went away during the pass)")
+		}
+		return err
 	}
 	if standing {
 		_ = rc.Close()
+		if err := markerStands(); err != nil {
+			return coldDown("marker", err)
+		}
 	} else {
 		// 1. COPY the stored bytes unchanged, streamed.
 		sum := sha256.New()
@@ -479,6 +498,11 @@ func moveObject(ctx context.Context, d *db.DB, store storage.Storage, cold *stor
 		}
 		if err := stepDone(stepCopy, c.key); err != nil {
 			return moveKept, err
+		}
+
+		if err := markerStands(); err != nil {
+			dropCopy()
+			return coldDown("marker", err)
 		}
 
 		// 2. VERIFY by reading the cold copy back (C15).
@@ -517,17 +541,6 @@ func moveObject(ctx context.Context, d *db.DB, store storage.Storage, cold *stor
 	}
 	if err := stepDone(stepVerify, c.key); err != nil {
 		return moveKept, err
-	}
-
-	// The marker still stands: a disk unmounted since the sweep began takes
-	// the copy into the empty mount point, and it reads back there.
-	marked, err := cold.HasMarker(ctx)
-	if err == nil && !marked {
-		err = errors.New("the marker is absent (the cold root went away during the pass)")
-	}
-	if err != nil {
-		dropCopy()
-		return coldDown("marker", err)
 	}
 
 	// 3. RECORD, guarded on the condition as it stands in the row.

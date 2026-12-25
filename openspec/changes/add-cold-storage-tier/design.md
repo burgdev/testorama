@@ -58,7 +58,7 @@ empty directory, and a mistyped bucket is an empty bucket: both answer not-found
 without the marker one day of reads and one sweep would flag every cold object missing. With no marker
 while a row says cold, the cold root is UNAVAILABLE: its reads answer an error, nothing is flagged,
 nothing is moved, one ERROR line says so. The marker is checked at boot, at the start of each sweep,
-before a move is recorded, and before a miss flags a row, by a read or by the sweep (one extra
+between a copy and its read-back, and before a miss flags a row, by a read or by the sweep (one extra
 request, on a miss only).
 
 ### 2.4 The construction
@@ -134,7 +134,8 @@ For one object, in the gc job, under its lease:
 1. **Copy** the STORED bytes unchanged to the same key in the cold root through `PutStored` (no decode
    and re-encode: a blob keeps its zstd frame, a pack is byte-exact, `compressed_size` stays true).
    Streamed, never held in memory. A copy a stopped pass left there is read first (one probe): whole,
-   it is kept, never written over (the hot copy may have rotted since); else it is copied again.
+   it is kept, never written over (the hot copy may have rotted since); rotten, it is copied again;
+   unreadable, the object stays hot and the pass goes on.
 2. **Verify** by reading the cold copy back: a blob's decoded bytes hash to its key, a pack's stored
    bytes hash to `raw_packs.sha256`.
 3. **Record**: one UPDATE sets the place cold and `placed_at` to now, guarded on the whole condition

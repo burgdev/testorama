@@ -796,6 +796,78 @@ func TestColdK14RootLostDuringTheSweep(t *testing.T) {
 	})
 }
 
+// K14 — the disk goes before a copy and is back before the record, just
+// before or just after the read-back: the copy sits in the mount point, so
+// the move must not be recorded.
+func TestColdK14RootBackAroundTheCopy(t *testing.T) {
+	for _, back := range []string{stepCopy, stepVerify} {
+		t.Run("back after the "+back, func(t *testing.T) {
+			e := newColdEnv(t)
+			_, first := e.blob("R1", 30, "moved while mounted")
+			_, second := e.blob("R2", 20, "copied while the mount was away")
+			var remount func()
+			putBack := func() {
+				if remount != nil {
+					remount()
+					remount = nil
+				}
+			}
+			onStep(t, func(s, k string) error {
+				switch {
+				case s == stepDelete && k == first:
+					remount = e.swapColdRoot()
+				case s == back && k == second:
+					putBack()
+				}
+				return nil
+			})
+			e.gc()
+			putBack() // a pass that ended before that step
+			e.wantAt(second, true, false)
+			e.wantRead(second, "copied while the mount was away")
+		})
+	}
+}
+
+// K14 — the disk goes between the record and the hot delete: the copy was
+// read back on it, so it stands when the disk is back.
+func TestColdK14RootLostAfterTheRecord(t *testing.T) {
+	e := newColdEnv(t)
+	hash, key := e.blob("R1", 20, "recorded, then the mount goes")
+	remount := func() {}
+	onStep(t, func(s, k string) error {
+		if s == stepRecord && k == key {
+			remount = e.swapColdRoot()
+		}
+		return nil
+	})
+	e.gc()
+	remount()
+	e.wantAt(key, false, true)
+	if place, _ := e.place(hash); place != "cold" || e.flag(hash) != 0 {
+		t.Errorf("place=%s flag=%d", place, e.flag(hash))
+	}
+	e.wantRead(key, "recorded, then the mount goes")
+}
+
+// K8 — a standing cold copy that cannot be read leaves its object hot and
+// does not end the pass: a hot pack's leftover is never listed, so it would
+// end the pass every night.
+func TestColdK8UnreadableLeftover(t *testing.T) {
+	e := newColdEnv(t)
+	_, behind := e.blob("R2", 20, "behind it")
+	pkey, refs := e.pack(b1, 28, map[string]string{"one.txt": "member"})
+	writeFile(t, e.cold, pkey, fileBytes(t, e.store, pkey))
+	e.refusing(&refusingStore{refuseRead: pkey})
+	s := e.gc()
+	e.wantAt(behind, false, true)
+	e.wantAt(pkey, true, true)
+	e.wantRead(refs["one.txt"], "member")
+	if s.ColdErrors != 1 || s.ColdPending != 0 {
+		t.Errorf("errors=%d pending=%d", s.ColdErrors, s.ColdPending)
+	}
+}
+
 // K12 — a flag older than the sweep goes with the place's correction, also
 // for a pack whose run had no cold row, so its cold prefix was not listed.
 func TestColdK12OldFlagGoesWithThePlace(t *testing.T) {
@@ -897,11 +969,12 @@ func TestColdK17LastCopyStays(t *testing.T) {
 	}
 }
 
-// refusingStore refuses one key's delete, every object's write, or the
-// probe's.
+// refusingStore refuses one key's delete or read, every object's write, or
+// the probe's.
 type refusingStore struct {
 	storage.Storage
 	refuseDelete string
+	refuseRead   string
 	refusePut    bool
 	refuseProbe  bool
 	puts         int
@@ -914,6 +987,13 @@ func (f *refusingStore) Delete(ctx context.Context, key string) error {
 		return errors.New("injected: the cold root refused the delete")
 	}
 	return f.Storage.Delete(ctx, key)
+}
+
+func (f *refusingStore) GetStored(ctx context.Context, key string) (io.ReadCloser, error) {
+	if key == f.refuseRead {
+		return nil, errors.New("injected: input/output error")
+	}
+	return storage.GetStored(ctx, f.Storage, key)
 }
 
 func (f *refusingStore) PutStored(ctx context.Context, key string, r io.Reader) (storage.Object, error) {
