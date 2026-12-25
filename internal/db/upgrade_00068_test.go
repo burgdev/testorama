@@ -53,7 +53,7 @@ func seedResultWorld(t *testing.T, d *db.DB, run string) {
 
 // TestUpgrade00068Shape pins the column, its default, the partial index
 // with its WHERE, the side table's shape and cascade, the no-backfill law
-// (a row seeded at 67 reads '' at 68), and the Down round trip, on SQLite.
+// (a row seeded at 67 reads ” at 68), and the Down round trip, on SQLite.
 func TestUpgrade00068Shape(t *testing.T) {
 	d, provider := newMigratedDB(t)
 	ctx := context.Background()
