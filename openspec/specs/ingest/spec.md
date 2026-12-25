@@ -1363,9 +1363,10 @@ client` with the outcome). The handler SHALL answer a client that
 waits as today and SHALL write nothing to a client that left. The
 budget's expiry SHALL be the `storage-slow` 429 (stage `budget`),
 logged `ingest: batch budget exhausted` at WARN once a minute.
-`Server.Close` SHALL cancel the detached ingests with the server's
-lifecycle and wait for them within its bound (the `Server.Close`
-requirement is modified for it). A batch the server's lifecycle cancels
+`Server.Close` SHALL first let the detached ingests finish within its
+shutdown grace, and only then cancel those still running with the
+server's lifecycle and wait for them within its bound (the
+`Server.Close` requirement states both). A batch the server's lifecycle cancels
 before it ends SHALL answer 503 `shutting-down` with `Retry-After` — its
 message saying whether the results were indexed — with one Warn line and
 no ERROR line: a shutdown is not an internal error.
@@ -1405,8 +1406,8 @@ no ERROR line: a shutdown is not an internal error.
   reds it with a 666ms budget
 
 #### Scenario: A shutdown's cancellation is not an internal error
-- **WHEN** `Close` cancels an accepted batch mid-flight while its client
-  is still connected
+- **WHEN** `Close` cancels an accepted batch still in flight when its
+  shutdown grace ends, while its client is still connected
 - **THEN** the client receives the 503 `shutting-down` with
   `Retry-After`, the log carries one Warn line naming the cancellation
   and no ERROR line, the batch counts `rolled_back` and nothing was

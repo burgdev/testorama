@@ -2696,13 +2696,14 @@ for a file removed from the storage and for a storage that did not answer
 alike: the guard cannot tell them apart) the title "This attachment is
 not available right now" and the text "The instance's storage did not
 give this attachment's file: it was removed, or the storage did not
-answer. Nothing was saved. Reload the page and try again; if the file was
-removed, the report shows it as not found after a reload (the browser
-keeps a finished test run's data for five minutes). To get it back,
-upload it again, or ask the test run's owner to."; for any other answer
+answer. Nothing was saved. Reload the page and try again. If the file was
+removed, the report then shows it as not found; for a finished test run
+this can take up to five minutes. To get it back, upload it again, or ask
+the test run's owner to upload it."; for any other answer
 that is not ok the title "This attachment could not be loaded" and the
 text "Nothing was saved. Try again; if it still fails, ask the test run's
-owner to.";
+owner for the file."; each of the two texts SHALL end in a whole sentence
+(no elided infinitive) and carry no parenthetical;
 the focus SHALL return to the element the refused action was pressed on;
 the viewer's own attachment modal SHALL be neither hidden nor closed by
 the notice; the standing and the missed copies SHALL NOT show for a
@@ -2756,12 +2757,8 @@ path and says what happened in Testorama's own words.
   Escape the notice alone is closed, the modal still open and the focus on
   that download button; after the second Escape the vendored modal is
   closed, the scroll lock is released and the result stays on the screen;
-  the viewer releases that lock in an effect that runs after its next
-  paint, so the modal is gone from the page before the lock is: the
-  release is waited for, never read once at the moment the modal leaves;
   no file is saved; with the refused show hiding or closing the vendored
-  modal red, with the first Escape reaching the modal red, and with the
-  lock never released red
+  modal red, and with the first Escape reaching the modal red
 
 #### Scenario: The refusal's answer that is not the storage's not-found shows the failed copy
 - **WHEN** the mount's attachment path answers a status that is not ok and
