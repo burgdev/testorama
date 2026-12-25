@@ -441,16 +441,22 @@ func SetPlace(ctx context.Context, ex Execer, rebind func(string) string,
 	return n > 0, nil
 }
 
+// anyColdScan is AnyCold's statement. 'cold' (PlaceCold) is written out,
+// not bound: the partial indexes are `WHERE place = 'cold'`, and Postgres
+// cannot use them in the generic plan it may settle on for a prepared
+// statement, so a bound place reads every hot row.
+const anyColdScan = `SELECT CASE WHEN
+	EXISTS (SELECT 1 FROM blobs WHERE place = 'cold')
+	OR EXISTS (SELECT 1 FROM raw_packs WHERE place = 'cold')
+	THEN 1 ELSE 0 END`
+
 // AnyCold reports whether any blob or pack row says cold: the one look
 // the boot makes without a cold root, and half of the cold root's
 // UNAVAILABLE (design §2.3). Both arms answer from a partial index that
 // holds the cold rows alone.
 func AnyCold(ctx context.Context, q Querier) (bool, error) {
 	var n int64
-	err := q.QueryRowContext(ctx, `SELECT CASE WHEN
-		EXISTS (SELECT 1 FROM blobs WHERE place = '`+PlaceCold+`')
-		OR EXISTS (SELECT 1 FROM raw_packs WHERE place = '`+PlaceCold+`')
-		THEN 1 ELSE 0 END`).Scan(&n)
+	err := q.QueryRowContext(ctx, anyColdScan).Scan(&n)
 	return n == 1, err
 }
 
