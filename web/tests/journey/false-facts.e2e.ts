@@ -515,7 +515,7 @@ async function latestSentence(request: APIRequestContext, project: string): Prom
   const res = await request.get(`/api/v1/projects/${project}/testruns?limit=1&order=created:desc`)
   const run = ((await res.json()) as { data: { counters: { passed: number; total: number } }[] }).data[0]!
   const { passed, total } = run.counters
-  return `Latest run ${Math.round((passed / total) * 100)}% (${total} test${total === 1 ? '' : 's'})`
+  return `Latest run ${Math.floor((passed * 100) / total)}% (${total} test${total === 1 ? '' : 's'})`
 }
 
 /** sorts just past `demo`: inside the overview's 20 cards on a grown
@@ -637,3 +637,71 @@ for (const width of [390, 360]) {
   })
 }
 
+// ── 9. a rate is never rounded up (openspec fix-pass-rate-rounding) ──────
+
+/** a project of its own whose one run passed 996 of its 1,000 tests; the id
+ *  sorts past `demo`, inside the overview's 20 cards */
+const NEARLY = 'ff-nearly'
+
+async function nearlyProject(request: APIRequestContext): Promise<string> {
+  const t0 = Date.now() - DAY
+  await mkRun(request, NEARLY, 'ff-nearly#1', {
+    results: Array.from({ length: 1000 }, (_, i) => ({
+      name: `t${i}`,
+      status: i < 4 ? ('failed' as const) : ('passed' as const),
+      start: t0 + i,
+    })),
+    finish: true,
+  })
+  return NEARLY
+}
+
+const NEARLY_SENTENCE = 'Latest run 99% (1,000 tests)'
+
+for (const p of POSES.filter((x) => x.scheme === 'light')) {
+  test(`rate: 996 of 1,000 reads 99 on the projects page (${p.tag})`, async ({ page, request }) => {
+    const id = await nearlyProject(request)
+    await pose(page, p)
+    await page.goto('/projects')
+    await appReady(page)
+    const wide = p.size.width >= 1024
+    if (wide) await page.getByTestId('projects-view-cards').click()
+    const item = page.getByTestId(wide ? `project-card-${id}` : `project-row-${id}`)
+    await expect(item).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await item.scrollIntoViewIfNeeded()
+    await shot(page, `rate-projects-${p.tag}`)
+    await expect(item).toContainText(NEARLY_SENTENCE)
+    await expect(item).not.toContainText('100%')
+    if (wide) {
+      const ring = item.getByTestId('project-card-ring')
+      await expect(ring.locator('.ring-num')).toHaveText('99')
+      await expect(ring).toHaveAttribute('aria-label', 'latest run failed: 99% pass')
+      await expect(item.getByTestId('project-card-trend-link')).toHaveAttribute('aria-label', /, latest 99%,/)
+      await page.getByTestId('projects-view-list').click()
+      const row = page.getByTestId(`project-row-${id}`)
+      await expect(row).toContainText('99%')
+      await expect(row).not.toContainText('100%')
+      // the choice persists per user: the next cell starts on the cards
+      await page.getByTestId('projects-view-cards').click()
+    }
+    await noSidewaysScroll(page)
+    await axeClean(page, `rate projects ${p.tag}`)
+  })
+
+  test(`rate: 996 of 1,000 reads 99 on the space's page (${p.tag})`, async ({ page, request }) => {
+    const id = await nearlyProject(request)
+    await pose(page, p)
+    await page.goto('/spaces/general')
+    await appReady(page)
+    const row = page.getByTestId('space-member').filter({ hasText: id })
+    await expect(row).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await row.scrollIntoViewIfNeeded()
+    await shot(page, `rate-space-${p.tag}`)
+    await expect(row).toContainText(NEARLY_SENTENCE)
+    await expect(row).not.toContainText('100%')
+    await noSidewaysScroll(page)
+    await axeClean(page, `rate space ${p.tag}`)
+  })
+}

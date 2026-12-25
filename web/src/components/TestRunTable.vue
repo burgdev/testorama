@@ -45,7 +45,7 @@ import { useSpaceNav } from '@/lib/spaceNav'
 import { useViewport } from '@/lib/viewport'
 
 import type { TestRunGroup, TestRunItem } from '@/api/types'
-import { EMPTY_VALUE, humanDuration, passRatePct, relTime } from '@/lib/format'
+import { EMPTY_VALUE, humanDuration, passRatePct, ratioPct, relTime } from '@/lib/format'
 
 import { windowMedianMs } from '@/lib/runStability'
 import { useVirtualList, isTailAppend } from '@/lib/virtualList'
@@ -260,7 +260,7 @@ function groupTitle(g: TestRunGroup): string {
 function groupRate(g: TestRunGroup): string {
   return g.successRatio === null || g.successRatio === undefined
     ? EMPTY_VALUE
-    : `${Math.round(g.successRatio * 100)}%`
+    : `${ratioPct(g.successRatio)}%`
 }
 
 const showLoadMore = computed(() => (props.groups ? props.groups.length < props.total : props.items.length < props.total))

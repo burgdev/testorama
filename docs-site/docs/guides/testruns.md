@@ -96,6 +96,11 @@ known figures), the trend (every bar is a run link), and the
 environment and executor cards. The **Overview** button returns here
 from any selection.
 
+A pass rate is always rounded down, so 100% means every test passed:
+996 of 1,000 reads 99% in the lists and 99.6% on the report's donut.
+The whole-number form reads 0% when fewer than one test in a hundred
+passed.
+
 While a run is **live**, everything updates as results stream in:
 counters tick, rows slide into open branches, and your selection is
 never yanked away.

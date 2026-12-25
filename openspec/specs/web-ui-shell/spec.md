@@ -2894,6 +2894,14 @@ nothing.
   tests)", the ring reads 90, and neither "no runs" nor "0 runs" stands on the
   page; taking the listing's 0 for "no runs" reds the cell
 
+#### Scenario: A run with a few failures in a thousand
+- **WHEN** a project's newest run passed 996 of its 1000 tests and the project
+  renders as a card, as a phone row, in the projects table and in its space
+- **THEN** the ring reads 99 and its accessible name "99% pass", the curve's link
+  ends "latest 99%", the table's cell reads "99%", and the card's foot, the phone
+  row and the space's row read "Latest run 99% (1,000 tests)"; a rate rounded to
+  the nearest reds the cells
+
 ### Requirement: A live test run's card states its verdict
 The test run card SHALL show the verdict the server answers for the run, live
 or finished, exactly as the table's row does: a live run with a failing result
@@ -2905,4 +2913,51 @@ verdict SHALL read "unknown" in both views.
   then as the table
 - **THEN** both read "failed" and both carry the live mark; replacing a live
   run's verdict with "unknown" reds the cell
+
+### Requirement: A printed pass rate never reads greener than the truth
+Every pass rate the web UI prints SHALL be rounded down, never to the nearest, so
+that it reads 100 only when every test passed. A whole-number pass rate SHALL be
+the largest whole number not above passed over total: 996 of 1000 reads "99%".
+It reads "0%" when fewer than one test in a hundred passed, none included: "0%"
+SHALL NOT be read as a promise that no test passed. The rule holds for the ring's
+number, its arc and its accessible name, the curve's points and its link's name,
+the sentence on the projects overview and a space's page, the projects table, the
+test runs lists' rows and group headers, the cases overview's accessible
+sentence and the case page's requirements tab (the share of a requirement's cases
+that pass), through shared helpers in `lib/format`; no surface rounds for itself.
+A dashboard's "pass rate" tile and its widgets' "Pass rate" column keep one
+decimal and SHALL round that decimal down: 1999 of 2000 reads "99.9%", never
+"100.0%". The report's donut keeps its own rule, two decimals rounded down
+("99.6%"). A rate with no tests to rate reads the empty mark or says there are no
+results, as each surface rules it. Shares that are not a pass rate are outside
+this requirement.
+
+#### Scenario: Only a fully passed run reads 100
+- **WHEN** the rate is printed for 1000 of 1000, 996 of 1000 and 1999 of 2000
+  passed tests
+- **THEN** the whole-number surfaces read "100%", "99%" and "99%"; rounding to
+  the nearest reds the cells
+
+#### Scenario: A low rate
+- **WHEN** the rate is printed for 0 of 1000, 4 of 1000 and 29 of 100 passed
+  tests
+- **THEN** it reads "0%", "0%" and "29%"; dividing and rounding down before the
+  multiplication reds the last
+
+#### Scenario: A server's ratio
+- **WHEN** a group of test runs is served with a success ratio of 0.996, 0.29 or
+  1
+- **THEN** its row reads "99%", "29%" or "100%"
+
+#### Scenario: A requirement's cases on the case page
+- **WHEN** 199 of a requirement's 200 cases pass and one of them opens its
+  requirements tab
+- **THEN** the row reads "99% passing under this requirement"; rounding to the
+  nearest reds the cell
+
+#### Scenario: The dashboards' one decimal
+- **WHEN** a "pass rate" tile and a widget's table hold a run that passed 1999 of
+  2000 tests
+- **THEN** both read "99.9%"; a run that passed every test reads "100.0%"; the
+  raw ratio printed to one decimal reds the cells
 
