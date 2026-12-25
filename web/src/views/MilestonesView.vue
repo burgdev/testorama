@@ -351,9 +351,8 @@ async function commitCreate() {
         Create
       </button>
       <p class="create-hint">
-        Ingest auto-materializes milestones from source rules on first
-        sight (the <code class="tor-mono">milestone</code> property key by
-        default); creating here is the operator path (origin manual).
+        Milestones also appear by themselves when a run names one (in its
+        <code class="tor-mono">milestone</code> property by default).
       </p>
     </form>
 
@@ -397,7 +396,7 @@ async function commitCreate() {
         <TorEmptyState
           v-else
           title="No milestones yet"
-          hint="They appear automatically once a run carries the milestone source-rule property, or create the first one here."
+          hint="They appear by themselves when a run names one. You can also create one here."
           data-testid="milestones-empty"
         >
           <button

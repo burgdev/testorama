@@ -478,9 +478,7 @@ function moveTab(i: number, dir: -1 | 1) {
         title="Report defaults"
       />
       <p class="hint">
-        How test results group in reports. The Flat list is always
-        offered regardless; every tab here is hide-able, all of them
-        too (only Flat stays). Every change saves at once.
+        How reports group test results. The flat list is always there.
       </p>
     </div>
 
@@ -489,7 +487,7 @@ function moveTab(i: number, dir: -1 | 1) {
          this project, every report renders the built-in default. The
          preview names the layer that wins; the chain expands below. -->
     <InheritableSetting
-      :def="{ key: 'grouping_options', label: 'Grouping tabs', hint: 'Which tree tabs reports render, in order.' }"
+      :def="{ key: 'grouping_options', label: 'Grouping tabs', hint: 'The tabs a report shows, in this order.' }"
       scope="project"
       :mode="groupingMode"
       :layers="groupingLayers"
@@ -733,9 +731,8 @@ function moveTab(i: number, dir: -1 | 1) {
           </button>
         </div>
         <p class="customs-note">
-          Levels autocomplete from this project's label registry; a result
-          missing a mid-level key attaches under its nearest known parent
-          (no Unknown nodes). A completed hierarchy joins the tabs above.
+          Each level suggests this project's labels. A finished hierarchy
+          becomes a tab above.
         </p>
       </div>
     </div>

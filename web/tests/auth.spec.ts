@@ -181,21 +181,56 @@ describe('LoginView — the login door', () => {
     expect(apiMock.mock.calls.some(([u]) => String(u).includes('/auth/sessions'))).toBe(false)
   })
 
-  it('plane active (probe 401) renders the form; a failed login shows the honest message', async () => {
+  /** the door with the login plane on and SSO off; then one refused sign-in */
+  async function mountDoor() {
     apiMock.mockImplementation((p: string) => {
       if (p === '/api/v1/me') return Promise.reject(Object.assign(new Error('login required'), { status: 401 }))
       if (p === '/api/v1/auth/sessions') return Promise.reject(Object.assign(new Error('unauthorized'), { status: 401 }))
-      return Promise.reject(new Error('unexpected'))
+      if (p === '/api/v1/auth/oidc/status') return Promise.resolve({ configured: false })
+      return Promise.reject(new Error(`unexpected ${p}`))
     })
-    const w = await mountLogin()
-    expect(w.find('[data-testid="login-handle"]').exists()).toBe(true)
+    return mountLogin()
+  }
 
-    apiMock.mockRejectedValueOnce(Object.assign(new Error('login failed'), { status: 401 }))
+  async function refuse(w: Awaited<ReturnType<typeof mountLogin>>, err: { message: string; status: number; guidance?: string }) {
+    apiMock.mockRejectedValueOnce(Object.assign(new Error(err.message), { status: err.status, guidance: err.guidance }))
     await w.find('[data-testid="login-handle"]').setValue('bob')
     await w.find('[data-testid="login-password"]').setValue('wrong')
     await w.find('[data-testid="login-submit"]').trigger('submit')
     await flushPromises()
-    expect(w.find('[data-testid="login-error"]').text()).toContain('login failed')
+  }
+
+  it('the form at rest (probe 401): the fields, the button, and no text below it', async () => {
+    const w = await mountDoor()
+    expect(w.find('[data-testid="login-handle"]').exists()).toBe(true)
+    const name = w.find('[data-testid="login-session-name"]')
+    expect(name.element.closest('label')!.querySelector('span')!.textContent).toBe('Device name (optional)')
+    expect(name.attributes('placeholder')).toBe('Work laptop')
+    expect(w.find('form').element.lastElementChild).toBe(w.find('[data-testid="login-submit"]').element)
+    expect(w.text()).not.toMatch(/session token|Bearer|API keys|Device label/)
+  })
+
+  // the status chooses the pair, never the server's prose: a 401 with another
+  // message reads the same (the server does not say which cause applies)
+  for (const message of ['login failed', 'unauthorized']) {
+    it(`a 401 ("${message}") shows the page's own two sentences, never the server's`, async () => {
+      const w = await mountDoor()
+      await refuse(w, { status: 401, message, guidance: 'check the login and password' })
+      expect(w.find('[data-testid="login-error"]').text()).toBe('Login or password is wrong')
+      expect(w.find('[data-testid="login-error-guidance"]').text()).toBe(
+        'If they are right, the account may be disabled or have no password. Ask an admin.',
+      )
+      expect(w.text()).not.toContain(message)
+      expect(w.text()).not.toContain('check the login and password')
+    })
+  }
+
+  it('another refusal keeps the server\'s message and guidance', async () => {
+    const w = await mountDoor()
+    await refuse(w, { status: 429, message: 'too many login attempts', guidance: 'retry in 60 seconds' })
+    expect(w.find('[data-testid="login-error"]').text()).toBe('too many login attempts')
+    expect(w.find('[data-testid="login-error-guidance"]').text()).toBe('retry in 60 seconds')
+    expect(w.text()).not.toContain('Login or password is wrong')
   })
 
   it('a successful login posts {login, password, session_name} and redirects', async () => {

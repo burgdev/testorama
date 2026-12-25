@@ -15,6 +15,7 @@ import {
   isEditableTarget,
   keyHelp,
   registerKey,
+  registeredKeys,
   type GlobalKeyActions,
 } from '@/components/ui/keys'
 import { openLayers, popLayer, pushLayer } from '@/components/ui/layers'
@@ -124,10 +125,13 @@ describe('the dispatch contract (§7.3)', () => {
     off()
   })
 
-  it('the reserved palette binding never runs', () => {
+  it('the reserved palette binding stays registered and never runs', () => {
     const off = installGlobalKeys(fakeActions())
-    fire('k', { ctrlKey: true })
-    // (reserved: run is a no-op — asserting no crash + consumption)
+    const palette = registeredKeys().find((b) => b.id === 'tor:palette')
+    expect(palette).toMatchObject({ key: 'k', mod: true, reserved: true })
+    const run = vi.spyOn(palette!, 'run')
+    expect(fire('k', { ctrlKey: true })).toBe(false) // nobody consumed it
+    expect(run).not.toHaveBeenCalled()
     off()
   })
 })
@@ -250,9 +254,11 @@ describe('conflict detection + the help (dev)', () => {
     expect(keysList).toContain('?')
     expect(keysList).toContain('/')
     expect(keysList).toContain('g r')
-    // the reserved palette entry is listed and marked
-    const reserved = everywhere.entries.find((e) => e.keys === 'Ctrl+k')
-    expect(reserved?.label).toContain('reserved')
+    // the sheet lists only keys that do something: the reserved palette
+    // binding is registered and left out, in every group
+    const all = keyHelp().flatMap((g) => g.entries)
+    expect(all.map((e) => e.keys)).not.toContain('Ctrl+k')
+    expect(all.filter((e) => /reserved|palette/i.test(e.label))).toEqual([])
     off()
   })
 })

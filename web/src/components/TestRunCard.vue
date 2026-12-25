@@ -56,8 +56,10 @@ const emit = defineEmits<{ open: [id: string] }>()
         v-if="testrun.lifecycle === 'live'"
         class="seq"
       >{{ testrun.counters.total }} results</span>
+      <!-- "explicit" is the ordinary finish: no reason to name, as in the
+           runs table and the report -->
       <span
-        v-else-if="testrun.finishReason"
+        v-else-if="testrun.finishReason && testrun.finishReason !== 'explicit'"
         class="reason"
       >{{ testrun.finishReason }}</span>
     </footer>

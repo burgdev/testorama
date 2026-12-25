@@ -103,4 +103,18 @@ describe('the live card (TestRunCard)', () => {
     expect(plain.find('.livetag').text()).toContain('live')
     plain.unmount()
   })
+
+  it('a finished card names only a finish worth reading: "explicit" shows none, a timeout shows its own', () => {
+    const finished = (finishReason: string) =>
+      mount(TestRunCard, {
+        props: { testrun: run({ lifecycle: 'finished', endedAt: T0 + 1000, finishReason }) },
+      })
+    const byHand = finished('explicit')
+    expect(byHand.find('.reason').exists()).toBe(false)
+    expect(byHand.text()).not.toContain('explicit')
+    byHand.unmount()
+    const timedOut = finished('timeout')
+    expect(timedOut.find('.reason').text()).toBe('timeout')
+    timedOut.unmount()
+  })
 })

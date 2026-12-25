@@ -44,6 +44,14 @@ function mountRow(opts: {
 }
 
 describe('InheritableSetting — the source selector', () => {
+  it('names the setting; the stored key is the name\'s tooltip and no visible text (simplify-ui-words)', () => {
+    const w = mountRow({})
+    const name = w.find('.inh-name')
+    expect(name.text()).toBe('Demo setting')
+    expect(name.attributes('title')).toBe('demo_key')
+    expect(w.text()).not.toContain('demo_key')
+  })
+
   it('project scope without a space layer: two options, Inherit names the real target', async () => {
     const w = mountRow({ layers: [
       { plane: 'default', set: true, value: 'system' },

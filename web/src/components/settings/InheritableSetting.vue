@@ -188,8 +188,12 @@ const showSelector = computed(() => props.scope !== 'global')
   >
     <div class="inh-main">
       <div class="inh-label">
-        <span class="inh-name">{{ def.label }}</span>
-        <span class="inh-key tor-mono">{{ def.key }}</span>
+        <!-- the stored key is for the few who script: the name's tooltip,
+             never a line of its own -->
+        <span
+          class="inh-name"
+          :title="def.key"
+        >{{ def.label }}</span>
         <span
           v-if="def.hint"
           class="inh-hint"
@@ -365,10 +369,6 @@ const showSelector = computed(() => props.scope !== 'global')
   font-size: var(--tor-text-sm);
   font-weight: 500;
   color: var(--color-text-primary);
-}
-.inh-key {
-  font-size: var(--tor-text-2xs);
-  color: var(--color-text-muted);
 }
 .inh-hint {
   font-size: var(--tor-text-xs);
