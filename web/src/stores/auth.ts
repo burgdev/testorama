@@ -93,9 +93,11 @@ export const useAuthStore = defineStore('auth', {
       if (!p) return ''
       if (p.global_admin || p.user?.is_admin) return 'Admin · all projects'
       const n = p.projects?.length ?? 0
-      if (!n) return 'no project roles'
+      if (!n) return 'No project roles'
       const roles = new Set((p.projects ?? []).flatMap((x) => x.roles))
-      return `${[...roles].sort((a, b) => a.localeCompare(b)).join('/')} on ${n} project${n === 1 ? '' : 's'}`
+      const list = [...roles].sort((a, b) => a.localeCompare(b)).join('/')
+      // sentence case: the copy laws ban a lowercase-only label
+      return `${list.charAt(0).toUpperCase()}${list.slice(1)} on ${n} project${n === 1 ? '' : 's'}`
     },
   },
   actions: {
