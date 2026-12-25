@@ -71,7 +71,7 @@ describe('auth store — the whoami state machine', () => {
     await auth.load()
     expect(auth.status).toBe('user')
     expect(auth.displayName).toBe('Alice Doe')
-    expect(auth.rolesSummary).toBe('maintainer/viewer on 2 projects')
+    expect(auth.rolesSummary).toBe('Maintainer/viewer on 2 projects')
   })
 
   it('auth=none (kind=anonymous) → status anonymous', async () => {
@@ -136,6 +136,13 @@ describe('auth store — the whoami state machine', () => {
     const auth = useAuthStore()
     await auth.load()
     expect(auth.rolesSummary).toBe('Admin · all projects')
+  })
+
+  it('a session without a project role reads "No project roles", in sentence case', async () => {
+    apiMock.mockResolvedValue({ data: { ...USER_SESSION.data, projects: [] } })
+    const auth = useAuthStore()
+    await auth.load()
+    expect(auth.rolesSummary).toBe('No project roles')
   })
 })
 

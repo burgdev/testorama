@@ -28,11 +28,15 @@
 # does not exist yet (create answers 200 instead of 201) — re-running
 # the journey recipe never duplicates.
 #
-# Usage: bash web/tests/journey/seed-journey.sh [BASE] [--scale]
+# Usage: bash web/tests/journey/seed-journey.sh [BASE] [--scale|--testview]
 #   BASE defaults to http://127.0.0.1:8891 (the journey scratch server)
 #   --scale seeds ONLY the scale family's fixtures (the recipe `just
 #   scale` calls it so; the block below says what and how) and nothing
 #   else.
+#   --testview seeds ONLY the journey-testview fixture, in a project of
+#   its own (test-view-results-first.e2e.ts calls it so). It is NOT part
+#   of the default seed: the visual key views read the projects overview
+#   and the demo project, so a fixture there would move their baselines.
 #   SCALE_SERIES=<n>  test-only, with --scale: the series fixture is n
 #                     runs instead of 2,000 (the failed-upload oracle
 #                     drives the loop on three). Never for a family
@@ -47,9 +51,11 @@ set -euo pipefail
 
 BASE=""
 scale=0
+testview=0
 for arg in "$@"; do
   case "$arg" in
     --scale) scale=1 ;;
+    --testview) testview=1 ;;
     *) BASE="$arg" ;;
   esac
 done
@@ -234,6 +240,205 @@ finish_run() {
 }
 
 NOW=$(date +%s000)
+
+# ── journey-testview: the test view, results first (openspec ────────────
+# improve-test-view-results-first, task 1.1). Its own project, two runs:
+#   journey-testview#1  the prior run of the failed test (it passed)
+#   journey-testview#2  the viewed run:
+#     "applies the discount"  FAILED, two retries before it: a fixture on
+#        each side (a container), steps three deep, attachments in steps
+#        and of its own, 5 tags, 14 visible label names and a hidden one,
+#        parameters, 3 links, a long description, a 120-character full
+#        name without a space
+#     "shows the cart"        passed, beside it, no description
+#     "bare check"            passed, no label, link or parameter at all
+# Idempotent: a run that exists is skipped.
+testview_seed() {
+  PROJECT=testview
+  local code tmp id
+  code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' -X POST \
+    -H 'Content-Type: application/json' -d '{"name":"testview"}' "$BASE/api/v1/projects")
+  case "$code" in
+    200|201|409) ;;
+    *) say "journey-testview: project create FAILED (status $code): $(head -c 200 "$SEED_TMP/resp.json")" >&2; exit 1 ;;
+  esac
+  curl -sf -X PUT -H 'Content-Type: application/json' \
+    -d '{"useMetadata":true,"hidden":true}' \
+    "$BASE/api/v1/projects/$PROJECT/settings/label-kinds/seedsecret" >/dev/null
+  tmp=$(mktemp -d "$SEED_TMP/fixture.XXXXXX")
+  python3 - "$tmp" "$NOW" <<'TESTVIEW_PY'
+import json, struct, sys, zlib
+
+out, now = sys.argv[1], int(sys.argv[2])
+full = "com.journey.testview.checkout.pricing.DiscountServiceIntegrationTest.appliesThePercentageDiscountBeforeTaxes"
+full = (full + "_forGoldCustomersInEveryCurrency")[:120]
+assert len(full) == 120 and " " not in full
+history = "journey-testview-discount"
+
+
+def labels(*pairs):
+    return [{"name": n, "value": v} for n, v in pairs]
+
+
+meta = labels(
+    ("testMethod", "appliesThePercentageDiscountBeforeTaxes"),
+    ("story", "Percentage discount"),
+    ("framework", "junit"),
+    ("subSuite", "Discounts"),
+    ("layer", "e2e"),
+    ("epic", "Checkout"),
+    ("package", "com.journey.testview.checkout.pricing"),
+    ("severity", "critical"),
+    ("language", "java"),
+    ("feature", "Pricing"),
+    ("suite", "Pricing"),
+    ("testClass", "com.journey.testview.checkout.pricing.DiscountServiceIntegrationTest"),
+    ("owner", "ada"),
+    ("parentSuite", "Checkout"),
+    ("seedsecret", "never-shown"),
+) + labels(*[("tag", t) for t in ("smoke", "regression", "nightly", "pricing", "gold-customers")])
+
+description = "\n\n".join([
+    "## What this test covers",
+    "A gold customer pays with a percentage discount. The discount applies **before** taxes.",
+    "1. open a cart with three items\n2. apply the discount code\n3. compare the total with the price list",
+    "The price list is the source of truth: a total that differs by one unit is a defect, not a rounding question. " * 3,
+    "Rounding follows the currency: CHF rounds to 0.05, EUR and USD to 0.01. The test reads the currency from its parameters.",
+    "Owner of the price list: the pricing team. Ask there before changing an expected value.",
+    "Last line of the description.",
+])
+
+
+def step(name, status, start, attachments=(), steps=(), message=""):
+    s = {"name": name, "status": status, "stage": "finished", "start": start, "stop": start + 40,
+         "parameters": [], "attachments": list(attachments), "steps": list(steps)}
+    if message:
+        s["statusDetails"] = {"message": message}
+    return s
+
+
+def att(name, source, ctype):
+    return {"name": name, "source": source, "type": ctype}
+
+
+def discount(uuid, start, status="failed", prior=False):
+    r = {
+        "uuid": uuid, "historyId": history, "name": "applies the discount", "fullName": full,
+        "status": status, "stage": "finished", "start": start, "stop": start + 1200,
+        "labels": meta, "description": description,
+        "parameters": [{"name": "customer", "value": "gold"}, {"name": "currency", "value": "CHF"},
+                       {"name": "items", "value": "3"}],
+        "links": [
+            {"name": "SHOP-142", "url": "https://issues.example.org/SHOP-142", "type": "issue"},
+            {"name": "TC-88", "url": "https://tms.example.org/TC-88", "type": "tms"},
+            {"name": "discount rules", "url": "https://docs.example.org/discounts", "type": "link"},
+        ],
+    }
+    if status != "passed":
+        r["statusDetails"] = {
+            "message": "AssertionError: expected total 81.00 but was 85.05",
+            "trace": "java.lang.AssertionError: expected total 81.00 but was 85.05\n"
+                     "\tat com.journey.testview.PriceAssert.total(PriceAssert.java:41)\n"
+                     "\tat com.journey.testview.DiscountServiceIntegrationTest.run(DiscountServiceIntegrationTest.java:88)",
+        }
+    if prior:
+        r["steps"] = [step("open the cart", "passed", start)]
+        return r
+    r["steps"] = [
+        step("open the cart", "passed", start + 10, steps=[
+            step("load three items", "passed", start + 20,
+                 attachments=[att("cart.json", "cart-attachment.json", "application/json")]),
+        ]),
+        step("apply the discount", status, start + 100, steps=[
+            step("compute the total", status, start + 110, steps=[
+                step("compare with the price list", status, start + 120,
+                     attachments=[att("total.log", "total-attachment.log", "text/plain")],
+                     message="expected total 81.00 but was 85.05"),
+            ]),
+        ]),
+    ]
+    r["attachments"] = [
+        att("checkout.png", "checkout-attachment.png", "image/png"),
+        att("environment.txt", "environment-attachment.txt", "text/plain"),
+    ]
+    return r
+
+
+day = 86400000
+json.dump(discount("tv-prior", now - day, status="passed", prior=True), open(f"{out}/tv-prior-result.json", "w"))
+
+attempts = [("tv-try-1", now - 9000, "broken"), ("tv-try-2", now - 6000, "failed"), ("tv-final", now - 3000, "failed")]
+for uuid, start, status in attempts:
+    json.dump(discount(uuid, start, status=status), open(f"{out}/{uuid}-result.json", "w"))
+json.dump({
+    "uuid": "tv-container", "name": "browser fixtures", "children": [u for u, _, _ in attempts],
+    "befores": [step("browser_session", "passed", now - 9500)],
+    "afters": [step("release_session", "passed", now - 1000)],
+}, open(f"{out}/tv-container.json", "w"))
+json.dump({
+    "uuid": "tv-cart", "historyId": "journey-testview-cart", "name": "shows the cart",
+    "fullName": "com.journey.testview.checkout.CartTest.showsTheCart",
+    "status": "passed", "stage": "finished", "start": now - 2000, "stop": now - 1800,
+    "labels": labels(("parentSuite", "Checkout"), ("suite", "Cart")),
+    "steps": [step("open the cart", "passed", now - 2000)],
+}, open(f"{out}/tv-cart-result.json", "w"))
+json.dump({
+    "uuid": "tv-bare", "historyId": "journey-testview-bare", "name": "bare check",
+    "status": "passed", "stage": "finished", "start": now - 1500, "stop": now - 1400,
+}, open(f"{out}/tv-bare-result.json", "w"))
+
+open(f"{out}/cart-attachment.json", "w").write('{"items": 3, "currency": "CHF"}\n')
+open(f"{out}/total-attachment.log", "w").write("list price 90.00\ndiscount 10%\nexpected 81.00\nactual 85.05\n")
+open(f"{out}/environment-attachment.txt", "w").write("browser=chromium\nregion=eu\n")
+
+
+def chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+
+w, h = 160, 60
+rows = b"".join(b"\x00" + bytes((70, 90, 140)) * w for _ in range(h))
+png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+       + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+open(f"{out}/checkout-attachment.png", "wb").write(png)
+TESTVIEW_PY
+  if id=$(create_testrun "journey-testview#1" "Journey test view, the prior run"); then
+    testview_upload "$id" "$tmp/tv-prior-result.json"
+    say "journey-testview#1 seeded ($id)"
+  fi
+  if id=$(create_testrun "journey-testview#2" "Journey test view"); then
+    testview_upload "$id" "$tmp/tv-try-1-result.json" "$tmp/tv-try-2-result.json" "$tmp/tv-final-result.json" \
+      "$tmp/tv-container.json" "$tmp/tv-cart-result.json" "$tmp/tv-bare-result.json" "$tmp"/*-attachment.*
+    say "journey-testview#2 seeded ($id)"
+  fi
+  rm -rf "$tmp"
+}
+
+# one multipart batch (each part under its own file name: the ingest pairs
+# the container and the attachments by it), then the explicit finish
+testview_upload() { # <testrun-id> <file>...
+  local run="$1" f name type code parts=()
+  shift
+  for f in "$@"; do
+    name=$(basename "$f")
+    case "$name" in
+      *.json) type="application/json" ;;
+      *.png) type="image/png" ;;
+      *) type="text/plain" ;;
+    esac
+    parts+=(-F "file=@$f;filename=$name;type=$type")
+  done
+  code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' \
+    "${parts[@]}" "$BASE/api/v1/projects/$PROJECT/testruns/$run/results")
+  [ "$code" = 200 ] || { say "journey-testview: upload FAILED (status $code): $(head -c 200 "$SEED_TMP/resp.json")" >&2; exit 1; }
+  finish_run "$run"
+}
+
+if [ "$testview" = 1 ]; then
+  testview_seed
+  say "done"
+  exit 0
+fi
 
 # ── journey-charts#1: ECharts attachment + grouping labels ─────────────────
 if id=$(create_testrun "journey-charts#1" "Journey charts"); then

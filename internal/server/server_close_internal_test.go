@@ -84,8 +84,8 @@ import (
 // with a substituted plane, a var-shortened bound. The waits are
 // idempotent; a wedged plane (or loop) gets the log-and-proceed warning;
 // BOTH waits ride ONE deadline, so a plugin wait that spent it leaves the
-// analytics wait nothing (the 15 s worst case is tusCloseWait +
-// pluginCloseWait, never more).
+// analytics wait nothing (the two cost pluginCloseWait together, never
+// each).
 func TestServerCloseWaitsForPluginPlane(t *testing.T) {
 	var logs bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logs, nil))

@@ -39,8 +39,13 @@ const props = withDefaults(
      *  the report's search bar; Parameters never filter (not in the
      *  report's label-token vocabulary) */
     filterEnabled?: boolean
+    /** the header's count badge; a section whose rows are not a count
+     *  (Identity) turns it off */
+    counter?: boolean
+    /** values wrap inside the pane instead of ending in an ellipsis */
+    wrap?: boolean
   }>(),
-  { rows: () => [], limit: 8, open: true, count: undefined, filterEnabled: false },
+  { rows: () => [], limit: 8, open: true, count: undefined, filterEnabled: false, counter: true, wrap: false },
 )
 
 const emit = defineEmits<{
@@ -80,6 +85,7 @@ const hasBodySlot = computed(() => Boolean(useSlots()['body']))
 <template>
   <section
     class="meta-sec"
+    :class="{ wrap }"
     :data-testid="`metadata-${title.toLowerCase().replace(/\s+/g, '-')}`"
   >
     <button
@@ -91,6 +97,7 @@ const hasBodySlot = computed(() => Boolean(useSlots()['body']))
     >
       <span class="meta-title">{{ title }}</span>
       <PreactIsland
+        v-if="counter"
         :comp="Counter"
         :island-props="{ count: totalCount, size: 's' }"
       />
@@ -296,39 +303,51 @@ const hasBodySlot = computed(() => Boolean(useSlots()['body']))
   min-width: 0;
   max-width: 100%;
 }
+/* the button is the tap target, its inner span wears the pill: under a
+ * coarse pointer the button grows to 44px and the pill keeps its size */
 .meta-kv-value {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
   font: inherit;
   font-size: var(--tor-text-sm);
   font-weight: 400;
   color: var(--color-text-primary);
+  padding: 0;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  cursor: pointer;
+  max-width: 240px;
+  min-width: 0;
+}
+/* user round 17: long values get … not two lines; full value via the
+ * parent's title attr. The ELLIPSIS lives on the inner text span —
+ * text-overflow only applies to an element's OWN inline content, so
+ * the button-level rule clipped the span flush with no … (the
+ * meta-tab pair's clipped-URL finding; the title always carried the
+ * full value, the visual signal was the lie) */
+.meta-kv-text {
+  min-width: 0;
   padding: 1px 8px;
   border: 1px solid var(--tor-chip-border);
   border-radius: var(--tor-radius-control);
   background: var(--tor-chip-bg);
-  cursor: pointer;
-  /* user round 17: long values get … not two lines; full value via the
-   * parent's title attr. The ELLIPSIS lives on the inner text span —
-   * text-overflow only applies to an element's OWN inline content, so
-   * the button-level rule clipped the span flush with no … (the
-   * meta-tab pair's clipped-URL finding; the title always carried the
-   * full value, the visual signal was the lie) */
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 240px;
-  min-width: 0;
-}
-.meta-kv-text {
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.meta-kv-value:hover {
+.meta-kv-value:hover .meta-kv-text {
   border-color: var(--color-border-strong);
+}
+/* the whole value, on as many lines as it takes */
+.meta-sec.wrap .meta-kv-value {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+.meta-sec.wrap .meta-kv-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .meta-more {
   align-self: flex-start;
@@ -336,6 +355,22 @@ const hasBodySlot = computed(() => Boolean(useSlots()['body']))
 }
 .meta-more :deep(.preact-island) {
   display: inline-flex;
+}
+/* the 44px floor under a coarse pointer (STYLEGUIDE "A11y floors"): the
+ * header is a stacked row that is a control, so its box takes it; a value's
+ * transparent button takes it round the pill, and the name keeps to the
+ * value's first line */
+@media (pointer: coarse) {
+  .meta-head {
+    min-height: 44px;
+  }
+  .meta-kv {
+    align-items: baseline;
+  }
+  .meta-kv-value {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 /* the tier line (Block 0 R1, lib/viewport.ts) — was 560px */
 @media (max-width: 640px) {

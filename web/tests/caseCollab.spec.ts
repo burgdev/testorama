@@ -520,6 +520,37 @@ describe('the case detail header owns responsibility (task 2.2 after fix-case-vi
 })
 
 describe('CaseDetailView collaboration tabs (task 2.1)', () => {
+  it('Test runs leads with results; the description card stands on Metadata, second (improve-test-view-results-first P11)', async () => {
+    const open = async (tab?: string) => {
+      armLive()
+      routeState.query = tab ? { tab } : {}
+      routeApi(/\/testcases$/, envelope([{
+        id: 'c1', stableKey: 'sk', keyKind: 'full-name-hash', firstSeen: now,
+        runs: 1, flaky: false, muted: false, name: 'Case one',
+      } as CaseItem]))
+      routeApi(/\/results/, envelope([]))
+      routeApi(/\/mutes/, envelope([]))
+      routeApi(/\/testcases\/c1\/description$/, { data: { caseId: 'c1', description: 'What it covers.', pinned: false, revisionCount: 1 } })
+      const w = mount(CaseDetailView, {
+        global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, routerLink: { template: '<a><slot /></a>' } } },
+      })
+      await flushPromises()
+      return w
+    }
+    const landing = await open()
+    expect(landing.findAll('[role="tab"]').map((t) => t.attributes('data-testid'))).toEqual([
+      'case-tab-runs', 'case-tab-metadata', 'case-tab-metrics', 'case-tab-comments',
+      'case-tab-activity', 'case-tab-links', 'case-tab-requirements',
+    ])
+    expect(landing.find('[data-testid="case-tab-metadata"]').text()).toBe('Metadata')
+    expect(landing.find('[data-testid="case-tab-runs"]').attributes('aria-selected')).toBe('true')
+    expect(landing.find('[data-testid="case-description-card"]').exists()).toBe(false)
+    const meta = await open('metadata')
+    expect(meta.find('[data-testid="case-tab-metadata"]').attributes('aria-selected')).toBe('true')
+    expect(meta.find('[data-testid="case-description-card"]').exists()).toBe(true)
+    expect(meta.find('[data-testid="case-history"]').exists()).toBe(false)
+  })
+
   it('deep-links ?tab=comments to the collaboration surface', async () => {
     armLive()
     routeState.query = { tab: 'comments' }

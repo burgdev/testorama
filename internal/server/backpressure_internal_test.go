@@ -538,6 +538,7 @@ func TestPin13CloseWaitsForTheDetachedIngests(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	origCloseWait := ingestCloseWait
 	t.Cleanup(func() { ingestCloseWait = origCloseWait }) // every bound below is restored once
+	shortGrace(t, 60*time.Millisecond)                    // a held batch is cancelled once the grace ends
 	newBare := func() *Server {
 		s := &Server{log: log}
 		s.baseCtx, s.stop = context.WithCancel(context.Background())
@@ -664,6 +665,8 @@ func TestPin13CloseWaitsForTheDetachedIngests(t *testing.T) {
 // Mutant: the context's short-circuit removed, "ingest internal error" at
 // ERROR and a 500.
 func TestAShutdownsCancellationIsNotAnInternalError(t *testing.T) {
+	const grace = 400 * time.Millisecond
+	shortGrace(t, grace)
 	e := newBackpressureEnv(t, storage.OpenOptions{}, 64, nil)
 	firstPut := make(chan struct{}, 1)
 	var once sync.Once
@@ -706,12 +709,22 @@ func TestAShutdownsCancellationIsNotAnInternalError(t *testing.T) {
 		done <- answer{reply: bpReply{status: resp.StatusCode, header: resp.Header, body: out}}
 	}()
 	<-firstPut // the accepted batch is in flight, its client waiting
-	e.srv.Close()
+	start := time.Now()
+	closed := make(chan struct{})
+	go func() { e.srv.Close(); close(closed) }()
 	var a answer
 	select {
 	case a = <-done:
+		if took := time.Since(start); took < grace {
+			t.Errorf("the batch was cancelled %v into the shutdown, before the grace of %v ended", took, grace)
+		}
 	case <-time.After(15 * time.Second):
 		t.Fatal("the waiting client never received an answer")
+	}
+	select {
+	case <-closed:
+	case <-time.After(15 * time.Second):
+		t.Fatal("Close never returned")
 	}
 	if a.err != nil {
 		t.Fatalf("the client's request: %v", a.err)
@@ -741,6 +754,96 @@ func TestAShutdownsCancellationIsNotAnInternalError(t *testing.T) {
 	if n := e.rows(t, "SELECT COUNT(*) FROM test_results"); n != 0 {
 		t.Errorf("%d result rows landed from the cancelled batch, want none", n)
 	}
+	if n := len(e.logs.lines(slog.LevelWarn, graceExpiredLine)); n != 1 {
+		t.Errorf("%d '%s' Warn lines, want 1", n, graceExpiredLine)
+	}
+	if n := len(e.logs.lines(slog.LevelWarn, "detached batch did not settle")); n != 0 {
+		t.Errorf("%d 'did not settle' lines: the batch was not cancelled after the grace", n)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for strings.Contains(bpGoroutineDump(), "ingestDetached.func1") {
+		if time.Now().After(deadline) {
+			t.Fatal("a goroutine of the detached ingest remains after Close")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// graceExpiredLine is Close's one Warn when the shutdown grace runs out.
+const graceExpiredLine = "ingest: the shutdown grace expired"
+
+// shortGrace shortens Close's shutdown grace for one test.
+func shortGrace(t *testing.T, d time.Duration) {
+	t.Helper()
+	orig := ingestGrace
+	ingestGrace = d
+	t.Cleanup(func() { ingestGrace = orig })
+}
+
+// TestABatchThatEndsInsideTheGraceIsCommitted (openspec
+// fix-batch-queued-small-1224): Close runs while an accepted batch's first
+// PUT is held for 300ms; the batch needs less than the grace, so it commits:
+// its waiting client reads the 200, the rows are there, and nothing says the
+// grace expired. Mutant: the lifecycle ended before the wait, a 503.
+func TestABatchThatEndsInsideTheGraceIsCommitted(t *testing.T) {
+	shortGrace(t, 8*time.Second)
+	e := newBackpressureEnv(t, storage.OpenOptions{}, 64, nil)
+	firstPut := make(chan struct{}, 1)
+	var once sync.Once
+	e.fake.Delay = func(r *http.Request) time.Duration {
+		held := time.Duration(0)
+		if r.Method == http.MethodPut {
+			once.Do(func() { close(firstPut); held = 300 * time.Millisecond })
+		}
+		return held
+	}
+	done := make(chan bpReply, 1)
+	go func() {
+		done <- e.post(t, e.ts.Client(), "/api/v1/projects/proj/uploads", resultsOf(3, 300, 0), map[string]string{"X-Testrun-Ref": "ci#grace"})
+	}()
+	<-firstPut
+	start := time.Now()
+	e.srv.Close()
+	took := time.Since(start)
+	if took < 200*time.Millisecond || took > 5*time.Second {
+		t.Errorf("Close took %v: it waits for the batch, not for the whole grace", took)
+	}
+	if n := e.rows(t, "SELECT COUNT(*) FROM test_results"); n != 3 {
+		t.Errorf("%d result rows when Close returned, want the batch's 3", n)
+	}
+	select {
+	case a := <-done:
+		if a.status != http.StatusOK {
+			t.Errorf("the client read %d %v, want the 200", a.status, a.body)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("the waiting client never received an answer")
+	}
+	if n := len(e.logs.lines(slog.LevelWarn, graceExpiredLine)); n != 0 {
+		t.Errorf("%d grace-expired lines for a batch that ended in time", n)
+	}
+}
+
+// TestALateBatchMayJoinWhileCloseWaits: a request still served after a late
+// HTTP Shutdown may count its batch just as the count reaches zero under
+// Close's wait. A sync.WaitGroup reused like that panics ("reused before
+// previous Wait has returned"); the server's count must not.
+func TestALateBatchMayJoinWhileCloseWaits(t *testing.T) {
+	s := &Server{}
+	var waiters sync.WaitGroup
+	for range 20000 {
+		s.ingestWG.Add(1)
+		waiters.Add(1)
+		go func() {
+			defer waiters.Done()
+			s.ingestWG.Wait()
+		}()
+		runtime.Gosched() // the waiter reaches its wait
+		s.ingestWG.Done()
+		s.ingestWG.Add(1) // the late batch
+		s.ingestWG.Done()
+	}
+	waiters.Wait()
 }
 
 // bpGoroutineDump is every goroutine's stack (the external package's

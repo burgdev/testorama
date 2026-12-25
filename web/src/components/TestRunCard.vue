@@ -21,7 +21,7 @@ const emit = defineEmits<{ open: [id: string] }>()
     @keydown.enter.prevent="emit('open', testrun.id)"
   >
     <header class="card-head">
-      <TorStatusLabel :status="testrun.lifecycle === 'live' ? 'unknown' : (testrun.verdict || 'unknown')" />
+      <TorStatusLabel :status="testrun.verdict || 'unknown'" />
       <span
         v-if="testrun.lifecycle === 'live'"
         class="livetag"

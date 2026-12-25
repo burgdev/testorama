@@ -36,7 +36,9 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useProjectsStore } from '@/stores/projects'
 import { askTopDirtyLayer, topDirtyLayer } from '@/components/ui/layers'
+import { toastsOf, waitForFact } from './helpers/stableFact'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -57,6 +59,7 @@ await Promise.all([
   import('@/views/DashboardsLanding.vue'),
   import('@/views/DashboardBoardView.vue'),
   import('@/views/DashboardsManage.vue'),
+  import('@/components/dashboards/DashboardRuntime.vue'),
 ])
 import type { Dashboard, Widget } from '@/api/types'
 
@@ -89,6 +92,8 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
+const Harness = defineComponent({ template: '<router-view />' })
+
 async function boot(at: string) {
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -103,8 +108,7 @@ async function boot(at: string) {
   // provide/inject path the components' useStore() falls back to the
   // module-level active pinia and the mounted tree can diverge from the
   // test's handle
-  const harness = defineComponent({ template: '<router-view />' })
-  const w = mount(harness, { global: { plugins: [pinia, router] }, attachTo: document.body })
+  const w = mount(Harness, { global: { plugins: [pinia, router] }, attachTo: document.body })
   await flushPromises()
   await nextTick()
   await nextTick()
@@ -314,6 +318,209 @@ describe('the nested dashboards routes (§2.1)', () => {
     // "Go to default view": the localStorage mirror is never written
     // again — and the stale legacy copy is cleaned up on the spot
     expect(localStorage.getItem('testorama.lastDashboard.demo')).toBeNull()
+    w.unmount()
+  })
+})
+
+// ── openspec fix-false-facts R1 and R12: the landing says "none" only when
+// there are none, and a project with test runs opens on a read-only board ──
+
+const TEMPLATE = {
+  key: 'last-test-runs',
+  name: 'Last test runs',
+  description: 'the shipped default',
+  doc: { version: 2, name: 'Last test runs', widgets: W },
+}
+
+interface LandingWorld {
+  boards?: Dashboard[]
+  /** the project listing's row for `demo`; 'held' never answers, 'fail' rejects */
+  project?: Record<string, unknown> | 'held' | 'fail'
+  templates?: unknown[]
+  /** how many board-list GETs fail before one answers */
+  failLists?: number
+  /** the create is refused */
+  refuse?: boolean
+}
+
+function landingWorld(o: LandingWorld = {}) {
+  let fails = o.failLists ?? 0
+  const boards = [...(o.boards ?? [])]
+  const posts: unknown[] = []
+  apiMock.mockImplementation((p: string, init?: { method?: string; body?: Record<string, unknown> }) => {
+    if (p === '/api/v1/me/prefs') return Promise.resolve({ data: [] })
+    if (p === '/api/v1/projects') {
+      if (o.project === 'held') return new Promise(() => {})
+      if (o.project === 'fail') return Promise.reject(new Error('listing down'))
+      return Promise.resolve({ data: [{ id: 'demo', name: 'demo', testruns: 0, ...(o.project ?? {}) }] })
+    }
+    if (p.endsWith('/dashboards/templates')) return Promise.resolve({ data: o.templates ?? [TEMPLATE] })
+    if (p.endsWith('/settings')) return Promise.resolve({ data: [] })
+    if (p.endsWith('/dashboards') && init?.method === 'POST') {
+      posts.push(init.body)
+      if (o.refuse) return Promise.reject(new Error('staged refusal'))
+      const made = board('made', 'personal', 0, String(init.body?.name))
+      boards.push(made)
+      return Promise.resolve({ data: made })
+    }
+    if (p.endsWith('/dashboards/data')) return Promise.resolve({ data: { results: [] } })
+    if (p.endsWith('/dashboards')) {
+      if (fails > 0) {
+        fails--
+        return Promise.reject(new Error('staged failure'))
+      }
+      return Promise.resolve({ data: boards })
+    }
+    return Promise.resolve({ data: [] })
+  })
+  return { posts }
+}
+
+const AT = '/spaces/general/projects/demo/dashboards'
+const saysNone = (w: ReturnType<typeof mount>) =>
+  w.text().includes('No dashboards yet') || w.text().includes('0 dashboards')
+
+async function settle() {
+  await flushPromises()
+  await new Promise((resolve) => setTimeout(resolve, 40))
+  await flushPromises()
+}
+
+describe('the landing speaks only from a settled read (fix-false-facts R1)', () => {
+  it('boards known and the board page on its way: the opening line, never "No dashboards yet"', async () => {
+    landingWorld({ boards: BOARDS })
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAuthStore().$patch({ status: 'principal', profile: { kind: 'key', id: 'k1', name: 'key', scopes: [], projects: [] } as never })
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    // the board route held back, as a slow page chunk holds it
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    router.beforeEach(async (to) => {
+      if (to.name === 'board') await held
+    })
+    await router.push(AT)
+    const w = mount(Harness, { global: { plugins: [pinia, router] }, attachTo: document.body })
+    await settle()
+    expect(router.currentRoute.value.name).toBe('dashboards')
+    expect(w.text()).toContain('Opening…')
+    expect(saysNone(w)).toBe(false)
+    expect(w.find('[data-testid="dashboard-template-picker"]').exists()).toBe(false)
+    release()
+    await settle()
+    expect(router.currentRoute.value.name).toBe('board')
+    w.unmount()
+  })
+
+  it('Retry after a failed read opens the board it finds, with the query and hash', async () => {
+    landingWorld({ boards: BOARDS, failLists: 2 })
+    const { router, w } = await boot(`${AT}?group_by=external_ref#x`)
+    expect(w.text()).toContain('Dashboards failed to load')
+    expect(saysNone(w)).toBe(false)
+    // the shell's read and the landing's share one flight or take both failures
+    for (let i = 0; i < 2 && router.currentRoute.value.name === 'dashboards'; i++) {
+      await w.find('button.retry').trigger('click')
+      await settle()
+    }
+    expect(router.currentRoute.value.name).toBe('board')
+    expect(router.currentRoute.value.query.group_by).toBe('external_ref')
+    expect(router.currentRoute.value.hash).toBe('#x')
+    w.unmount()
+  })
+
+  it('a board created from the landing is opened once, by the verb that created it', async () => {
+    const { posts } = landingWorld({})
+    const { router, w } = await boot(AT)
+    const replace = vi.spyOn(router, 'replace')
+    await w.find('[data-testid="dashboard-template-picker"] button').trigger('click')
+    await settle()
+    expect(posts).toHaveLength(1)
+    expect(router.currentRoute.value.params.dashboardId).toBe('made')
+    expect(replace).toHaveBeenCalledTimes(1)
+    w.unmount()
+  })
+})
+
+describe('runs and no board: the read-only default board (fix-false-facts R12)', () => {
+  const RUNS = { testruns: 18 }
+
+  it('renders the template from the project’s data, says it is not saved, and writes nothing', async () => {
+    const { posts } = landingWorld({ project: RUNS })
+    const { router, w } = await boot(`${AT}?group_by=external_ref`)
+    expect(router.currentRoute.value.name).toBe('dashboards')
+    expect(w.find('h1').text()).toBe('Last test runs')
+    expect(w.text()).toContain('default view, not saved')
+    expect(w.find('[data-testid="dashboard-grid"]').exists()).toBe(true)
+    expect(saysNone(w)).toBe(false)
+    expect(w.find('[data-testid="dashboard-template-picker"]').exists()).toBe(false)
+    const save = w.find('[data-testid="default-board-save"]')
+    expect(save.text()).toBe('Save as my dashboard')
+    expect(save.classes()).toContain('primary')
+    const plain = w.find('[data-testid="new-dashboard"]')
+    expect(plain.classes()).toContain('ghost')
+    expect(posts).toHaveLength(0)
+    w.unmount()
+  })
+
+  it('reads the number of runs afresh: the listing the app booted with may predate the first upload', async () => {
+    landingWorld({ project: RUNS })
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAuthStore().$patch({ status: 'principal', profile: { kind: 'key', id: 'k1', name: 'key', scopes: [], projects: [] } as never })
+    useProjectsStore().$patch({ items: [{ id: 'demo', name: 'demo', testruns: 0 } as never], loaded: true })
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push(AT)
+    const w = mount(Harness, { global: { plugins: [pinia, router] }, attachTo: document.body })
+    await settle()
+    expect(w.text()).toContain('default view, not saved')
+    w.unmount()
+  })
+
+  it('"Save as my dashboard" creates the personal copy of the template and opens it', async () => {
+    const { posts } = landingWorld({ project: RUNS })
+    const { router, w } = await boot(AT)
+    await w.find('[data-testid="default-board-save"]').trigger('click')
+    await settle()
+    expect(posts).toHaveLength(1)
+    expect(posts[0]).toMatchObject({ name: 'Last test runs', scope: 'personal' })
+    expect(router.currentRoute.value.name).toBe('board')
+    expect(router.currentRoute.value.params.dashboardId).toBe('made')
+    w.unmount()
+  })
+
+  it('a refused save says so and the read-only board stays', async () => {
+    landingWorld({ project: RUNS, refuse: true })
+    const { router, w } = await boot(AT)
+    await w.find('[data-testid="default-board-save"]').trigger('click')
+    await waitForFact('the toast store says "Not created"', () => expect(toastsOf(w).map((t) => t.text).join(' ')).toContain('Not created'))
+    await settle()
+    expect(router.currentRoute.value.name).toBe('dashboards')
+    expect(w.text()).toContain('default view, not saved')
+    expect(toastsOf(w).map((t) => t.text).join(' ')).toContain('Not created')
+    w.unmount()
+  })
+
+  it('while the number of runs is being read: the opening line', async () => {
+    landingWorld({ project: 'held' })
+    const { w } = await boot(AT)
+    expect(w.text()).toContain('Opening…')
+    expect(saysNone(w)).toBe(false)
+    expect(w.find('[data-testid="dashboard-template-picker"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it.each([
+    ['no test run', { project: { testruns: 0 } }],
+    ['the count not read', { project: 'fail' as const }],
+    ['a virtual project', { project: { kind: 'virtual', testruns: 0 } }],
+    ['a virtual project whose row counts', { project: { kind: 'virtual', testruns: 4 } }],
+    ['no such template', { project: RUNS, templates: [{ ...TEMPLATE, key: 'other' }] }],
+  ])('%s: the template picker stays', async (_name, world) => {
+    landingWorld(world)
+    const { w } = await boot(AT)
+    expect(w.text()).toContain('No dashboards yet')
+    expect(w.text()).not.toContain('default view, not saved')
+    expect(w.find('[data-testid="dashboard-template-picker"]').exists()).toBe(true)
     w.unmount()
   })
 })

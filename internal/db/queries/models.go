@@ -92,6 +92,7 @@ type Blob struct {
 	StoredAt       int64
 	MissingAt      int64
 	StoredAs       string
+	LastAccessedAt int64
 }
 
 type CaseAggregate struct {
@@ -829,17 +830,18 @@ type PropertyKey struct {
 }
 
 type RawPack struct {
-	ID            string
-	OrgID         string
-	ProjectID     string
-	TestrunID     string
-	StorageKey    string
-	Sha256        string
-	Size          int64
-	Members       int64
-	FormatVersion int64
-	CreatedAt     int64
-	MissingAt     int64
+	ID             string
+	OrgID          string
+	ProjectID      string
+	TestrunID      string
+	StorageKey     string
+	Sha256         string
+	Size           int64
+	Members        int64
+	FormatVersion  int64
+	CreatedAt      int64
+	MissingAt      int64
+	LastAccessedAt int64
 }
 
 type RawPackMember struct {
@@ -1221,6 +1223,7 @@ type Testrun struct {
 	MilestoneID      *string
 	MilestoneSource  *string
 	LeaseRefreshedAt *int64
+	LastAccessedAt   int64
 }
 
 type TestrunDerived struct {

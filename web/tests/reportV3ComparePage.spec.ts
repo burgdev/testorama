@@ -249,6 +249,10 @@ const docOf = (rid: string): ResultDetail => {
 // --- the api mock -----------------------------------------------------------------
 
 let behavior: {
+  /** the pairing a cell states (rows + delta); undefined = the fixture */
+  pairing?: Pick<CompareEnvelope, 'data' | 'delta'>
+  /** the compare read never answers */
+  hold?: boolean
   envelope?: CompareEnvelope
   page2?: ComparePairW[]
   failCompare?: false | { code: string; status: number; guidance?: string }
@@ -265,6 +269,11 @@ function mockApi() {
     if (u.includes('/compare')) {
       if (behavior.failCompare) {
         throw new ApiError(behavior.failCompare.status, behavior.failCompare.code, 'mock failure', behavior.failCompare.guidance)
+      }
+      if (behavior.hold) return new Promise(() => {})
+      if (behavior.pairing) {
+        const stated = behavior.pairing
+        return envelope({ ...stated, page: { limit: 200, total: stated.data.length }, base: { id: eff.searchParams.get('base') || BASE, resolved: 'default', policy: 'branch' } })
       }
       const cursor = eff.searchParams.get('cursor') ?? ''
       const explicit = eff.searchParams.get('base') ?? ''
@@ -799,7 +808,7 @@ describe('C4 — the diff pane: docs, identical collapse, attachments, arrows', 
     await flushPromises()
     await w.find('[data-testid="cmp-pair-case-add"]').trigger('click')
     await flushPromises()
-    expect(w.find('[data-testid="cmp-pair-counterpart"]').text()).toContain('not in the base run')
+    expect(w.find('[data-testid="cmp-pair-counterpart"]').text()).toBe('Not in the base run. Everything below is from the current run.')
     expect(w.find('[data-testid="pair-header"]').text()).toContain('test case-add')
     w.unmount()
   })
@@ -1111,6 +1120,110 @@ describe('add-compare-structure — deep links and the stale-link miss', () => {
     expect(w.find('[data-testid="cmp-selection-missing"]').exists()).toBe(false)
     expect(decodeURIComponent(router.currentRoute.value.hash)).toBe('#case-nf')
     expect(w.find('[data-testid="pair-header"]').text()).toContain('test case-nf')
+    w.unmount()
+  })
+})
+
+// ── openspec fix-false-facts R5 and R6 ──────────────────────────────────────
+
+describe('compare opens on what there is (fix-false-facts)', () => {
+  const NOTHING_CHANGED = {
+    data: [
+      PAGE1[4]!,
+      PAGE1[5]!,
+      pair('case-rem2', 'removed', side('b-rem2', 'passed', 80), undefined),
+      pair('case-rem3', 'removed', side('b-rem3', 'passed', 80), undefined),
+    ],
+    delta: { newlyFailing: 0, fixed: 0, stillFailing: 0, contentChanged: 0, unchanged: 0, added: 1, removed: 3 },
+  }
+  const pressed = (w: VueWrapper) =>
+    w
+      .findAll('[data-testid^="cmp-delta-"]')
+      .filter((c) => c.attributes('aria-pressed') === 'true')
+      .map((c) => c.attributes('data-testid'))
+  const settle = async () => {
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+  }
+
+  it('with nothing changed "All" is pressed, the list shows the pairs and the open pair’s row is among them', async () => {
+    behavior = { pairing: NOTHING_CHANGED }
+    const { w } = await mountView()
+    expect(pressed(w)).toEqual(['cmp-delta-all'])
+    expect(w.findAll('[data-testid^="cmp-pair-case-"]')).toHaveLength(4)
+    expect(w.find('.selected[data-testid^="cmp-pair-case-"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('two runs with nothing but unchanged pairs: the open pair’s row is on the list', async () => {
+    behavior = {
+      pairing: { data: [PAGE1[6]!, PAGE1[7]!], delta: { newlyFailing: 0, fixed: 0, stillFailing: 0, contentChanged: 0, unchanged: 2, added: 0, removed: 0 } },
+    }
+    const { w } = await mountView()
+    expect(pressed(w)).toEqual(['cmp-delta-all'])
+    expect(w.find('.selected[data-testid^="cmp-pair-case-"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('a class chip pressed again returns to the pairing’s default', async () => {
+    behavior = { pairing: NOTHING_CHANGED }
+    const { w } = await mountView()
+    await w.find('[data-testid="cmp-delta-added"]').trigger('click')
+    await flushPromises()
+    expect(pressed(w)).toEqual(['cmp-delta-added'])
+    await w.find('[data-testid="cmp-delta-added"]').trigger('click')
+    await flushPromises()
+    expect(pressed(w)).toEqual(['cmp-delta-all'])
+    w.unmount()
+  })
+
+  it('no chip is pressed before the first answer', async () => {
+    behavior = { hold: true }
+    const { w } = await mountView()
+    expect(pressed(w)).toEqual([])
+    w.unmount()
+  })
+
+  it('a refresh of the same pairing that brings a changed pair does not move the press', async () => {
+    behavior = { pairing: NOTHING_CHANGED }
+    const { w, router } = await mountView()
+    behavior = {
+      pairing: {
+        data: [PAGE1[0]!, ...NOTHING_CHANGED.data],
+        delta: { ...NOTHING_CHANGED.delta, newlyFailing: 1 },
+      },
+    }
+    await router.push({ query: { show: 'hidden' } })
+    await settle()
+    expect(w.findAll('[data-testid^="cmp-pair-case-"]').length).toBeGreaterThan(4)
+    expect(pressed(w)).toEqual(['cmp-delta-all'])
+    w.unmount()
+  })
+
+  it('a chip the reader pressed survives a change of base', async () => {
+    const { w, router } = await mountView()
+    await w.find('[data-testid="cmp-delta-unchanged"]').trigger('click')
+    await flushPromises()
+    await router.push({ query: { base: 'r-other' } })
+    await settle()
+    expect(pressed(w)).toEqual(['cmp-delta-unchanged'])
+    w.unmount()
+  })
+
+  it('an untouched default follows a change of base: the new pairing sets its own', async () => {
+    const { w, router } = await mountView()
+    expect(pressed(w)).toEqual(['cmp-delta-changed'])
+    behavior = { pairing: NOTHING_CHANGED }
+    await router.push({ query: { base: 'r-other' } })
+    await settle()
+    expect(pressed(w)).toEqual(['cmp-delta-all'])
+    w.unmount()
+  })
+
+  it('a removed pair says everything is from the base run', async () => {
+    const { w } = await mountView(`/spaces/general/projects/${PROJECT}/testruns/${CUR}/compare#case-rem`)
+    expect(w.find('[data-testid="cmp-pair-counterpart"]').text()).toBe('Not in the current run. Everything below is from the base run.')
     w.unmount()
   })
 })

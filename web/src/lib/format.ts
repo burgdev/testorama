@@ -1,4 +1,5 @@
 /** Formatting helpers: times, durations, counts. UI base 14, table 13. */
+import { pluralize } from '@/lib/plural'
 
 export function relTime(ms: number | undefined, now = Date.now()): string {
   if (!ms) return ''
@@ -36,6 +37,43 @@ export function absTime(ms: number | undefined): string {
     hour: '2-digit',
     minute: '2-digit',
   })
+}
+
+/** THE ONE TIME A RUN STATES (openspec fix-false-facts R3): its start,
+ *  "started"; a run no result gave a time reads "created" and the time
+ *  the server registered it, never "started" and never "uploaded". Both
+ *  of the report's panes read this. */
+export function runTimeFact(run: { startedAt?: number; createdAt: number }): { word: 'started' | 'created'; at: number } {
+  return run.startedAt ? { word: 'started', at: run.startedAt } : { word: 'created', at: run.createdAt }
+}
+
+/** A PASS RATE NAMES THE RUN IT COMES FROM (openspec fix-false-facts
+ *  R10): "Latest run 100% (4 tests)", a space's own line "Latest runs …"
+ *  over its members' latest runs summed. A run without results says so,
+ *  never a rate. */
+export function rateSentence(lead: 'Latest run' | 'Latest runs', counters: { passed: number; total: number }): string {
+  const rate = passRatePct(counters)
+  return rate === null ? `${lead} has no results` : `${lead} ${rate}% (${pluralize(counters.total, 'test')})`
+}
+
+/** WHAT A PAGE MAY SAY OF A PROJECT'S RUNS (fix-false-facts R11): "no
+ *  runs" comes from a known none (a real project's own count, or a virtual
+ *  project's answered read), never from a missing answer. `answered` is the
+ *  project's run read, newest first; undefined while unread or failed. A
+ *  virtual project's listing row carries no count (the wire reads 0). */
+export type ProjectRuns<R> =
+  | { state: 'run'; run: R }
+  | { state: 'none' }
+  /** it counts runs and the read answered none: they are hidden */
+  | { state: 'hidden' }
+  | { state: 'unread' }
+export function projectRuns<R>(project: { kind?: string; testruns?: number }, answered: R[] | undefined): ProjectRuns<R> {
+  const newest = answered?.[0]
+  if (newest) return { state: 'run', run: newest }
+  const virtual = project.kind === 'virtual'
+  if (!virtual && project.testruns === 0) return { state: 'none' }
+  if (!answered) return { state: 'unread' }
+  return virtual ? { state: 'none' } : { state: 'hidden' }
 }
 
 /** Human duration from ms: 842ms, 3.2s, 1m 04s, 2h 13m. */

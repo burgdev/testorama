@@ -15,9 +15,10 @@
  * THE PIN (the journey's alone: jsdom paints no media tier): on a
  * journey-owned run whose result carries four tags, at 1440 and 390 in both
  * themes, the row computes `display: flex`, `flex-wrap: wrap`, `gap: 8px`,
- * `min-height: 22px`, its side padding 24px at 1440 and 12px at 390 (the
- * phone tier's rule wins the cascade), and neighbouring chips on one line
- * stand 8px apart.
+ * `min-height: 22px`, no side padding of its own, and neighbouring chips on
+ * one line stand 8px apart. Since improve-test-view-results-first the row
+ * stands on the Metadata tab, inside a section whose panel already insets it
+ * (the link below names the tab).
  *
  * THE JOURNEY'S RUN IS ITS OWN (design 8, hazard 6: never a seeded run).
  * Through the public API: a testrun with one passing result carrying four
@@ -133,7 +134,7 @@ const readRow = (page: Page) =>
     return { display: cs.display, flexWrap: cs.flexWrap, gap: cs.gap, padding: cs.padding, minHeight: cs.minHeight, chips: chips.length, gaps, inSheet: !!row.closest('[data-testid="detail-sheet"]'), inPane: !!row.closest('.rp-right') }
   })
 
-/** the pins at one tier: the row's five values and the chips' 8px spacing */
+/** the pins at one tier: the row's five computed values and the chips' 8px spacing */
 async function expectTagsRow(page: Page, where: string, padding: string, host: 'inPane' | 'inSheet'): Promise<void> {
   const row = readRow(page)
   await expect.poll(async () => (await row)?.chips ?? 0, { message: `${where}: the four tag chips render` }).toBe(TAGS.length)
@@ -143,7 +144,7 @@ async function expectTagsRow(page: Page, where: string, padding: string, host: '
   expect(r.display, `${where}: the row is a flex row`).toBe('flex')
   expect(r.flexWrap, `${where}: it wraps`).toBe('wrap')
   expect(r.gap, `${where}: the owner's 8px pass`).toBe('8px')
-  expect(r.padding, `${where}: the tier's side padding`).toBe(padding)
+  expect(r.padding, `${where}: no side padding of its own`).toBe(padding)
   expect(r.minHeight, `${where}: the row keeps its height with no chip`).toBe('22px')
   expect(r.chips, `${where}: four chips`).toBe(TAGS.length)
   // the four chips fit one line at both tiers: every neighbour stands exactly 8px off the last
@@ -151,11 +152,11 @@ async function expectTagsRow(page: Page, where: string, padding: string, host: '
   for (const g of r.gaps) expect(g, `${where}: neighbouring chips stand 8px apart`).toBe(8)
 }
 
-test('the tags row at 1440 and 390, both themes: flex, wrap, an 8px gap, min-height 22px, the side padding 24 then 12, neighbouring chips 8px apart', async ({ page, clean }) => {
+test('the tags row at 1440 and 390, both themes: flex, wrap, an 8px gap, min-height 22px, no side padding of its own, neighbouring chips 8px apart', async ({ page, clean }) => {
   const own = await createOwnRun(page)
   let first: unknown
   try {
-    const link = `${reportUrl(own.id)}#${own.resultId}`
+    const link = `${reportUrl(own.id)}?tab=metadata#${own.resultId}`
     for (const theme of ['light', 'dark'] as const) {
       // 1440: the right pane's detail
       await page.setViewportSize({ width: 1440, height: 900 })
@@ -163,7 +164,7 @@ test('the tags row at 1440 and 390, both themes: flex, wrap, an 8px gap, min-hei
       await page.goto(link)
       await appReady(page)
       await expect(page.locator('[data-testid="result-tags"]')).toBeVisible()
-      await expectTagsRow(page, `1440 ${theme}`, '0px 24px', 'inPane')
+      await expectTagsRow(page, `1440 ${theme}`, '0px', 'inPane')
       clean(`1440 ${theme}: the tags row in the pane`)
       // 390: the detail sheet's
       await page.setViewportSize({ width: 390, height: 844 })
@@ -172,7 +173,7 @@ test('the tags row at 1440 and 390, both themes: flex, wrap, an 8px gap, min-hei
       await page.goto(link)
       await page.reload()
       await expect(page.locator('[data-testid="detail-sheet"]')).toBeVisible()
-      await expectTagsRow(page, `390 ${theme}`, '0px 12px', 'inSheet')
+      await expectTagsRow(page, `390 ${theme}`, '0px', 'inSheet')
       clean(`390 ${theme}: the tags row in the sheet`)
     }
   } catch (e) {

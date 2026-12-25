@@ -912,11 +912,29 @@ function onPrimaryRow(row: UnifiedRow) {
 //     occurrences ------------------------------------------------------
 
 const pagerIndex = computed(() => rows.value.findIndex((r) => r.id === selectionId.value))
-const pagerText = computed(() =>
-  pagerIndex.value >= 0
-    ? `${pagerIndex.value + 1} / ${rows.value.length}`
-    : `${rows.value.length} defect${rows.value.length === 1 ? '' : 's'}`,
-)
+/** THE PAGER'S TOTAL (openspec fix-false-facts R9): the rows the search,
+ *  the filter and the chips select. While the walk runs and nothing
+ *  narrows the list in the browser that is the walk's own total, the
+ *  count line's "of M". Where the number cannot be known yet (a chip or a
+ *  quick filter over rows still loading; a search's or a filter's words,
+ *  which the suggestion and mute feeds do not take; a walk that ended
+ *  short) it is the number loaded and "+": at least that many */
+const pagerTotal = computed(() => {
+  if (walking.value) {
+    const narrowed =
+      chips.value.size > 0 || !!cat.value || match.value === 'override' || !!search.value || !!filter.value
+    if (!narrowed) return { n: walkTotal.value, more: '' }
+    return { n: rows.value.length, more: '+' }
+  }
+  return { n: rows.value.length, more: walkFailed.value ? '+' : '' }
+})
+const pagerText = computed(() => {
+  const { n, more } = pagerTotal.value
+  const total = `${n.toLocaleString()}${more}`
+  return pagerIndex.value >= 0
+    ? `${(pagerIndex.value + 1).toLocaleString()} / ${total}`
+    : `${total} defect${n === 1 && !more ? '' : 's'}`
+})
 
 function goNeighbor(delta: 1 | -1) {
   if (!selectionId.value) return

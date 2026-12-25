@@ -53,7 +53,8 @@ or focus it and use `←`/`→`):
 
 **The delta strip** under the header summarizes the pairing and
 filters it: click a class (Changed, Newly failing, Fixed, ...) to
-filter; click again to return to Changed, the default. Counts cover
+filter; click again to return to the default: Changed, or All when
+nothing changed. Counts cover
 the whole pairing, not the loaded page, and they count **pairs**:
 retries and matrix siblings collapse into one pair represented by the
 final attempt.

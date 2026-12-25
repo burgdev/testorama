@@ -166,13 +166,15 @@ async function settle() {
 }
 
 /** settle until ReportDetailBody's async RunOverviewView child has fired and
- *  settled its boot fetches (/dashboards/data + /testruns/l1) at fake t = 0. */
+ *  settled its one boot fetch (/dashboards/data: it takes the run from the
+ *  host, openspec fix-false-facts R2) beside the host's run read, at fake
+ *  t = 0. */
 async function settleOverviewBoot() {
   for (let i = 0; i < 40; i++) {
     await settle()
     if (
       apiMock.mock.calls.some(([u]) => String(u).includes('/dashboards/data')) &&
-      counts().summary >= 2
+      counts().summary >= 1
     ) {
       await settle()
       return

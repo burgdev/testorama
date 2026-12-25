@@ -426,6 +426,74 @@ describe('the URL law', () => {
     w.unmount()
   })
 
+  it('P6: selecting, stepping to and dismissing a test drop its tab and keep the session flags', async () => {
+    const { w, router } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report?nav=0&show=hidden&tab=metadata#ra`)
+    const flags = { nav: '0', show: 'hidden' }
+    const at = () => ({ hash: router.currentRoute.value.hash, query: router.currentRoute.value.query })
+    const settle = async () => {
+      await flushPromises()
+      await new Promise((r) => setTimeout(r, 0))
+      await flushPromises()
+    }
+    const openMetadata = async () => {
+      await w.find('[data-testid="detail-tab-metadata"]').trigger('click')
+      await settle()
+      expect(at().query.tab).toBe('metadata')
+    }
+    // the link that names both opens that test on that tab
+    expect(at()).toEqual({ hash: '#ra', query: { ...flags, tab: 'metadata' } })
+    // the pager
+    await w.find('[data-testid="report-next"]').trigger('click')
+    await settle()
+    expect(at()).toEqual({ hash: '#rb', query: flags })
+    expect(w.find('[data-testid="detail-tab-results"]').attributes('aria-selected')).toBe('true')
+    // the arrow keys
+    await openMetadata()
+    w.find('.rp-right').element.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+    await settle()
+    expect(at()).toEqual({ hash: '#ra', query: flags })
+    // Back after the pick from the tree: the entry of its own
+    await openMetadata()
+    await w.findAll('.trow').find((r) => r.text().includes('test_cart'))!.trigger('click')
+    await settle()
+    expect(at().hash).not.toBe('#ra')
+    expect(at().query).toEqual(flags)
+    router.back()
+    await settle()
+    expect(at()).toEqual({ hash: '#ra', query: { ...flags, tab: 'metadata' } })
+    expect(w.find('[data-testid="detail-tab-metadata"]').attributes('aria-selected')).toBe('true')
+    // dismissing
+    await w.find('[data-testid="report-close-selection"]').trigger('click')
+    await settle()
+    expect(at()).toEqual({ hash: '', query: flags })
+    w.unmount()
+  })
+
+  it('P9: the last-runs strip stands at the top of History, not above the header', async () => {
+    const { w } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report/#ra`)
+    const strips = () => w.findAll('[data-testid="report-lastruns"]')
+    expect(strips(), 'no strip on arrival').toHaveLength(0)
+    await w.find('[data-testid="detail-tab-history"]').trigger('click')
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+    expect(strips(), 'one strip on History').toHaveLength(1)
+    const panel = w.find('[data-testid="detail-panel-history"]').element
+    expect(panel.firstElementChild).toBe(strips()[0]!.element)
+    w.unmount()
+  })
+
+  it('an arrow in the detail strip moves the tab, never the selected test (P7)', async () => {
+    const { w, router } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report/#ra`)
+    const selected = () => w.find('[role="tab"][data-testid^="detail-tab-"][aria-selected="true"]')
+    const first = selected().attributes('data-testid')
+    await selected().trigger('keydown', { key: 'ArrowRight' })
+    await flushPromises()
+    expect(selected().attributes('data-testid')).not.toBe(first)
+    expect(router.currentRoute.value.hash).toBe('#ra')
+    w.unmount()
+  })
+
   it('prev/next walk the browse set and move the selection', async () => {
     const { w, router } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report/#ra`)
     expect(w.find('[data-testid="report-pager-pos"]').text()).toContain('1 / 4')
@@ -1613,6 +1681,8 @@ describe('multi-status filter (add-report-refinements item 10)', () => {
 describe('the tag/label popup → the search bar (add-report-refinements item 11, view wiring)', () => {
   it('a tag chip Filter composes tag:<value> into the search bar and narrows the flat list', async () => {
     const { w } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report/#ra`)
+    await flushPromises()
+    await w.find('[data-testid="detail-tab-metadata"]').trigger('click')
     await flushPromises()
     const chip = w.find('[data-testid="result-tag-smoke"]')
     expect(chip.exists()).toBe(true)

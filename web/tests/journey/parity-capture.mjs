@@ -116,6 +116,34 @@ const VIEWS = [
   },
 ]
 
+/** improve-test-view-results-first: the same failed test on arrival, ours
+ *  (results first) beside awesome's Overview. The fixture is the opt-in
+ *  one (`seed-journey.sh --testview`, the `testview` project); without it
+ *  the pair is left out, and said so */
+const testviewRunId = await fetch(`${base}/api/v1/projects/testview/testruns?limit=100`)
+  .then((r) => (r.ok ? r.json() : { data: [] }))
+  .then((list) => (list.data ?? []).find((r) => r.externalRef === 'journey-testview#2')?.id)
+  .catch(() => undefined)
+const TESTVIEW_NODE = 'applies the discount'
+if (testviewRunId) {
+  VIEWS.push(
+    {
+      name: 'results-first',
+      path: () => `/projects/testview/testruns/${testviewRunId}/report/`,
+      selectNode: TESTVIEW_NODE,
+    },
+    {
+      name: 'awesome-results-first',
+      path: () => `/testruns/${testviewRunId}/report/awesome/`,
+      selectNode: TESTVIEW_NODE,
+      expandSuite: 'Checkout',
+      settle: 2500,
+    },
+  )
+} else {
+  console.log('parity: journey-testview#2 not seeded — the results-first pair is left out')
+}
+
 const THEMES = ['light', 'dark']
 
 /** viewports: the canonical 1440x900 set captures EVERY view; the wide

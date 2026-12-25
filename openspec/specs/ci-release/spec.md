@@ -37,14 +37,22 @@ The repository SHALL expose exactly three verify tiers through `just`:
 The version-cut flow SHALL be `just release cut [major|minor|patch]
 [--pre rc|beta|alpha]` (it tags a release and never runs tests).
 
-Every `justfile` recipe that runs `pnpm install` in the working tree
-(`_web-install`, `_web-build`, `_web-build-steps`, `journey`, `scale`,
-`visual` and `security-browser` over `web/node_modules`, and
-`_docs-install` over `docs-site/node_modules`) SHALL refuse with exit
-2 before starting a scratch server, taking a compile slot or invoking
-`pnpm` whenever its `node_modules` path is a symlink (live or
-dangling), naming the law that a clone running an installing gate
-carries a real, private install (`fix-micro-2026-12-12`).
+No `justfile` recipe SHALL run `pnpm install` in the working tree
+through a symlinked `node_modules`. The recipes that exist to install or
+to build (`_web-install`, `_web-build`, `_web-build-steps`, `scale` and
+`security-browser` over `web/node_modules`, and `_docs-install` over
+`docs-site/node_modules`) SHALL refuse with exit 2 before starting a
+scratch server, taking a compile slot or invoking `pnpm` whenever their
+`node_modules` path is a symlink (live or dangling), naming the law that
+a clone running an installing gate carries a real, private install
+(`fix-micro-2026-12-12`). `journey` and `visual`, the gates a lane runs
+by hand, SHALL accept a `web/node_modules` symlink that leads to a
+directory and then run on it with no install at all; a symlink that
+leads to no directory they refuse with exit 2 before the scratch server
+starts; a real or absent `web/node_modules` they install as before.
+Their `pnpm exec` SHALL turn pnpm's own dependency check off
+(`--config.verify-deps-before-run=false`): that check can run an install
+through the link (`fix-micro-2026-12-25`).
 `journey-viewer-cookie` runs no install and builds no SPA: it runs on
 the `node_modules` it finds and refuses (exit 2) when
 `web/distembed_gen.go` is absent, the SPA being `_web-build`'s.
@@ -78,8 +86,15 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   run via `just _ci-checks`, while `web` runs `just web test` in
   parallel (`TESTORAMA_WEB_WORKERS=2`,
   `NODE_OPTIONS=--max-old-space-size=4096`) and pushes to `main` run
-  the Tier-3 tail (`just _ci-release-tail`, embedding `web/dist` via
-  `_web-build` before `journey`), then, after the tail, the
+  the Tier-3 tail as two further parallel jobs
+  (`fix-ci-split-release-tail`), each embedding `web/dist` via `just
+  web build` before it serves anything: `journeys`, a matrix of four,
+  each runner running `just journey --shard=N/4` against its own
+  scratch server and seed on its own port (`JOURNEY_PORT`), the
+  recipe's own file filter kept, so that the four shards together run
+  every cell of the serial journey gate and none twice; and
+  `e2e-dogfood`, holding what the tail has that is no journey file:
+  `just e2e`, `just dogfood-loop` with `just dogfood-clean`, then the
   viewer-cookie cells under their own world (`just
   journey-viewer-cookie`: under the seeded `journey` gate they skip,
   naming the recipe — an auth=none server cannot state their world —
@@ -87,9 +102,17 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   stops them, one take of the compile slot, both servers stopped by
   their recorded pids on every exit path; a cell that fails or skips
   fails the step, and each cell's outcome is printed; openspec
-  fix-viewer-cookie-journey-world);
+  fix-viewer-cookie-journey-world); the tail runs no web gate and no
+  docs build of its own, `web` (`just web test`) and `ci-checks` (the
+  strict docs build and the skill-link check) running both on the same
+  commit; `just _ci-release-tail` keeps the whole serial sequence for
+  a box of one's own;
 - The `ci` aggregator job SHALL fail closed whenever any required leg
-  does not succeed, SHALL merge all shard coverage profiles on PRs via
+  does not succeed, its `needs` carrying every other job of the
+  workflow: `web-security` required on every push and every full
+  pull-request run (skipped only where the fast path skips the web
+  matrices), `journeys` (all four shards) and `e2e-dogfood` required
+  on every push to `main`; SHALL merge all shard coverage profiles on PRs via
   `just _ci-merge-cover` (asserting the exact expected profile count),
   print the total coverage percentage, and upload the single
   `go-coverage-profile` artifact;
@@ -100,12 +123,22 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
 - Minutes economy (`openspec fix-ci-gates-alpha` item E):
   `.github/workflows/ci.yaml` SHALL define a top-level `concurrency`
   group keyed by workflow, event, and ref (`github.head_ref ||
-  github.ref`) with `cancel-in-progress: ${{ github.event_name !=
-  'push' }}` (cancelling superseded PR runs immediately, never
-  cancelling pushes to `main`), and `.github/workflows/release.yml`
+  github.ref`) with `cancel-in-progress: true`
+  (`fix-ci-split-release-tail`, the owner's ruling of 2026-12-24: a
+  newer push cancels the run it supersedes, on a pull request and on
+  `main` alike, so that a landing pushes over a running battery
+  instead of waiting for it; the price is that a superseded commit on
+  `main` may never get a green battery of its own), and `.github/workflows/release.yml`
   SHALL define a top-level `concurrency` group keyed by workflow,
   event, and ref with `cancel-in-progress: false` (never cancelling a
-  release tag); on `pull_request` `synchronize` events, `plan` (carrying
+  release tag); because a superseded `main` run proves nothing,
+  the demo and a release cut SHALL read the green `ci` run of the
+  EXACT commit they take, never an ancestor's or a descendant's (save
+  that a commit differing from a green one in `openspec/FOLLOWUPS.md`
+  alone, which starts no run, is read by that green run), and after
+  three landings on `main` without a completed green battery the next
+  push SHALL wait for one, a push that cures a red battery excepted (a
+  rule the master and the release flow follow; no code checks it); on `pull_request` `synchronize` events, `plan` (carrying
   job-scoped `actions: read` alongside `contents: read`) SHALL run
   `scripts/ci-fast-path.sh` over `git diff --no-renames --name-only before after`
   (requiring `fetch-depth: 0` with `persist-credentials: false`,
@@ -155,11 +188,10 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   package at the same time), after the parallel sweep, which does not
   include it; Tier 2 does not read the manifest
 
-#### Scenario: The journey recipe refuses a symlinked node_modules before installing
-- **WHEN** `web/node_modules` is a symlink (live or dangling) and
-  `just journey` — or any other working-tree installing recipe
-  (`_web-install`, `_web-build`, `_web-build-steps`, `scale`, `visual`,
-  `security-browser`) — runs
+#### Scenario: An installing recipe refuses a symlinked node_modules before installing
+- **WHEN** `web/node_modules` is a symlink (live or dangling) and a
+  working-tree installing recipe (`_web-install`, `_web-build`,
+  `_web-build-steps`, `scale`, `security-browser`) — runs
 - **THEN** the recipe refuses with exit 2 before starting
   `_journey-serve`, before taking a compile slot and before invoking
   `pnpm`, naming `web/node_modules` as a symlink and stating the law
@@ -167,10 +199,26 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   `_docs-install` refuses a symlinked `docs-site/node_modules` the same
   way before invoking `pnpm`
 
+#### Scenario: A hand-run gate on a linked install
+- **WHEN** `web/node_modules` is a symlink that leads to a directory and
+  `just journey` or `just visual` runs
+- **THEN** the recipe starts its scratch server and runs Playwright on
+  the linked install, `pnpm install` is never invoked and the linked
+  directory's `.modules.yaml` is unchanged, also where pnpm's
+  `verifyDepsBeforeRun` is set to `install`; with the install left
+  unconditional the run installs through the link, and with the refusal
+  kept the recipe exits 2 (each red)
+
+#### Scenario: A hand-run gate on a dangling link
+- **WHEN** `web/node_modules` is a symlink that leads to no directory and
+  `just journey` or `just visual` runs
+- **THEN** the recipe exits 2 naming the link and its target, before
+  `_journey-serve` and before invoking `pnpm`
+
 #### Scenario: The viewer-cookie cells run under their own world
-- **WHEN** a push to `main` runs the tier-3 tail (`release-e2e`)
-- **THEN** after `just _ci-release-tail` one further step runs `just
-  journey-viewer-cookie`: the three cells pass under the recipe's
+- **WHEN** a push to `main` runs the tier-3 tail (`e2e-dogfood`)
+- **THEN** after the e2e suite and the dogfood loop one further step
+  runs `just journey-viewer-cookie`: the three cells pass under the recipe's
   world, and a cell that fails, or skips (the world is the recipe's
   own), fails the step, its outcome printed; under the seeded
   `journey` gate the same cells skip, naming the recipe
@@ -209,8 +257,35 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   while `ci-checks` (including `just _docs-build`) still runs and `ci`
   succeeds if and only if `plan` and `ci-checks` succeed (a broken docs
   build still fails `ci`, a ledger push that cancelled an in-flight
-  code run executes the full matrix, and pushes to `main` or release
-  tags never cancel or fast-path)
+  code run executes the full matrix, pushes to `main` never
+  fast-path, and release tags never cancel or fast-path)
+
+#### Scenario: A landing pushes over a running battery
+- **WHEN** a push to `main` arrives while the `ci` run of an earlier
+  push to `main` is still in progress
+- **THEN** the earlier run is cancelled and the newer one runs whole;
+  the earlier commit carries no green battery, so neither the demo nor
+  a release cut takes it; a push that changes only
+  `openspec/FOLLOWUPS.md` starts no run and cancels none; a release
+  tag's run in `release.yml` is never cancelled
+
+#### Scenario: Three landings without a green battery
+- **WHEN** three landings in a row on `main` have left no completed
+  green battery
+- **THEN** the next push waits until one battery has completed green;
+  a battery that has completed red does not turn green by waiting, so
+  the push that cures it is not held
+
+#### Scenario: The journeys run as four shards
+- **WHEN** a push to `main` runs the tier-3 tail
+- **THEN** four `journeys` runners each build, serve and seed their own
+  server and run their own quarter of the journey gate; a red cell
+  fails its shard and `ci`, and the other three shards still run to
+  their end
+
+#### Scenario: A red browser security suite reds `ci`
+- **WHEN** `web-security` fails on a push or on a full pull-request run
+- **THEN** the `ci` job fails, naming `web-security`
 
 ### Requirement: Smoke IT manifest
 
@@ -2667,4 +2742,28 @@ it.
 - **WHEN** all three attempts of a step fail
 - **THEN** the step exits non-zero after one error line naming the URL
   and the three attempts, and the job's red names the download
+
+### Requirement: The Go files are gofmt-clean
+`gofmt -l`, run with the gofmt of the toolchain the module selects, SHALL
+name no Go file of the tree (tracked or newly written; `.git`,
+`node_modules`, `_work` and `.claude` are not the tree's). The pin SHALL
+compare and never rewrite.
+
+#### Scenario: A file lands off gofmt's form
+- **WHEN** a change leaves a Go file that `gofmt -l` names
+- **THEN** the static pin of `cmd/devtool`, `TestGofmtCleanTree`, fails
+  naming the file; `gofmt -w` applied to it turns the pin green
+
+### Requirement: The token lint answers the same on every run
+`scripts/token-lint.sh` SHALL decide whether a referenced token is defined
+without a pipe whose writer can die under `pipefail` when the reader
+leaves at its match: a defined token never reads as missing, whatever the
+timing or the size of the definitions list.
+
+#### Scenario: A large definitions list
+- **WHEN** the lint runs over a tree whose definitions list is many pipe
+  buffers long and whose one referenced token sorts first
+- **THEN** it exits 0 (`TestTokenLintReadsADefinedTokenAsDefined`); with
+  the membership test piped into `grep -q` the pin reds, the token read
+  as missing
 

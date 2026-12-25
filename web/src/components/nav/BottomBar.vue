@@ -371,8 +371,8 @@ function renderSpaceLabel(option: { label?: string; iconUrl?: string }) {
 
 <style>
 /* UNSCOPED on purpose: NDrawer portals its panel to body, outside this
- * component's scoped-attribute reach (the whoami-header precedent in
- * App.vue). The reduced-motion law (§2.6): no slide, opacity only. */
+ * component's scoped-attribute reach. The reduced-motion law (§2.6):
+ * no slide, opacity only. */
 @media (prefers-reduced-motion: reduce) {
   .n-drawer-container .n-drawer,
   .n-drawer-container .n-drawer-mask {

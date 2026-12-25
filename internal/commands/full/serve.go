@@ -369,7 +369,7 @@ var migrateDB = func(ctx context.Context, d *db.DB) error { return d.Migrate(ctx
 // closes it — the graceful stop, the worker-only role's stop, a serve
 // error, a listener or boot failure after the construction — and the next
 // early return cannot forget it (a per-branch discipline is what the next
-// branch forgets; the cmd/testorama-srv precedent closes by hand).
+// branch forgets; cmd/testorama-srv registers the same).
 //
 // THE ORDER AT RETURN, by LIFO over the registration order stop (the
 // signal context), d.Close, closeServer, the OTel shutdown, mgr.Stop: the
@@ -381,9 +381,10 @@ var migrateDB = func(ctx context.Context, d *db.DB) error { return d.Migrate(ctx
 // after the return expression); then the database; then the signal
 // context's stop. The database therefore closes only after the planes that
 // write to it have settled. Bounded: the Shutdown's 10 s, then the OTel
-// flush's 2 s (otelShutdownWait, when OTel is on), then Close's 15 s worst
-// case (tusCloseWait + pluginCloseWait, each logged when crossed); a
-// healthy stop is milliseconds.
+// flush's 2 s (otelShutdownWait, when OTel is on), then Close's 37 s worst
+// case (the shutdown grace for the accepted batches, then tusCloseWait,
+// ingestCloseWait, pluginCloseWait and accessFlushWait, each logged when
+// crossed): 49 s in all; a healthy stop is milliseconds.
 var closeServer = func(s *server.Server) { s.Close() }
 
 // otelShutdownWait bounds the OTel shutdown deferred at Serve's return

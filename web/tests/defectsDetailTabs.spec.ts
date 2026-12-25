@@ -1052,3 +1052,115 @@ describe('the tabs on a phone: THE TABS LAW, a More menu (unify-defects-runs-ana
     }
   })
 })
+
+// ── openspec fix-false-facts R7: none only after the answer ────────────────
+
+describe('the Overview says none only after the answer (fix-false-facts)', () => {
+  type Opts = { method?: string; params?: Record<string, string | number> }
+  const failureSec = (w: Awaited<ReturnType<typeof mountDetail>>) => w.find('[data-testid="overview-latest-failure"]')
+  const provSec = (w: Awaited<ReturnType<typeof mountDetail>>) => w.find('[data-testid="overview-provenance"]')
+
+  /** hold the two end reads (limit 1) and / or the timeline until released */
+  function holding(what: { ends?: boolean; timeline?: boolean }) {
+    const healthy = apiMock.getMockImplementation()!
+    const waiting: (() => void)[] = []
+    const state = { ...what }
+    apiMock.mockImplementation((path: string, opts?: Opts) => {
+      const end = path.endsWith('/occurrences') && Number(opts?.params?.limit) === 1
+      if ((end && state.ends) || (path.endsWith('/timeline') && state.timeline))
+        return new Promise((resolve) => waiting.push(() => resolve(healthy(path, opts))))
+      return healthy(path, opts)
+    })
+    return {
+      hold: () => (state.ends = true),
+      async release() {
+        state.ends = false
+        state.timeline = false
+        waiting.splice(0).forEach((go) => go())
+        await flushPromises()
+        await flushPromises()
+      },
+    }
+  }
+
+  it('held occurrences, timeline answered: two loading lines and no "No retained"', async () => {
+    const held = holding({ ends: true })
+    const wrapper = await mountDetail()
+    expect(failureSec(wrapper).text()).toContain('loading the latest failure…')
+    expect(provSec(wrapper).text()).toContain('loading the occurrences…')
+    expect(wrapper.text()).not.toContain('No retained')
+    await held.release()
+    expect(provSec(wrapper).text()).toContain('Created from')
+    expect(provSec(wrapper).text()).toContain('Last found')
+    expect(wrapper.text()).not.toContain('loading the occurrences…')
+    wrapper.unmount()
+  })
+
+  it('Provenance names both ends while the timeline still loads', async () => {
+    holding({ timeline: true })
+    const wrapper = await mountDetail()
+    expect(wrapper.find('[data-testid="overview-timeline"]').text()).toContain('loading the run timeline…')
+    expect(provSec(wrapper).text()).toContain('Created from')
+    expect(provSec(wrapper).text()).not.toContain('loading')
+    wrapper.unmount()
+  })
+
+  it('a later read of the same defect leaves what stands, with no loading line', async () => {
+    const held = holding({})
+    const wrapper = await mountDetail()
+    expect(provSec(wrapper).text()).toContain('Created from')
+    held.hold()
+    defectOver = { updatedAt: now }
+    wrapper.findComponent({ name: 'OverviewTab' }).vm.$emit('policy-saved')
+    await flushPromises()
+    await flushPromises()
+    expect(provSec(wrapper).text()).toContain('Created from')
+    expect(provSec(wrapper).text()).toContain('Last found')
+    expect(provSec(wrapper).text()).not.toContain('loading')
+    expect(failureSec(wrapper).text()).not.toContain('loading')
+    expect(failureSec(wrapper).text()).toContain('expected 200, got 500')
+    // the held reads did begin: the refetched defect moved updatedAt
+    expect(apiMock.mock.calls.filter(([p]) => String(p).endsWith('/occurrences')).length).toBeGreaterThan(2)
+    await held.release()
+    wrapper.unmount()
+  })
+
+  it('a failed read with nothing to fall back on says the occurrences could not be loaded', async () => {
+    detailOver = { occurrences: [] }
+    const healthy = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string, opts?: Opts) => {
+      if (path.endsWith('/occurrences') && Number(opts?.params?.limit) === 1) return Promise.reject(new Error('down'))
+      return healthy(path, opts)
+    })
+    const wrapper = await mountDetail()
+    expect(failureSec(wrapper).text()).toContain('could not be loaded')
+    expect(provSec(wrapper).text()).toContain('could not be loaded')
+    expect(wrapper.text()).not.toContain('No retained')
+    wrapper.unmount()
+  })
+
+  it('a failed read falls back on the detail’s own occurrences', async () => {
+    const healthy = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string, opts?: Opts) => {
+      if (path.endsWith('/occurrences') && Number(opts?.params?.limit) === 1) return Promise.reject(new Error('down'))
+      return healthy(path, opts)
+    })
+    const wrapper = await mountDetail()
+    expect(provSec(wrapper).text()).toContain('Created from')
+    expect(wrapper.text()).not.toContain('could not be loaded')
+    wrapper.unmount()
+  })
+
+  it('another defect: nothing of the previous one stands while its occurrences are read', async () => {
+    const held = holding({})
+    const wrapper = await mountDetail()
+    held.hold()
+    await selectDefect(wrapper, 'd2')
+    await flushPromises()
+    await flushPromises()
+    expect(provSec(wrapper).text()).not.toContain('Created from')
+    await held.release()
+    expect(provSec(wrapper).text()).toContain('Created from')
+    wrapper.unmount()
+  })
+})

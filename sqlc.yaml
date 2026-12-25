@@ -81,6 +81,7 @@ sql:
       - "internal/db/migrations/00066_blobs_missing_at.sql"
       - "internal/db/migrations/00067_ingest_batch_packs.sql"
       - "internal/db/migrations/00068_result_containers.sql"
+      - "internal/db/migrations/00069_access_stamps.sql"
     queries: "internal/db/queries"
     gen:
       go:

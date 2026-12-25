@@ -49,9 +49,9 @@ const PLACEHOLDER_MESSAGE = 'the attachment blob is pruned or missing from stora
 const NOTICE = 'tor-trace-notice'
 const REFUSED_TITLE = 'This attachment is not available right now'
 /** the refused copy as the landed shell writes it: over-broad once this change lands (the QUEUED fold narrows it: not this change's) */
-const REFUSED_TEXT = "The instance's storage did not give this attachment's file: it was removed, or the storage did not answer. Nothing was saved. Reload the page and try again; if the file was removed, the report shows it as not found after a reload (the browser keeps a finished test run's data for five minutes). To get it back, upload it again, or ask the test run's owner to."
+const REFUSED_TEXT = "The instance's storage did not give this attachment's file: it was removed, or the storage did not answer. Nothing was saved. Reload the page and try again. If the file was removed, the report then shows it as not found; for a finished test run this can take up to five minutes. To get it back, upload it again, or ask the test run's owner to upload it."
 const FAILED_TITLE = 'This attachment could not be loaded'
-const FAILED_TEXT = 'Nothing was saved. Try again; if it still fails, ask the test run\'s owner to.'
+const FAILED_TEXT = 'Nothing was saved. Try again; if it still fails, ask the test run\'s owner for the file.'
 /** the vendored attachment row's download button (the vendored package's test id) */
 const ATTACHMENT_ROW = 'test-result-attachment'
 const ROW_DOWNLOAD = 'attachment-download-button'

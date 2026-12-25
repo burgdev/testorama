@@ -231,7 +231,7 @@ describe('the pref through the prefs store (add-settings-redesign R1), and the n
     // a description and no run
     useViewportMock.wide = false
     const { w } = await mountLanding(
-      [proj('alpha', { testruns: 22, lastTestRunAt: Date.now() - 3_600_000 }), proj('beta', { description: 'A phone app', testruns: 5, lastTestRunAt: 0 })],
+      [proj('alpha', { testruns: 22, lastTestRunAt: Date.now() - 3_600_000 }), proj('beta', { description: 'A phone app', testruns: 0, lastTestRunAt: 0 })],
       admin,
       { alpha: [{ id: 'r1', verdict: 'passed', counters: { passed: 3, total: 3 } }] },
     )
@@ -244,10 +244,10 @@ describe('the pref through the prefs store (add-settings-redesign R1), and the n
     const parts = alpha.find('.tor-list-row-line:last-child').findAll(':scope > .tor-list-row-part')
     expect(parts.map((p) => p.classes().filter((c) => c.startsWith('tor-list-row-') && c !== 'tor-list-row-part'))).toEqual([['tor-list-row-meta'], ['tor-list-row-counts']])
     // the pass rate the card and the table carry, in the card foot's words
-    expect(alpha.find('.tor-list-row-counts').text()).toBe('100% pass')
+    expect(alpha.find('.tor-list-row-counts').text()).toBe('Latest run 100% (3 tests)')
     // a description rides meta before the figures, the separator TorMetaLine's
     const betaMeta = beta.find('.tor-list-row-line:last-child .tor-list-row-meta')
-    expect(betaMeta.text()).toBe('A phone app·5 runs')
+    expect(betaMeta.text()).toBe('A phone app·0 runs')
     expect(betaMeta.find('.prow-sep[aria-hidden="true"]').exists()).toBe(true)
     // no run, no figure: the status slot already says "no runs yet"
     expect(beta.find('.tor-list-row-counts').text()).toBe('')
@@ -323,6 +323,139 @@ describe('the error state: the copy by failure kind', () => {
     await nextTick()
     expect(w.findComponent(TorErrorState).exists()).toBe(false)
     expect(w.find('[data-testid="projects-cards"]').exists()).toBe(true)
+    w.unmount()
+  })
+})
+
+// ── openspec fix-false-facts R10 and R11: a rate names its run, and "no
+// runs" comes from a known none ─────────────────────────────────────────
+
+describe('the health wording (fix-false-facts)', () => {
+  const counters = (passed: number, total: number) => ({ passed, failed: total - passed, broken: 0, skipped: 0, unknown: 0, total, flaky: 0 })
+  const latestRun = (passed: number, total: number) => ({ id: 'r1', verdict: passed === total ? 'passed' : 'failed', createdAt: 1, counters: counters(passed, total) })
+  const virtual = (id: string) => proj(id, { kind: 'virtual', testruns: 0, lastTestRunAt: 0, members: 2 })
+
+  /** the run reads of the projects in `held` never answer; of `failed`, reject */
+  async function mountHealth(list: ProjectItem[], runs: Record<string, unknown[]>, opts: { held?: string[]; failed?: string[] } = {}) {
+    stubApi(list, runs)
+    const healthy = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string) => {
+      const id = String(path).includes('/testruns') ? String(path).split('/testruns')[0]!.split('/').pop()! : ''
+      if (opts.held?.includes(id)) return new Promise(() => {})
+      if (opts.failed?.includes(id)) return Promise.reject(new Error('down'))
+      return healthy(path)
+    })
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAuthStore().$patch({ status: 'principal', profile: admin as never })
+    const prefs = usePrefsStore()
+    prefs.reboot()
+    prefs.ensureStarted()
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push('/projects')
+    await router.isReady()
+    const w = mount(DashboardView, { global: { plugins: [pinia, router] }, attachTo: document.body })
+    await flushPromises()
+    await nextTick()
+    await flushPromises()
+    return w
+  }
+  type W = Awaited<ReturnType<typeof mountHealth>>
+  const card = (w: W, id: string) => w.find(`[data-testid="project-card-${id}"]`)
+  const ring = (w: W, id: string) => card(w, id).find('[data-testid="project-card-ring"]')
+  const foot = (w: W, id: string) => card(w, id).find('.pc-meta').text().replace(/\s*·\s*/g, ' · ')
+  const row = (w: W, id: string) => w.find(`[data-testid="project-row-${id}"]`)
+
+  it('the card’s foot names the latest run and its tests, then the runs', async () => {
+    const w = await mountHealth([proj('alpha', { testruns: 18 })], { alpha: [latestRun(4, 4)] })
+    expect(foot(w, 'alpha')).toContain('Latest run 100% (4 tests) · 18 runs · ')
+    expect(card(w, 'alpha').text()).not.toContain('% pass')
+    w.unmount()
+  })
+
+  it('one test reads "(1 test)", one run "1 run"', async () => {
+    const w = await mountHealth([proj('alpha')], { alpha: [latestRun(1, 1)] })
+    expect(foot(w, 'alpha')).toContain('Latest run 100% (1 test) · 1 run · ')
+    w.unmount()
+  })
+
+  it('a latest run without results says so; the curve’s place reads "no results yet"', async () => {
+    const w = await mountHealth([proj('alpha')], { alpha: [latestRun(0, 0)] })
+    expect(foot(w, 'alpha')).toContain('Latest run has no results')
+    expect(card(w, 'alpha').find('.pc-notrend').text()).toBe('no results yet')
+    w.unmount()
+  })
+
+  it.each([['held'], ['failed']] as const)('the latest run %s: the number of runs and no statement', async (how) => {
+    const w = await mountHealth([proj('alpha', { testruns: 19 })], {}, { [how]: ['alpha'] })
+    expect(foot(w, 'alpha')).toContain('19 runs')
+    expect(card(w, 'alpha').text()).not.toContain('no runs')
+    expect(card(w, 'alpha').text()).not.toContain('Latest run')
+    expect(card(w, 'alpha').find('.pc-notrend').text()).toBe('')
+    expect(ring(w, 'alpha').attributes('aria-label')).toBe('latest run not loaded')
+    w.unmount()
+  })
+
+  it('a real project whose runs are all hidden: its number, "no visible run", no statement', async () => {
+    const w = await mountHealth([proj('alpha', { testruns: 19 })], {})
+    expect(foot(w, 'alpha')).toContain('19 runs')
+    expect(card(w, 'alpha').text()).not.toContain('no runs')
+    expect(ring(w, 'alpha').attributes('aria-label')).toBe('no visible run')
+    w.unmount()
+  })
+
+  it('a project that counts no run reads "no runs yet", with no rate and no verdict word', async () => {
+    const w = await mountHealth([proj('alpha', { testruns: 0, lastTestRunAt: 0 })], {})
+    expect(card(w, 'alpha').find('.pc-notrend').text()).toBe('no runs yet')
+    expect(ring(w, 'alpha').attributes('aria-label')).toBe('no runs yet')
+    expect(card(w, 'alpha').text()).not.toContain('Latest run')
+    w.unmount()
+  })
+
+  it('a virtual project with runs: the sentence, and neither "no runs" nor "0 runs"', async () => {
+    const w = await mountHealth([virtual('view')], { view: [latestRun(9, 10)] })
+    expect(foot(w, 'view')).toContain('Latest run 90% (10 tests)')
+    expect(ring(w, 'view').text()).toBe('90')
+    expect(card(w, 'view').text()).not.toContain('no runs')
+    expect(card(w, 'view').text()).not.toContain('0 runs')
+    w.unmount()
+  })
+
+  it('a virtual project whose read answers none reads "no runs yet", with no number', async () => {
+    const w = await mountHealth([virtual('view')], {})
+    expect(card(w, 'view').find('.pc-notrend').text()).toBe('no runs yet')
+    expect(card(w, 'view').text()).not.toContain('0 runs')
+    w.unmount()
+  })
+
+  it('a virtual project unread: no "no runs", no number', async () => {
+    const w = await mountHealth([virtual('view')], {}, { held: ['view'] })
+    expect(card(w, 'view').text()).not.toContain('no runs')
+    expect(card(w, 'view').text()).not.toContain('0 runs')
+    expect(ring(w, 'view').attributes('aria-label')).toBe('latest run not loaded')
+    w.unmount()
+  })
+
+  it('the phone row carries the sentence as its figure; unread, it states nothing', async () => {
+    useViewportMock.wide = false
+    const w = await mountHealth([proj('alpha', { testruns: 18 }), proj('beta', { testruns: 19 }), virtual('view')], { alpha: [latestRun(4, 4)], view: [latestRun(9, 10)] }, { held: ['beta'] })
+    expect(row(w, 'alpha').find('.tor-list-row-counts').text()).toBe('Latest run 100% (4 tests)')
+    expect(row(w, 'beta').text()).toContain('19 runs')
+    expect(row(w, 'beta').text()).not.toContain('no runs')
+    expect(row(w, 'beta').text()).not.toContain('unknown')
+    expect(row(w, 'view').text()).toContain('Latest run 90% (10 tests)')
+    expect(row(w, 'view').text()).not.toContain('0 runs')
+    w.unmount()
+  })
+
+  it('the table: "Latest pass rate", and a virtual project’s number reads the empty mark', async () => {
+    localStorage.setItem('tor-projects-view', 'list')
+    const w = await mountHealth([proj('alpha', { testruns: 18 }), virtual('view')], { alpha: [latestRun(4, 4)], view: [latestRun(9, 10)] })
+    await w.find('[data-testid="projects-view-list"]').trigger('click')
+    await flushPromises()
+    expect(w.findAll('table.ptable th').map((h) => h.text())).toContain('Latest pass rate')
+    expect(row(w, 'view').findAll('td').at(-2)!.text()).toBe('—')
+    expect(row(w, 'alpha').findAll('td').at(-2)!.text()).toBe('18')
     w.unmount()
   })
 })

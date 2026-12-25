@@ -57,7 +57,7 @@ const PROJECT = 'demo'
 /** the editor's two mounts: the label, the tab query, and whether the edit control opens it */
 const MOUNTS = [
   { mount: 'the comments composer (the canvas)', tab: 'comments', edit: false, tag: 'composer' },
-  { mount: "the description card's editor (the card)", tab: '', edit: true, tag: 'card' },
+  { mount: "the description card's editor (the card)", tab: 'metadata', edit: true, tag: 'card' },
 ] as const
 
 interface PageTools {

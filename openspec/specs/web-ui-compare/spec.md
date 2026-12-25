@@ -36,7 +36,13 @@ retention A4).
 
 The page's UI laws (add-compare-structure): ONE filter row — the
 delta strip IS the filter ("Changed" = the union of the four
-transitions, pressed by default; each class a chip; "All" the reset);
+transitions, pressed by default when it counts at least one pair; when
+it counts none, "All" is the default, so the page never opens on an
+empty list beside an open pair; each class a chip; "All" the reset;
+the default is set once per pairing, when its first answer lands, and
+no chip is pressed before; a later refresh of the same pairing never
+moves the press, and a chip the reader pressed survives a change of
+base);
 the change list carries NO tabs of its own (Added/Removed used to be
 both a strip button and a tab). The strip chips carry whole-pairing
 counts from the delta (never the loaded page) and no summary hint.
@@ -54,10 +60,17 @@ or the route name — one richer breadcrumb, the page's own).
 
 - **WHEN** the compare page opens
 - **THEN** the delta strip is the one filter: "Changed" (the four
-  transitions' union) is pressed by default, each transition class is
+  transitions' union) is pressed by default when it counts a pair, each transition class is
   a chip carrying its whole-pairing count, and "All" resets to every
   pair; the change list renders grouped rows only (no tab strip), and
-  a class chip pressed again returns to Changed
+  a class chip pressed again returns to the pairing's default
+
+#### Scenario: nothing changed between the runs
+
+- **WHEN** a pairing counts 0 changed, 1 added and 3 removed pairs and
+  the page opens without a #caseId
+- **THEN** "All" is pressed, the list shows the 4 pairs and the open
+  pair's row is among them; a default fixed to "Changed" reds the cell
 
 #### Scenario: the deep-link landing
 
@@ -683,4 +696,17 @@ THE HISTORY RAIL's "SET AS BASE" VERB AND ROW HOVER JOIN THIS LAW
 - **WHEN** the compare page opens in history mode at 1440 or at 390, in either theme, and the pointer rests on a plain history row, on a plain row's `.cmv-setbase` box, or on the base row
 - **THEN** `.cmv-hist-row:hover` paints `var(--color-row-bg-hover)` over `.csh-rail`'s `--color-bg-raised` (`#eef3f5` light, `#242f32` dark), declared before `.cmv-hist-row.target` so a hovered target row keeps `--color-accent-bg-subtle`; on a plain row hovered `.cmv-setbase` keeps `--color-text-muted` at least 4.5:1 (about 5.48:1 light and 6.08:1 dark painted; 5.49 / 6.07 gate), `.cmv-hist-run` measures at least 4.5:1 (about 5.53:1 light and 6.47:1 dark), `.cmv-setbase:hover` reads `--color-text-primary` at least 4.5:1 (about 11.77:1 light and 6.80:1 dark on `#d4dadb` / `#495255`), and axe `color-contrast` passes every visible word of the plain and base hovered rows with zero violations and zero incomplete nodes
 - **AND** with `.cmv-hist-row:hover` reverted to `var(--color-control-bg-hover)` the contrast gate's source law and dark AA pins red (`.cmv-setbase` 4.05:1 and `.cmv-hist-run` 4.31:1) and the journey's dark axe scan fires on both words on a plain row (at 1440 and 390) and on `.cmv-hist-run` on the base row at 1440 (at 390 `.cmv-hist-run` clips to zero width beside `.cmv-hist-current`); with `.cmv-hist-row:hover` moved after `.cmv-hist-row.target` the rule-order pin reds
+
+### Requirement: A one-sided pair names the run its values come from
+For a pair that has a result in one run only, the compare pane SHALL say which
+run lacks the case and which run every value below comes from: "Not in the base
+run. Everything below is from the current run." and "Not in the current run.
+Everything below is from the base run."
+
+#### Scenario: Added and removed
+- **WHEN** a pair that exists only in the current run is open, then one that
+  exists only in the base run
+- **THEN** the first reads that everything is from the current run and its
+  values stand under Current, the second that everything is from the base run
+  and its values stand under Base; swapping the two sentences reds the cell
 
