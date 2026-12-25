@@ -59,5 +59,6 @@ is the design's §4; an item that needs another file returns to the master.
   RUN: dev-build.log, web-build.log, token-lint.log, vocabulary.log, typos.log,
   openspec-validate.log, law-specs.log, dev-lint.log (0 issues). NOT RUN: `dev
   check`, which is the whole Tier 2 battery (A11: the master's).
-- [ ] 4.5 The handoff: the files, the mutants' logs, the pair, what the spec
+- [x] 4.5 The handoff: the files, the mutants' logs, the pair, what the spec
   was silent on.
+  DONE: /home/tobias/.tmp-ci/master/records/handoff-impl-fix-notice-state-keyboard-shield.md.

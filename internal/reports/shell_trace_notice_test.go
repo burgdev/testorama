@@ -379,8 +379,11 @@ var (
 	keydownListenerRe = regexp.MustCompile(`addEventListener\(\s*["']keydown["']|\bonkeydown\b`)
 	// shieldListenerRe is the one shield, whole: on the window, in the capture
 	// phase, reading the dialog's own open state, stopping the immediate
-	// propagation, reading no key and preventing no default.
-	shieldListenerRe = regexp.MustCompile(`window\.addEventListener\('keydown', \(event\) => \{\s*if \(dialog\.open\) event\.stopImmediatePropagation\(\);\s*\}, true\);`)
+	// propagation, reading no key and preventing no default; opening its own
+	// line, so a line comment is no shield.
+	shieldListenerRe = regexp.MustCompile(`(?m)^\s*window\.addEventListener\('keydown', \(event\) => \{\s*if \(dialog\.open\) event\.stopImmediatePropagation\(\);\s*\}, true\);`)
+	// blockCommentRe is a block comment: a shield inside one is no shield.
+	blockCommentRe = regexp.MustCompile(`(?s)/\*.*?\*/`)
 	// otherKeyListenerRe is a listener for a key event the shield does not stop.
 	otherKeyListenerRe = regexp.MustCompile("addEventListener\\(\\s*[\"'`](keyup|keypress)[\"'`]")
 )
@@ -400,7 +403,7 @@ func TestShellNoticeKeyboardShield(t *testing.T) {
 		var body string
 		for _, s := range scriptSpans(t, page) {
 			if strings.Contains(s.body, "tor-trace-notice") {
-				body = s.body
+				body = blockCommentRe.ReplaceAllString(s.body, "")
 			}
 		}
 		if body == "" {
