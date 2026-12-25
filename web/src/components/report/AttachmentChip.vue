@@ -149,7 +149,10 @@ const textError = ref('')
  *  404) are not asked for again */
 const errorStatus = ref(0)
 const retryable = computed(() => textError.value !== '' && errorStatus.value !== 404)
-function readFailed(err: unknown) {
+/** the failed read was a download's: Retry downloads, whatever else the row shows */
+let failedDownload = false
+function readFailed(err: unknown, ofDownload = false) {
+  failedDownload = ofDownload
   textError.value = (err as Error).message
   errorStatus.value = (err as { status?: number }).status ?? 0
 }
@@ -226,7 +229,7 @@ function revokeObjectUrl() {
   }
 }
 
-async function loadObjectUrl() {
+async function loadObjectUrl(ofDownload = false) {
   const my = ++urlSeq
   loading.value = true
   textError.value = ''
@@ -250,14 +253,15 @@ async function loadObjectUrl() {
     objectUrl.value = URL.createObjectURL(typed)
   } catch (err) {
     if (my !== urlSeq) return
-    readFailed(err)
+    // a preview closed before its read failed leaves nothing: reopening asks again
+    if (ofDownload || open.value || fullscreen.value) readFailed(err, ofDownload)
   } finally {
     if (my === urlSeq) loading.value = false
   }
 }
 
 async function download() {
-  if (!objectUrl.value) await loadObjectUrl()
+  if (!objectUrl.value) await loadObjectUrl(true)
   if (!objectUrl.value) return
   const a = document.createElement('a')
   a.href = objectUrl.value
@@ -357,7 +361,7 @@ async function loadText() {
     }
   } catch (err) {
     if (mySeq !== seq) return
-    readFailed(err)
+    if (open.value || fullscreen.value) readFailed(err)
   }
 }
 
@@ -480,12 +484,12 @@ function ensurePreviewLoaded() {
   if (kind.value === 'imagediff' && !textRead.value) void loadText()
 }
 
-/** Retry asks again for what failed: the open preview's bytes, else the
- *  download's */
+/** Retry asks again for what failed: the download's bytes, else the shown
+ *  preview's */
 function retry() {
   // the button leaves with the error: focus stays on the row, never falls to the page
   if (!fullscreen.value) attEl.value?.querySelector<HTMLElement>('button.att-main')?.focus()
-  if (!open.value && !fullscreen.value) {
+  if (failedDownload) {
     void download()
     return
   }

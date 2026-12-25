@@ -204,6 +204,54 @@ describe('a failed read is asked again (P23)', () => {
     w.unmount()
   })
 
+  it('Retry in the run file pane downloads again: that row has no preview to load', async () => {
+    apiBlobMock.mockRejectedValue(SLOW)
+    const zip: ViewerAttachmentLink = { id: 'hash4', name: 'trace.zip', contentType: 'application/zip', contentLength: 9 }
+    const w = mount(AttachmentChip, { props: { testrunId: 't1', link: zip, hrefOverride: '/globals/hash4', expanded: true }, attachTo: document.body })
+    await press(w, '[data-testid="att-download"]')
+    await press(w, '[data-testid="att-retry"]')
+    expect(apiBlobMock).toHaveBeenCalledTimes(2)
+    expect(w.find('[role="alert"]').text()).toContain(SLOW.message)
+    w.unmount()
+  })
+
+  it('Retry downloads again under a preview too large to show', async () => {
+    apiBlobMock.mockRejectedValue(SLOW)
+    const w = await chipFor({ id: 'hash6', name: 'build.log', contentType: 'text/plain', contentLength: 900_000 })
+    await press(w, '[data-testid="att-chip-text"]')
+    await press(w, '[aria-label^="Download build.log"]')
+    await press(w, '[data-testid="att-retry"]')
+    expect(apiBlobMock).toHaveBeenCalledTimes(2)
+    expect(w.find('[role="alert"]').text()).toContain(SLOW.message)
+    w.unmount()
+  })
+
+  it.each([
+    ['the row', async (w: Awaited<ReturnType<typeof chipFor>>) => {
+      await press(w, '[data-testid="att-chip-image"]')
+      await press(w, '[data-testid="att-chip-image"]')
+    }],
+    ['the fullscreen', async (w: Awaited<ReturnType<typeof chipFor>>) => {
+      const { useRouter } = await import('vue-router')
+      await press(w, '[aria-label="Open shot.png fullscreen"]')
+      useRouter().back()
+      await flushPromises()
+    }],
+    ['the text row', async (w: Awaited<ReturnType<typeof chipFor>>) => {
+      await press(w, '[data-testid="att-chip-text"]')
+      await press(w, '[data-testid="att-chip-text"]')
+    }, log],
+  ])('a read that fails after %s was closed leaves no Retry behind', async (_where, openAndClose, l = { id: 'hash5', name: 'shot.png', contentType: 'image/png', contentLength: 9 }) => {
+    let fail = () => {}
+    apiBlobMock.mockImplementation(() => new Promise((_answer, reject) => { fail = () => reject(SLOW) }))
+    const w = await chipFor(l)
+    await openAndClose(w)
+    fail()
+    await flushPromises()
+    expect(retryButton(w).exists()).toBe(false)
+    w.unmount()
+  })
+
   // the button leaves with the error: the keyboard reader stays on the row
   it.each([
     ['the preview\'s, answered', log, '[data-testid="att-chip-text"]', true],
