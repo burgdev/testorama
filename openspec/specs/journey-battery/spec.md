@@ -37,7 +37,8 @@ fixture results into the shared `demo` project SHALL scope each
 result's case identity and failure text to the run's own stamp so no
 earlier journey's confirmed defect or mute can flip its verdict; a
 journey that switches onto a project's dashboards landing SHALL await
-the landing's settled state (the template picker when board-less, or
+the landing's settled state (the read-only default board when board-less
+with test runs, the template picker when board-less without any, or
 the redirected board route when boards exist) before clicking away;
 and a journey that appends a temporary plugin to
 `.journey/conf/plugins.yaml` SHALL delete its plugin directory before
