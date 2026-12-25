@@ -939,7 +939,8 @@ release's styles carry none; hard rule 8 binds the shell we serve); and a
 start-up guard before the bundle, the shell's own `window.open` and
 `document.open` wrapper by which the embedded report opens no popup; and the
 trace notice beside the guard, its style element, its closed dialog and its
-script; and an attachment fetch guard after the notice's script, the
+script, which keeps the keyboard from the viewer while the notice is open;
+and an attachment fetch guard after the notice's script, the
 shell's own `window.fetch` wrapper by which an error answer on the mount's
 attachment path never becomes a file, ours and never the release's.
 The shell's content-security policy admits what the release's own bytes need
@@ -2745,15 +2746,18 @@ path and says what happened in Testorama's own words.
   viewer's own attachment modal opens and its preview's read is refused),
   closes the notice by its Close button, presses that modal's own download
   (refused again), closes the notice by its Close button a second time,
-  presses the modal's download a third time and presses Escape
+  presses the modal's download a third time, presses Escape, and presses
+  Escape again
 - **THEN** the notice shows above the vendored modal with the overlay
   carrying no inline style; after the first Close the vendored modal is
   still open with its own "Failed to load attachment" state and the focus
   on the expand button; after the second refusal and its Close the modal
-  is still open and the focus on that download button; after Escape the
-  notice and the vendored modal are both closed and the scroll lock is
-  released; no file is saved; with the refused show hiding or closing the
-  vendored modal red
+  is still open and the focus on that download button; after the first
+  Escape the notice alone is closed, the modal still open and the focus on
+  that download button; after the second Escape the vendored modal is
+  closed, the scroll lock is released and the result stays on the screen;
+  no file is saved; with the refused show hiding or closing the vendored
+  modal red, and with the first Escape reaching the modal red
 
 #### Scenario: The refusal's answer that is not the storage's not-found shows the failed copy
 - **WHEN** the mount's attachment path answers a status that is not ok and
@@ -2843,4 +2847,68 @@ the run's pin and unpin events as a refresh of the run.
 #### Scenario: An open view follows the pin events
 - **WHEN** another principal pins or unpins the run while its report is open
 - **THEN** the run's pin or unpin event on the stream refreshes the report, and the tag and the item's label follow without a manual reload; a consumer that ignores the events reds the cell
+
+### Requirement: A shell notice owns the keyboard while it is open
+
+No keydown SHALL reach the vendored viewer while a notice of the embedded
+report's shell is open, in any of its states (the standing, the missed, the
+refused and the failed copy) and until its exit has ended: none of the
+viewer's shortcuts acts behind the notice. The shell SHALL do this in one place for
+every state, by the notice's own open state and never by a list of keys. It
+SHALL prevent no key's default action, so the notice's keys are the
+platform's: Escape closes the notice; Tab and Shift+Tab move between its
+controls and never reach the page; Enter and Space press the focused button;
+the browser's own keys stay the browser's. Escape SHALL close the notice
+alone: a modal of the viewer's own beneath it stays, and hears the next
+Escape. When the notice has closed, the viewer's shortcuts SHALL act as
+before. THE SHIELD FOLLOWS THE ORACLE'S OWN RULE (parity's ruling): the
+vendored viewer switches its shortcuts off while its own attachment modal is
+open and cannot know the shell's dialog; it is part of the trace notice's
+recorded deviation, never one more.
+
+#### Scenario: No shortcut of the viewer acts behind the refused notice
+- **WHEN** the refused notice is open, over a result and over the tree, and
+  the reader presses the viewer's keys: the shortcuts panel's, the
+  search's, the layout's, the panes', the tabs', the next and the previous
+  result's, the tree's
+- **THEN** a keydown counter on the document stays at zero, and the route,
+  the tab, the layout, the tree's current row and the shortcuts panel do
+  not move; with the shield removed, kept to Escape, or put on the document
+  with a plain stop of the propagation, the panel opens and the tab
+  changes (each red)
+
+#### Scenario: The notice's own keys work on every surface
+- **WHEN** the refused notice is open, over a result and over the tree, and
+  the reader presses Escape, or Enter or Space on the focused Close, or
+  Tab and Shift+Tab
+- **THEN** each of the first three closes the notice and opens nothing, the
+  focus back on the element the refused action was pressed on while that
+  element is on the page, and Tab reaches no element of the page; with the
+  shield removed Enter over the tree opens a result and leaves the notice
+  open (red), and with the shield preventing the default no key closes the
+  notice (red)
+
+#### Scenario: The standing notice keeps the keyboard until its exit ends
+- **WHEN** the standing notice is closed by Escape and, before its exit has
+  ended, the reader presses Escape again, or another tab's key
+- **THEN** the reader is still on the same result and tab; Enter on "Download
+  trace" starts the one download; with the shield lifted when the close
+  begins, or kept to the refused state, the reader is thrown out of the
+  result or onto another tab (each red)
+
+#### Scenario: The viewer's shortcuts return with the close
+- **WHEN** the reader presses the shortcuts panel's key before any notice,
+  and again after a notice has closed
+- **THEN** the panel opens both times; with the shield never lifted the
+  second press opens nothing (red)
+
+#### Scenario: The shell carries one shield
+- **WHEN** the served shell's and the export's notice script is read, and
+  the vendored files are searched for key listeners
+- **THEN** the script carries exactly one keydown listener, on the window,
+  in the capture phase, reading the dialog's open state and stopping the
+  immediate propagation, and the vendored files register no `keyup` and no
+  `keypress` listener by `addEventListener`; with the listener dropped,
+  doubled or moved to the document red, and at a re-vendor that hears
+  another key event the search reds
 
