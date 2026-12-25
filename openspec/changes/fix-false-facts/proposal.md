@@ -31,7 +31,7 @@ That check changed the change:
 1. **Dashboards landing**: "No dashboards yet" only after the list was read and
    is empty; Retry opens the board it finds.
 2. **Report**: both panes state one run from one read, one start time named
-   "started" (a run without one: "uploaded"), through a run switch and while a
+   "started" (a run without one: "created"), through a run switch and while a
    live run moves.
 3. **Test run cards**: a live run shows the verdict the server answers.
 4. **Compare**: the one-sided sentence names the run the values come from; the
@@ -47,15 +47,15 @@ That check changed the change:
 
 ## Capabilities
 
-Modified: `web-ui-shell`, `web-ui-compare`; for item 8 only: `web-ui-dashboards`
-(one block), `design-system`, `journey-battery`. Added requirements:
+Modified: `web-ui-shell`, `web-ui-compare`, `web-ui-dashboards` (the pass
+curve); for item 8 only: `web-ui-dashboards` (the section IA), `design-system`, `journey-battery`. Added requirements:
 `web-ui-dashboards`, `web-ui-shell`, `web-ui-reports`, `web-ui-compare`,
 `web-ui-defects`.
 
 ## Impact
 
-- `web/` alone: twelve source files, each a few lines, no new control, no new
-  token. No API, server, CLI or database change.
+- `web/`: twelve source files, each a few lines, no new control, no new token;
+  one sentence of the compare guide. No API, server, CLI or database change.
 - Size: SMALL, one lane (`design.md`, section 5, has the zone).
 - Item 8 is its own task group and can leave as its own change.
 

@@ -1,6 +1,7 @@
 # fix-false-facts tasks
 
-Each cell is written FIRST and reds on the base; then the code. The rulings are
+Each cell is written FIRST and reds on the base (a guard, named as one in its
+scenario, is green there); then the code. The rulings are
 in `design.md`, the behaviour in the deltas. Focused cells through the devtool;
 `dev lint` once, at the end. Never commit. Test mechanics are the implementer's.
 
@@ -32,12 +33,16 @@ in `design.md`, the behaviour in the deltas. Focused cells through the devtool;
       that brings a changed pair does not move the press. Mutants: "unknown" for
       live; the sentences swapped; the default fixed to "Changed".
 - [ ] 3.2 `TestRunCard`, `PairDiffPane`, `TestRunCompareView`.
+- [ ] 3.3 `docs-site/docs/guides/compare.md`: "click again to return to Changed,
+      the default" becomes "click again to return to the default: Changed, or All
+      when nothing changed".
 
 ## 4. Defects (R7, R9)
 
 - [ ] 4.1 Cells: the occurrences held with the timeline answered, and the other
       way round; the step to another defect; a failed read with no fallback; the
-      pager during the walk, under a chip, after a walk that ended short.
+      pager during the walk, under a chip, under a search, after a walk that ended
+      short.
       Mutants: the timeline's flag; the painted rows as the total.
 - [ ] 4.2 `OverviewTab`, `DefectsView`.
 
@@ -45,8 +50,10 @@ in `design.md`, the behaviour in the deltas. Focused cells through the devtool;
 
 - [ ] 5.1 Cells: the card, the phone row, the table's header, the space's line
       and row; one test; no results; the newest run held back and failed; no
-      runs. At 390 nothing scrolls sideways. Mutants: the label dropped; "no
-      runs" from a missing answer.
+      runs; a virtual project with runs and without; a project whose runs are all
+      hidden; a space with one member unread. At 390 nothing scrolls sideways. Mutants: the label dropped; "no
+      runs" from a missing answer; "no runs" from a virtual project's 0; the
+      space's rate over the members read so far.
 - [ ] 5.2 The helper in `lib/format`; `DashboardView`, `SpaceView`.
 
 ## 6. Pins, evidence, gates
@@ -55,7 +62,9 @@ in `design.md`, the behaviour in the deltas. Focused cells through the devtool;
       `spaceLanding`, `projectOverviewOwnerRound`, `defectsDetailTabs`,
       `reportV3List`, `reportV3ComparePage`, `runOverviewTrend`,
       `runOverviewCompactTrend`, `runTotals`, `runsViewOptions`,
-      `uploadingState`; read `web/tests/journey/` for the old grammar.
+      `uploadingState`, `oneShell` (it mounts the overview without a host's
+      run), `reportBackgroundLoading` (its boot waits for the overview's own
+      read of the run); read `web/tests/journey/` for the old grammar.
 - [ ] 6.2 The evidence of `design.md`, section 4, both sides by one recipe.
 - [ ] 6.3 `bash scripts/token-lint.sh`, the law specs (`glyphLaw`,
       `designSystemLaw`, `reportTypeFloor`), typecheck, `dev lint` once.

@@ -13,9 +13,10 @@ The trend SHALL be read again for the new run.
 
 The report SHALL state one time for a run, named for what it is: "started" and
 the run's start in both panes. A run without a start (no result carried a time)
-SHALL read "uploaded" and the time of its upload in both panes, never
-"started". Where the upload time differs from the start, the overview's time
-SHALL carry it in its title ("uploaded …"); it is not printed as a second time.
+SHALL read "created" and the time the server registered it in both panes, never
+"started" and never "uploaded". Where that time differs from the start, the
+overview's time SHALL carry it in its title ("created …"); it is not printed as
+a second time.
 
 #### Scenario: Start and upload differ
 - **WHEN** a run started on Oct 21 is uploaded on Dec 3 and its report opens
@@ -24,8 +25,8 @@ SHALL carry it in its title ("uploaded …"); it is not printed as a second time
 
 #### Scenario: A run without a start
 - **WHEN** the report of a run with no results opens
-- **THEN** both panes read "uploaded" with the same time and neither says
-  "started"
+- **THEN** both panes read "created" with the same time and neither says
+  "started" or "uploaded"
 
 #### Scenario: The switch to another run
 - **WHEN** the overview of a failed run is open and the reader opens a passed
@@ -46,9 +47,10 @@ test case, each at the place of its last attempt in the active order. An
 earlier attempt SHALL have no place of its own: while one is open the pager
 reads its test's position, and Previous and Next step from there. The total
 SHALL be the number of tests under the active filter. When the page holds only
-a part of the run, the total SHALL be the run's own count of tests without a
-filter, and with one the number loaded so far followed by "+" ("4 / 312+"),
-which says at least that many.
+a part of the run, the total without a filter SHALL be the run's own count of
+tests. With a filter the total SHALL be the exact number when every result the
+filter selects is loaded, and else the number loaded so far followed by "+"
+("4 / 312+"), which says at least that many.
 
 #### Scenario: A run with a retry
 - **WHEN** a run of 10 tests holds 11 attempts, its tests stand in one

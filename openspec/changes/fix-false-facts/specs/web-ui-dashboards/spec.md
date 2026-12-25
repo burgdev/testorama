@@ -46,6 +46,33 @@ behind are removed by the shell.
 - **THEN** the navigation is blocked and the inline confirm bar offers
   Keep editing / Discard / Save; a clean draft leaves without a prompt
 
+### Requirement: The project overview's pass curve links the latest run
+The projects landing's per-card pass-rate curve SHALL be a single link
+to the card project's LATEST run report. The curve link's accessible
+name SHALL state both the trend fact (plotted run count, latest pass
+rate) and the destination. Clicking the curve SHALL open the run
+report WITHOUT triggering the card's own open-project navigation; the
+card remains clickable elsewhere. A card with no plotted runs SHALL
+render no curve link. Per-point hit areas are deliberately NOT built:
+a 32px decorative polyline offers no honest per-point hover grammar
+and per-point anchors would add up to 12 tab stops per card; full
+per-run navigation lives on the project boards, where the trend charts
+link every point.
+
+#### Scenario: the curve opens the latest run, the card opens the project
+- **WHEN** a viewer clicks a card's pass curve
+- **THEN** the app navigates to the latest run's report and the card's
+  open-project handler does not fire
+- **WHEN** a viewer clicks the card elsewhere (or focuses it and
+  presses Enter)
+- **THEN** the project opens at its opening section as before
+
+#### Scenario: a project without runs has no dead link
+- **WHEN** a project card renders with no plotted runs
+- **THEN** no curve link renders (the honest "no runs yet" state
+  stands for a project without runs, "no results yet" for one whose runs
+  hold no results, and nothing while its latest run is unread)
+
 ## ADDED Requirements
 
 ### Requirement: The dashboards landing says none only when there are none
@@ -89,8 +116,10 @@ reader's personal copy of the template and opens it; "New dashboard" SHALL
 stand beside it as the plain verb, so the other templates stay in reach.
 Showing the default board SHALL create nothing: the board list, the tabs and
 the reader's preferences do not change until the reader saves. A project
-without test runs, a project whose number of runs could not be read and a
-server that serves no such template SHALL keep the template picker.
+without test runs, a project whose number of runs could not be read or is not
+carried by the listing (a virtual project) and a server that serves no such
+template SHALL keep the template picker. While the number of runs is being read
+the landing SHALL show its opening line.
 
 #### Scenario: Runs and no board
 - **WHEN** a reader opens the dashboards section of a project that has test

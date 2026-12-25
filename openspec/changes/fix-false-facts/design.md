@@ -45,9 +45,12 @@ its loading state.
 **R3. One time, "started".** The run's start is what a reader of results asks
 for, and what the table, the cards and the switcher already use. One helper
 answers the word and the time for both panes. WHY the second word: with no
-start the head today prints the upload time after "started", which is the same
-untruth. The upload time stays in the overview's title where it differs, for
-the late upload that explains itself.
+start the head today prints `createdAt` after "started", which is the same
+untruth. WHY "created" and not "uploaded": the server stamps `createdAt` when it
+registers the run, which for a wrapped or live run is before any upload, and a
+run without a start is mostly one that has received nothing; the sort menu of
+Test runs already calls the field "Created". It stays in the overview's title
+where it differs, for the late upload that explains itself.
 
 **R4. The card repeats the server.** The live mark already says the verdict is
 not final. A live run with no result has no verdict: "unknown" is then true,
@@ -64,8 +67,9 @@ is untouched and runs after it. WHY not hide the empty chips too: showing
 every chip at wide is a recorded choice (`stripChips`' comment, B1B-06), and an
 empty chip is dull, not false.
 
-**R7. The Overview has its own loading fact**, set when the two occurrence reads
-begin and cleared when both have settled, shared by Latest failure and
+**R7. The Overview has its own loading fact**, set when a defect's first
+two occurrence reads begin and cleared when both have settled (a re-read of the
+same defect, `updatedAt` moved, does not raise it), shared by Latest failure and
 Provenance. The previous defect's rows are cleared on the change. A failed read
 falls back on the embedded occurrences as today; with none it says so. WHY not
 the timeline's flag: it is wrong both ways (section 1).
@@ -81,7 +85,10 @@ each group and the pager keeps the run's order, as today.
 **R9. "+" means at least.** Where a total cannot be known (a filter over a
 partly loaded run, a chip during the registry's walk, a walk that ended short)
 the pager prints the loaded number and "+". WHY: the alternative is a wrong
-number or none; the true total is used wherever a read already carries it.
+number or none; the true total is used wherever a read already carries it. In Defects a chip's
+whole number stands on its badge, and a search leaves the walk's total too high
+(suggestions and mutes are searched in the browser): both take "+" until the
+walk settles.
 
 **R10. The health sentence** has the advisor's words: "Latest run 100% (4
 tests)". One helper in `lib/format` builds it from the counters for the card,
@@ -91,9 +98,15 @@ is never cut, because the label is the point. The projects table keeps its
 columns; "Pass rate" is headed "Latest pass rate". The ring is unchanged: the
 sentence below it and its accessible name label it.
 
-**R11. "No runs" comes from the project's count of runs**, never from a missing
-answer. An unread newest run is silence, not a statement. A card whose runs
-have no results reads "no results yet" where the curve would stand.
+**R11. "No runs" comes from a known none**, never from a missing answer: a real
+project's own count, or a virtual project's answered read. WHY two sources: the
+listing's entry for a virtual project (`virtualProjectItems`) sets no count, so
+the wire reads 0 while the project has runs; that 0 is printed nowhere. The
+listing counts hidden runs and the read leaves them out, so a real project can
+count runs and answer none: its number stands, without a statement. An unread
+newest run is silence, not a statement, and a space's line sums only what it can
+sum whole. A card whose runs have no results reads "no results yet" where the
+curve would stand.
 
 ## 3. The landing for a project with runs and no board (PENDING)
 
@@ -109,16 +122,18 @@ header is `TorPageHeader` with the template's name, the fact line "default view,
 not saved", and "Save as my dashboard" (today's `createFromTemplate`) as the one
 accent, "New dashboard" beside it. It has no filter bar and no auto-refresh,
 and it does not read the link's query: it is a view to look at, and saving it
-gives the rest. The number of runs is the project listing's own; unknown means
-the picker.
+gives the rest. The number of runs is the project listing's own; while it is
+unread the opening line stands, and where it cannot be known (a failed read, a
+virtual project) the picker stays.
 
 WHY yes: eleven of eighteen runs failed in the seeded project and its first page
 says there is nothing. WHY not create the board silently: a visit must not write.
 
 **If the owner says no**, strike whole blocks, no sentence elsewhere changes:
 the ADDED requirement "A project with test runs and no board opens on a
-read-only default board"; the MODIFIED blocks of `web-ui-dashboards`,
-`design-system` and `journey-battery`; task group 7. **If the word is late**, the
+read-only default board"; the MODIFIED blocks "The dashboards shell owns
+the section IA" (`web-ui-dashboards`; its other MODIFIED block, the pass curve,
+stays), `design-system` and `journey-battery`; task group 7. **If the word is late**, the
 same blocks move to a change of their own, `add-default-board-landing`.
 
 ## 4. The evidence each item owes (A18)
@@ -151,15 +166,19 @@ Source, all under `web/src/`: `views/DashboardsLanding.vue`,
 `components/report/ReportDetailBody.vue`, `components/TestRunCard.vue`,
 `components/report/compare/PairDiffPane.vue`,
 `components/defects/tabs/OverviewTab.vue`, `lib/format.ts`. Tests: the specs and
-journey cells in `tasks.md`. Docs for item 8 only: `DESIGN.md`, the dashboards
-guide.
+journey cells in `tasks.md`. Docs: `docs-site/docs/guides/compare.md` (its sentence on the default
+chip); for item 8 only: `DESIGN.md`, the dashboards guide.
 
 SMALL, one lane: twelve files against the review's ten, each a few lines, no
 control and no token. A split would cut one class (A16) into two reviews.
 
 Neighbours, read in their clones on Dec 25: `improve-test-view-results-first`
-part A edits `ReportDetailBody` (the last-runs strip) and `improve-run-view`
-will edit `RunOverviewView` and the report's head. The lines are not the same.
+part A edits `ReportDetailBody` (the last-runs strip leaves it; here it gains
+the run as a prop and hands it to the overview) and `TestRunReportView` (the
+selection writers, which the pager's step calls; here `pagerContext` and the
+head's time), and `improve-run-view` will edit `RunOverviewView` and the
+report's head. The lines are not the same; whichever of the two in flight lands
+second merges `main` first and runs both changes' focused report cells.
 This change should land before `improve-run-view`, which then removes the
 overview's title and verdict; R2 and R3 stay true for what remains.
 

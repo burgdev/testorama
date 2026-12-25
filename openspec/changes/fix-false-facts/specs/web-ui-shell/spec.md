@@ -12,10 +12,11 @@ trend length; a lone dot when exactly one run plots; nothing before the
 first run), and a CIRCLE: an SVG ring whose arc length is the latest
 run's pass rate, whose hue is the latest run's verdict (status hues,
 never intent), with the pass-rate number centered; the ring's aria-label
-names the verdict so color is never the only signal. A project whose
-own count of runs is zero renders the empty ring and the honest "no runs yet" state. The
+names the verdict so color is never the only signal. A project with no
+runs renders the empty ring and the honest "no runs yet" state. The
 list view (the projects table) keeps its columns, their order and their
-data; the pass rate's column is headed "Latest pass rate". The words
+data (a virtual project's number of runs, which the listing does not carry,
+reads the empty mark); the pass rate's column is headed "Latest pass rate". The words
 around every rate follow "A pass rate names the run it comes from".
 
 #### Scenario: No recent-run cards anywhere
@@ -42,22 +43,34 @@ around every rate follow "A pass rate names the run it comes from".
 ## ADDED Requirements
 
 ### Requirement: A pass rate names the run it comes from
-Every pass rate on the projects overview and on a space's page SHALL say that
-it is the latest run's and how many tests that run holds, in one form built by
-one helper: "Latest run 100% (4 tests)", one test reading "(1 test)". The
+A pass rate written as a sentence on the projects overview or a space's page SHALL
+say that it is the latest run's and how many tests that run holds, in one form
+built by one helper: "Latest run 100% (4 tests)", one test reading
+"(1 test)". Three places name the latest run in their own way and carry no
+number of tests: the ring (its accessible name, and the sentence below it), the
+table's cell (its column's head) and the curve's link (its accessible name). The
 project card's foot SHALL read that sentence, then the project's number of
 runs, then its last activity; it breaks between facts and is never cut. The
 phone row SHALL carry the sentence as its figure. A space's member row SHALL
 carry the sentence among its facts; the space's own line SHALL sum its members'
-latest runs and say so: "Latest runs 100% (10 tests)". A latest run without
+latest runs and say so: "Latest runs 100% (10 tests)"; while a member's latest
+run is unread or its read failed, that line SHALL state no rate. A latest run without
 results SHALL read "Latest run has no results", never a rate.
 
-Both pages SHALL say that a project has no runs only when the project's own
-count of runs is zero. While a project's latest run is unread, or its read
-failed, the page SHALL show the number of runs and make no statement about the
-latest one: no rate, no verdict word, no "no runs", and the ring's accessible
-name says the latest run is not loaded. A space's roll-up by verdict SHALL
-count such a project in no row.
+Both pages SHALL say that a project has no runs only when it has none: a real
+project's own count of runs is zero, or the read of a virtual project's runs has
+answered with none. The project listing carries no count for a virtual project
+(the wire reads 0): the page SHALL print no number of runs for it and SHALL
+never take that 0 for "no runs". While a project's latest run is unread, or its
+read failed, the page SHALL show the number of runs it knows and make no
+statement about the latest one: no rate, no verdict word, no "no runs", and the
+ring's accessible name says the latest run is not loaded. A real project that
+counts runs and whose read answers with none (its runs are hidden) SHALL read
+the same way, the ring's accessible name saying "no visible run". A space's
+roll-up by verdict SHALL count such projects in no row. Where the curve would
+stand, a project without runs reads "no runs yet", one whose runs were read and
+hold no results reads "no results yet", and one whose latest run is unread reads
+nothing.
 
 #### Scenario: The card of a project whose newest run is small
 - **WHEN** a project has 18 runs, most of them failed, and its newest run
@@ -80,9 +93,17 @@ count such a project in no row.
   the cell
 
 #### Scenario: A project without runs
-- **WHEN** a project's count of runs is zero
+- **WHEN** a real project's count of runs is zero, or a virtual project's runs
+  were read and there are none
 - **THEN** its card and its space row read "no runs yet", with no rate and no
   verdict word
+
+#### Scenario: A virtual project with runs
+- **WHEN** a virtual project, whose listing row reads 0 test runs, answers a
+  newest run that passed 9 of 10 tests
+- **THEN** its card, its phone row and its space row read "Latest run 90% (10
+  tests)", the ring reads 90, and neither "no runs" nor "0 runs" stands on the
+  page; taking the listing's 0 for "no runs" reds the cell
 
 ### Requirement: A live test run's card states its verdict
 The test run card SHALL show the verdict the server answers for the run, live
