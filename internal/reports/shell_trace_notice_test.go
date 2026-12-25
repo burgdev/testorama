@@ -16,6 +16,12 @@
 // TestShellNoticeTokensSync; M21 "Allow popups" written into the dialog's text
 // (and M12, the vendored advice as the text) → TestShellTraceNoticeWording;
 // a re-vendor that drops a hook → TestShellTraceNoticeHooks.
+//
+// And P31 of openspec fix-notice-state-keyboard-shield
+// (TestShellNoticeKeyboardShield): the notice's script carries the one
+// keyboard shield. Its mutants: MK1 the shield removed, MK4 the listener on
+// the document with a plain stopPropagation, MK9 a second keydown listener;
+// a re-vendor that hears keyup or keypress reds the same pin.
 package reports_test
 
 import (
@@ -358,12 +364,78 @@ func TestShellTraceNoticeWording(t *testing.T) {
 		// state (an error answer on the mount's attachment path) and its failed
 		// variant — the copy verbatim, static text the Go wording law reads
 		`This attachment is not available right now`,
-		`The instance's storage did not give this attachment's file: it was removed, or the storage did not answer. Nothing was saved. Reload the page and try again; if the file was removed, the report shows it as not found after a reload (the browser keeps a finished test run's data for five minutes). To get it back, upload it again, or ask the test run's owner to.`,
+		`The instance's storage did not give this attachment's file: it was removed, or the storage did not answer. Nothing was saved. Reload the page and try again. If the file was removed, the report then shows it as not found; for a finished test run this can take up to five minutes. To get it back, upload it again, or ask the test run's owner to upload it.`,
 		`This attachment could not be loaded`,
-		`Nothing was saved. Try again; if it still fails, ask the test run's owner to.`,
+		`Nothing was saved. Try again; if it still fails, ask the test run's owner for the file.`,
 	} {
 		if !strings.Contains(markup, want) {
 			t.Errorf("the trace notice's <dialog> markup lacks the copy %q (verbatim, as the designs record it)", want)
 		}
+	}
+}
+
+var (
+	// keydownListenerRe is any keydown listener the notice's script could add.
+	keydownListenerRe = regexp.MustCompile(`addEventListener\(\s*["']keydown["']|\bonkeydown\b`)
+	// shieldListenerRe is the one shield, whole: on the window, in the capture
+	// phase, reading the dialog's own open state, stopping the immediate
+	// propagation, reading no key and preventing no default; opening its own
+	// line, so a line comment is no shield.
+	shieldListenerRe = regexp.MustCompile(`(?m)^\s*window\.addEventListener\('keydown', \(event\) => \{\s*if \(dialog\.open\) event\.stopImmediatePropagation\(\);\s*\}, true\);`)
+	// blockCommentRe is a block comment: a shield inside one is no shield.
+	blockCommentRe = regexp.MustCompile(`(?s)/\*.*?\*/`)
+	// otherKeyListenerRe is a listener for a key event the shield does not stop.
+	otherKeyListenerRe = regexp.MustCompile("addEventListener\\(\\s*[\"'`](keyup|keypress)[\"'`]")
+)
+
+// TestShellNoticeKeyboardShield (P31): both shapes ShellHTML renders carry a
+// notice script with exactly one keydown listener, the shield's; and no
+// vendored file adds a keyup or keypress listener, which the shield would not
+// stop. The behaviour (no key reaches the viewer, the notice's own keys work)
+// is the journey cell notice-keeps-the-keyboard's.
+func TestShellNoticeKeyboardShield(t *testing.T) {
+	t.Parallel()
+	for _, shape := range []struct{ name, nonce string }{
+		{"the served mount's shell", "n0nce0123"},
+		{"the offline export's index.html", ""},
+	} {
+		page := string(reports.ShellHTML(reports.ShellOptions{ReportName: "shield", ReportUUID: "run-1", Nonce: shape.nonce}))
+		var body string
+		for _, s := range scriptSpans(t, page) {
+			if strings.Contains(s.body, "tor-trace-notice") {
+				body = blockCommentRe.ReplaceAllString(s.body, "")
+			}
+		}
+		if body == "" {
+			t.Fatalf("%s: the shell carries no trace notice script", shape.name)
+		}
+		if n := len(keydownListenerRe.FindAllString(body, -1)); n != 1 {
+			t.Errorf("%s: the notice's script carries %d keydown listeners, want exactly one (MK1 the shield removed, MK9 a second one)", shape.name, n)
+		}
+		if !shieldListenerRe.MatchString(body) {
+			t.Errorf("%s: the notice's script carries no shield of the one shape: on the window, capture phase, `if (dialog.open) event.stopImmediatePropagation()` (MK4: on the document with a plain stop)", shape.name)
+		}
+	}
+
+	names, err := reports.AssetNames()
+	if err != nil {
+		t.Fatal(err)
+	}
+	keydownFiles := 0
+	for _, name := range names {
+		raw, _, ok := reports.VendoredFile(name)
+		if !ok {
+			t.Fatalf("the vendored file %s is not embedded", name)
+		}
+		if keydownListenerRe.Match(raw) {
+			keydownFiles++
+		}
+		if m := otherKeyListenerRe.Find(raw); m != nil {
+			t.Errorf("the vendored file %s adds a listener the notice's shield does not stop: %s (the shield stops keydown alone)", name, m)
+		}
+	}
+	// THE WITNESS: the search reads the vendored listeners it is about
+	if keydownFiles == 0 {
+		t.Error("no vendored file adds a keydown listener: the search for key listeners is blind")
 	}
 }

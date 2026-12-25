@@ -16,8 +16,9 @@
 #     security-extended; also runs on PRs) and OpenSSF Scorecard.
 #   workflow_dispatch - a forced scheduled tier, for when GitHub drops or
 #     delays a schedule run: `gh workflow run security.yml` (the nightly)
-#     or `-f tier=weekly`. The PR/push gates ride every push and PR and
-#     are not dispatchable.
+#     or `-f tier=weekly`. The PR/push gates ride every push and PR but
+#     the ledger-only push (the shared paths-ignore below) and are not
+#     dispatchable.
 #
 # Conventions (mirrors ci.yaml): actions pinned to commit SHAs with
 # version comments, minimal permissions, persist-credentials: false.
@@ -44,6 +45,17 @@ on:
       - 'docs-site/static/screenshots/**'
   push:
     branches: [main]
+    # The ledger-only push (openspec
+    # fix-micro-2026-12-24-ledger-push-battery): the master's ledger
+    # rides most beats, often alone, and a push that changes only
+    # openspec/FOLLOWUPS.md starts none of the five main-tracking
+    # workflows (ci, docs, security, dogfood, docker) — GitHub skips a
+    # workflow only when EVERY changed file of the push matches the
+    # ignore list, so a landing pushed together with its ledger runs
+    # everything, as the landing law has it. The pull_request ignore
+    # above and the schedule and workflow_dispatch tiers are untouched.
+    paths-ignore:
+      - 'openspec/FOLLOWUPS.md'
   schedule:
     # nightly tier (trivy) - 03:23 UTC, off the top of the hour
     - cron: '23 3 * * *'

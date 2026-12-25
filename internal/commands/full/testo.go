@@ -187,6 +187,10 @@ type testRunFull struct {
 	EndedAt      int64  `json:"endedAt"`
 	FinishedAt   int64  `json:"finishedAt"`
 	FinishReason string `json:"finishReason"`
+	// Pinned is the retention pin's row state (add-pin-to-cli-and-ui,
+	// ruling 1.8): the detail's first line shows the word when set — the
+	// operator's read-back road for "did my pin land?"
+	Pinned bool `json:"pinned"`
 	// detail extras
 	Properties map[string]string `json:"properties"`
 	ReportRef  struct {

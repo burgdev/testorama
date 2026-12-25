@@ -10,7 +10,9 @@
  * P20 to P26 — the shell's attachment fetch guard (D8) and the notice's refused
  * state inside the lazy law's window — in the cells
  * `attachment-download-refused`, `attachment-refused-in-modal` and
- * `attachment-guard-scope`): the
+ * `attachment-guard-scope`; and, since fix-notice-state-keyboard-shield, P27,
+ * P28, P29 and P32 in the cell `notice-keeps-the-keyboard` and P30 in
+ * `attachment-refused-in-modal`'s third step): the
  * shell's own open guard and the trace notice beside it, read by BEHAVIOUR on
  * the standalone mount against the file's own journey-trace fixtures (made
  * here, idempotent by ref, in a dedicated project).
@@ -203,8 +205,9 @@
  *      focus nowhere) and P17 (no download offered on them);
  *   M14 the explicit focus return removed → the same two legs (it SURVIVES a
  *      real click's, where the platform's own close steps return the focus);
- *   M15 the vendored close removed → P15's Close-button and backdrop legs (it
- *      survives Escape's, the viewer's own key path);
+ *   M15 the vendored close removed → P15's Close-button and backdrop legs, and
+ *      Escape's leg too (since fix-notice-state-keyboard-shield the viewer's
+ *      own key path no longer hears an Escape under the notice);
  *   M15b the close and the un-hide removed → P15;
  *   M16 the notice keyed on the viewer's modal → P16: the text attachment's
  *      own modal is answered by the notice;
@@ -277,6 +280,23 @@
  *   MF11 the scope keyed on the `?attachment` query, or on a substring of the
  *      pathname → `attachment-guard-scope`: the query-less URL passes, the
  *      longer path is refused.
+ *
+ * THE MUTANTS of fix-notice-state-keyboard-shield (the change's proposal, its
+ * table; MK9, a second listener in the script, is the Go pin's alone,
+ * TestShellNoticeKeyboardShield, which also reds on MK1 and MK4), each red by
+ * its named leg of `notice-keeps-the-keyboard` unless named otherwise:
+ *   MK1 the shield removed → P27 (the panel opens, the tab changes, the
+ *      counter counts), P28's Enter and Space over the tree, P29's fade;
+ *   MK2 the landed shape restored (Escape alone, the refused state alone) →
+ *      P27;
+ *   MK3 the shield also preventing the default → P28: no key closes the
+ *      notice; P29: Enter starts no download;
+ *   MK4 the listener on the document with a plain stopPropagation → P27;
+ *   MK5 the shield exempting a mounted vendored modal →
+ *      `attachment-refused-in-modal`: one Escape closes both (P30);
+ *   MK6 the shield lifted when the close begins → P29's fade;
+ *   MK7 the shield kept to the refused state → P29's fade;
+ *   MK8 the shield never lifted → P32: `?` opens nothing after a close.
  */
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -389,9 +409,9 @@ const MISSED_TEXT = 'The attachment was pruned from this instance by retention, 
  *  failed one for any other answer that is not ok */
 const REFUSED_TITLE = 'This attachment is not available right now'
 const REFUSED_TEXT =
-  "The instance's storage did not give this attachment's file: it was removed, or the storage did not answer. Nothing was saved. Reload the page and try again; if the file was removed, the report shows it as not found after a reload (the browser keeps a finished test run's data for five minutes). To get it back, upload it again, or ask the test run's owner to."
+  "The instance's storage did not give this attachment's file: it was removed, or the storage did not answer. Nothing was saved. Reload the page and try again. If the file was removed, the report then shows it as not found; for a finished test run this can take up to five minutes. To get it back, upload it again, or ask the test run's owner to upload it."
 const FAILED_TITLE = 'This attachment could not be loaded'
-const FAILED_TEXT = "Nothing was saved. Try again; if it still fails, ask the test run's owner to."
+const FAILED_TEXT = "Nothing was saved. Try again; if it still fails, ask the test run's owner for the file."
 /** the vendored attachment modal's own failed-preview state (its preview loader's
  *  catch: "Failed to load attachment", naming no cause and no way out — it stays
  *  beneath the notice and after Close) */
@@ -2657,6 +2677,45 @@ test("attachment-download-refused: an attachment removed behind the ledger (list
   expect(dark1440.slotsRgb.overlay, 'the binding\'s overlay slot in the dark theme is the palette\'s (#212c2c)').toBe('rgb(33, 44, 44)')
 })
 
+/** THE COPY'S PAIR (openspec fix-batch-queued-small-1224, A18's cheap form):
+ *  the refused and the failed notice at 1440 and at 390, raised by a script's
+ *  fetch of the removed text attachment's road (the storage's not-found) and by
+ *  a routed 500. EVERY clip is taken before any copy is read for judgement, so
+ *  the base shoots the same four states and reds after them. */
+test('attachment-notice-copy-pair: the refused and the failed notice at 1440 and at 390 read the two texts whole (the storage\'s not-found and a routed 500), each state shot before its copy is judged', async ({ page, browser, baseURL }) => {
+  const run = await stageRemovedWindowFixture(page)
+  const listed = await windowAttachments(page, run)
+  const routed = new URL(`/testruns/${run}/report/awesome/data/attachments/${listed.text.hash!}${extOf(WINDOW_TEXT_ATTACHMENT.name)}?attachment`, baseURL).href
+  const body = JSON.stringify({ status: 500, error: 'internal-error', message: 'routed by the journey cell', guidance: 'none' })
+  const read: Record<string, string> = {}
+  for (const width of [1440, 390]) {
+    const phone = width === 390
+    const world = await browser.newContext({ baseURL, viewport: { width, height: phone ? 844 : 900 }, colorScheme: 'light', reducedMotion: 'reduce', hasTouch: phone, isMobile: phone, deviceScaleFactor: phone ? 2 : 1 })
+    try {
+      await stubHost(world)
+      const counter = offOriginCounter(world)
+      await witnessCounterLive(world, counter)
+      const p = await world.newPage()
+      await openAwesomeMount(p, run, baseURL, counter)
+      for (const state of ['refused', 'failed'] as const) {
+        if (state === 'failed') await p.route((u) => u.href === routed, (route) => route.fulfill({ status: 500, contentType: 'application/json; charset=utf-8', body }))
+        await p.evaluate((url) => window.fetch(url).then(() => 'resolved', () => 'rejected'), routed)
+        await expect(notice(p), `${state} ${width}: the notice shows`).toBeVisible({ timeout: 5_000 })
+        await p.waitForTimeout(400)
+        await clip(p, `copy-${state}-page-${width}-light`)
+        await clip(notice(p), `copy-${state}-notice-${width}-light`)
+        read[`${state} ${width}`] = await notice(p).locator(`[data-notice-copy="${state}-text"]`).innerText()
+        await notice(p).getByRole('button', { name: 'Close' }).click()
+        await expect(notice(p), `${state} ${width}: Close closes the notice`).toBeHidden({ timeout: 3_000 })
+      }
+      expect(counter.left, `${width}: nothing left the instance`).toEqual([])
+    } finally {
+      await world.close()
+    }
+  }
+  expect(read).toEqual({ 'refused 1440': REFUSED_TEXT, 'failed 1440': FAILED_TEXT, 'refused 390': REFUSED_TEXT, 'failed 390': FAILED_TEXT })
+})
+
 /** THE VENDORED MODAL STAYS (openspec fix-embedded-report-download-window — P22
  *  and P25; the design's §7, cell 2): inside the window the text row's expand
  *  opens the viewer's OWN attachment modal and its preview's read is refused:
@@ -2666,11 +2725,15 @@ test("attachment-download-refused: an attachment removed behind the ledger (list
  *  cause and no way out: the notice does); Close returns the focus to the
  *  element the refused action was pressed on — the expand button, then the
  *  modal's own download button; the third refusal closed by Escape closes the
- *  notice and the vendored modal together (the modal's own document key
- *  listener answers the same key) and releases the scroll lock. MF6 (the
- *  refused show hides or closes the vendored modal) reds on the overlay's
- *  style and its presence; MF5 on the guard's list's PAGEERROR line. */
-test("attachment-refused-in-modal: inside the window the text row's expand opens the viewer's own attachment modal and its preview's read is refused: the notice above the modal (the overlay with no inline style), Close keeps the modal with its own Failed-to-load state and the focus on the expand button; the modal's own download refused the same, the focus on that button; Escape closes the notice and the vendored modal together and the scroll lock is released; three 404 lines by name, no download", async ({ page, context, baseURL, fetchFailures }) => {
+ *  notice ALONE (openspec fix-notice-state-keyboard-shield, P30: one Escape,
+ *  one layer — the shield keeps the key from the modal's own document listener
+ *  too), the modal still open and the focus on its download button; the next
+ *  Escape is the modal's: it closes, the scroll lock is released and THE
+ *  RESULT STAYS. MF6 (the refused show hides or closes the vendored modal)
+ *  reds on the overlay's style and its presence; MF5 on the guard's list's
+ *  PAGEERROR line; MK5 (the shield exempting a mounted modal) on the first
+ *  Escape. */
+test("attachment-refused-in-modal: inside the window the text row's expand opens the viewer's own attachment modal and its preview's read is refused: the notice above the modal (the overlay with no inline style), Close keeps the modal with its own Failed-to-load state and the focus on the expand button; the modal's own download refused the same, the focus on that button; Escape closes the notice alone, the modal open and the focus on that button, and the next Escape closes the modal, releases the scroll lock and keeps the result; three 404 lines by name, no download", async ({ page, context, baseURL, fetchFailures }) => {
   test.setTimeout(120_000)
   await stubHost(context)
   const counter = offOriginCounter(context)
@@ -2739,17 +2802,26 @@ test("attachment-refused-in-modal: inside the window the text row's expand opens
   await expect(vendoredOverlay(page), 'P22: after the second Close the vendored modal is still open').toBeVisible()
   expect(await focusMarks(page), "P22: the focus is on the MODAL's download button the refused action was pressed on").toEqual([MODAL_DOWNLOAD_MARK])
 
-  // 3. THE THIRD REFUSAL and ESCAPE: the notice and the vendored modal close
-  // together (the modal's own document key listener answers the same key), the
-  // scroll lock released
+  // 3. THE THIRD REFUSAL and ESCAPE (P30): one Escape, one layer — the first
+  // closes the notice alone, the second the vendored modal; the result stays
   expect((await readNoticeState(page)).bodyOverflow, 'P22: the vendored modal holds the scroll lock while open').toBe('hidden')
   await pressWithoutDownload("P22: the modal's own download pressed a third time", () => modalDownload.click())
   await expect(notice(page), 'P22: the third refusal shows the notice').toBeVisible({ timeout: 5_000 })
   await page.waitForTimeout(350)
+  const resultUrl = page.url()
   await page.keyboard.press('Escape')
-  await expect(notice(page), 'P22: Escape closes the notice').toBeHidden({ timeout: 3_000 })
-  await expect(vendoredOverlay(page), 'P22: Escape closes the vendored modal together with the notice (its own document key listener answers the same key)').toHaveCount(0)
-  expect((await readNoticeState(page)).bodyOverflow, 'P22: the scroll lock is released').not.toBe('hidden')
+  await expect(notice(page), 'P30: Escape closes the notice').toBeHidden({ timeout: 3_000 })
+  await page.waitForTimeout(150)
+  await expect(vendoredOverlay(page), 'P30: the first Escape closes the notice ALONE: the vendored modal is still open (MK5: the key reaches the modal too)').toBeVisible()
+  expect(await focusMarks(page), "P30: the focus is on the MODAL's download button after the first Escape").toEqual([MODAL_DOWNLOAD_MARK])
+  await page.keyboard.press('Escape')
+  await expect(vendoredOverlay(page), 'P30: the next Escape closes the vendored modal').toHaveCount(0)
+  // awaited, never read once: the viewer releases the lock in an after-paint
+  // effect, so the overlay leaves the DOM up to a frame or more before the lock
+  await expect.poll(async () => (await readNoticeState(page)).bodyOverflow, { message: 'P30: the scroll lock is released' }).not.toBe('hidden')
+  await page.waitForTimeout(300)
+  expect(page.url(), 'P30: THE RESULT STAYS (the same route)').toBe(resultUrl)
+  await expect(page.getByTestId('test-result-tab-attachments'), 'P30: THE RESULT STAYS on the screen').toBeVisible()
 
   // THE END: no file ever, three 404 lines by name, the API's flag, nothing left
   expect(downloads, 'P22: no download ever').toEqual([])
@@ -2835,4 +2907,219 @@ test("attachment-guard-scope: the guard reads what the call names — inside the
   // THE END: nothing left the instance; the guard's list equals the three designed lines
   expect(counter.left, 'nothing left the instance').toEqual([])
   expect(fetchFailures, 'P25: the guard\'s list equals exactly the three designed 404 lines (the query-less road refused; the two passed doors), nothing else').toEqual([first, `404 GET ${mountOrigin}${mountPath}data/no-such-file.json`, `404 GET ${mountOrigin}${mountPath}data/attachments/${textHash}/more`])
+})
+
+/** THE SCREEN UNDER A NOTICE, as the reader sees it (openspec
+ *  fix-notice-state-keyboard-shield, P27): the route, the result's selected
+ *  tab, the layout, the tree's current row and its rendered leaves, and the
+ *  shortcuts panel */
+const readViewer = (page: Page) =>
+  page.evaluate(() => ({
+    route: location.pathname + location.hash,
+    tab: Array.from(document.querySelectorAll('[data-testid^="test-result-tab-"][aria-current="true"]'), (e) => e.getAttribute('data-testid')).join(' '),
+    layout: document.querySelector('[data-testid="split-layout"]') ? 'split' : 'base',
+    treeRow: Array.from(document.querySelectorAll('[data-testid^="tree-"][class*="-focused"]'), (e) => `${e.getAttribute('data-testid')} ${e.getAttribute('data-tree-node-id')}`).join(' '),
+    treeLeaves: document.querySelectorAll('[data-testid="tree-leaf"]').length,
+    shortcutsPanel: document.querySelectorAll('[data-testid="keyboard-shortcuts-panel"]').length,
+  }))
+
+/** THE VIEWER'S KEYS (the change's design §2, the entry bundle's bindings), as
+ *  Playwright names them — every one but Escape, Enter and Space, which are the
+ *  notice's own too and are pressed in P28's legs under the same counter */
+const VIEWER_KEYS = [
+  // global: the panel, the search, the layout (both), the panes, the tabs
+  'Shift+Slash', 's', 'Shift+L', 'Control+\\', 'Meta+\\', '[', ']', '1', '2', '3', '4', '5', '6',
+  // the tree
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'k', 'j', 'h', 'l', 'p', 'u', 'o', '-', 'Shift+Equal', '=', 'v', 'Shift+V', 'm', 'Shift+M', 'c', 'Shift+C', 'a', 'Shift+A', 'f', 'Shift+Period', 'Home', 'End', 'z', 't', 'g', 'Shift+G',
+  // the result
+  'n', 'Shift+N', 'i',
+]
+
+/** the fade the cell holds open for P29: the dialog reads its exit's length
+ *  from its own computed `--tor-motion-fast` */
+const HELD_FADE_MS = 3_000
+
+/** THE KEYDOWN COUNTER: on the document, in the capture phase — the viewer's
+ *  own node and phase; reset by each install */
+const countKeydowns = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const w = window as unknown as { torKeydowns: number }
+    w.torKeydowns = 0
+    document.addEventListener('keydown', () => void w.torKeydowns++, true)
+  })
+const keydownsHeard = (page: Page): Promise<number> => page.evaluate(() => (window as unknown as { torKeydowns: number }).torKeydowns)
+
+/** THE KEYBOARD IS THE NOTICE'S (openspec fix-notice-state-keyboard-shield —
+ *  P27, P28, P29 and P32): while a notice of the shell is open, its fade
+ *  included, no keydown reaches the vendored viewer, and the notice's own keys
+ *  stay the platform's defaults. THE REFUSED STATE is raised by the page's own
+ *  road on journey-trace#1: the console row's download answered by a routed
+ *  500 (the failed copy), the answer HELD until the reader stands where the
+ *  leg reads — over the result, or back at the tree. Every leg loads the mount
+ *  afresh and the legs' reads are SOFT, so one run reads every leg (a mutant
+ *  reds each pin it breaks, by name). THE EVIDENCE PAIR's three arrival shots
+ *  (A18, the change's ruling 11) are taken before their asserts. That run has
+ *  ONE result: `n` and a result's vertical arrows load nothing there even
+ *  without the shield, so the legs that read the screen press `?`, `1`, the
+ *  layout's key, the tree's arrows and Enter. */
+test("notice-keeps-the-keyboard: with a notice of the shell open — refused over a result and over the tree, standing through its fade — no keydown reaches the viewer and its screen does not move; Escape, Enter and Space close it and open nothing, Tab reaches no element of the page; Enter starts the one download; the viewer's shortcuts act before the first notice and after a close", async ({ page, context, baseURL, fetchFailures }) => {
+  test.setTimeout(180_000)
+  await stubHost(context)
+  const counter = offOriginCounter(context)
+  // THE WITNESS FIRST (M4): the counter is proven live, then reset
+  await witnessCounterLive(context, counter)
+  expect(counter.left, 'the counter is reset before the cell reads the mount').toEqual([])
+
+  const run = await ensureTraceFixture(page)
+  const attachments = await resultAttachments(page, run, RESULT_NAME)
+  const consoleHash = attachments.find((a) => a.name === 'console.log')!.hash!
+  const road = `/testruns/${run}/report/awesome/data/attachments/${consoleHash}.log?attachment`
+  const line = `500 GET ${new URL(baseURL!).origin}${road}`
+
+  /** the held answer's release: the routed 500 is fulfilled when it is called */
+  let release: () => void = () => undefined
+  let held: Promise<void> = Promise.resolve()
+  const routedMatch = (u: URL): boolean => u.pathname + u.search === road
+  const routed = async (route: import('@playwright/test').Route) => {
+    await held
+    await route.fulfill({ status: 500, contentType: 'application/json; charset=utf-8', body: JSON.stringify({ status: 500, error: 'internal-error', message: 'routed by the journey cell: a refusal for the keyboard legs', guidance: 'none' }) })
+  }
+  await page.route(routedMatch, routed)
+
+  /** a fresh document of the mount, the layout's memory dropped */
+  const freshResult = async (): Promise<void> => {
+    await page.evaluate(() => localStorage.clear()).catch(() => undefined)
+    await openAwesomeMount(page, run, baseURL, counter)
+    await openAwesomeResult(page, RESULT_NAME)
+  }
+  let refusals = 0
+  /** THE REFUSED NOTICE, over a result or over the tree, the counter installed */
+  const raiseRefused = async (over: 'result' | 'tree'): Promise<void> => {
+    await freshResult()
+    const row = await attachmentRow(page, 'console.log')
+    const download = row.getByTestId(ROW_DOWNLOAD)
+    await download.evaluate((el, mark) => el.setAttribute(mark, ''), ACTION_MARK)
+    held = new Promise<void>((done) => (release = done))
+    await download.click()
+    refusals++
+    if (over === 'tree') {
+      // the viewer's own key back to the results, with no notice open yet
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('tree-leaf'), 'back at the tree before the answer').toBeVisible()
+    }
+    release()
+    await expect(notice(page), `${over}: the refused answer shows the notice`).toBeVisible({ timeout: 5_000 })
+    await page.waitForTimeout(350)
+    expect((await readFocus(page)).noticeButton, `${over}: Close holds the focus`).toBe('close')
+    await countKeydowns(page)
+  }
+  /** a press, settled, and the screen read after it */
+  const pressAndRead = async (key: string) => {
+    await page.keyboard.press(key)
+    await page.waitForTimeout(EXIT_SETTLE_MS)
+    return readViewer(page)
+  }
+
+  // P32 — THE WITNESS, before the first notice: the panel's key opens the panel
+  // (the reads below are not blind, and the counter counts)
+  await freshResult()
+  await countKeydowns(page)
+  await page.keyboard.press('Shift+Slash')
+  await expect(page.getByTestId('keyboard-shortcuts-panel'), 'P32: before any notice `?` opens the shortcuts panel').toBeVisible()
+  expect(await keydownsHeard(page), 'the witness: the keydown counter counts').toBeGreaterThanOrEqual(1)
+
+  // THE ARRIVAL SHOTS (ruling 11), each before its asserts
+  for (const [key, shot] of [['Shift+Slash', 'shield-result-after-help'], ['1', 'shield-result-after-1']] as const) {
+    await raiseRefused('result')
+    const before = await readViewer(page)
+    const after = await pressAndRead(key)
+    await clip(page, shot)
+    expect.soft(after, `P27 (over a result): \`${key}\` moves nothing behind the notice`).toEqual(before)
+    expect.soft(await keydownsHeard(page), `P27 (over a result): \`${key}\` reaches no document listener`).toBe(0)
+  }
+  {
+    await raiseRefused('tree')
+    const before = await readViewer(page)
+    const after = await pressAndRead('Enter')
+    await clip(page, 'shield-tree-after-enter')
+    await expect.soft(notice(page), 'P28 (over the tree): Enter on the focused Close closes the notice').toBeHidden({ timeout: 3_000 })
+    expect.soft(after, 'P28 (over the tree): Enter on Close opens nothing').toEqual(before)
+    expect.soft(await keydownsHeard(page), 'P28 (over the tree): Enter reaches no document listener').toBe(0)
+  }
+
+  // P27 — THE KEY TABLE, over a result and over the tree
+  for (const over of ['result', 'tree'] as const) {
+    await raiseRefused(over)
+    const before = await readViewer(page)
+    for (const key of VIEWER_KEYS) await page.keyboard.press(key)
+    await page.waitForTimeout(EXIT_SETTLE_MS)
+    expect.soft(await keydownsHeard(page), `P27 (over the ${over}): the keydown counter on the document stays at zero through the whole table`).toBe(0)
+    expect.soft(await readViewer(page), `P27 (over the ${over}): the route, the tab, the layout, the tree's current row and the shortcuts panel do not move`).toEqual(before)
+    await expect.soft(notice(page), `P27 (over the ${over}): the notice stays open`).toBeVisible()
+  }
+
+  // P28 — THE NOTICE'S OWN KEYS, the platform's defaults
+  for (const over of ['result', 'tree'] as const) {
+    for (const key of ['Escape', 'Enter', 'Space']) {
+      const where = `P28 (over the ${over}, ${key})`
+      await raiseRefused(over)
+      const before = await readViewer(page)
+      await page.keyboard.press(key)
+      await expect.soft(notice(page), `${where}: the notice closes`).toBeHidden({ timeout: 3_000 })
+      await page.waitForTimeout(150)
+      expect.soft(await readViewer(page), `${where}: nothing opens, nothing moves`).toEqual(before)
+      expect.soft(await keydownsHeard(page), `${where}: the key reaches no document listener`).toBe(0)
+      if (over === 'result') {
+        const focus = await readFocus(page)
+        expect.soft(focus.isAction, `${where}: the focus is back on the download button the refused action was pressed on (read: ${JSON.stringify(focus)})`).toBe(true)
+        // P32 — THE SHIELD ENDS WITH THE NOTICE (MK8: never lifted)
+        await page.keyboard.press('Shift+Slash')
+        await expect.soft(page.getByTestId('keyboard-shortcuts-panel'), `${where}: P32: after the close \`?\` opens the shortcuts panel`).toBeVisible({ timeout: 3_000 })
+      }
+    }
+    await raiseRefused(over)
+    const before = await readViewer(page)
+    for (const key of ['Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+      await page.keyboard.press(key)
+      const focus = await readFocus(page)
+      expect.soft(focus.insideNotice || focus.tag === 'BODY', `P28 (over the ${over}): ${key} reaches no element of the page (read: ${JSON.stringify(focus)})`).toBe(true)
+    }
+    expect.soft(await readViewer(page), `P28 (over the ${over}): Tab moves nothing behind the notice`).toEqual(before)
+    expect.soft(await keydownsHeard(page), `P28 (over the ${over}): Tab reaches no document listener`).toBe(0)
+  }
+  expect(counter.left, 'nothing left the instance').toEqual([])
+  expect(fetchFailures, "the guard's list carries the routed 500s by name, one for each refusal, and nothing else (no PAGEERROR)").toEqual(Array<string>(refusals).fill(line))
+  await page.unroute(routedMatch, routed)
+
+  // P29 — THE STANDING NOTICE: Enter on "Download trace" starts the one download
+  await freshResult()
+  const trace = await traceAction(page, await attachmentRow(page, 'trace.zip'))
+  const downloads: string[] = []
+  page.on('download', (d) => downloads.push(d.suggestedFilename()))
+  await showNotice(page, trace)
+  expect((await readFocus(page)).noticeButton, 'P29: "Download trace" holds the focus').toBe('download')
+  await page.keyboard.press('Enter')
+  await expect.soft(notice(page), 'P29: Enter on "Download trace" closes the notice').toBeHidden({ timeout: 3_000 })
+  await page.waitForTimeout(DOWNLOAD_SETTLE_MS)
+  expect.soft(downloads.length, `P29: exactly one download starts (read: ${JSON.stringify(downloads)})`).toBe(1)
+
+  // P29 — THE FADE, held open: the dialog is witnessed open at each further press
+  await freshResult()
+  const again = await traceAction(page, await attachmentRow(page, 'trace.zip'))
+  await showNotice(page, again)
+  await notice(page).evaluate((el, ms) => (el as HTMLElement).style.setProperty('--tor-motion-fast', `${ms}ms`), HELD_FADE_MS)
+  const standing = await readViewer(page)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(EXIT_SETTLE_MS)
+  expect((await readNoticeState(page)).open, 'P29: the fade is held: the dialog is open at the `1`').toBe(true)
+  expect.soft(await pressAndRead('1'), 'P29: a `1` in the fade leaves the reader on the same result and tab (MK6: lifted when the close begins; MK7: the refused state alone)').toEqual(standing)
+  const beforeEscape = await readViewer(page)
+  expect((await readNoticeState(page)).open, 'P29: the fade is held: the dialog is open at the second Escape').toBe(true)
+  expect.soft(await pressAndRead('Escape'), 'P29: a second Escape in the fade leaves the reader on the same result and tab').toEqual(beforeEscape)
+  await expect(notice(page), 'P29: the fade ends and the notice closes').toBeHidden({ timeout: HELD_FADE_MS + 2_000 })
+  // P32 — and after the standing notice's close the shortcuts are the viewer's
+  await page.keyboard.press('Shift+Slash')
+  await expect.soft(page.getByTestId('keyboard-shortcuts-panel'), 'P32: after the standing notice closed `?` opens the shortcuts panel').toBeVisible({ timeout: 3_000 })
+  expect(counter.left, 'nothing left the instance').toEqual([])
+  await closeOtherPages(page, context)
 })

@@ -721,3 +721,96 @@ the narration).
 - **THEN** the same body is re-sent after `max(backoff x (1 + U), 1s)`,
   within the six attempts
 
+### Requirement: The run retention pin verbs
+The CLI SHALL expose the retention pin rung as two run-scoped verbs in the runs
+family: `testorama test runs pin <run>` and `testorama test runs unpin <run>`.
+Both SHALL post the run's pin and unpin routes through the shared API client,
+taking the standing connection block (`--api-url`, `--project`, `--api-key`,
+`--json`, `--timeout`, the verbosity grammar) and an optional `--reason <text>`
+carried in the body (audited; the server caps it at 2000 characters, the one
+enforcement point). The `<run>` argument SHALL accept the display form (the
+`RUN-` prefix plus the last seven characters) or the full id: a display-form
+token SHALL resolve through the project's resolve route (an unresolved token
+fails naming the token; an ambiguous token fails naming the count and asking
+for the full id; a hidden run never resolves — the full id is the road for
+those), and a full id SHALL reach the route as given (the route's own 404
+answers an unknown run). The verbs' TTY output SHALL be one line (the run in
+the display form, the state after the action, the consequence in a dim
+parenthetical), and `--json` SHALL answer the API's own document verbatim.
+The verbs SHALL join the test group's help page with usage lines, one-liners
+and real examples showing both argument forms, and the group's title SHALL
+name the run lifecycle action beside its reads. The verbs exit 0 on success;
+a usage problem exits 2; a refused action, an unknown run and a transport
+failure exit 1 with the error on stderr.
+
+#### Scenario: Pin then unpin, the state read back
+- **WHEN** `test runs pin` runs against a server whose target run exists, and the run's detail is read after it
+- **THEN** the verb prints one line naming the run in the display form with the pinned state and the exemption, the POST carries the route and the optional reason, the detail answers `pinned: true`, and `test runs unpin` on the same run restores `pinned: false` with the ladder's consequence named; a verb that never posts, or posts the wrong path, leaves the read-back false and reds the cell
+
+#### Scenario: The display form resolves; the full id passes
+- **WHEN** the argument is a display-form token, and again as a full id
+- **THEN** the token resolves through the project's resolve route with exactly one match before the POST, the full id reaches the route unchanged, an unknown token fails naming the token, an ambiguous one fails naming the count, and a token whose only match is hidden answers unresolved
+
+#### Scenario: Refusals and the exit codes
+- **WHEN** the server answers 403 for a key without the run write scope, or 404 for an unknown run, and separately the positional argument is missing
+- **THEN** both action paths exit 1 with the error on stderr, and the missing-argument path exits 2 as a usage error
+
+#### Scenario: The group's help carries the verbs
+- **WHEN** the test group's help page renders after the change
+- **THEN** the page lists both verbs with their flags and a real example, the group's title names the run lifecycle action beside its reads, and the root overview keeps one line for the group
+
+### Requirement: A drain consults the storage throttle before it posts
+
+A drain SHALL NOT post a batch while a 429 `storage-slow` wait stands,
+neither from the pending queue nor from the offline journal: it waits the
+throttle out first. A 429 `storage-slow` answered to a journal batch
+inside a drain SHALL stand as the same throttle: the body is not re-sent
+by the retry loop, the entry stays journaled, and the drain waits the
+`max(Retry-After, 1s)` before its next post of either queue. A drain is the flush that empties the agent's queues:
+`testo run`'s flush after the wrapped command, the watcher's flush at
+shutdown, and `testo watch --once`. A throttled round SHALL
+NOT count as a round without progress: every file the round took and did
+not send is sent by a later round of the same drain.
+
+The waiting SHALL be bounded by the drain's own budget, 90 s: for the
+flush after the command and at shutdown, the 90 s the drain already has;
+for `--once`, 90 s of throttle waiting in total (time spent uploading is
+not counted). When the standing wait would outlast what is left, the drain
+SHALL end without posting and print one stderr line, `testorama <mode>:
+the storage is still slow; <n> files were not sent`. `testo run` then
+finishes the test run and exits with the command's code as today, and the
+watcher's shutdown finishes as today; `--once` SHALL exit non-zero without
+finishing the test run.
+
+#### Scenario: No post while throttled, then the drain completes
+- **WHEN** the server answers the first batch 429 `storage-slow` with
+  `Retry-After: 2`, or a drain starts while such a wait already stands
+  with files pending or journaled, and every later post is answered 200
+- **THEN** no post arrives before the wait ended and every file is sent
+  before the drain returns, for the run's flush and for `--once` alike;
+  the wait before the round removed reds it with an early post, and a
+  throttled round counted as no progress reds `--once` with files never
+  sent
+
+#### Scenario: A journal batch's 429 throttles the drain
+- **WHEN** a drain replays a journaled batch and the server answers it
+  429 `storage-slow` with `Retry-After: 2` four times, then 200
+- **THEN** each post comes at least two seconds after the 429 before it
+  and the batch lands; the journal's 429 left to the retry loop reds it
+  with a post sooner than two seconds after the third 429
+
+#### Scenario: A throttled round loses no big file
+- **WHEN** a round of `--once` takes small files and a file above the tus
+  threshold, and its batch answers 429 `storage-slow`
+- **THEN** the big file returns to the pending queue with the small ones
+  and is uploaded before the drain returns; a throttle that returns the
+  batch's files alone reds it with the big file never sent
+
+#### Scenario: A throttle past the budget is reported, not posted
+- **WHEN** the standing wait is longer than the drain's remaining budget
+- **THEN** the drain posts nothing, prints the line once with the number
+  of files not sent, and returns without waiting the throttle out;
+  `--once` exits non-zero and posts no finish, `testo run` posts its
+  finish and keeps the command's exit code; a post at the budget's end
+  reds it
+

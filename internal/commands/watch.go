@@ -308,6 +308,15 @@ const (
 // agent waits the Retry-After (never a journal entry: the retry converges).
 var errStorageSlow = errors.New("the server's storage is slow; the batch returns to the pending head")
 
+// storageSlowAnswer is err as the server's 429 storage-slow, else nil.
+func storageSlowAnswer(err error) *apiError {
+	var ae *apiError
+	if errors.As(err, &ae) && ae.Status == http.StatusTooManyRequests && ae.Code == "storage-slow" {
+		return ae
+	}
+	return nil
+}
+
 // initialLiveSize is the size a run starts at under its ceiling.
 func initialLiveSize(ceiling int) int {
 	if ceiling < liveSizeStart {
@@ -350,6 +359,12 @@ type agent struct {
 	fast           int
 	throttledUntil time.Time
 	slowSaid       bool
+
+	// THE DRAIN AND THE THROTTLE (openspec fix-batch-queued-small-1224):
+	// drainBudget bounds a drain (0 = drainBudgetDefault); gaveUpSlow marks
+	// a drain that ended on a wait past that budget, its files unsent.
+	drainBudget time.Duration
+	gaveUpSlow  bool
 
 	// tus routing (openspec add-tus-uploads): files above tusThreshold
 	// upload resumably one-by-one; 0 = never. tusLane is bound in prepare
@@ -561,7 +576,7 @@ func (a *agent) loop(ctx context.Context) error {
 			if a.flushDue(time.Now()) {
 				_, _ = a.flushBatch(ctx)
 			}
-			a.drainJournal(ctx)
+			a.drainJournal(ctx, false)
 		case <-hbTick.C:
 			if ctx.Err() != nil {
 				if a.embedded {
@@ -615,12 +630,61 @@ func (a *agent) shutdown() error {
 	return a.finishWith(ctx, executorFromEnv(), "")
 }
 
+// drainBudgetDefault bounds a drain's waiting on the storage throttle: the
+// whole of drainAll, and the throttle waits of flushAll added up.
+const drainBudgetDefault = 90 * time.Second
+
+func (a *agent) budget() time.Duration {
+	if a.drainBudget > 0 {
+		return a.drainBudget
+	}
+	return drainBudgetDefault
+}
+
+// unsent counts the files a drain still has to send: the pending queue and
+// the journal's entries.
+func (a *agent) unsent() int {
+	n := len(a.pending)
+	for _, e := range a.journal.entries {
+		n += len(e.Files)
+	}
+	return n
+}
+
+// throttleStands reports a 429 storage-slow wait that has not ended yet.
+func (a *agent) throttleStands() bool { return time.Now().Before(a.throttledUntil) }
+
+// giveUpSlow is a drain's end on a wait it cannot afford: nothing more is
+// posted, and one line says how many files stay unsent.
+func (a *agent) giveUpSlow() {
+	a.gaveUpSlow = true
+	a.pg.note(fmt.Sprintf("testorama %s: the storage is still slow; %d files were not sent", a.mode(), a.unsent()))
+}
+
 // drainAll flushes everything pending (live queue + offline journal) with
 // bounded retries and NO finish — testo run reuses it between the child
-// exiting and its own explicit finish (the exit code rides along).
+// exiting and its own explicit finish (the exit code rides along). It posts
+// nothing while a 429 storage-slow wait stands; a wait that outlasts what is
+// left of the budget ends the drain (giveUpSlow).
 func (a *agent) drainAll(ctx context.Context) error {
-	deadline := time.Now().Add(90 * time.Second)
-	for (len(a.pending) > 0 || len(a.journal.entries) > 0) && time.Now().Before(deadline) {
+	deadline := time.Now().Add(a.budget())
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	for len(a.pending) > 0 || len(a.journal.entries) > 0 {
+		if wait := time.Until(a.throttledUntil); wait > 0 {
+			if wait > time.Until(deadline) {
+				a.scan() // the count takes what arrived meanwhile
+				a.giveUpSlow()
+				break
+			}
+			if !a.waitThrottle(ctx) {
+				break
+			}
+		}
+		if !time.Now().Before(deadline) {
+			break
+		}
 		before := len(a.pending) + len(a.journal.entries)
 		a.scan()
 		_, err := a.flushBatch(ctx)
@@ -628,9 +692,12 @@ func (a *agent) drainAll(ctx context.Context) error {
 			break
 		}
 		if errors.Is(err, errStorageSlow) {
-			a.waitThrottle(ctx) // a throttle is no failure: wait the Retry-After, then retry
+			continue // a throttle is no failure: the wait above, then retry
 		}
-		a.drainJournal(ctx)
+		a.drainJournal(ctx, true)
+		if a.throttleStands() {
+			continue
+		}
 		if len(a.pending)+len(a.journal.entries) >= before {
 			// No progress (server still down, permanent failures): pause
 			// instead of hot-spinning until the shutdown deadline. The
@@ -736,6 +803,14 @@ func (a *agent) flushBatch(ctx context.Context) (*batchResult, error) {
 	if len(small) > 0 {
 		r, err := a.postBatch(ctx, small)
 		if err != nil {
+			if errors.Is(err, errStorageSlow) {
+				// The round's big files were not sent either: back to the
+				// queue, behind the batch's own (their results land first).
+				a.pending = append(a.pending, big...)
+				for _, rel := range big {
+					a.pendingSet[rel] = true
+				}
+			}
 			return nil, err
 		}
 		res = r
@@ -798,6 +873,14 @@ func (a *agent) growIfFast(took time.Duration) {
 	}
 }
 
+// mode names the lane in the storage lines: testo run's agent or a watch.
+func (a *agent) mode() string {
+	if a.embedded {
+		return "run"
+	}
+	return "watch"
+}
+
 // throttle is the 429 storage-slow path (design section 5): the files
 // return to the head of the pending queue, the live size halves to the
 // floor, the next flush waits max(Retry-After, 1s), the stderr line prints
@@ -820,30 +903,28 @@ func (a *agent) throttle(zipped []string, ae *apiError) {
 	a.throttledUntil = time.Now().Add(wait)
 	if !a.slowSaid {
 		a.slowSaid = true
-		mode := "watch"
-		if a.embedded {
-			mode = "run"
-		}
 		// Through the lane that owns the terminal's row (progress.note):
 		// under the engaged footer the line takes the footer row and prints
 		// again at the settle, never a row the wrapped command is writing
 		// (openspec fix-run-wrapper-terminal-and-status; the terminal read's
 		// F2) — a bare write at the live cursor glued onto the command's
 		// partial row.
-		a.pg.note(fmt.Sprintf("testorama %s: the storage is slow; waiting %ds and sending smaller batches", mode, int(wait/time.Second)))
+		a.pg.note(fmt.Sprintf("testorama %s: the storage is slow; waiting %ds and sending smaller batches", a.mode(), int(wait/time.Second)))
 	}
 	a.pg.event("throttled", "retryAfter", int(wait/time.Second), "batchFiles", a.batchSize())
 }
 
 // waitThrottle waits out the current throttle (bounded by ctx): the drains
-// honour the Retry-After the loop's gate honours.
-func (a *agent) waitThrottle(ctx context.Context) {
+// honour the Retry-After the loop's gate honours. False: ctx ended first.
+func (a *agent) waitThrottle(ctx context.Context) bool {
 	if wait := time.Until(a.throttledUntil); wait > 0 {
 		select {
 		case <-ctx.Done():
+			return false
 		case <-time.After(wait):
 		}
 	}
+	return true
 }
 
 // postBatch zips files and POSTs them as one batch (the small-file lane).
@@ -864,8 +945,7 @@ func (a *agent) postBatch(ctx context.Context, files []string) (*batchResult, er
 		throttled = nil // the LAST attempt's verdict alone decides below
 		err := a.cl.CallBytes(ctx, "POST", a.testRunPath("/uploads"),
 			"application/zip", data, &res, nil)
-		var ae *apiError
-		if errors.As(err, &ae) && ae.Status == http.StatusTooManyRequests && ae.Code == "storage-slow" {
+		if ae := storageSlowAnswer(err); ae != nil {
 			// The server's storage is slow (add-storage-backpressure, design
 			// section 5): the body is NOT re-sent here — errStorageSlow stops
 			// the shared Retry and the throttle path below returns the files
@@ -945,24 +1025,42 @@ func (a *agent) flushTUS(ctx context.Context, rel string, inFlight map[string]bo
 // the loop: a big file deferred until its result batch lands needs that
 // batch's journal entry replayed before the tus upload can proceed. A
 // round with no net progress (deferred or blocked) stops the loop instead
-// of hot-spinning — the watch loop / journal retries re-enter naturally.
+// of hot-spinning — the watch loop / journal retries re-enter naturally. A
+// throttled round is not such a round: the loop waits the 429 out and goes
+// on, its waits added up against the budget (the uploads' time is not).
 func (a *agent) flushAll(ctx context.Context) error {
-	for len(a.pending) > 0 {
-		before := len(a.pending) + len(a.journal.entries)
-		_, err := a.flushBatch(ctx)
-		if err != nil && ctx.Err() == nil && !errors.Is(err, errStorageSlow) {
-			return err
+	var waited time.Duration
+	for {
+		if wait := time.Until(a.throttledUntil); wait > 0 && a.unsent() > 0 {
+			if wait > a.budget()-waited {
+				a.giveUpSlow()
+				return errors.New("watch: --once: the test run was not finished")
+			}
+			if !a.waitThrottle(ctx) {
+				return ctx.Err()
+			}
+			waited += wait
 		}
-		if errors.Is(err, errStorageSlow) {
-			a.waitThrottle(ctx)
+		if len(a.pending) > 0 {
+			before := len(a.pending) + len(a.journal.entries)
+			_, err := a.flushBatch(ctx)
+			if errors.Is(err, errStorageSlow) {
+				continue
+			}
+			if err != nil && ctx.Err() == nil {
+				return err
+			}
+			a.drainJournal(ctx, true)
+			if len(a.pending) > 0 && len(a.pending)+len(a.journal.entries) < before {
+				continue
+			}
+			// else: deferred (tus ordering) or blocked; retried on the next cycle
 		}
-		a.drainJournal(ctx)
-		if len(a.pending)+len(a.journal.entries) >= before && len(a.pending) > 0 {
-			break // deferred (tus ordering) or blocked; retried on the next cycle
+		a.drainJournal(ctx, true)
+		if !a.throttleStands() || a.unsent() == 0 {
+			return nil
 		}
 	}
-	a.drainJournal(ctx)
-	return nil
 }
 
 // drainJournal retries offline-queued batches (files that exist on disk are
@@ -974,7 +1072,11 @@ func (a *agent) flushAll(ctx context.Context) error {
 // recorded location — Sync + continue at the server offset, never a
 // re-upload from zero. Plain entries carrying big files re-route to the
 // tus lane (they failed there); threshold 0 drains everything as batches.
-func (a *agent) drainJournal(ctx context.Context) {
+//
+// inDrain: inside a drain the journal obeys the throttle like the pending
+// queue — nothing is posted while a wait stands, and a 429 storage-slow
+// answered to a journal batch sets one. The watch loop's own replay does not.
+func (a *agent) drainJournal(ctx context.Context, inDrain bool) {
 	entries := append([]journalEntry(nil), a.journal.entries...)
 	// One ref index per drain pass, built lazily (only passes with big
 	// files pay the walk — see flushBatch).
@@ -986,6 +1088,9 @@ func (a *agent) drainJournal(ctx context.Context) {
 		return refIdx
 	}
 	for _, e := range entries {
+		if inDrain && a.throttleStands() {
+			return
+		}
 		entry := e
 		if entry.Location != "" {
 			if len(entry.Files) != 1 || a.tus == nil {
@@ -1024,7 +1129,7 @@ func (a *agent) drainJournal(ctx context.Context) {
 			// land), then the big ones re-enter as their own (located or
 			// plain) tus entries via flushTUS.
 			if len(small) > 0 {
-				if _, err := a.postJournalBatch(ctx, small); err != nil {
+				if _, err := a.postJournalBatch(ctx, small, inDrain); err != nil {
 					return // server down: keep the entry; next cycle retries
 				}
 			}
@@ -1037,7 +1142,7 @@ func (a *agent) drainJournal(ctx context.Context) {
 			}
 			continue
 		}
-		res, perr := a.postJournalBatch(ctx, entry.Files)
+		res, perr := a.postJournalBatch(ctx, entry.Files, inDrain)
 		if perr != nil {
 			return // keep the entry; next cycle retries
 		}
@@ -1062,18 +1167,30 @@ func (a *agent) sigBytes(rels []string) int64 {
 }
 
 // postJournalBatch POSTs one zipped journal batch with bounded retries;
-// the caller owns entry bookkeeping.
-func (a *agent) postJournalBatch(ctx context.Context, files []string) (*batchResult, error) {
+// the caller owns entry bookkeeping. inDrain: a 429 storage-slow is not
+// re-sent here; it sets the throttle and the entry stays journaled.
+func (a *agent) postJournalBatch(ctx context.Context, files []string, inDrain bool) (*batchResult, error) {
 	data, zipped, err := zipFiles(a.root, files)
 	if err != nil || len(zipped) == 0 {
 		return nil, nil // vanished: nothing to send
 	}
 	var res batchResult
-	if err := Retry(ctx, 3, time.Second, func() error {
-		return a.cl.CallBytes(ctx, "POST", a.testRunPath("/uploads"),
+	var throttled *apiError
+	rerr := Retry(ctx, 3, time.Second, func() error {
+		throttled = nil // the LAST attempt's verdict alone decides below
+		err := a.cl.CallBytes(ctx, "POST", a.testRunPath("/uploads"),
 			"application/zip", data, &res, nil)
-	}); err != nil {
-		return nil, err
+		if ae := storageSlowAnswer(err); inDrain && ae != nil {
+			throttled = ae
+			return errStorageSlow
+		}
+		return err
+	})
+	if throttled != nil {
+		a.throttle(nil, throttled) // no file returns to the queue: the entry keeps them
+	}
+	if rerr != nil {
+		return nil, rerr
 	}
 	for _, f := range zipped {
 		a.uploaded[f] = sigKey(a.last[f])
@@ -1106,9 +1223,20 @@ func (a *agent) finishWith(ctx context.Context, exec map[string]any, statusHint 
 	a.pg.event("finish", "testrunId", lv.ID, "lifecycle", lv.Lifecycle,
 		"verdict", lv.Verdict, "counters", lv.Counts)
 	if n := len(a.journal.entries); n > 0 {
-		return fmt.Errorf("watch: %d batch(es) remain queued offline (see %s)", n, a.journal.path)
+		return queuedOfflineError{n: n, path: a.journal.path}
 	}
 	return nil
+}
+
+// queuedOfflineError is finishWith's answer when the finish landed and
+// batches are still journaled.
+type queuedOfflineError struct {
+	n    int
+	path string
+}
+
+func (e queuedOfflineError) Error() string {
+	return fmt.Sprintf("watch: %d batch(es) remain queued offline (see %s)", e.n, e.path)
 }
 
 // creationExecutor is the executor context the wrapper pins at run

@@ -118,7 +118,8 @@ func (s *Server) handleResultPost(w http.ResponseWriter, r *http.Request) {
 // request's values are kept on context.WithoutCancel) — and the client's
 // retry converges (every file answers noop). The batch's life is bounded by
 // [ingest] batch_timeout (its expiry the budget 429) and tied to the
-// server's lifecycle: Close cancels it and waits for it (ingestWG). The
+// server's lifecycle: Close gives it the shutdown grace (ingestGrace) to
+// finish, then cancels it and waits for it (ingestWG). The
 // handler selects the batch's answer, or the client's departure, and
 // writes nothing to a client that left. Two Info lines per batch: the
 // acceptance (project, files, ref) and the finish (outcome, batch id,

@@ -177,11 +177,15 @@ auth-tenancy capability's "A project's repository"): the loader
 SHALL judge it at the load and carry the parser's normalized pair on
 the declaration, never the raw text, so that a half pair (one key
 absent or empty), an unknown key, a key written twice, a `repo` that
-is not a mapping, and every form that law refuses (its message, and
-its guidance where it has one, verbatim) refuse the entry naming the
+is not a mapping, and every form that law refuses refuse the entry naming the
 file, the line of the faulting key (`repo` for a half pair, `url`
 for a refused address, `provider` for a refused provider), the entry
-and its id. An absent `repo` SHALL carry no pair and SHALL make no
+and its id — the half pair answering the file's own tail (the two
+keys named, and the truth that the file never removes a link; to
+remove one, the project's Links settings or the API), every other
+refused form carrying the law's message, and its guidance where it
+has one, verbatim; the API route keeps the law's one wording for
+the route. An absent `repo` SHALL carry no pair and SHALL make no
 claim on the project's repository. A scalar written as YAML null
 (`null`, `~`, `Null`, `NULL`, an empty value) SHALL read as no value,
 never its literal text — on `id` or `name` the entry refuses, on
@@ -209,7 +213,7 @@ reload law.
 
 #### Scenario: Each malformed line refuses by name
 - **WHEN** the file carries a document that is not a mapping, a top-level key other than `projects`, a `projects` that is not a list, an entry that is not a mapping, an entry without `id`, an id outside the grammar (`Checkout`, `_checkout`, `-checkout`, `checkout/x`), an id written twice, a name written twice, a name over 128 bytes or with a newline, a description over 1024 bytes or with a NUL, an unknown entry key (`state`), a `space` outside its grammar, a `repo` that is not a mapping (`""`, a list), a `repo` with an unknown key or a key written twice, a half pair (`url` alone, `provider` alone, an empty mapping, a null `url`), and each form the address law refuses (the git remote form `git@host:team/tool.git`, a `javascript:` address, an address with a password, one with a `?` query or a bare `?`, one with a `#` fragment, `https://gitlab.com` with no path, a `..` segment, provider `gitea`, `https://github.com/a/b` with provider `gitlab`, an address over 2048 characters), an anchor, an alias, a merge key, more than one mebibyte, a present file that cannot be read, an `id` or a `name` written as YAML null, a key written twice within one entry, or a second `projects` at the top
-- **THEN** each load fails naming `projects.yaml` and the line, the entry's id where it has one and, for a refused pair, the law's own message; dropping the line, the id or the cap, decoding an alias, accepting an unknown key, letting a refused address load or carrying the pair unnormalized reds the pin
+- **THEN** each load fails naming `projects.yaml` and the line, the entry's id where it has one and, for a refused pair, the file's own tail at a half pair, the law's own message at every other fault; dropping the line, the id or the cap, decoding an alias, accepting an unknown key, letting a refused address load, carrying the pair unnormalized or answering a half pair with the route's wording reds the pin
 
 #### Scenario: Nothing declared
 - **WHEN** the dir has no `projects.yaml`, an empty one, or `projects: []`

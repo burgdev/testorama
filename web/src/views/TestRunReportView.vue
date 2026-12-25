@@ -89,6 +89,7 @@ import type {
 import { absTime, humanBytes, humanDuration, relTime } from '@/lib/format'
 import { shortId } from '@/lib/entityId'
 import { failText } from '@/lib/errorText'
+import { canPinRun } from '@/lib/collab'
 import { cloneChains, fromRsqlChains, isChip, isGroup, quoteValue, splitTopLevel, toRsqlChains, tokenToRsql, unquoteValue, walkTerms, type FilterToken } from '@/lib/rsql'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import { awesomeStyleUrl } from '@/lib/reportStyles'
@@ -292,7 +293,7 @@ async function signOutFromRefused() {
   router.push({ name: 'login' })
 }
 
-async function fetchRun() {
+async function fetchRun(fresh = false) {
   const mySeq = ++bseq
   runLoading.value = true
   runError.value = null
@@ -301,10 +302,13 @@ async function fetchRun() {
     // THE RESULT CACHE (fix-report-overview item 6): the frozen detail
     // answers from the SWR cache instantly on reload (the server's
     // finished-run Cache-Control marks it); live runs always hit the
-    // network (SSE true-ups)
+    // network (SSE true-ups). `fresh` (add-pin-to-cli-and-ui) is the
+    // read-after-write road: a row a pin/unpin just changed cannot
+    // serve its pre-write answer — neither this SWR tier nor the
+    // browser's HTTP cache (the server's max-age stamp) may answer it.
     const env = await swrApi<TestRunDetailEnvelope>(
       `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}`,
-      { params: showHidden.value ? { show: 'hidden' } : {} },
+      { params: showHidden.value ? { show: 'hidden' } : {}, cache: fresh ? 'no-store' : undefined },
     )
     if (mySeq !== bseq) return
     // the shell's trail reads the SAME loaded detail (fix-one-shell
@@ -3071,6 +3075,53 @@ function settleAttachmentPick() {
  *  templates + the run's own declared links). */
 const resultLinks = computed(() => (report.value?.links ?? []).slice(0, 8))
 
+// --- keep forever (the retention pin; 3-dot menu) ----------------------------
+
+// add-pin-to-cli-and-ui, rulings 3.3/3.5: the pin flow is the hide
+// flow's own sequence (post → toast → refetch); the reason names the
+// surface; an error renders through the house error path. The unpin
+// alone carries a confirmation (the dialog's copy names the resumed
+// ladder and the re-pin escape).
+const pinConfirm = ref(false)
+const pinBusy = ref(false)
+
+/** pin: one click — the sweep's protection, no dialog (reversible) */
+async function doPin() {
+  if (!run.value || pinBusy.value) return
+  pinBusy.value = true
+  try {
+    await api(`/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/pin`, {
+      method: 'POST',
+      body: { reason: 'pinned from the report' },
+    })
+    toast.success('Run pinned: exempt from the retention sweep')
+    await fetchRun(true)
+  } catch (err) {
+    toast.error((err as Error).message || 'the action failed')
+  } finally {
+    pinBusy.value = false
+  }
+}
+
+/** unpin: the dialog's confirm — the ladder resumes at the next sweep */
+async function confirmUnpin() {
+  if (!run.value || pinBusy.value) return
+  pinBusy.value = true
+  try {
+    await api(`/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/unpin`, {
+      method: 'POST',
+      body: { reason: 'unpinned from the report' },
+    })
+    pinConfirm.value = false
+    toast.success('Run unpinned: the retention ladder resumes at the next sweep')
+    await fetchRun(true)
+  } catch (err) {
+    toast.error((err as Error).message || 'the action failed')
+  } finally {
+    pinBusy.value = false
+  }
+}
+
 // --- hide / unhide (3-dot menu; ALWAYS a confirmation) ------------------------------
 
 const hideConfirm = ref(false)
@@ -3143,7 +3194,7 @@ function switchRun(r: SwitchRun) {
  *  focus return. The items are buttons, so Tab/Enter come free; the
  *  roving handler below adds the WAI-ARIA menu arrows. */
 interface MenuItem {
-  key: 'awesome' | 'reporturl' | 'fullsize' | 'external' | 'hide'
+  key: 'awesome' | 'reporturl' | 'fullsize' | 'external' | 'pin' | 'hide'
   label: string
   disabled?: boolean
   danger?: boolean
@@ -3159,6 +3210,17 @@ const menuItems = computed<MenuItem[]>(() => [
     : []),
   ...(compact.value ? [] : [{ key: 'fullsize' as const, label: 'Full size', disabled: !selected.value }]),
   { key: 'external', label: 'Open external', disabled: !selected.value },
+  // THE RETENTION PIN (add-pin-to-cli-and-ui, rulings 3.1–3.3): beside
+  // the Hide item — both retention-family, both run-scoped, and the
+  // run's page is where its lifecycle actions live. The label carries
+  // the state (the Hide family's grammar — no checkbox, no pressed
+  // state; the ellipsis marks the dialog only the unpin opens).
+  // Gated by the principal mirror: hidden, never disabled — a reader
+  // without testruns:write never gets the offer (the server's 403 is
+  // the final word on every click).
+  ...(canPinRun(auth.profile, project.value)
+    ? [{ key: 'pin' as const, label: run.value?.pinned ? 'Stop keeping forever…' : 'Keep forever' }]
+    : []),
   { key: 'hide', label: run.value?.hidden ? 'Unhide run' : 'Hide run…', danger: !run.value?.hidden },
 ])
 const menuOpen = ref(false)
@@ -3205,6 +3267,13 @@ function onMenu(key: string | number) {
   }
   else if (key === 'fullsize' && selected.value) openFullSize()
   else if (key === 'external' && selected.value) void router.push({ path: externalHref.value })
+  // pin is ONE click (granting the sweep's protection is safe and
+  // reversible); the unpin opens its confirmation — the resumed
+  // ladder is an off-screen, terminal-once-run consequence
+  else if (key === 'pin') {
+    if (run.value?.pinned) pinConfirm.value = true
+    else void doPin()
+  }
   else if (key === 'hide') hideConfirm.value = true
 }
 
@@ -3292,9 +3361,14 @@ function revealLiveRows() {
 let liveUnsub: (() => void) | null = null
 let liveTimer: ReturnType<typeof setTimeout> | null = null
 let liveSeq = 0
+/** the pending settle's freshness (add-pin-to-cli-and-ui): a settle the
+ *  pin events requested reads the run FRESH — the row a pin/unpin
+ *  changed cannot serve from either cache tier */
+let liveFresh = false
 const LIVE_SETTLE_MS = 1200
 
-function scheduleLiveRefresh() {
+function scheduleLiveRefresh(fresh = false) {
+  if (fresh) liveFresh = true
   if (liveTimer) return
   liveTimer = setTimeout(() => {
     liveTimer = null
@@ -3304,10 +3378,12 @@ function scheduleLiveRefresh() {
 
 async function refreshLive() {
   const mySeq = ++liveSeq
+  const fresh = liveFresh
+  liveFresh = false
   // defects/attachments ride the [run, results] watcher (their owner —
   // review round: calling fetchDefects here AND letting the watcher
   // re-fire on run/results writes doubled the fan-out per settle)
-  await Promise.all([fetchRun(), fetchResults('live')])
+  await Promise.all([fetchRun(fresh), fetchResults('live')])
   if (mySeq !== liveSeq) return // a newer settle owns the state
   // §8.5: while the pill HOLDS arrivals the tree holds too — its live
   // re-sort would slide new rows under the reader exactly like the
@@ -3317,6 +3393,12 @@ async function refreshLive() {
 
 function onLiveEvent(ev: LiveEvent) {
   if (ev.event === 'batch.ingested' || ev.event === 'testrun.progress') scheduleLiveRefresh()
+  // the retention pin's events (add-pin-to-cli-and-ui, ruling 3.5): the
+  // run's row changed — the same refresh treatment batch.ingested gets,
+  // but the FRESH read (a finished run's detail is max-age cached at
+  // both tiers; the pin write broke the frozen-row assumption they
+  // rest on), so the tag and the item's label follow on every open view
+  else if (ev.event === 'testrun.pinned' || ev.event === 'testrun.unpinned') scheduleLiveRefresh(true)
 }
 
 // --- ITEM 3 (add-report-ux-refinements): BACKGROUND LOADING -------------
@@ -4025,6 +4107,19 @@ const durationText = computed(() => {
               class="rp-hidden-tag"
               :title="`hidden by ${run.hiddenBy || 'unknown'}${run.hiddenReason ? `: ${run.hiddenReason}` : ''}`"
             >{{ run.purge ? 'deleted: purge pending' : 'hidden' }}</span>
+            <!-- THE PINNED TAG (add-pin-to-cli-and-ui, ruling 3.4): the
+                 hidden tag's own form and place — data, gated by nothing;
+                 the whole sentence (the exemption and the quota law) in
+                 the title, the pin glyph at the xs rung beside the word -->
+            <span
+              v-if="run?.pinned"
+              class="rp-pinned-tag"
+              data-testid="rp-pinned-tag"
+              title="pinned: exempt from the retention sweep and quota tiers; pinned bytes still count toward quota"
+            ><TorIcon
+               name="pin"
+               :size="12"
+             /> pinned</span>
             <span
               v-if="run?.finishReason && run.finishReason !== 'explicit'"
               class="rp-dim"
@@ -5744,6 +5839,39 @@ const durationText = computed(() => {
       </template>
     </TorDialog>
 
+    <!-- the unpin confirmation (add-pin-to-cli-and-ui, ruling 3.3): the
+         resumed ladder is an off-screen consequence (the next sweep, a
+         server-side job) and terminal once run — the hide family's
+         always-confirm grammar; the pin direction opens NO dialog -->
+    <!-- eslint-disable-next-line vue/max-attributes-per-line, vue/first-attribute-linebreak --> <!-- L19: the marker rides the tag line -->
+    <TorDialog v-model:open="pinConfirm" transient title="Stop keeping this test run?"
+               data-testid="pin-confirm-dialog"
+    >
+      <p class="rp-confirm-copy">
+        The retention ladder resumes at the next sweep; a layer past its TTL goes then.
+        Pinning again before that sweep restores the protection.
+      </p>
+      <template #footer>
+        <button
+          type="button"
+          class="rp-btn"
+          data-testid="pin-cancel"
+          @click="pinConfirm = false"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="rp-btn danger"
+          :disabled="pinBusy"
+          data-testid="pin-confirm"
+          @click="confirmUnpin"
+        >
+          {{ pinBusy ? 'Working…' : 'Stop keeping' }}
+        </button>
+      </template>
+    </TorDialog>
+
     <!-- full size (S6, §7.8 rung 5): a TorFullscreen ARTIFACT —
          `?fs=result:<rid>` (useOverlayRoute): Back closes it staying
          on the report, X/Esc drop the flag, the shared URL reopens it,
@@ -6183,6 +6311,23 @@ const durationText = computed(() => {
   color: var(--color-status-broken-text);
   font-size: var(--tor-text-xs);
   font-weight: 500;
+}
+/* the pinned tag (add-pin-to-cli-and-ui, ruling 3.4): the hidden tag's
+ * own form — a state word on the sub row at weight 500; the pin glyph
+ * rides beside the word at the xs rung. The hue is the secondary text
+ * tier (a deliberate keeper state, never the broken family the hidden
+ * tag reads); the whole sentence rides the title attribute */
+.rp-pinned-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-xs);
+  font-weight: 500;
+}
+.rp-pinned-tag :deep(svg) {
+  display: inline-flex;
+  flex: none;
 }
 .rp-meta {
   margin: 0;

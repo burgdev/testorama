@@ -78,8 +78,15 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   run via `just _ci-checks`, while `web` runs `just web test` in
   parallel (`TESTORAMA_WEB_WORKERS=2`,
   `NODE_OPTIONS=--max-old-space-size=4096`) and pushes to `main` run
-  the Tier-3 tail (`just _ci-release-tail`, embedding `web/dist` via
-  `_web-build` before `journey`), then, after the tail, the
+  the Tier-3 tail as two further parallel jobs
+  (`fix-ci-split-release-tail`), each embedding `web/dist` via `just
+  web build` before it serves anything: `journeys`, a matrix of four,
+  each runner running `just journey --shard=N/4` against its own
+  scratch server and seed on its own port (`JOURNEY_PORT`), the
+  recipe's own file filter kept, so that the four shards together run
+  every cell of the serial journey gate and none twice; and
+  `e2e-dogfood`, holding what the tail has that is no journey file:
+  `just e2e`, `just dogfood-loop` with `just dogfood-clean`, then the
   viewer-cookie cells under their own world (`just
   journey-viewer-cookie`: under the seeded `journey` gate they skip,
   naming the recipe — an auth=none server cannot state their world —
@@ -87,9 +94,17 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   stops them, one take of the compile slot, both servers stopped by
   their recorded pids on every exit path; a cell that fails or skips
   fails the step, and each cell's outcome is printed; openspec
-  fix-viewer-cookie-journey-world);
+  fix-viewer-cookie-journey-world); the tail runs no web gate and no
+  docs build of its own, `web` (`just web test`) and `ci-checks` (the
+  strict docs build and the skill-link check) running both on the same
+  commit; `just _ci-release-tail` keeps the whole serial sequence for
+  a box of one's own;
 - The `ci` aggregator job SHALL fail closed whenever any required leg
-  does not succeed, SHALL merge all shard coverage profiles on PRs via
+  does not succeed, its `needs` carrying every other job of the
+  workflow: `web-security` required on every push and every full
+  pull-request run (skipped only where the fast path skips the web
+  matrices), `journeys` (all four shards) and `e2e-dogfood` required
+  on every push to `main`; SHALL merge all shard coverage profiles on PRs via
   `just _ci-merge-cover` (asserting the exact expected profile count),
   print the total coverage percentage, and upload the single
   `go-coverage-profile` artifact;
@@ -100,12 +115,22 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
 - Minutes economy (`openspec fix-ci-gates-alpha` item E):
   `.github/workflows/ci.yaml` SHALL define a top-level `concurrency`
   group keyed by workflow, event, and ref (`github.head_ref ||
-  github.ref`) with `cancel-in-progress: ${{ github.event_name !=
-  'push' }}` (cancelling superseded PR runs immediately, never
-  cancelling pushes to `main`), and `.github/workflows/release.yml`
+  github.ref`) with `cancel-in-progress: true`
+  (`fix-ci-split-release-tail`, the owner's ruling of 2026-12-24: a
+  newer push cancels the run it supersedes, on a pull request and on
+  `main` alike, so that a landing pushes over a running battery
+  instead of waiting for it; the price is that a superseded commit on
+  `main` may never get a green battery of its own), and `.github/workflows/release.yml`
   SHALL define a top-level `concurrency` group keyed by workflow,
   event, and ref with `cancel-in-progress: false` (never cancelling a
-  release tag); on `pull_request` `synchronize` events, `plan` (carrying
+  release tag); because a superseded `main` run proves nothing,
+  the demo and a release cut SHALL read the green `ci` run of the
+  EXACT commit they take, never an ancestor's or a descendant's (save
+  that a commit differing from a green one in `openspec/FOLLOWUPS.md`
+  alone, which starts no run, is read by that green run), and after
+  three landings on `main` without a completed green battery the next
+  push SHALL wait for one, a push that cures a red battery excepted (a
+  rule the master and the release flow follow; no code checks it); on `pull_request` `synchronize` events, `plan` (carrying
   job-scoped `actions: read` alongside `contents: read`) SHALL run
   `scripts/ci-fast-path.sh` over `git diff --no-renames --name-only before after`
   (requiring `fetch-depth: 0` with `persist-credentials: false`,
@@ -168,9 +193,9 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   way before invoking `pnpm`
 
 #### Scenario: The viewer-cookie cells run under their own world
-- **WHEN** a push to `main` runs the tier-3 tail (`release-e2e`)
-- **THEN** after `just _ci-release-tail` one further step runs `just
-  journey-viewer-cookie`: the three cells pass under the recipe's
+- **WHEN** a push to `main` runs the tier-3 tail (`e2e-dogfood`)
+- **THEN** after the e2e suite and the dogfood loop one further step
+  runs `just journey-viewer-cookie`: the three cells pass under the recipe's
   world, and a cell that fails, or skips (the world is the recipe's
   own), fails the step, its outcome printed; under the seeded
   `journey` gate the same cells skip, naming the recipe
@@ -209,8 +234,35 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   while `ci-checks` (including `just _docs-build`) still runs and `ci`
   succeeds if and only if `plan` and `ci-checks` succeed (a broken docs
   build still fails `ci`, a ledger push that cancelled an in-flight
-  code run executes the full matrix, and pushes to `main` or release
-  tags never cancel or fast-path)
+  code run executes the full matrix, pushes to `main` never
+  fast-path, and release tags never cancel or fast-path)
+
+#### Scenario: A landing pushes over a running battery
+- **WHEN** a push to `main` arrives while the `ci` run of an earlier
+  push to `main` is still in progress
+- **THEN** the earlier run is cancelled and the newer one runs whole;
+  the earlier commit carries no green battery, so neither the demo nor
+  a release cut takes it; a push that changes only
+  `openspec/FOLLOWUPS.md` starts no run and cancels none; a release
+  tag's run in `release.yml` is never cancelled
+
+#### Scenario: Three landings without a green battery
+- **WHEN** three landings in a row on `main` have left no completed
+  green battery
+- **THEN** the next push waits until one battery has completed green;
+  a battery that has completed red does not turn green by waiting, so
+  the push that cures it is not held
+
+#### Scenario: The journeys run as four shards
+- **WHEN** a push to `main` runs the tier-3 tail
+- **THEN** four `journeys` runners each build, serve and seed their own
+  server and run their own quarter of the journey gate; a red cell
+  fails its shard and `ci`, and the other three shards still run to
+  their end
+
+#### Scenario: A red browser security suite reds `ci`
+- **WHEN** `web-security` fails on a push or on a full pull-request run
+- **THEN** the `ci` job fails, naming `web-security`
 
 ### Requirement: Smoke IT manifest
 
@@ -969,9 +1021,20 @@ a docs deploy; pushes to main SHALL update the edge image reporting
 `v1.2.3-rc1`) SHALL be rejected early with a clear error.
 The docs site SHALL track `main`, as the edge image does. A push to
 `main` SHALL deploy the docs built from that commit through the `docs`
-workflow — no path filter, since the docs embed the CLI help and the API
-spec generated from the code. A manual dispatch SHALL re-deploy the ref
-it is given. The deploy SHALL run the same `just docs build` chain
+workflow — no path filter but the ledger, since the docs embed the CLI
+help and the API spec generated from the code (the ledger feeds
+neither). A push that changes only `openspec/FOLLOWUPS.md` SHALL start
+no `main`-tracking workflow: the `push` trigger of each of the five
+that track `main` — `ci`, `docs`, `security`, `dogfood` and `docker` —
+SHALL ignore that one path and nothing else, and GitHub's skip reads
+the whole push (the workflow does not run only when EVERY changed file
+matches the ignore list; a push with one file outside it runs), so a
+landing pushed together with its ledger, as the landing law has it,
+runs everything. The `schedule` and `workflow_dispatch` triggers are
+untouched, and so are `docs-screenshots` (already path-filtered to the
+capture's inputs) and `release` (tag-triggered). A manual dispatch
+SHALL re-deploy the ref it is given. The deploy SHALL run the same
+`just docs build` chain
 as the release workflow's `docs` job, so a red build never deploys. A
 deploy in flight SHALL never be cancelled. A pre-release tag SHALL deploy
 no docs. A stable release's own docs deploy SHALL stay as it is — the
@@ -1020,11 +1083,12 @@ failed job is the remedy for a failed deploy.
   the main CHANGELOG.md to GitHub instead of embedding it
 
 #### Scenario: A push to `main` deploys the docs
-- **WHEN** a commit lands on `main` that touches nothing under `docs-site/`
+- **WHEN** a commit lands on `main` that touches nothing under
+  `docs-site/` and more than the ledger
 - **THEN** the `docs` workflow builds the docs from that commit through
-  `just docs build` (no path filter: the CLI help and the API spec are
-  generated from the code) and deploys `docs-site/build` to the
-  `github-pages` environment
+  `just docs build` (no path filter but the ledger: the CLI help and the
+  API spec are generated from the code, and the ledger feeds neither)
+  and deploys `docs-site/build` to the `github-pages` environment
 
 #### Scenario: A red build never deploys
 - **WHEN** the strict build fails — a broken link, a missing include, a
@@ -1077,6 +1141,15 @@ failed job is the remedy for a failed deploy.
   `just release cut` commit; the workflow parsed as YAML is the document
   it was before (comments alone move); a comment set back to the bare
   form fails the grep, a directive changed fails the comparison
+
+#### Scenario: A ledger-only push starts nothing
+- **WHEN** a push to `main` changes only `openspec/FOLLOWUPS.md`
+- **THEN** no `main`-tracking workflow starts a run: the `ci`, `docs`,
+  `security`, `dogfood` and `docker` workflows' `push` triggers each
+  ignore that one path, their `schedule` and `workflow_dispatch`
+  triggers are untouched, and a landing pushed together with its ledger
+  starts all five as before, since GitHub's skip needs every changed
+  file of the push to match the ignore list
 
 ### Requirement: The docs build is serialized across lanes
 

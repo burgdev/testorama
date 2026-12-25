@@ -93,11 +93,17 @@ function store(url: string, body: unknown, finished: boolean): void {
 /** SWR read for the report data plane — GET only (the same shape as
  *  api): path + params resolve through buildUrl, so the cache key is
  *  the EXACT request URL (every query variation caches under its own
- *  entry). */
-export async function swrApi<T>(path: string, opts: Pick<ApiOptions, 'params' | 'signal'> = {}): Promise<T> {
+ *  entry). `cache: 'no-store'` (add-pin-to-cli-and-ui) skips the stale
+ *  serve AND reaches the network past the BROWSER's HTTP cache — a
+ *  read-after-write whose write just changed a frozen run's row (the
+ *  retention pin): the server's max-age stamp makes the browser's own
+ *  cache serve the pre-write body for its whole window, so the honest
+ *  read-back takes the no-store road. The fresh answer STORES, healing
+ *  the entry for the next visit. */
+export async function swrApi<T>(path: string, opts: Pick<ApiOptions, 'params' | 'signal' | 'cache'> = {}): Promise<T> {
   const url = buildUrl(path, opts.params).toString()
   const hit = readEntry(url)
-  if (hit && hit.finished) {
+  if (!opts.cache && hit && hit.finished) {
     // stale-while-revalidate: serve NOW, true up behind the paint.
     // THE SPLIT-DEPLOYMENT LAW (the retro review's fix 2): revalidate
     // with the ORIGINAL path + params — the absolute URL is the CACHE
@@ -105,9 +111,14 @@ export async function swrApi<T>(path: string, opts: Pick<ApiOptions, 'params' | 
     // apiBase() inside buildUrl ('https://api.xhttps://…') in a split
     // deployment, so every revalidation would reject and the rejection
     // is swallowed below — the stale entry would live forever.
+    // The revalidation read itself is NO-STORE (add-pin-to-cli-and-ui):
+    // reaching the SERVER is its whole job — under the browser's HTTP
+    // cache the max-age stamp would answer it locally and the true-up
+    // would be a lie for the stamp's whole window.
     let refreshed = true
     void api<unknown>(path, {
       ...opts,
+      cache: 'no-store',
       onResponse: (resp) => {
         refreshed = isFinished(resp)
       },

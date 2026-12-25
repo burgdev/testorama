@@ -45,10 +45,18 @@ type bpAnswer struct {
 // bpServer answers the agent's batch POSTs from a script and records every
 // post (its time and its file count).
 type bpServer struct {
-	mu     sync.Mutex
-	srv    *httptest.Server
-	script []bpAnswer
-	posts  []bpPost
+	mu       sync.Mutex
+	srv      *httptest.Server
+	mux      *http.ServeMux // a pin adds its own routes (the drain pins' tus mount)
+	script   []bpAnswer
+	posts    []bpPost
+	finishes int
+}
+
+func (s *bpServer) finishCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.finishes
 }
 
 type bpPost struct {
@@ -61,6 +69,7 @@ func newBpServer(t *testing.T, script ...bpAnswer) *bpServer {
 	t.Helper()
 	s := &bpServer{script: script}
 	mux := http.NewServeMux()
+	s.mux = mux
 	mux.HandleFunc("POST /api/v1/projects/{p}/testruns/{tr}/uploads", func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 		files, names := zipCount(t, raw)
@@ -92,6 +101,9 @@ func newBpServer(t *testing.T, script ...bpAnswer) *bpServer {
 	})
 	mux.HandleFunc("POST /api/v1/projects/{p}/testruns/{tr}/finish", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
+		s.mu.Lock()
+		s.finishes++
+		s.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = fmt.Fprint(w, `{"id":"tr-1","lifecycle":"finished","verdict":"unknown","counters":{"passed":0,"total":0}}`)
 	})

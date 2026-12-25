@@ -5,8 +5,11 @@ package config
 // walks L10a (not a mapping, or a non-scalar url / provider), L10b (an
 // unknown key, a key written twice — the dir's strict words) and L10c
 // (every family the address law refuses, once each, with the law's own
-// message and guidance VERBATIM), each pinning the WHOLE refusal: the
-// prefix, the FAULTING KEY's line (repo for R1, url for R2..R11,
+// message and guidance VERBATIM — except R1, the half pair, which since
+// fix-micro-2026-12-24-owner-defaults answers the FILE's own tail: the
+// two keys named, the file never removes a link, no route wording in
+// the file's mouth), each pinning the WHOLE refusal: the prefix, the
+// FAULTING KEY's line (repo for R1, url for R2..R11,
 // provider for R12 and R13, the unknown or twice-written key's for
 // L10b), the ordinal and the entry's id. The accepted table pins the
 // design §2 example (the first declaration's pair normalized, the
@@ -18,7 +21,9 @@ package config
 //   - M1c an unknown key inside the mapping accepted → the L10b cells red
 //   - M1d the line or the id dropped → every whole-refusal equality reds
 //   - M1e the message rewritten → the law cells red (the expectation is
-//     the parser's own answer, never a copy)
+//     the parser's own answer, never a copy); the R1 tail leaking the
+//     parser's route wording (a "use DELETE" in the file's mouth) reds
+//     the R1 cells and the guard (P2 of the same micro)
 
 import (
 	"fmt"
@@ -33,6 +38,13 @@ import (
 // reads `repo`), so the refusal names `projects[1] (id "checkout")` and
 // the `repo` key sits on line 4.
 const repoEntryPrefix = "projects:\n  - id: checkout\n    name: Checkout\n"
+
+// repoHalfPairTail is the FILE's own tail for R1 (P2 of
+// fix-micro-2026-12-24-owner-defaults), pinned whole: the two keys
+// named, the truth that the file never removes a link — and never the
+// route's "use DELETE" wording in the file's mouth (the API route keeps
+// the law's one wording for the route).
+const repoHalfPairTail = "set `url` and `provider` together; the file never removes a link (to remove one: the project's Links settings or the API)"
 
 // repoRefusal builds the WHOLE expected refusal for an entry cell.
 func repoRefusal(line int, what string) string {
@@ -50,8 +62,9 @@ func TestLoadProjectsFileRepoRefusals(t *testing.T) {
 		// law: the cell's pair for the parser and the FAULTING KEY's
 		// line (repo for R1, url for R2..R11, provider for R12/R13);
 		// the expected refusal is "… : repo: " + the parser's own
-		// answer — the law's words, never a copy the loader could
-		// drift from.
+		// answer for R2..R13 — the law's words, never a copy the
+		// loader could drift from. R1 (the half pair) is the file's
+		// own tail: a want string, the file's words pinned (P2).
 		line          int
 		url, provider string
 	}{
@@ -76,14 +89,17 @@ func TestLoadProjectsFileRepoRefusals(t *testing.T) {
 			want: repoRefusal(7, `key "repo" is written twice (first at line 4)`)},
 
 		// L10c — R1, the half pair (one key absent, null or empty; both
-		// empty; the empty mapping): the `repo` key's line.
-		{name: "half pair url alone", raw: repoEntryPrefix + "    repo:\n      url: https://git.example.com/team/checkout\n", line: 4, url: "https://git.example.com/team/checkout", provider: ""},
-		{name: "half pair provider alone", raw: repoEntryPrefix + "    repo:\n      provider: gitlab\n", line: 4, url: "", provider: "gitlab"},
-		{name: "empty mapping", raw: repoEntryPrefix + "    repo: {}\n", line: 4, url: "", provider: ""},
-		{name: "both empty", raw: repoEntryPrefix + "    repo: {url: \"\", provider: \"\"}\n", line: 4, url: "", provider: ""},
-		{name: "null url", raw: repoEntryPrefix + "    repo:\n      url: null\n      provider: gitlab\n", line: 4, url: "", provider: "gitlab"},
-		{name: "null provider tilde", raw: repoEntryPrefix + "    repo:\n      url: https://git.example.com/team/checkout\n      provider: ~\n", line: 4, url: "https://git.example.com/team/checkout", provider: ""},
-		{name: "whitespace url", raw: repoEntryPrefix + "    repo:\n      url: \"   \"\n      provider: gitlab\n", line: 4, url: "   ", provider: "gitlab"},
+		// empty; the empty mapping): the `repo` key's line, the FILE's
+		// own tail (fix-micro-2026-12-24-owner-defaults: the two keys
+		// named, the file never removes a link — never the route's
+		// wording in the file's mouth).
+		{name: "half pair url alone", raw: repoEntryPrefix + "    repo:\n      url: https://git.example.com/team/checkout\n", want: repoRefusal(4, "repo: "+repoHalfPairTail)},
+		{name: "half pair provider alone", raw: repoEntryPrefix + "    repo:\n      provider: gitlab\n", want: repoRefusal(4, "repo: "+repoHalfPairTail)},
+		{name: "empty mapping", raw: repoEntryPrefix + "    repo: {}\n", want: repoRefusal(4, "repo: "+repoHalfPairTail)},
+		{name: "both empty", raw: repoEntryPrefix + "    repo: {url: \"\", provider: \"\"}\n", want: repoRefusal(4, "repo: "+repoHalfPairTail)},
+		{name: "null url", raw: repoEntryPrefix + "    repo:\n      url: null\n      provider: gitlab\n", want: repoRefusal(4, "repo: "+repoHalfPairTail)},
+		{name: "null provider tilde", raw: repoEntryPrefix + "    repo:\n      url: https://git.example.com/team/checkout\n      provider: ~\n", want: repoRefusal(4, "repo: "+repoHalfPairTail)},
+		{name: "whitespace url", raw: repoEntryPrefix + "    repo:\n      url: \"   \"\n      provider: gitlab\n", want: repoRefusal(4, "repo: "+repoHalfPairTail)},
 
 		// L10c — R2 to R11, the address: the `url` key's line (line 5).
 		{name: "the git remote", raw: repoEntryPrefix + "    repo:\n      url: git@host:team/tool.git\n      provider: gitlab\n", line: 5, url: "git@host:team/tool.git", provider: "gitlab"},
@@ -158,7 +174,7 @@ func TestLoadProjectsFileRepoRefusalLines(t *testing.T) {
 		{
 			"the half pair's sentence, spelled out",
 			repoEntryPrefix + "    repo:\n      provider: gitlab\n",
-			`config: projects.yaml: line 4: projects[1] (id "checkout"): repo: Set the repository address and the provider together; to remove both, use DELETE.`,
+			"config: projects.yaml: line 4: projects[1] (id \"checkout\"): repo: " + repoHalfPairTail,
 		},
 		{
 			"the provider's sentence, spelled out",
@@ -196,6 +212,27 @@ func TestLoadProjectsFileRepoRefusalLines(t *testing.T) {
 				t.Fatalf("refusal\n  %q\nwant\n  %q", err.Error(), tc.want)
 			}
 		})
+	}
+}
+
+// TestLoadProjectsFileRepoHalfPairTail is P2's named leg
+// (fix-micro-2026-12-24-owner-defaults): the file's own tail answers a
+// half pair, whole, and the file's answer never carries the route's
+// wording — no "DELETE" in the file's mouth (the API route keeps the
+// law's one wording for the route, pinned untouched in internal/repo
+// and internal/server).
+func TestLoadProjectsFileRepoHalfPairTail(t *testing.T) {
+	t.Parallel()
+	_, err := loadProjectsFile([]byte(repoEntryPrefix + "    repo:\n      provider: gitlab\n"))
+	if err == nil {
+		t.Fatal("loadProjectsFile accepted a half pair")
+	}
+	want := repoRefusal(4, "repo: "+repoHalfPairTail)
+	if err.Error() != want {
+		t.Fatalf("refusal\n  %q\nwant\n  %q", err.Error(), want)
+	}
+	if strings.Contains(err.Error(), "DELETE") {
+		t.Fatalf("the file's mouth carries the route's wording (a DELETE): %q", err.Error())
 	}
 }
 

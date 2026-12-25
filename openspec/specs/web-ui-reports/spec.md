@@ -939,7 +939,8 @@ release's styles carry none; hard rule 8 binds the shell we serve); and a
 start-up guard before the bundle, the shell's own `window.open` and
 `document.open` wrapper by which the embedded report opens no popup; and the
 trace notice beside the guard, its style element, its closed dialog and its
-script; and an attachment fetch guard after the notice's script, the
+script, which keeps the keyboard from the viewer while the notice is open;
+and an attachment fetch guard after the notice's script, the
 shell's own `window.fetch` wrapper by which an error answer on the mount's
 attachment path never becomes a file, ours and never the release's.
 The shell's content-security policy admits what the release's own bytes need
@@ -2503,8 +2504,29 @@ packed attachment is missed from its tombstone. A storage error is never
 a miss. The memoized snapshot's stamp SHALL move when the run's flagged set
 changes, when the run's flagged-pack set changes, and when a reference of
 the run is tombstoned. The live attachment read SHALL stay the honest answer
-of the moment: it reads the object and answers not-streamed when the object
-is gone.
+of the moment: it reads the object and answers by the cause of the
+failure. An object the storage does not have (its not-found), a frame
+the store's decoder rejects at the open (`storage.ErrCorrupt`) and a
+hash the testrun carries no attachment of SHALL answer the placeholder,
+404 `report-attachment-unavailable`, byte-identical to the standing one
+(their flags are untouched: a blob key's not-found or rejected frame
+flags the ledger row by the reader's law, a pack's failure flags the pack
+by the pack law).
+A storage that did not answer SHALL answer the one error writer's read
+verdict, 503 `storage-slow` with `Retry-After` the gate's wait rounded
+up (`Cache-Control: no-store`, no ETag), and SHALL flag nothing: the
+attachment stays present in the next synthesis. Its kind is the
+storage's own verdict after the retries (`storage.ErrSlow`: a timeout, a
+5xx, a connection error, a dry retry bucket; on a `get` or a packed
+member's ranged read alike; a read never meets the write gate's
+refusal). Any other error (a pack of a format this build does not read,
+a client-class answer of the storage, a disk error, a failed index
+read) SHALL be the error writer's own answer, the opaque 500 with its
+correlation id, and SHALL flag nothing. A read whose request ended
+before the store answered (the caller left) SHALL write nothing and log
+nothing at WARN or ERROR. No kind SHALL be told from another by its
+text: the route reads the typed errors (`errors.Is` against the
+sentinels; the writer's own `storage.IsVerdict`), never a message.
 
 #### Scenario: Synthesis makes no storage call
 - **WHEN** a testrun with attachments is synthesized, freshly or after a
@@ -2548,6 +2570,45 @@ is gone.
   carries `missed` with no read of its bytes and no sweep between; with
   the run's tombstones dropped from the stamp the cached snapshot's word
   stands and the attachment reads present (red)
+
+#### Scenario: A read the storage did not answer is the 503, never the placeholder
+- **WHEN** an attachment's read through the server's store answers the
+  storage's slow verdict after its retries (a `get`, or a packed
+  member's ranged read), on the app plane's mount, the API's
+  result-scoped attachment route or the user-content plane
+- **THEN** the answer is 503 `storage-slow` with `Retry-After`, the one
+  error writer's read envelope (`Cache-Control: no-store`, no ETag), no
+  ERROR line is logged, the ledger row stays unflagged and the next
+  synthesis lists the attachment present; with the kinds collapsed
+  back into the placeholder the cell reds on the status, and with the
+  reader flagging the row on a verdict it reds on the flag (red)
+
+#### Scenario: A corrupt object at the open keeps the placeholder
+- **WHEN** an attachment's stored frame is rejected by the store's
+  decoder at the open (`storage.ErrCorrupt`)
+- **THEN** the answer is the placeholder 404, byte-identical to the
+  not-found's; with the corrupt kind moved to the 503 or to the 500 the
+  cell reds (red)
+
+#### Scenario: Another error is the error writer's own answer
+- **WHEN** the read fails by any other error (a pack of a format this
+  build does not read), or the request ended before the store answered
+- **THEN** the first answers the opaque 500 with its correlation id and
+  one ERROR line and flags nothing; the second writes nothing and logs
+  nothing at WARN or ERROR; with the fold restored the first reds on
+  the status, and with a departure answered through the error writer
+  the second reds on its ERROR line (red)
+
+#### Scenario: The app's attachment views say the server's words by kind
+- **WHEN** the app's attachment chip is answered the 503 and, separately,
+  the placeholder (the server's own envelopes)
+- **THEN** the chip's line is its standing one over the server's message
+  by kind ("Failed to load attachment: " and the 503's words naming the
+  storage that did not answer; the placeholder's words for the absent
+  object), never a literal; the embedded report's download meets the
+  same table (its notice is the fetch guard's, where that guard has
+  landed); with the chip's line replaced by a literal the cell reds
+  (red)
 
 ### Requirement: The detail carries a test's fixtures where the Allure report does
 
@@ -2635,13 +2696,14 @@ for a file removed from the storage and for a storage that did not answer
 alike: the guard cannot tell them apart) the title "This attachment is
 not available right now" and the text "The instance's storage did not
 give this attachment's file: it was removed, or the storage did not
-answer. Nothing was saved. Reload the page and try again; if the file was
-removed, the report shows it as not found after a reload (the browser
-keeps a finished test run's data for five minutes). To get it back,
-upload it again, or ask the test run's owner to."; for any other answer
+answer. Nothing was saved. Reload the page and try again. If the file was
+removed, the report then shows it as not found; for a finished test run
+this can take up to five minutes. To get it back, upload it again, or ask
+the test run's owner to upload it."; for any other answer
 that is not ok the title "This attachment could not be loaded" and the
 text "Nothing was saved. Try again; if it still fails, ask the test run's
-owner to.";
+owner for the file."; each of the two texts SHALL end in a whole sentence
+(no elided infinitive) and carry no parenthetical;
 the focus SHALL return to the element the refused action was pressed on;
 the viewer's own attachment modal SHALL be neither hidden nor closed by
 the notice; the standing and the missed copies SHALL NOT show for a
@@ -2685,15 +2747,18 @@ path and says what happened in Testorama's own words.
   viewer's own attachment modal opens and its preview's read is refused),
   closes the notice by its Close button, presses that modal's own download
   (refused again), closes the notice by its Close button a second time,
-  presses the modal's download a third time and presses Escape
+  presses the modal's download a third time, presses Escape, and presses
+  Escape again
 - **THEN** the notice shows above the vendored modal with the overlay
   carrying no inline style; after the first Close the vendored modal is
   still open with its own "Failed to load attachment" state and the focus
   on the expand button; after the second refusal and its Close the modal
-  is still open and the focus on that download button; after Escape the
-  notice and the vendored modal are both closed and the scroll lock is
-  released; no file is saved; with the refused show hiding or closing the
-  vendored modal red
+  is still open and the focus on that download button; after the first
+  Escape the notice alone is closed, the modal still open and the focus on
+  that download button; after the second Escape the vendored modal is
+  closed, the scroll lock is released and the result stays on the screen;
+  no file is saved; with the refused show hiding or closing the vendored
+  modal red, and with the first Escape reaching the modal red
 
 #### Scenario: The refusal's answer that is not the storage's not-found shows the failed copy
 - **WHEN** the mount's attachment path answers a status that is not ok and
@@ -2745,4 +2810,106 @@ path and says what happened in Testorama's own words.
   it; the nonce is on six inline scripts and the shell carries seven
   script tags; with the guard dropped, late, unnonce'd, its event's name
   drifted, or a copy edited, each red
+
+### Requirement: Keep forever in the report's actions menu
+The report's 3-dot menu SHALL offer the retention pin beside the Hide item,
+gated by the caller's principal: "Keep forever" on an unpinned run (one click,
+no dialog — granting the sweep's protection needs no confirmation) and "Stop
+keeping forever…" on a pinned run (an explicit confirmation dialog whose copy
+names the consequence: the retention ladder resumes at the next sweep). The
+menu item's label SHALL carry the state (the Hide item's own grammar — no
+checkbox, no pressed state), and the dialog SHALL be the primitive's (the
+hide family's shape: transient, a title question, a body sentence naming the
+resumed ladder and the re-pin escape, Cancel and the action button). Both
+verbs SHALL post the run's pin and unpin routes with a reason naming the
+surface, answer a toast on success (the pin naming the exemption, the unpin
+naming the resumed ladder), and refetch the run; an error renders through the
+house error path. The control SHALL render only for a principal whose own
+profile carries `testruns:write` on the run's project (admins and the
+auth=none anonymous-admin inherit; the server's 403 stays the final word on
+every click) — hidden, never disabled, for a reader without it. The pinned
+state SHALL show on the report's sub row as a pinned tag (the pin glyph and
+the word "pinned", a title sentence naming the exemption and the quota law)
+in the hidden tag's own form, ungated. The report's live consumer SHALL treat
+the run's pin and unpin events as a refresh of the run.
+
+#### Scenario: Pin is one click and the state shows
+- **WHEN** a principal with the run write scope opens an unpinned run's menu and picks Keep forever
+- **THEN** the POST fires with the reason, the toast names the exemption, the refetched run's sub row shows the pinned tag, and the menu item reads Stop keeping forever… on reopen; an item that ignores the run's pinned state, a hard-coded label, reds the cell
+
+#### Scenario: Unpin confirms and names the sweep
+- **WHEN** the same principal picks Stop keeping forever… on a pinned run
+- **THEN** the confirmation dialog opens with the title question and the body naming the resumed ladder, Cancel leaves the run pinned, and confirming posts the unpin, toasts the ladder's resumption and clears the tag; a one-click unpin with no dialog reds the cell
+
+#### Scenario: The permission's two states
+- **WHEN** the same report renders for a principal whose profile carries the run write scope on the project, and for one whose does not
+- **THEN** the menu offers the item to the first and not the second (hidden, never disabled), and the sub row's tag shows for both (the state is data, not an action); an ungated item reds the cell
+
+#### Scenario: An open view follows the pin events
+- **WHEN** another principal pins or unpins the run while its report is open
+- **THEN** the run's pin or unpin event on the stream refreshes the report, and the tag and the item's label follow without a manual reload; a consumer that ignores the events reds the cell
+
+### Requirement: A shell notice owns the keyboard while it is open
+
+No keydown SHALL reach the vendored viewer while a notice of the embedded
+report's shell is open, in any of its states (the standing, the missed, the
+refused and the failed copy) and until its exit has ended: none of the
+viewer's shortcuts acts behind the notice. The shell SHALL do this in one place for
+every state, by the notice's own open state and never by a list of keys. It
+SHALL prevent no key's default action, so the notice's keys are the
+platform's: Escape closes the notice; Tab and Shift+Tab move between its
+controls and never reach the page; Enter and Space press the focused button;
+the browser's own keys stay the browser's. Escape SHALL close the notice
+alone: a modal of the viewer's own beneath it stays, and hears the next
+Escape. When the notice has closed, the viewer's shortcuts SHALL act as
+before. THE SHIELD FOLLOWS THE ORACLE'S OWN RULE (parity's ruling): the
+vendored viewer switches its shortcuts off while its own attachment modal is
+open and cannot know the shell's dialog; it is part of the trace notice's
+recorded deviation, never one more.
+
+#### Scenario: No shortcut of the viewer acts behind the refused notice
+- **WHEN** the refused notice is open, over a result and over the tree, and
+  the reader presses the viewer's keys: the shortcuts panel's, the
+  search's, the layout's, the panes', the tabs', the next and the previous
+  result's, the tree's
+- **THEN** a keydown counter on the document stays at zero, and the route,
+  the tab, the layout, the tree's current row and the shortcuts panel do
+  not move; with the shield removed, kept to Escape, or put on the document
+  with a plain stop of the propagation, the panel opens and the tab
+  changes (each red)
+
+#### Scenario: The notice's own keys work on every surface
+- **WHEN** the refused notice is open, over a result and over the tree, and
+  the reader presses Escape, or Enter or Space on the focused Close, or
+  Tab and Shift+Tab
+- **THEN** each of the first three closes the notice and opens nothing, the
+  focus back on the element the refused action was pressed on while that
+  element is on the page, and Tab reaches no element of the page; with the
+  shield removed Enter over the tree opens a result and leaves the notice
+  open (red), and with the shield preventing the default no key closes the
+  notice (red)
+
+#### Scenario: The standing notice keeps the keyboard until its exit ends
+- **WHEN** the standing notice is closed by Escape and, before its exit has
+  ended, the reader presses Escape again, or another tab's key
+- **THEN** the reader is still on the same result and tab; Enter on "Download
+  trace" starts the one download; with the shield lifted when the close
+  begins, or kept to the refused state, the reader is thrown out of the
+  result or onto another tab (each red)
+
+#### Scenario: The viewer's shortcuts return with the close
+- **WHEN** the reader presses the shortcuts panel's key before any notice,
+  and again after a notice has closed
+- **THEN** the panel opens both times; with the shield never lifted the
+  second press opens nothing (red)
+
+#### Scenario: The shell carries one shield
+- **WHEN** the served shell's and the export's notice script is read, and
+  the vendored files are searched for key listeners
+- **THEN** the script carries exactly one keydown listener, on the window,
+  in the capture phase, reading the dialog's open state and stopping the
+  immediate propagation, and the vendored files register no `keyup` and no
+  `keypress` listener by `addEventListener`; with the listener dropped,
+  doubled or moved to the document red, and at a re-vendor that hears
+  another key event the search reds
 

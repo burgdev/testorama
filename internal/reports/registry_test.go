@@ -11,6 +11,8 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -292,9 +294,9 @@ func TestP10LiveReadFlagsOnceAndTheNextBuildMisses(t *testing.T) {
 	live := reports.NewSynthesizer(e.db, blobstore.NewReader(e.st, e.db))
 
 	// A read stopped before the end flags nothing (the bytes are intact).
-	rc, row, ok := live.AttachmentLive(e.ctx, testRun, a.Hash)
-	if !ok || row == nil {
-		t.Fatal("a present attachment must stream")
+	rc, row, err := live.AttachmentLive(e.ctx, testRun, a.Hash)
+	if err != nil || row == nil {
+		t.Fatalf("a present attachment must stream: %v", err)
 	}
 	if _, err := rc.Read(make([]byte, 4)); err != nil {
 		t.Fatal(err)
@@ -310,15 +312,15 @@ func TestP10LiveReadFlagsOnceAndTheNextBuildMisses(t *testing.T) {
 	if err := os.Remove(blobPath(e, a.Ref)); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, ok := live.AttachmentLive(e.ctx, testRun, a.Hash); ok {
-		t.Fatal("a removed attachment must not stream")
+	if _, _, err := live.AttachmentLive(e.ctx, testRun, a.Hash); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("a removed attachment answered %v, want storage.ErrNotFound whole", err)
 	}
 	if _, missingAt, ok := ledgerFlags(t, e, a.Hash); !ok || missingAt == 0 {
 		t.Fatalf("the not-found read did not flag the row (ok=%v missing_at=%d)", ok, missingAt)
 	}
 	execSQL(t, e, `UPDATE blobs SET missing_at = 5 WHERE org_id = ? AND hash = ?`, model.DefaultOrgID, a.Hash)
-	if _, _, ok := live.AttachmentLive(e.ctx, testRun, a.Hash); ok {
-		t.Fatal("a removed attachment must not stream (second read)")
+	if _, _, err := live.AttachmentLive(e.ctx, testRun, a.Hash); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("a removed attachment answered %v on the second read, want storage.ErrNotFound whole", err)
 	}
 	if _, missingAt, _ := ledgerFlags(t, e, a.Hash); missingAt != 5 {
 		t.Fatalf("the second miss wrote again (missing_at=%d, want the standing 5)", missingAt)
@@ -335,9 +337,9 @@ func TestP10LiveReadFlagsOnceAndTheNextBuildMisses(t *testing.T) {
 	if err := os.WriteFile(blobPath(e, a.Ref), []byte("TAMPERED"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	rc, _, ok = live.AttachmentLive(e.ctx, testRun, a.Hash)
-	if !ok {
-		t.Fatal("a tampered object still opens (the hash is checked at EOF)")
+	rc, _, err = live.AttachmentLive(e.ctx, testRun, a.Hash)
+	if err != nil {
+		t.Fatalf("a tampered object still opens (the hash is checked at EOF): %v", err)
 	}
 	if got, err := io.ReadAll(rc); err != nil || string(got) != "TAMPERED" {
 		_ = rc.Close()
@@ -369,10 +371,129 @@ func TestP10LiveReadFlagsOnceAndTheNextBuildMisses(t *testing.T) {
 	if err := os.WriteFile(blobPath(e, a.Ref), raw, 0o600); err != nil { //nolint:gosec // G703: the test's own storage root (the env's temp objects dir) joined with the attachment's sharded path (fix-lint-gosec, R-LG-4)
 		t.Fatal(err)
 	}
-	if _, _, ok := liveZ.AttachmentLive(e.ctx, testRun, a.Hash); ok {
-		t.Fatal("a frame the decoder rejects must not stream")
+	if _, _, err := liveZ.AttachmentLive(e.ctx, testRun, a.Hash); !errors.Is(err, storage.ErrCorrupt) {
+		t.Fatalf("a frame the decoder rejects answered %v, want storage.ErrCorrupt whole", err)
 	}
 	if _, missingAt, _ := ledgerFlags(t, e, a.Hash); missingAt == 0 {
 		t.Fatal("a frame the decoder rejected did not flag the row")
+	}
+}
+
+// fixedErrorStore answers Get with one fixed error (blobstore's
+// erroringStorage pattern): the shape a store's verdict, a cancelled caller
+// or an unknown pack format reaches the verifying reader in.
+type fixedErrorStore struct {
+	storage.Storage
+	err error
+}
+
+func (s *fixedErrorStore) Get(context.Context, string) (io.ReadCloser, error) { return nil, s.err }
+
+// TestAttachmentLiveAnswersTheStoreErrorsWhole (openspec
+// fix-attachment-read-failure-distinction, C6): the live read answers the
+// store's error WHOLE and its own typed not-found — never a fold. Through
+// the verifying reader: a verdict the store answers reaches the caller as
+// itself (errors.Is storage.ErrSlow; errors.As the *storage.SlowError with
+// its op and class) and flags nothing; the caller's context error and a
+// pack of an unknown format reach it whole too; a registered-but-absent
+// object answers storage.ErrNotFound (and the reader flags the row); a
+// frame the decoder rejects at the open answers storage.ErrCorrupt; a hash
+// the testrun carries no attachment of answers reports.ErrAttachmentNotFound,
+// as a synthesizer built without a store does. A row that exists is never
+// answered not-found for a failing store. Mutant: the `ok` fold restored in
+// AttachmentLive (every error a not-found) reds the store's answers.
+func TestAttachmentLiveAnswersTheStoreErrorsWhole(t *testing.T) {
+	t.Parallel()
+	e := newReportEnv(t)
+	testRun := e.seed("live-errors", "run-1", "main", false)
+	snap := e.build(testRun)
+	a, _ := oneAttachment(t, snap)
+	live := reports.NewSynthesizer(e.db, blobstore.NewReader(e.st, e.db))
+
+	// A present attachment: no error, the row.
+	rc, row, err := live.AttachmentLive(e.ctx, testRun, a.Hash)
+	if err != nil || row == nil || row.Hash != a.Hash {
+		t.Fatalf("a present attachment answered row=%v err=%v, want the row and no error", row, err)
+	}
+	_ = rc.Close()
+
+	// A row that exists is never not-found for a failing store: the S3's
+	// own shape of a read's slow verdict reaches the caller whole, and the
+	// reader flags nothing for it.
+	verdict := fmt.Errorf("storage: s3 get %q: %w", a.Ref, &storage.SlowError{Op: "get", Class: storage.ClassServer, Err: context.DeadlineExceeded})
+	slow := reports.NewSynthesizer(e.db, blobstore.NewReader(&fixedErrorStore{Storage: e.st, err: verdict}, e.db))
+	_, _, err = slow.AttachmentLive(e.ctx, testRun, a.Hash)
+	var se *storage.SlowError
+	if !errors.Is(err, storage.ErrSlow) || !errors.As(err, &se) || se.Op != "get" || se.Class != storage.ClassServer || !storage.IsVerdict(err) {
+		t.Fatalf("a verdict answered %v, want the SlowError whole (op get, class server)", err)
+	}
+	if errors.Is(err, reports.ErrAttachmentNotFound) || errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("a failing store answered not-found for a row that exists: %v", err)
+	}
+	if _, missingAt, ok := ledgerFlags(t, e, a.Hash); !ok || missingAt != 0 {
+		t.Fatalf("the verdict flagged the row (ok=%v missing_at=%d)", ok, missingAt)
+	}
+
+	// The caller's own context error: whole, the storage letter's NEVER
+	// RETRIED rule (never a verdict, never a miss).
+	cancelled := reports.NewSynthesizer(e.db, blobstore.NewReader(&fixedErrorStore{Storage: e.st, err: context.Canceled}, e.db))
+	if _, _, err = cancelled.AttachmentLive(e.ctx, testRun, a.Hash); !errors.Is(err, context.Canceled) || errors.Is(err, reports.ErrAttachmentNotFound) || storage.IsVerdict(err) {
+		t.Fatalf("a cancelled caller answered %v, want its context error whole", err)
+	}
+
+	// A pack of a format this build does not read: the sentinel whole, an
+	// error never a miss.
+	version := fmt.Errorf("storage: pack %s is TPK9, this build reads TPK%d: %w", a.Ref, storage.PackFormatVersion, storage.ErrPackVersion)
+	packVer := reports.NewSynthesizer(e.db, blobstore.NewReader(&fixedErrorStore{Storage: e.st, err: version}, e.db))
+	if _, _, err = packVer.AttachmentLive(e.ctx, testRun, a.Hash); !errors.Is(err, storage.ErrPackVersion) || errors.Is(err, storage.ErrNotFound) || errors.Is(err, reports.ErrAttachmentNotFound) {
+		t.Fatalf("an unknown pack format answered %v, want storage.ErrPackVersion whole", err)
+	}
+
+	// The object gone behind the ledger's back: the storage's not-found
+	// whole (the reader flags the row), never the synthesizer's own verdict.
+	if err := os.Remove(blobPath(e, a.Ref)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = live.AttachmentLive(e.ctx, testRun, a.Hash); !errors.Is(err, storage.ErrNotFound) || errors.Is(err, reports.ErrAttachmentNotFound) {
+		t.Fatalf("a removed object answered %v, want storage.ErrNotFound whole", err)
+	}
+	if _, missingAt, ok := ledgerFlags(t, e, a.Hash); !ok || missingAt == 0 {
+		t.Fatalf("the not-found read did not flag the row (ok=%v missing_at=%d)", ok, missingAt)
+	}
+
+	// A hash the testrun carries no attachment of: the typed not-found.
+	if _, _, err = live.AttachmentLive(e.ctx, testRun, "deadbeef"); !errors.Is(err, reports.ErrAttachmentNotFound) || errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("an unknown hash answered %v, want reports.ErrAttachmentNotFound", err)
+	}
+
+	// A synthesizer built without a store: the not-found verdict.
+	bare := reports.NewSynthesizer(e.db, nil)
+	if _, _, err = bare.AttachmentLive(e.ctx, testRun, a.Hash); !errors.Is(err, reports.ErrAttachmentNotFound) {
+		t.Fatalf("a synthesizer without a store answered %v, want reports.ErrAttachmentNotFound", err)
+	}
+
+	// A frame the decoder rejects at the open (the P10 staging): the
+	// storage's corrupt verdict whole, never a not-found.
+	cz, err := storage.NewCompressed(e.st, storage.DefaultCompression())
+	if err != nil {
+		t.Fatal(err)
+	}
+	liveZ := reports.NewSynthesizer(e.db, blobstore.NewReader(cz, e.db))
+	if _, err := blobledger.Landed(context.Background(), e.db.Write, e.db.Rebind, model.DefaultOrgID, a.Hash, 0, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cz.Put(e.ctx, a.Ref, bytes.NewReader([]byte("a framed object that will be corrupted"))); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(blobPath(e, a.Ref))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw[9] |= 1 << 3                                                     // the frame header's reserved bit: the decoder rejects it at the open
+	if err := os.WriteFile(blobPath(e, a.Ref), raw, 0o600); err != nil { //nolint:gosec // G703: the test's own storage root (the env's temp objects dir) joined with the attachment's sharded path (fix-lint-gosec, R-LG-4)
+		t.Fatal(err)
+	}
+	if _, _, err = liveZ.AttachmentLive(e.ctx, testRun, a.Hash); !errors.Is(err, storage.ErrCorrupt) || errors.Is(err, storage.ErrNotFound) || errors.Is(err, reports.ErrAttachmentNotFound) {
+		t.Fatalf("a frame the decoder rejects answered %v, want storage.ErrCorrupt whole", err)
 	}
 }

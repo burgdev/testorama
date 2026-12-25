@@ -794,7 +794,7 @@ const traceNoticeStyle = `  <style>
 const traceNoticeDialog = `    <dialog class="tor-trace-notice" id="tor-trace-notice" role="alertdialog" aria-modal="true" aria-labelledby="tor-trace-notice-title" aria-describedby="tor-trace-notice-text tor-trace-notice-cmd" data-testid="tor-trace-notice">
       <h2 class="tor-trace-notice-title" id="tor-trace-notice-title"><span data-notice-copy="title">This trace stays on the instance</span><span data-notice-copy="missed-title">This trace is no longer on the instance</span><span data-notice-copy="refused-title">This attachment is not available right now</span><span data-notice-copy="failed-title">This attachment could not be loaded</span></h2>
       <div class="tor-trace-notice-body">
-        <p class="tor-trace-notice-text" id="tor-trace-notice-text"><span data-notice-copy="text">Testorama keeps attachments on this instance and does not open the hosted Playwright trace viewer. To view the trace, download the file, then open it with Playwright's trace viewer:</span><span data-notice-copy="missed-text">The attachment was pruned from this instance by retention, so there is no file to download or open.</span><span data-notice-copy="refused-text">The instance's storage did not give this attachment's file: it was removed, or the storage did not answer. Nothing was saved. Reload the page and try again; if the file was removed, the report shows it as not found after a reload (the browser keeps a finished test run's data for five minutes). To get it back, upload it again, or ask the test run's owner to.</span><span data-notice-copy="failed-text">Nothing was saved. Try again; if it still fails, ask the test run's owner to.</span></p>
+        <p class="tor-trace-notice-text" id="tor-trace-notice-text"><span data-notice-copy="text">Testorama keeps attachments on this instance and does not open the hosted Playwright trace viewer. To view the trace, download the file, then open it with Playwright's trace viewer:</span><span data-notice-copy="missed-text">The attachment was pruned from this instance by retention, so there is no file to download or open.</span><span data-notice-copy="refused-text">The instance's storage did not give this attachment's file: it was removed, or the storage did not answer. Nothing was saved. Reload the page and try again. If the file was removed, the report then shows it as not found; for a finished test run this can take up to five minutes. To get it back, upload it again, or ask the test run's owner to upload it.</span><span data-notice-copy="failed-text">Nothing was saved. Try again; if it still fails, ask the test run's owner for the file.</span></p>
         <code class="tor-trace-notice-cmd" id="tor-trace-notice-cmd">npx playwright show-trace &lt;file&gt;</code>
       </div>
       <div class="tor-trace-notice-actions">
@@ -816,7 +816,10 @@ const traceNoticeDialog = `    <dialog class="tor-trace-notice" id="tor-trace-no
 // through the standing machinery: the same dialog, its trigger memo, its closes and
 // its focus return, and no vendored overlay hidden or clicked (there is no blocked
 // dialog under a refusal; the viewer's own attachment modal stays as the viewer
-// left it). THE HOOKS are the
+// left it). THE KEYBOARD IS THE NOTICE'S WHILE IT IS OPEN (openspec
+// fix-notice-state-keyboard-shield): one capture-phase keydown listener on the
+// window stops every key before the viewer's document listeners, in all four
+// copies and through the fade (TestShellNoticeKeyboardShield). THE HOOKS are the
 // package's own test ids (attachment-modal, pw-trace-popup-blocked,
 // attachment-download-button, test-result-attachment), never its CSS-module class
 // names, whose suffixes are content hashes that churn between builds; P19 pins all
@@ -912,9 +915,7 @@ const traceNoticeBody = `    (() => {
       // own attachment modal, when the refusal rose inside it, stays as the viewer
       // left it. A refusal that arrives while the notice is open or closing shows
       // nothing again (the page is inert under a modal dialog; the reader has the
-      // message). THE ESCAPE KEY is the notice's own while this state is open
-      // (keepsEscape, below: the viewer's Escape shortcut would else leave the
-      // result under the notice).
+      // message).
       const showRefused = (detail) => {
         if (dialog.open || closing) return;
         const failed = !(detail && detail.unavailable === true);
@@ -928,7 +929,6 @@ const traceNoticeBody = `    (() => {
         rowDownload = null;
         downloadButton.hidden = true;
         downloadRequested = false;
-        keepsEscape = true;
         dialog.showModal();
       };
       document.addEventListener('tor:attachment-refused', (event) => showRefused(event.detail));
@@ -937,23 +937,22 @@ const traceNoticeBody = `    (() => {
         if (dialog.open) dialog.close();
       };
 
-      // THE NOTICE KEEPS ESCAPE TO ITSELF in the refused state, and only when the
-      // viewer has no dialog of its own mounted (a reading fix-embedded-report-
-      // download-window's design did not carry): the vendored hotkeys listen on the
-      // document in the CAPTURE phase, and their Escape leaves the result whenever
-      // none of the viewer's own dialogs is shown — the standing notice rides with
-      // the blocked dialog mounted and is shielded by it, and the viewer's own
-      // attachment modal shields the result and closes itself by its own key
-      // listener; the refused state has no vendored dialog, and an Escape on it
-      // would close the notice AND throw the reader out of the result (measured:
-      // the route back to the results, the rows gone, the focus on the body). While
-      // the refused state is open the notice keeps the key: a capture-phase listener
-      // on the window (before the document's) stops the keydown's propagation — the
-      // platform's own close request (the cancel event) is the key's default action
-      // and still runs, so the close and the focus return are the standing ones.
-      let keepsEscape = false;
+      // THE KEYBOARD IS THE NOTICE'S WHILE IT IS OPEN, its fade included
+      // (openspec fix-notice-state-keyboard-shield): no keydown reaches the viewer.
+      // A modal dialog makes the page inert for the pointer and the focus, not for
+      // the vendored hotkeys, which listen on the document in the CAPTURE phase and
+      // would act behind the notice. So the one listener sits on the window, before
+      // every document listener whatever the order of registration, and stops the
+      // IMMEDIATE propagation (a plain stop on the document would not hold its
+      // neighbours there). It reads no key and prevents no default: Escape (the
+      // cancel event below), Tab, Enter and Space are the platform's default
+      // actions, and the browser's own keys stay the browser's. It reads the
+      // dialog's own open state, never a flag per copy. It is the oracle's own
+      // rule: the viewer switches its shortcuts off while its own attachment modal
+      // is open and cannot know this dialog. Over that modal, Escape therefore
+      // closes the notice alone, and the next Escape is the modal's.
       window.addEventListener('keydown', (event) => {
-        if (keepsEscape && event.key === 'Escape' && !document.querySelector(overlaySelector)) event.stopPropagation();
+        if (dialog.open) event.stopImmediatePropagation();
       }, true);
 
       const requestClose = () => {
@@ -969,7 +968,6 @@ const traceNoticeBody = `    (() => {
       dialog.addEventListener('close', () => {
         dialog.classList.remove('is-closing');
         closing = false;
-        keepsEscape = false;
         if (hiddenOverlay) {
           if (hiddenOverlay.isConnected) hiddenOverlay.style.display = '';
           hiddenOverlay = null;

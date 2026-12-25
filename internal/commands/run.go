@@ -435,7 +435,7 @@ waitLoop:
 	if err := a.drainAll(finCtx); err != nil {
 		return err
 	}
-	if !*live {
+	if !*live && !a.gaveUpSlow {
 		// --live=false: nothing watched during the run — one settled batch
 		// of the whole dir now (scan/settle/scan, then drainAll again).
 		a.scan()
@@ -461,7 +461,14 @@ waitLoop:
 		captureRunFailure(finCtx, cl, proj, a.pg, exitCode, signaled, sigNum, outTail, errTail)
 	}
 	if err := a.finishWith(finCtx, exec, hint); err != nil {
-		return fmt.Errorf("testo run: finish: %w", err)
+		// A drain that gave up on a slow storage already said what stays
+		// unsent; a batch of it left in the journal is a warning, not this
+		// command's exit: the wrapped command's code stands.
+		var queued queuedOfflineError
+		if !a.gaveUpSlow || !errors.As(err, &queued) {
+			return fmt.Errorf("testo run: finish: %w", err)
+		}
+		pg.event("warn", "message", queued.Error())
 	}
 	pg.event("exit", "exitCode", exitCode, "signaled", signaled, "signal", sigNum,
 		"durationMs", duration.Milliseconds())

@@ -14,6 +14,10 @@
 #   journey-hide#1    a dedicated hide/unhide target — hiding a demo-
 #                     seed run would change what every OTHER journey
 #                     sees (shared server, serial journeys, honest state)
+#   journey-pin#1     a dedicated pin/unpin target — the retention pin
+#                     journey's own target, the hide target's law: the
+#                     journey unpins in teardown, so the ladder's
+#                     exemption never leaks into another journey's rows
 #   journey-v3#1      the report-v3 detail-anatomy evidence: a FAILED
 #                     result with a 40-line trace (the item-3 clip),
 #                     labels+tag, parameters and links (the item-1
@@ -336,6 +340,26 @@ EOF
   post_results "$id" "$tmp/results.json"
   finish_run "$id"
   say "journey-hide#1 seeded ($id): dedicated hide/unhide target"
+  rm -rf "$tmp"
+fi
+
+# ── journey-pin#1: the dedicated pin/unpin target (add-pin-to-cli-and-ui,
+# the hide target's own shape: a finished run, one passing and one failing
+# result) — pinning a demo-seed run would exempt it from the sweep for
+# every OTHER journey (shared server, honest state); the journey's setup
+# and teardown keep it unpinned through the public API. ─────────────────
+if id=$(create_testrun "journey-pin#1" "Journey pin target"); then
+  tmp=$(mktemp -d "$SEED_TMP/fixture.XXXXXX")
+  cat > "$tmp/results.json" <<EOF
+[{"uuid":"journey-pin-one-$NOW","name":"pin/one","status":"passed",
+  "stage":"finished","start":$NOW,"stop":$((NOW + 400))},
+ {"uuid":"journey-pin-two-$NOW","name":"pin/two","status":"failed",
+  "stage":"finished","start":$((NOW + 1200)),"stop":$((NOW + 1900)),
+  "statusDetails":{"message":"journey pin target failure (expected)"}}]
+EOF
+  post_results "$id" "$tmp/results.json"
+  finish_run "$id"
+  say "journey-pin#1 seeded ($id): dedicated pin/unpin target"
   rm -rf "$tmp"
 fi
 

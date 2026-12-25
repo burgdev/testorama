@@ -41,6 +41,7 @@ type (
 	Counts      = apiclient.Counts
 	TestRunView = apiclient.TestRunView
 	BatchResult = apiclient.BatchResult
+	PinOutcome  = apiclient.PinOutcome
 )
 
 // NewClient is the exported factory (see newClient).

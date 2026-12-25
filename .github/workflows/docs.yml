@@ -1,7 +1,10 @@
 # Docs deploy (openspec: add-docs-deploy) — the docs site tracks `main`,
 # as the edge images do: a push to `main` deploys the docs built from that
-# commit. No path filter: the docs embed the CLI help and the API spec
-# generated from the code, so any commit can move them.
+# commit. No path filter but the ledger (openspec
+# fix-micro-2026-12-24-ledger-push-battery: a push that changes only
+# openspec/FOLLOWUPS.md starts no deploy, since the ledger feeds no
+# generated page): the docs embed the CLI help and the API spec
+# generated from the code, so any other commit can move them.
 # `workflow_dispatch` re-deploys the ref it is given.
 #
 # The build is release.yml's docs chain, not a copy of it: ONE recipe,
@@ -21,6 +24,17 @@ on:
   push:
     branches:
       - main
+    # The ledger-only push (openspec
+    # fix-micro-2026-12-24-ledger-push-battery): the master's ledger
+    # rides most beats, often alone, and a push that changes only
+    # openspec/FOLLOWUPS.md starts none of the five main-tracking
+    # workflows (ci, docs, security, dogfood, docker) — GitHub skips a
+    # workflow only when EVERY changed file of the push matches the
+    # ignore list, so a landing pushed together with its ledger runs
+    # everything, as the landing law has it. The workflow_dispatch
+    # trigger is untouched.
+    paths-ignore:
+      - 'openspec/FOLLOWUPS.md'
   workflow_dispatch:
 
 # One deploy at a time, and a deploy in flight is never cancelled: a new
@@ -112,7 +126,7 @@ jobs:
       # its upload, so a page that pans never deploys (the site keeps its
       # previous deployment). Playwright is read from web/node_modules
       # (the check installs nothing): the web install and chromium are the
-      # journey lane's own lines (ci.yaml's release-e2e job).
+      # journey lane's own lines (ci.yaml's `journeys` job).
       - name: Install web deps (the docs checks' Playwright)
         run: just web install
       - name: Install chromium (the docs checks' engine)

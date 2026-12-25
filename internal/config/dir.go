@@ -845,13 +845,22 @@ func readProjectsFileBounded(path string) ([]byte, bool, error) {
 	return raw, true, nil
 }
 
-// The refusal wordings (design §2's table, verbatim where pinned).
+// The refusal wordings (design §2's table, verbatim where pinned; the
+// half-pair tail is fix-micro-2026-12-24-owner-defaults' ruling, the
+// master's default recorded in the ledger — the owner reverses by word).
 const (
 	declaredIDGrammar = "id must be lowercase letters, digits and dashes (1-128) with a letter or a digit, and no dash at either end"
 	declaredNoYAML    = "anchors, aliases and merge keys are not allowed in projects.yaml"
 	declaredTooLarge  = "projects.yaml is larger than 1 MiB"
 	declaredRepoShape = `repo must be a mapping whose "url" and "provider" are single values`
-	declaredSpaceLaw  = `space must be a space's slug, its spc_ id or "general"`
+	// declaredRepoHalfPair is R1's answer in the file's own mouth (the
+	// fix-micro-2026-12-24-owner-defaults ruling): the two keys named,
+	// the truth that the file never removes a link — the removal's road
+	// is the project's Links settings or the API. The API route keeps
+	// the law's one wording for the route (repo.ParseRepoAddress's R1):
+	// one law, one wording per mouth.
+	declaredRepoHalfPair = "set `url` and `provider` together; the file never removes a link (to remove one: the project's Links settings or the API)"
+	declaredSpaceLaw     = `space must be a space's slug, its spc_ id or "general"`
 )
 
 // yamlSyntaxLine extracts the decoder's own line from a yaml.v3 parse
@@ -1127,10 +1136,13 @@ func decodeDeclaredEntry(en *yaml.Node, ordinal int, firstIDLine, firstNameLine 
 //	L10b  an unknown key, or a key written twice — that key's line, the
 //	      dir's strict words;
 //	L10c  the pair the law refuses — `repo: ` + the law's message and
-//	      guidance verbatim; the line is the `repo` key's for R1 (the
-//	      half pair: one key absent, null or empty — a null reads as
-//	      absent, so the half-pair law answers), the `url` key's for R2
-//	      to R11 and the `provider` key's for R12 and R13.
+//	      guidance verbatim, at the `url` key's line for R2 to R11 and
+//	      the `provider` key's for R12 and R13. R1, the half pair (one
+//	      key absent, null or empty — a null reads as absent, so the
+//	      half-pair law answers), is the exception: the FILE's own tail
+//	      at the `repo` key's line (fix-micro-2026-12-24-owner-defaults:
+//	      the two keys named, the file never removes a link; the API
+//	      route keeps the law's route wording).
 func decodeDeclaredRepo(k, v *yaml.Node, ordinal int, id string) (*repo.RepoRef, error) {
 	if isDeclaredNull(v) {
 		// `repo:` with an empty value, null, ~, Null, NULL: no value.
@@ -1173,9 +1185,9 @@ func decodeDeclaredRepo(k, v *yaml.Node, ordinal int, id string) (*repo.RepoRef,
 	url = strings.TrimSpace(url)
 	if url == "" || provider == "" {
 		// R1 — the half pair, or both empty, or the empty mapping: the
-		// parser's own words, at the `repo` key's line.
-		_, refusal := repo.ParseRepoAddress(url, provider)
-		return nil, declaredEntryErr(k.Line, ordinal, id, "repo: "+refusal.Error())
+		// file's own tail, at the `repo` key's line (the file never
+		// removes a link; the API route keeps the law's route wording).
+		return nil, declaredEntryErr(k.Line, ordinal, id, "repo: "+declaredRepoHalfPair)
 	}
 	ref, refusal := repo.ParseRepoAddress(url, provider)
 	if refusal == nil {

@@ -2537,6 +2537,14 @@ func (s *Snapshot) envGroup(id string) (json.RawMessage, error) {
 	})
 }
 
+// ErrAttachmentNotFound is the live read's own typed verdict: the testrun
+// carries no attachment of that hash (no row, or a synthesizer built
+// without a store). The store's own errors are never folded into it: the
+// live read answers them whole (AttachmentLive), and the route tells the
+// kinds apart by the typed errors, never by a message (openspec
+// fix-attachment-read-failure-distinction).
+var ErrAttachmentNotFound = fmt.Errorf("reports: no attachment of this hash in the testrun")
+
 // Attachment streams one attachment's bytes from storage (decompress-on-get
 // is the storage layer's contract). id is the blob hash the detail files
 // reference; the matched row (file name + user-declared mime) rides along
@@ -2548,18 +2556,36 @@ func (s *Snapshot) envGroup(id string) (json.RawMessage, error) {
 // blobs may link to an already-counted result in a later batch (out-of-
 // order tolerance, spec 02/05) without moving the testRun counters, and a
 // memoized snapshot can carry stale Missing flags. The URL either streams
-// real bytes or honestly 404s based on the world as it is now.
-func (s *Synthesizer) AttachmentLive(ctx context.Context, testRun, hash string) (rc io.ReadCloser, row *AttachmentRow, ok bool) {
+// real bytes or answers by the CAUSE of the failure.
+//
+// THE ERRORS ARE TYPED, never folded (openspec
+// fix-attachment-read-failure-distinction): a testrun that carries no
+// attachment of the hash answers ErrAttachmentNotFound; a store error is
+// answered WHOLE, wrapped with %w, so the route reads the store's own
+// verdict through it — errors.Is sees storage.ErrNotFound,
+// storage.ErrCorrupt, storage.ErrPackVersion and the caller's context
+// error, errors.As sees the *storage.SlowError (the busy and slow kinds:
+// storage.IsVerdict). The route's table: the placeholder 404 for
+// ErrAttachmentNotFound, storage.ErrNotFound and storage.ErrCorrupt (the
+// reader's flags untouched); a request whose context ended writes nothing;
+// everything else goes to the one error writer (the storage's slow verdict
+// is its 503 storage-slow with Retry-After, any other error its opaque
+// 500). A synthesizer built without a store (the tests') answers the
+// not-found verdict.
+func (s *Synthesizer) AttachmentLive(ctx context.Context, testRun, hash string) (rc io.ReadCloser, row *AttachmentRow, err error) {
 	if s.blobs == nil {
-		return nil, nil, false
+		return nil, nil, fmt.Errorf("%w: hash %s, testRun %s (no store)", ErrAttachmentNotFound, hash, testRun)
 	}
 	a, found := (&store{db: s.db}).attachmentByHash(ctx, testRun, hash)
 	if !found {
-		return nil, nil, false
+		return nil, nil, fmt.Errorf("%w: hash %s, testRun %s", ErrAttachmentNotFound, hash, testRun)
 	}
 	r, err := s.blobs.Get(ctx, a.Ref)
 	if err != nil {
-		return nil, nil, false // genuinely pruned/absent
+		// The store's own error whole: a pruned object (ErrNotFound), a
+		// frame the decoder rejected (ErrCorrupt), a storage that did not
+		// answer (its SlowError), a caller that left (its context error).
+		return nil, nil, fmt.Errorf("reports: attachment %s of testRun %s: %w", hash, testRun, err)
 	}
-	return r, &a, true
+	return r, &a, nil
 }

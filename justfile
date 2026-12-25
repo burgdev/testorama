@@ -1366,6 +1366,9 @@ _docs-screenshots-ensure:
 # mobile-check --all`, `--pages /,/guides/`, `--widths`, `--base <url>`
 # (an already-served site: nothing is started), `--json <file>`,
 # `--shots <dir> --themes light,dark` (the evidence pair), `--quiet`.
+# With `--shots`, a code block that scrolls sideways is also clipped across
+# its whole scrolled width (one clip per visible width, the last at the
+# end), each listed with its sha256 in the `--json` manifest.
 # Playwright is READ from web/node_modules (the docs-screenshots pattern);
 # the check installs nothing.
 [group('docs')]
@@ -1505,10 +1508,12 @@ _ci-merge-cover DIR EXPECT="":
     pct=$(go tool cover -func="$TMPDIR/cover-total.out" | tail -1 | awk '{print $3}')
     echo "test(T2): merged ${#files[@]} profile(s) — coverage: $pct total — profile: $TMPDIR/cover-total.out"
 
-# Tier-3 non-Go-race tail (web build + e2e + journeys + dogfood + web
-# gates + docs) run by ci.yaml's release-e2e job alongside the sharded
-# Go race matrix on pushes to main. `_web-build` runs before `journey`
-# so `_journey-serve`'s scratch binary embeds the built SPA.
+# The Tier-3 non-Go-race tail in ONE serial sequence (web build + e2e +
+# journeys + dogfood + web gates + docs), for a box of your own. CI runs
+# the same content as parallel jobs on pushes to main (ci.yaml:
+# `journeys`, `e2e-dogfood`, `web`, `ci-checks`; openspec
+# fix-ci-split-release-tail). `_web-build` runs before `journey` so
+# `_journey-serve`'s scratch binary embeds the built SPA.
 [group('release')]
 _ci-release-tail:
     #!/usr/bin/env bash
@@ -2323,8 +2328,14 @@ _journey-serve:
 # seeded scratch server, zero-failed-fetches asserted on every page.
 # Playwright deps live in web/package.json (@playwright/test);
 # browsers: `cd web && pnpm exec playwright install chromium` once.
+# ARGS pass to playwright after the gate's own file filter: ci.yaml's
+# `journeys` matrix runs `just journey --shard=N/4`, one scratch server
+# and seed per shard (openspec fix-ci-split-release-tail). A file name
+# passed here does NOT narrow the run (playwright ORs positional
+# filters, so the gate's own filter still takes every file): narrow
+# with --grep.
 [group('verify')]
-journey: _web-guard-modules _journey-serve
+journey *args: _web-guard-modules _journey-serve
     #!/usr/bin/env bash
     set -euo pipefail
     cd web && pnpm install --frozen-lockfile
@@ -2333,7 +2344,7 @@ journey: _web-guard-modules _journey-serve
     # product red. It runs alone, by hand on a quiet box: `just scale`.
     # (The filter is a negative lookahead on the file's path: Playwright's
     # positional filters are regular expressions.)
-    TOR_JOURNEY_BASE={{ journey_base }} pnpm exec playwright test -c tests/journey/playwright.config.ts '^(?!.*scale\.e2e\.ts)'
+    TOR_JOURNEY_BASE={{ journey_base }} pnpm exec playwright test -c tests/journey/playwright.config.ts '^(?!.*scale\.e2e\.ts)' {{ args }}
 
 # Stop the journey server (keeps .journey/ data — `just journey-clean`
 # wipes it; a fresh seed happens on the next `just journey`).
@@ -2383,8 +2394,8 @@ journey-clean: _journey-stop
 # phases — serve, run, stop — in ONE take of the compile slot (A11), stops
 # both servers by their recorded pids on every exit path (the trap), and
 # keeps playwright's exit code: a cell that fails, or skips (the world is
-# the recipe's own), fails the recipe. ci.yaml's tier-3 tail runs it on
-# every push to main, after the seeded journey gate.
+# the recipe's own), fails the recipe. ci.yaml's `e2e-dogfood` job runs
+# it on every push to main.
 #
 # NO INSTALL, NO WEB BUILD: the recipe runs on the node_modules it finds
 # (the shared-install law; a clone with a symlinked web/node_modules may

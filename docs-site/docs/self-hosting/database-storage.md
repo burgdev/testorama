@@ -85,6 +85,10 @@ content hash. The database indexes every member (pack, hash, offset,
 length): it is rebuilt from the packs themselves, which carry each
 member's name, version and hash, so storage stays the source of truth.
 
+A run's storage delete keeps a pack that a live attachment or
+run-artifact row still names a member of, and the response's
+`retained` count tells how many packs were kept.
+
 Set `limits.pack_ceiling_kb` to `0` to turn packing off (new batches
 store every file as its own object again; earlier packs stay readable).
 The ceiling is live: the manager's effective value reaches the ingest
@@ -127,10 +131,10 @@ server bounds and waits instead:
   `[ingest] batch_timeout` (`TESTORAMA_INGEST_BATCH_TIMEOUT`, default
   `10m`, minimum `1s`, validated under the heartbeat timeout): the CLI's
   own timeout cancels nothing it accepted, and the re-send converges
-  (every file answers `noop`). A server shutdown cancels the batch and
-  answers a client still connected `503 shutting-down` with
-  `Retry-After` — a Warn line, never an internal error; the re-send
-  converges the same way.
+  (every file answers `noop`). A server shutdown gives the batch ten
+  seconds to finish; one still running then is cancelled, a client still
+  connected is answered `503 shutting-down` with `Retry-After` — a Warn
+  line, never an internal error — and the re-send converges the same way.
 
 The series to watch (all behind the series cap):
 `testorama_storage_s3_requests_total{method, outcome}` (a rising
@@ -157,11 +161,14 @@ $ docker start testorama
 
 A stop is clean and bounded — the HTTP listener shuts down first (10 s
 at most), then the telemetry flush (2 s at most, when OpenTelemetry
-is on), then the server's planes (the tus upload pool, the plugin host
-and the analytics loop) close against the still-open database (15 s at
-most, each bound logged when crossed), and only then the database
-itself — so give `docker stop` the worst case (`-t 30` for the 27 s
-it can take), not its 10 s default.
+is on), then the server: the batches it accepted get a grace of 10 s to
+finish, and its planes (the tus upload pool, the accepted batches still
+running, the plugin host and the analytics loop) close against the
+still-open database (35 s at most with the grace, each bound logged when
+crossed), and only then the database itself — so give `docker stop` the
+worst case (`-t 50` for the 47 s it can take), not its 10 s default. A
+supervisor that kills sooner cuts a batch in flight off as a crash would:
+nothing of it is indexed, and the re-send converges.
 
 Restore is the mirror image: empty volume (chowned to 65532), untar
 the archive into `/data`, start the container. Storage being the
@@ -226,8 +233,11 @@ grace — such a cache would serve readers without the requests entering
 the server, and the stamps would go cold while the data stays hot to
 its readers.
 
-- **Pin a run** to exempt it from the sweep and quota tiers:
-  `POST /api/v1/projects/{p}/testruns/{id}/pin`. Pins protect against
+- **Pin a run** to exempt it from the sweep and quota tiers: through
+  the API at `POST /api/v1/projects/{p}/testruns/{id}/pin`, from the
+  CLI with `testorama test runs pin <run>` (`unpin` restores the
+  ladder), or by opening the run's report and picking **Keep forever**
+  in the ⋮ menu. Pins protect against
   time, not against a human's delete; pinned bytes still count toward
   quota (both actions audited).
 - **The sweep guards itself**: `testo admin job run gc --dry-run`

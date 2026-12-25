@@ -99,6 +99,18 @@ is `--batch-wait` (default 2 s, the oldest pending file's max age) and
 `--debounce` (default 500 ms), not the ceiling. See
 [Slow storage](../self-hosting/database-storage.md#slow-storage).
 
+The last flush, the one that empties the queues (`testo run`'s after the
+wrapped command, the watcher's at shutdown, and `testo watch --once`),
+posts nothing while such a wait stands, the offline journal's batches
+included: it waits first, for at most 90 s (`--once` counts its waits
+alone, not the time it spends uploading). A wait that would outlast that
+ends the flush with one line, `testorama run: the storage is still slow;
+12 files were not sent` (`testorama watch:` for a watch), and the files
+stay in the results directory. `testo run` then finishes the test run and
+exits with the command's code; the watcher's shutdown finishes as usual;
+`testo watch --once` exits non-zero **without** finishing the test run, so
+running it again sends the rest.
+
 ## Upload progress on a terminal
 
 `watch` and `upload` render a progress bar when they talk to a
