@@ -61,8 +61,10 @@ a clone running an installing gate carries a real, private install
 by hand, SHALL accept a `web/node_modules` symlink that leads to a
 directory and then run on it with no install at all; a symlink that
 leads to no directory they refuse with exit 2 before the scratch server
-starts; a real or absent `web/node_modules` they install as before
-(`fix-micro-2026-12-25`).
+starts; a real or absent `web/node_modules` they install as before.
+Their `pnpm exec` SHALL turn pnpm's own dependency check off
+(`--config.verify-deps-before-run=false`): that check can run an install
+through the link (`fix-micro-2026-12-25`).
 `journey-viewer-cookie` runs no install and builds no SPA: it runs on
 the `node_modules` it finds and refuses (exit 2) when
 `web/distembed_gen.go` is absent, the SPA being `_web-build`'s.
@@ -214,7 +216,8 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   `just journey` or `just visual` runs
 - **THEN** the recipe starts its scratch server and runs Playwright on
   the linked install, `pnpm install` is never invoked and the linked
-  directory's `.modules.yaml` is unchanged; with the install left
+  directory's `.modules.yaml` is unchanged, also where pnpm's
+  `verifyDepsBeforeRun` is set to `install`; with the install left
   unconditional the run installs through the link, and with the refusal
   kept the recipe exits 2 (each red)
 

@@ -25,9 +25,10 @@ A stop SHALL stay bounded: the HTTP `Shutdown`'s own budget, the
 telemetry flush's bound (2 s, when OTel is on) and `Close`'s 37 s
 worst case, each bound logged when crossed; a healthy stop adds
 milliseconds.
-The database and storage page's stop commands (its backup example and
-its stop-bound sentence) SHALL give `docker stop` more than that worst
-case of 49 s with room to spare: `-t 60`.
+The handbook's stop commands (the database and storage page's backup
+example and stop-bound sentence, and the upgrade page's basic upgrade)
+SHALL give `docker stop` more than that worst case of 49 s with room to
+spare: `-t 60`.
 
 #### Scenario: The telemetry flush cannot hold the stop
 - **WHEN** the full server runs with OTel on and its collector
@@ -63,10 +64,10 @@ case of 49 s with room to spare: `-t 60`.
   before the close reds it
 
 #### Scenario: The handbook's stop timeout
-- **WHEN** a reader copies the backup example's stop command, or reads
-  the stop-bound sentence, on the database and storage page
-- **THEN** both read `docker stop -t 60`, eleven seconds above the 49 s a
-  stop can take
+- **WHEN** a reader copies the backup example's stop command, reads the
+  stop-bound sentence, or copies the upgrade page's stop command
+- **THEN** each reads `docker stop -t 60`, eleven seconds above the 49 s
+  a stop can take
 
 #### Scenario: The offline listener settles its server
 - **WHEN** the offline listener's `Close` runs

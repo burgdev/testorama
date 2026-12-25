@@ -42,7 +42,8 @@ moves).
 4. `journey` and `visual` accept a symlinked modules directory and then
    SKIP the install. See "The ruling to check".
 5. `-t 60` in the backup example and in the stop-bound sentence of
-   `docs-site/docs/self-hosting/database-storage.md`.
+   `docs-site/docs/self-hosting/database-storage.md`, and in the upgrade
+   page's stop command (`docs-site/docs/self-hosting/upgrade.md`).
 
 ## The ruling to check (item 4)
 
@@ -56,6 +57,11 @@ installing recipes keep their refusal unchanged.
 A linked install is run as it is: a lockfile moved on the branch is not
 installed, and the run uses what the link holds.
 
+Not calling `pnpm install` is not enough by itself: pnpm's
+`verifyDepsBeforeRun` makes `pnpm exec` install, and the current pnpm
+documentation names `install` as its default (the pinned 10.28.2 leaves
+it unset). Both `exec` lines therefore turn the check off.
+
 ## Spec deltas
 
 - `ci-release`: "Three-tier verify ladder" modified (item 4); added "The
@@ -67,12 +73,6 @@ installed, and the run uses what the link holds.
 
 ## Returned, not absorbed
 
-- `docs-site/docs/self-hosting/upgrade.md`'s `docker stop testorama &&
-  docker rm testorama` gives no `-t` either; the brief named the backup
-  example.
-- `gofmt` rewrote `''` (SQL's empty string) in the two files' doc comments
-  to `”`. Kept byte for byte; rewording the comments is a later comment
-  item.
 - `scripts/check-org-scope.sh`, `scripts/verify-release.sh` and
   `scripts/ci/helm-chart.sh` also pipe `printf` into `grep -q` (item 1's
   race class; their inputs are small).

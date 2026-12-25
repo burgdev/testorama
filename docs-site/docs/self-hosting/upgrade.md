@@ -8,7 +8,7 @@ automatically on boot (forward-only, guarded).
 
 ```console
 $ docker pull ghcr.io/burgdev/testorama:v0.1.0-alpha.5   # the tag you move to (illustrated: from v0.1.0-alpha.4); or build your own: docker build -t testorama:v0.1.0-alpha.5 .
-$ docker stop testorama && docker rm testorama
+$ docker stop -t 60 testorama && docker rm testorama
 $ docker run -d --name testorama … ghcr.io/burgdev/testorama:v0.1.0-alpha.5 serve   # same flags as before
 ```
 

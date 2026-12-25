@@ -2363,7 +2363,7 @@ journey *args: _web-check-linked-modules _journey-serve
     # product red. It runs alone, by hand on a quiet box: `just scale`.
     # (The filter is a negative lookahead on the file's path: Playwright's
     # positional filters are regular expressions.)
-    TOR_JOURNEY_BASE={{ journey_base }} pnpm exec playwright test -c tests/journey/playwright.config.ts '^(?!.*scale\.e2e\.ts)' {{ args }}
+    TOR_JOURNEY_BASE={{ journey_base }} pnpm --config.verify-deps-before-run=false exec playwright test -c tests/journey/playwright.config.ts '^(?!.*scale\.e2e\.ts)' {{ args }}
 
 # Stop the journey server (keeps .journey/ data — `just journey-clean`
 # wipes it; a fresh seed happens on the next `just journey`).
@@ -2589,7 +2589,7 @@ visual what="": _web-check-linked-modules _journey-serve
     # a symlinked node_modules is another tree's install: run on it, never
     # install through it
     if [ ! -L node_modules ]; then pnpm install --frozen-lockfile; fi
-    TOR_JOURNEY_BASE={{ journey_base }} pnpm exec playwright test -c tests/visual/playwright.config.ts $mode
+    TOR_JOURNEY_BASE={{ journey_base }} pnpm --config.verify-deps-before-run=false exec playwright test -c tests/visual/playwright.config.ts $mode
 
 # The committed-tree battery's docs leg, the LAST GATE after a landing
 # (openspec add-test-strategy, design 9.3, RULING R15): `just check
