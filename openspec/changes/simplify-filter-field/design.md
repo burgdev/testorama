@@ -1,7 +1,7 @@
 # Design: simplify-filter-field
 
-Basis: DESIGN.md "Filter geometry" and "The mobile panel widths follow the two
-grammars", STYLEGUIDE "A11y floors", the L-laws of `designSystemLaw.spec.ts`,
+Basis: DESIGN.md "Filter geometry", the design-system spec's "The mobile panel
+widths follow the two grammars", STYLEGUIDE "A11y floors", the L-laws of `designSystemLaw.spec.ts`,
 the kind table in `lib/errorText.ts`, and the advisor's rule (a): an icon shows
 only when it has something to act on.
 
@@ -125,7 +125,9 @@ Clear filter.
 - *A live event asks nothing*: today every event on a list without rows loads it
   again, which would flash a skeleton over the state.
 - *Edit* focuses the field and changes nothing. *Clear* removes `filter` and
-  `saved` and keeps the quick filters, grouping and sorting.
+  `saved` and keeps what stands under other keys: Test cases' quick filters and
+  status picks, grouping and sorting. A saved filter's chip is part of `filter`
+  on both lists and leaves with it.
 - *Focus after Clear*: the verb leaves with the state, and focus measured on the
   body. By keyboard it lands on the field's input. By pointer it does not, or a
   phone would open its keyboard over the rows the reader asked for.
@@ -139,12 +141,19 @@ too. *Why*: Edit filter focuses the field, the field grows to a second line at
 field covers 26 px of the line at 390 and 54 at 360; the prototype reads 0 at
 all three widths, and the line moves down by 28 px on focus. That is the one
 exception to R2's "nothing moves".
+*The verbs' press does not move focus*: the line stands inside the field's
+root, so a press that focused a verb would grow the field and drop the line 28
+px before the button is up, and the click would miss (measured on the
+prototype: 6 of 6 presses and taps dead). The add verb's landed pointerdown
+guard is the cure. Clear lands focus as in R5.
 Only the two codes of R4 get these words. Defects passes a plain string today,
 for any 400 under a filter, so `TorFilter` recognises the refusal by the
 server's two fixed sentence forms ("malformed filter: …", "unknown filter field
 …") through the R4 helper. Any other text shows as it does now, without verbs.
 *Why not pass the thrown value*: that edits `DefectsView`, `RegistryLane` and
-`TestRunReportView`, and the last belongs to `improve-run-view`.
+`TestRunReportView`, and the last belongs to `improve-run-view`. The sentence is
+pinned at both ends, as the correlation id's is: a Go cell holds the server's
+two forms, a unit cell the helper's reading of them.
 
 **R7. Icons appear with something to act on.**
 
@@ -154,6 +163,9 @@ server's two fixed sentence forms ("malformed filter: …", "unknown filter fiel
 | Expand | a filter is present | a wider empty field | the button for writing a filter from nothing; Ctrl+Shift+F stays, and the field takes typed RSQL |
 | Help | the picker's foot, "Filter syntax" | a label instead of "?", beside the fields it explains | one step: open the picker first |
 
+*Why Expand is not in the foot* (the UX review's UX16 put it there beside Help):
+an empty filter has nothing to expand, the advisor's rule (a); the picker and
+typed text both start one, and Expand stands from the first condition on.
 *Why the foot*: help is wanted while choosing or writing a condition, and the
 picker is open then. In the "more" menu of each page it would be a per-page
 cure. It shows on the field list, not in the value step (whose foot holds
@@ -201,8 +213,10 @@ Expand, its icon's label and its shortcut.
 | `web/src/styles/base.css` | the one-ring class |
 | `web/src/views/TestRunsView.vue`, `web/src/views/CasesView.vue` | R5, the placeholder |
 | `web/src/components/FilterHelpDialog.vue` | one sentence |
+| `scripts/screenshot-sweep.mjs` | `OPEN_CLICKS`: the help dialog opens through `filter-add`; the expand dialog needs a filter first |
 | `DESIGN.md`, `web/STYLEGUIDE.md`, `web/styleguide/TorErrorState.md`, its section in `views/styleguide/sections/` | the laws and the slot |
 | `web/tests/journey/filter-field.e2e.ts` | new: the cells and the pair |
+| `internal/query/refusal_sentence_test.go` | new: P17's server end |
 | Unit pins: `torFilter`, `torFilterHeights`, `torFilterPicker`, `errorText`, `reportDefectsUx`, `auditFixCluster1` and the two lists' specs | new cells and re-pins |
 | Journey and visual pins that open Expand on an empty filter, name the four icons or count the walk: `house-picker-models-2`, `filter-picker-combobox-laws`, `filter-card-clipped`, `audit-phone-panels`, `product-follow-ups-batch-3`, `coarseFloor.vis` | re-pins |
 
@@ -229,15 +243,17 @@ Each pin is seen red on the base or under its mutant.
 | P5. One ring in each theme; an outline under forced colours | the class is dropped; its forced-colours fallback is dropped |
 | P6. Kind and words for `bad-filter` and `unknown-field`; 413 and any other 400 stay `client` | either code is dropped; the kind keys on status alone; the lead or the position is left in |
 | P7. Runs and cases, in the address and typed: the state, both verbs, no Retry, no rows, count, status counts or note; Export disabled; cases' overview words | each surviving piece, one mutant each |
-| P8. Edit focuses the input. Clear keeps a quick filter and drops `filter` and `saved`. Keyboard Clear lands on the input, pointer Clear does not focus it | `saved` is kept; the landing is dropped; the landing ignores the pointer |
+| P8. Edit focuses the input. Clear keeps the grouping (runs) and the Flaky quick filter (cases) and drops `filter` and `saved`. Keyboard Clear lands on the input, pointer Clear does not focus it | `saved` is kept; the landing is dropped; the landing ignores the pointer |
 | P9. A live event under a refusal sends no list request | the guard is dropped |
 | P10. A 500 keeps the note over rows and Retry | the refusal test is always true |
-| P11. Defects: the line's words and verbs; line and field never overlap, focused or not; the quick row under the line; another 400's text without verbs | the line is laid over the page; the edited field is; the verbs are unconditional |
+| P11. Defects: the line's words and verbs; line and field never overlap, focused or not; the quick row under the line; another 400's text without verbs; both verbs act on the first press and tap from the resting field; keyboard Clear lands on the input | the line is laid over the page; the edited field is; the verbs are unconditional; the verbs' pointerdown guard is dropped; the landing is dropped |
 | P12. Save and Expand absent without a filter (blank text included), present with one; no reserved room; Ctrl+Shift+F on an empty field | either is unconditional; the empty box stays |
 | P13. Help is the walk's last stop; absent in the value step and in the dialog; Escape lands on the input; 44 px tall by touch | the foot shows there; help opens straight from the verb; the coarse floor is dropped |
 | P14. A full card is no taller than before the foot | the list's cap ignores the foot |
 | P15. The filter emptied in the dialog: focus on the input | the landing is dropped or runs before the layer has left |
 | P16. One accessible name in four states; no placeholder beside a condition; cases' placeholder no wider than its input at 360 | the name follows the placeholder; the old text returns |
+
+| P17. The two sentences, both ends. Go: `status==nope` and an unclosed bracket answer `bad-filter` with "malformed filter: … at position N", `flavor==salty` answers `unknown-field` with `unknown filter field "flavor"`. Unit: the helper reads those three strings as refusals and "invalid filter" as none | the lead, the position tail or the field sentence is reworded on either side |
 
 Hit areas are measured by the `elementFromPoint` walk with a real tap, never
 read off a style. axe reads zero on the open picker, the refused state and the

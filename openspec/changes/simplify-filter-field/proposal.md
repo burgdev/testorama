@@ -50,12 +50,14 @@ measured state"):
   five ADDED requirements.
 - `web-ui-shell`: MODIFIED "One shared not-found / error state for resources"
   (the refused filter's exception to Retry); one ADDED requirement.
+- `web-ui-defects`: MODIFIED "The registry's filter bar is three one-line rows"
+  (the search row is taller while the refusal line stands in it).
 - `design-system`: MODIFIED "The coarse-pointer floor reaches the named sites"
   (which of the bar's icons exist, and when); two ADDED requirements.
 
 ## Impact
 
-Seven product files, their docs and their pins; no new component, dependency,
+Eight product files, their docs and their pins; no new component, dependency,
 route or migration. The zone and the reason it stays one change are in the
 design. Filter bars are on many screens, so key-view baselines that show the
 three icons will move; they are read and retaken at the landing.

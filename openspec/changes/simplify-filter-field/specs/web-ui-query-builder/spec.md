@@ -586,8 +586,9 @@ field SHALL be `--tor-control-h` tall at rest and focused, in the bar and in
 the block layout, at every width. A field with no conditions SHALL reserve no
 row for them. While the field is edited, its conditions and its text input
 SHALL share the last line, and the field SHALL grow only when they do not fit
-one line, by `--tor-filter-line` a line, to three lines at most
-(`--tor-filter-max-h`), then scroll. In the bar layout that growth SHALL
+one line, by `--tor-filter-line` a line, to three lines at most in the bar
+layout (`--tor-filter-max-h`) and to the block layout's five as before, then
+scroll. In the bar layout that growth SHALL
 happen in place, over what stands below, and SHALL NOT move the content under
 the bar, except while the filter's own error line stands under it (the
 requirement on the inline refusal).
@@ -611,7 +612,7 @@ requirement on the inline refusal).
 ### Requirement: The filter's actions appear when they can act
 
 Save and Expand SHALL be in the filter bar only while a filter is present
-(text that is not blank), and the bar SHALL reserve no room for them
+(the applied filter is not blank; words typed and not yet applied are none), and the bar SHALL reserve no room for them
 otherwise: an empty field takes the bar's whole width up to
 `--tor-filter-max-w`. A bar nested in the expand dialog SHALL keep offering
 Save under the same rule and no Expand. The expand shortcut SHALL work with
@@ -675,7 +676,11 @@ The bar's inline refusal line SHALL read "This filter cannot be read." and the
 server's reason, by the same words as the lists' state, wherever a surface
 keeps the refusal inline (the defects registry, a test run's Defects tab). It
 SHALL carry Edit filter, which focuses the field, and Clear filter, which
-removes the filter. The line SHALL stand in the page's flow under the field.
+removes the filter. A press on either verb SHALL act the first time from the
+resting field: the press SHALL NOT move focus, so the field does not grow and
+the line does not move under it. After a Clear by keyboard, focus SHALL land
+on the field's text input; a Clear by pointer SHALL NOT focus it. The line
+SHALL stand in the page's flow under the field.
 While it stands, the field being edited SHALL stand in the flow as well, so
 the field never covers the reason and the line never covers the rows below.
 An error that is no filter refusal SHALL keep its own words and carry no
@@ -689,3 +694,13 @@ verbs.
   top is at or below the line's bottom; Clear filter removes the line and the
   condition; with the field laid over the page while it is edited its
   second line covers the start of the reason
+
+#### Scenario: The verbs act on the first press
+- **WHEN** Defects opens with `?filter=status==nope` at 1440 and at 390 and,
+  with the field at rest, Edit filter is pressed (button down, a pause, button
+  up; at 390 a tap too), and on a fresh load Clear filter; then Clear filter
+  by Enter
+- **THEN** Edit lands on the field's text input, Clear removes the filter and
+  the line, the verb's top reads the same number while the button is held, and
+  Clear by Enter leaves focus on the input; with the press left to move focus
+  the line drops 28 px under the pointer and neither verb does anything

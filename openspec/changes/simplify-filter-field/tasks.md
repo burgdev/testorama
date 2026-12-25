@@ -30,7 +30,7 @@ first and seen red, then the code. Focused cells run through the devtool;
 - [ ] 3.3 `TestRunsView.vue` and `CasesView.vue`: the state, what leaves with
       it, the two verbs, their focus, the live event (R5; P7 to P10).
 - [ ] 3.4 `TorFilter.vue`: the inline line's words, verbs and place in the flow
-      (R6; P11).
+      (R6; P11), and the two ends of the sentence it reads (P17).
 
 ## 4. The icons, help and words
 
@@ -46,7 +46,7 @@ first and seen red, then the code. Focused cells run through the devtool;
 
 - [ ] 5.1 Re-pin the unit, journey and visual cells the zone names. A cell that
       opened Expand on an empty filter gets a filter first, or the shortcut;
-      none is loosened or deleted.
+      none is loosened or deleted. The screenshot sweep's two openers follow.
 - [ ] 5.2 `DESIGN.md` (Filter geometry) and `web/STYLEGUIDE.md` (A11y floors:
       which icons the bar has, and when).
 

@@ -135,7 +135,9 @@ ask the server again for a refused filter.
 
 Edit filter SHALL focus the filter's text input with the filter unchanged.
 Clear filter SHALL remove `filter` and `saved` from the address and keep every
-other choice (quick filters, grouping, sorting). After a Clear by keyboard,
+choice the address holds under another key (Test cases' quick filters and
+status picks, grouping, sorting); a saved filter's chip is part of `filter`
+and leaves with it. After a Clear by keyboard,
 focus SHALL land on the filter's text input; a Clear by pointer SHALL NOT focus
 it, so no phone keyboard opens. Every other failure SHALL keep its state, its
 note over kept rows and its Retry.
@@ -154,10 +156,10 @@ note over kept rows and its Retry.
   states no result; with the rows kept the count of rows reads above zero
 
 #### Scenario: The two verbs
-- **WHEN** the reader chooses Edit filter, then Clear filter with a quick
-  filter also on
+- **WHEN** the reader chooses Edit filter, then Clear filter, on Test runs
+  with a grouping set and on Test cases with the Flaky quick filter on
 - **THEN** Edit lands on the filter's text input with the condition still
-  there; Clear leaves the quick filter, removes `filter` and `saved` from the
+  there; Clear leaves the grouping and Flaky, removes `filter` and `saved` from the
   address and the rows return
 
 #### Scenario: A live event under a refused filter
