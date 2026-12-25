@@ -158,6 +158,7 @@ function showPane(side: 'base' | 'current') {
             :project="project"
             :testrun-id="baseRunId"
             :result="baseResult"
+            side-by-side
           />
           <div
             v-else-if="baseCounterpart"
@@ -201,6 +202,7 @@ function showPane(side: 'base' | 'current') {
             :project="project"
             :testrun-id="currentRunId"
             :result="currentResult"
+            side-by-side
           />
           <div
             v-else-if="currentCounterpart"

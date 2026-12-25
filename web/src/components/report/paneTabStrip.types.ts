@@ -24,4 +24,9 @@ export interface PaneTabDef {
    *  capped row lengths). Present → the single Counter badge
    *  yields. */
   lanes?: { defects: number; suggestions: number }
+  /** a tab without content: dimmed, native-disabled and aria-disabled,
+   *  skipped by the keys (improve-test-view-results-first R12) */
+  disabled?: boolean
+  /** the tab's title: the reason a disabled tab is disabled */
+  title?: string
 }

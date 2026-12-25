@@ -15,11 +15,10 @@
  * the .rp-detail* styles — the styles live with the markup now); the
  * view keeps only the chrome (the wide rightbar, the sheet header
  * actions) around it. The testids are load-bearing: the back-law and
- * v3 specs pin report-overview-pane / report-select-missing /
- * report-lastruns wherever the payload renders.
+ * v3 specs pin report-overview-pane / report-select-missing wherever
+ * the payload renders.
  */
 import { defineAsyncComponent } from 'vue'
-import LastRunsStrip from '@/components/analytics/LastRunsStrip.vue'
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
 import type { ResultItem } from '@/api/types'
 
@@ -50,17 +49,6 @@ const emit = defineEmits<{ (e: 'filter-tag', tag: string): void; (e: 'defects-ch
       :key="selected.id"
       class="rp-detail-body"
     >
-      <!-- the last-10 history strip (add-analytics-foundations §4):
-           the per-test recent surface above the detail, fetch mode
-           (the routed case-history endpoint; seq-guarded in the
-           component), the viewed run's cell marked -->
-      <LastRunsStrip
-        class="rp-lastruns"
-        :project="project"
-        :case-id="selected.caseId"
-        :current-run-id="testrunId"
-        data-testid="report-lastruns"
-      />
       <ComposedResultDetail
         :project="project"
         :testrun-id="testrunId"
@@ -131,13 +119,6 @@ const emit = defineEmits<{ (e: 'filter-tag', tag: string): void; (e: 'defects-ch
    * readable-length law yields to the user's explicit fill order. */
   animation: tor-rise-in var(--tor-motion-fast) var(--tor-ease-out);
   padding: var(--tor-space-3) var(--tor-space-4) var(--tor-space-6);
-}
-/* the last-10 history strip rides the detail body's top and separates
- * from the composed detail with a soft rule (never a side stripe) */
-.rp-lastruns {
-  padding-bottom: var(--tor-space-2);
-  margin-bottom: var(--tor-space-3);
-  border-bottom: 1px solid var(--color-border-subtle);
 }
 .rp-detail-state {
   padding: var(--tor-space-6);

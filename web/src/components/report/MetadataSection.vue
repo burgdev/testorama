@@ -39,8 +39,13 @@ const props = withDefaults(
      *  the report's search bar; Parameters never filter (not in the
      *  report's label-token vocabulary) */
     filterEnabled?: boolean
+    /** the header's count badge; a section whose rows are not a count
+     *  (Identity) turns it off */
+    counter?: boolean
+    /** values wrap inside the pane instead of ending in an ellipsis */
+    wrap?: boolean
   }>(),
-  { rows: () => [], limit: 8, open: true, count: undefined, filterEnabled: false },
+  { rows: () => [], limit: 8, open: true, count: undefined, filterEnabled: false, counter: true, wrap: false },
 )
 
 const emit = defineEmits<{
@@ -80,6 +85,7 @@ const hasBodySlot = computed(() => Boolean(useSlots()['body']))
 <template>
   <section
     class="meta-sec"
+    :class="{ wrap }"
     :data-testid="`metadata-${title.toLowerCase().replace(/\s+/g, '-')}`"
   >
     <button
@@ -91,6 +97,7 @@ const hasBodySlot = computed(() => Boolean(useSlots()['body']))
     >
       <span class="meta-title">{{ title }}</span>
       <PreactIsland
+        v-if="counter"
         :comp="Counter"
         :island-props="{ count: totalCount, size: 's' }"
       />
@@ -329,6 +336,16 @@ const hasBodySlot = computed(() => Boolean(useSlots()['body']))
 }
 .meta-kv-value:hover {
   border-color: var(--color-border-strong);
+}
+/* the whole value, on as many lines as it takes */
+.meta-sec.wrap .meta-kv-value {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+.meta-sec.wrap .meta-kv-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .meta-more {
   align-self: flex-start;

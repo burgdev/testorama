@@ -354,10 +354,10 @@ const flakyLabel = computed(() =>
 // the typed external links surface; Requirements is the structured
 // records surface (the ruling: Requirements is its OWN tab — the Links
 // tab holds external URL references).
-type CaseTab = 'runs' | 'metrics' | 'comments' | 'activity' | 'links' | 'requirements'
+type CaseTab = 'runs' | 'metadata' | 'metrics' | 'comments' | 'activity' | 'links' | 'requirements'
 const tab = computed<CaseTab>(() => {
   const t = route.query.tab
-  if (t === 'metrics' || t === 'comments' || t === 'activity' || t === 'links' || t === 'requirements') return t
+  if (t === 'metadata' || t === 'metrics' || t === 'comments' || t === 'activity' || t === 'links' || t === 'requirements') return t
   return 'runs'
 })
 
@@ -374,6 +374,9 @@ const CASE_TABS = computed(() => [
   // menu's own play glyph — the stopwatch is a TIME concept, never an
   // entity (the report's History and Set up keep it, this tab does not)
   { key: 'runs', label: 'Test runs', icon: ENTITY_GLYPH.testruns, count: history.value.length },
+  // what describes the case stands behind its results, second, as on
+  // the test detail (improve-test-view-results-first R13)
+  { key: 'metadata', label: 'Metadata', icon: 'info' },
   // FIX-ROUND RULING (opus review P1-2, DESIGN §2e): Metrics wears the
   // GAUGE — a measurement concept. The bar-chart square is the
   // Dashboards ENTITY source (ENTITY_GLYPH.dashboards) and may not
@@ -662,17 +665,6 @@ async function onMembersChanged() {
       </form>
 
       <template v-if="tab === 'runs'">
-        <!-- the description block (openspec add-case-descriptions-
-             versions): markdown synced from the last result until a
-             manual edit pins it, plus the promoted label chips — the
-             case's identity document rides the landing tab -->
-        <CaseDescriptionCard
-          :project="project"
-          :case-id="caseId"
-          :can-write="collabWrite"
-          data-testid="case-description-card"
-        />
-
         <!-- the defect-links section (fix-caseview-verb): the LATEST
              FAILING result's links — the section names the run and the
              attach confirm names it again, so the case-level scope is
@@ -816,6 +808,19 @@ async function onMembersChanged() {
             </li>
           </ul>
         </TorSection>
+      </template>
+
+      <!-- METADATA: the description block (openspec add-case-
+           descriptions-versions): markdown synced from the last result
+           until a manual edit pins it, plus the promoted label chips,
+           the case's identity document -->
+      <template v-else-if="tab === 'metadata'">
+        <CaseDescriptionCard
+          :project="project"
+          :case-id="caseId"
+          :can-write="collabWrite"
+          data-testid="case-description-card"
+        />
       </template>
 
       <!-- the metrics tab's standalone escape (P1-6): the full-screen

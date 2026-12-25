@@ -128,17 +128,20 @@ test('the attachment preview at 390: Back closes it onto the intact report; the 
 
   // ── 1. BACK CLOSES ONTO THE INTACT REPORT ─────────────────────────────
   await openHtmlDetail(page)
-  // same scroll: pin the sheet's scroller at a non-zero offset before
-  // the preview ever opens
-  const scrolled = await page.evaluate(() => {
-    const drawer = document.querySelector('[data-testid="detail-sheet"]')
-    let best: Element | null = null
-    for (const el of (drawer ?? document.body).querySelectorAll('*')) {
-      if (el.scrollHeight > el.clientHeight + 10) best = el
-    }
-    if (best) (best as HTMLElement).scrollTop = 120
-    return best ? (best as HTMLElement).scrollTop : -1
+  // same scroll: pin the sheet's own scroller, by name, on the tab the
+  // preview opens from, and read the SAME element after the Back (a sweep for
+  // "the last overflowing element" reads whatever the open tab holds). The
+  // one-attachment tab fits a phone's height, so the window is made short for
+  // this leg: a position of 0 would survive anything
+  await page.getByTestId('detail-tab-attachments').click()
+  await expect(page.getByTestId('composed-attachments')).toBeVisible()
+  await page.setViewportSize({ width: VW, height: 300 })
+  const scroller = page.getByTestId('detail-sheet').locator('.rp-detail')
+  const scrolled = await scroller.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+    return el.scrollTop
   })
+  expect(scrolled, 'the sheet has a scroll position to keep').toBeGreaterThan(0)
   await openAttachmentFullscreen(page)
   const sharedUrl = page.url()
   expect(new URL(sharedUrl).searchParams.get('fs'), 'the open pushed the rung into the URL (shareable)').toMatch(/^att:/)
@@ -146,15 +149,10 @@ test('the attachment preview at 390: Back closes it onto the intact report; the 
   await page.goBack()
   await expect(page.getByTestId('att-modal'), 'Back closed the preview').toBeHidden()
   await expect(page.getByTestId('composed-result-detail'), 'the selection survived (same report, same test)').toBeVisible()
-  const afterBack = await page.evaluate(() => {
-    let best: HTMLElement | null = null
-    for (const el of (document.querySelector('[data-testid="detail-sheet"]') ?? document.body).querySelectorAll('*')) {
-      if (el.scrollHeight > el.clientHeight + 10) best = el as HTMLElement
-    }
-    return best ? best.scrollTop : -1
-  })
+  const afterBack = await scroller.evaluate((el) => el.scrollTop)
   expect(afterBack, 'the same scroll position survived the Back').toBe(scrolled)
   expect(failures, 'back-closes: zero failed fetches').toEqual([])
+  await page.setViewportSize({ width: VW, height: 844 })
 
   // ── 2. THE URL REOPENS THE PREVIEW (shareable, cold load) ─────────────
   await page.goto(sharedUrl)

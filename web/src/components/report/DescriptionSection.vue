@@ -1,17 +1,13 @@
 <script setup lang="ts">
 /**
- * DescriptionSection (report-UX slice 3): the test's `description` field
- * (allure: free markdown) rendered under the title — MarkdownPreview from
- * the design-system package (the same renderer attachment previews use —
- * no new dependency). Long descriptions CLAMP with a fade + Show more;
- * the fullscreen dialog (the established dialog pattern) keeps long docs
- * readable.
- *
- * DARK UNTIL SERVER PICKUP: the synthesized per-result doc does not carry
- * `description` yet (reports lane, convStepList-adjacent work) — the
- * section renders nothing until the field flows, like stage durations.
+ * DescriptionSection (report-UX slice 3): a test's description (free
+ * markdown) on the Metadata tab — MarkdownPreview from the design-system
+ * package (the same renderer attachment previews use — no new
+ * dependency). The text stands whole (improve-test-view-results-first:
+ * nothing stands below that a clamp would protect); a long one also
+ * offers the fullscreen reading column.
  */
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { MarkdownPreview } from '@allurereport/web-components'
 import TorIcon from '@/components/ui/TorIcon.vue'
@@ -20,14 +16,13 @@ import TorFullscreen from '@/components/ui/TorFullscreen.vue'
 
 const props = defineProps<{
   description?: string
+  /** where the text comes from, when it is not the result's own */
+  source?: string
   /** the fullscreen rung's key (S6, §7.8): the result id —
    *  `?fs=desc:<key>`; without it there is no fullscreen affordance */
   fsKey?: string
 }>()
 
-/** the clamp applies once the content overflows ~5 lines (CSS-driven;
- * the toggle only shows for genuinely long docs) */
-const expanded = ref(false)
 /** the description rung: `?fs=desc:<key>` (Back closes it staying on
  *  the surface; the shared URL reopens the doc) */
 const overlay = useOverlayRoute()
@@ -35,8 +30,11 @@ const fullscreen = computed(
   () => !!props.fsKey && overlay.overlay.value?.kind === 'desc' && overlay.overlay.value.key === props.fsKey,
 )
 
-/** cheap long-doc heuristic: ~5+ prose lines or explicit breaks */
-const isLong = (props.description?.length ?? 0) > 600 || (props.description?.split('\n').length ?? 0) > 8
+/** cheap long-doc heuristic: ~5+ prose lines or explicit breaks. Read
+ *  from the prop each time: the test case's text arrives after mount */
+const isLong = computed(
+  () => (props.description?.length ?? 0) > 600 || (props.description?.split('\n').length ?? 0) > 8,
+)
 </script>
 
 <template>
@@ -46,30 +44,15 @@ const isLong = (props.description?.length ?? 0) > 600 || (props.description?.spl
     aria-label="Description"
     data-testid="result-description"
   >
-    <div
-      class="desc-body"
-      :class="{ clamped: isLong && !expanded }"
-    >
-      <PreactIsland
-        :comp="MarkdownPreview"
-        :island-props="{ attachment: { text: props.description } }"
-      />
-    </div>
-    <div
-      v-if="isLong"
-      class="desc-actions"
-    >
+    <div class="desc-head">
+      <span class="desc-title">Description</span>
+      <span
+        v-if="source"
+        class="desc-source"
+      >{{ source }}</span>
       <button
-        class="ghost"
-        type="button"
-        data-testid="description-show-more"
-        @click="expanded = !expanded"
-      >
-        {{ expanded ? 'Show less' : 'Show more' }}
-      </button>
-      <button
-        v-if="fsKey"
-        class="ghost"
+        v-if="fsKey && isLong"
+        class="ghost tor-ring-inset"
         type="button"
         data-testid="description-fullscreen"
         @click="overlay.openOverlay('desc', fsKey, $event.currentTarget as Element | null)"
@@ -80,6 +63,12 @@ const isLong = (props.description?.length ?? 0) > 600 || (props.description?.spl
         />
         Fullscreen
       </button>
+    </div>
+    <div class="desc-body">
+      <PreactIsland
+        :comp="MarkdownPreview"
+        :island-props="{ attachment: { text: props.description } }"
+      />
     </div>
 
     <!-- fullscreen (S6, §7.8 rung 5): a TorFullscreen artifact over the
@@ -107,21 +96,27 @@ const isLong = (props.description?.length ?? 0) > 600 || (props.description?.spl
   gap: var(--tor-space-2);
   min-width: 0;
 }
+.desc-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--tor-space-2);
+}
+.desc-title {
+  font-size: var(--tor-text-sm);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.desc-source {
+  font-size: var(--tor-text-xs);
+  color: var(--color-text-muted);
+}
+.desc-head .ghost {
+  margin-left: auto;
+}
 .desc-body {
   min-width: 0;
-  max-height: none;
-}
-.desc-body.clamped {
-  /* ~5 prose lines; the fade marks the cut */
-  max-height: 120px;
-  overflow: hidden;
-  position: relative;
-  -webkit-mask-image: linear-gradient(to bottom, black 70%, transparent 100%);
-  mask-image: linear-gradient(to bottom, black 70%, transparent 100%);
-}
-.desc-actions {
-  display: flex;
-  gap: var(--tor-space-2);
+  overflow-wrap: anywhere;
 }
 .ghost {
   display: inline-flex;
@@ -140,6 +135,11 @@ const isLong = (props.description?.length ?? 0) > 600 || (props.description?.spl
 .ghost:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+@media (pointer: coarse) {
+  .ghost {
+    height: 44px;
+  }
 }
 /* the fullscreen's reading column (TorFullscreen owns the panel): the
  * prose caps at 75ch (§7.6's reading law) */

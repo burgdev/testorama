@@ -806,14 +806,24 @@ function materialize(rec, ent) {
       ? [{ name: 'board-widget', path: P(`/dashboards/${ent.board}/widgets/${ent.widget}`) }]
       : [],
     cases: [{ name: 'cases', path: P('/testcases') }],
-    'case-detail': ent.case ? [{ name: 'case-detail', path: P(`/testcases/${ent.case}`) }] : [],
+    'case-detail': ent.case
+      ? [
+          { name: 'case-detail', path: P(`/testcases/${ent.case}`) },
+          // the description card stands behind the runs, on its own tab
+          { name: 'case-detail-metadata', path: P(`/testcases/${ent.case}?tab=metadata`) },
+        ]
+      : [],
     'case-metrics': ent.case ? [{ name: 'case-metrics', path: P(`/testcases/${ent.case}/metrics`) }] : [],
     testruns: [{ name: 'testruns', path: P('/testruns') }],
     milestones: [{ name: 'milestones', path: P('/milestones') }],
     'testrun-report': [
       { name: 'report', path: P(`/testruns/${ent.run}/report`) },
       ...(ent.result
-        ? [{ name: 'report-detail', path: P(`/testruns/${ent.run}/report/#${ent.result}`) }]
+        ? [
+            { name: 'report-detail', path: P(`/testruns/${ent.run}/report/#${ent.result}`) },
+            // what describes the test: the detail's second tab
+            { name: 'report-detail-metadata', path: P(`/testruns/${ent.run}/report/?tab=metadata#${ent.result}`) },
+          ]
         : []),
       ...(ent.emptyRun
         ? [{ name: 'report-empty', path: P(`/testruns/${ent.emptyRun}/report`) }]

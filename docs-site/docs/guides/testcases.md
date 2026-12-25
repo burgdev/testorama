@@ -26,13 +26,17 @@ chips filter it, the flat stats (run count, flaky share, p50/p95
 duration, last seen) summarize it, and every entry links into its
 run's report with the exact test selected. In a run's report the
 per-test *History* tab shows the same series with client-side filters
-and a columns picker.
+and a columns picker, under a strip of the test's last runs.
 
 <Shot name="case-detail" alt="A test case: cross-run history with statuses and durations">
   A test case: the cross-run history with statuses and durations.
 </Shot>
 
 ## Description, labels, and revisions
+
+The case page opens on its **Test runs**; what describes the case (the
+description and the promoted labels) stands on the second tab,
+**Metadata** (`?tab=metadata`), as on a test in the report.
 
 Every case carries a **markdown description**. It syncs automatically
 from the case's **last result** — newest by the result's own time, so
