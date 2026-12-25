@@ -51,6 +51,7 @@ type StorageUsage struct {
 		RawFailedDays        int  `json:"raw_failed_days"`
 		ResultGraceDays      int  `json:"result_grace_days"`
 		TestRunDays          int  `json:"testrun_days"`
+		AccessGraceDays      int  `json:"access_grace_days"` // the delete grace's rung (0 = off)
 		Override             bool `json:"override"`
 	} `json:"retention"`
 	NextSweep *struct {

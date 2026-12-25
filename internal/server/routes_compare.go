@@ -54,6 +54,11 @@ func (s *Server) handleTestRunCompare(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, aerr)
 		return
 	}
+	// THE ACCESS STAMP (add-access-aware-retention, design §2.2): the
+	// compare read stamps BOTH runs it read — the run and the resolved
+	// base (a miss 404'd above and stamped nothing).
+	s.stampRun(run)
+	s.stampRun(res.BaseID)
 	next := ""
 	if res.NextCursor != "" {
 		v := r.URL.Query()

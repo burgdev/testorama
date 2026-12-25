@@ -359,7 +359,7 @@ func TestP12TheListing(t *testing.T) {
 	// (The counter above saw every listing; the pack phase's is the one
 	// under the packs/ prefix — re-run the phase alone to read it.)
 	counting2 := &opCounters{Storage: e.store}
-	if err := sweepPacks(context.Background(), e.d, counting2, e.opts, s, e.opts.Now().UnixMilli()); err != nil {
+	if err := sweepPacks(context.Background(), e.d, counting2, e.view, e.opts, s, e.opts.Now().UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
 	packListings = counting2.lists
@@ -376,7 +376,7 @@ func TestP12TheListing(t *testing.T) {
 	}
 	counting3 := &opCounters{Storage: e.store}
 	s3 := &GCSummary{}
-	if err := sweepPacks(context.Background(), e.d, counting3, e.opts, s3, e.opts.Now().UnixMilli()); err != nil {
+	if err := sweepPacks(context.Background(), e.d, counting3, e.view, e.opts, s3, e.opts.Now().UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
 	if s3.PacksFlagged != 1 || e.packFlag(key) == 0 {
@@ -394,7 +394,7 @@ func TestP12TheListing(t *testing.T) {
 	s4 := &GCSummary{}
 	e.opts.Now = func() time.Time { return time.Now().Add(401 * 24 * time.Hour) } // a later sweep
 	sweepStart := e.opts.Now().UnixMilli()                                        // the flag written above is older than it
-	if err := sweepPacks(context.Background(), e.d, counting4, e.opts, s4, sweepStart); err != nil {
+	if err := sweepPacks(context.Background(), e.d, counting4, e.view, e.opts, s4, sweepStart); err != nil {
 		t.Fatal(err)
 	}
 	if s4.PackFlagsCleared != 1 || e.packFlag(key) != 0 {

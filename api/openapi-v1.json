@@ -12592,6 +12592,11 @@
                     "format": "int64",
                     "type": "integer"
                   },
+                  "access_grace_days": {
+                    "description": "the delete grace (a hold, not a tier): a layer is deleted only when its age is past the tier's TTL AND its effective last access is older than the grace; 0 = off",
+                    "format": "int64",
+                    "type": "integer"
+                  },
                   "override": {
                     "description": "true when this project's ladder differs from the org default",
                     "type": "boolean"

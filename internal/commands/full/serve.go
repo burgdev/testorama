@@ -381,10 +381,10 @@ var migrateDB = func(ctx context.Context, d *db.DB) error { return d.Migrate(ctx
 // after the return expression); then the database; then the signal
 // context's stop. The database therefore closes only after the planes that
 // write to it have settled. Bounded: the Shutdown's 10 s, then the OTel
-// flush's 2 s (otelShutdownWait, when OTel is on), then Close's 35 s worst
+// flush's 2 s (otelShutdownWait, when OTel is on), then Close's 37 s worst
 // case (the shutdown grace for the accepted batches, then tusCloseWait,
-// ingestCloseWait and pluginCloseWait, each logged when crossed): 47 s in
-// all; a healthy stop is milliseconds.
+// ingestCloseWait, pluginCloseWait and accessFlushWait, each logged when
+// crossed): 49 s in all; a healthy stop is milliseconds.
 var closeServer = func(s *server.Server) { s.Close() }
 
 // otelShutdownWait bounds the OTel shutdown deferred at Serve's return

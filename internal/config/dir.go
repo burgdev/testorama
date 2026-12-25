@@ -186,6 +186,10 @@ type RetentionFile struct {
 	ResultGraceDays      *int `yaml:"result_grace_days"`
 	TestRunDays          *int `yaml:"testrun_days"`
 	LargeSizeMB          *int `yaml:"large_size_mb"`
+	// The access grace (add-access-aware-retention): a hold, not a rung
+	// that nests — 0 is legal (OFF), negative is invalid (the
+	// non-negative law, not validatePositive).
+	AccessGraceDays *int `yaml:"access_grace_days"`
 }
 
 // ProjectRetentionFile is the per-project retention override
@@ -200,6 +204,7 @@ type ProjectRetentionFile struct {
 	ResultGraceDays      *int `yaml:"result_grace_days"`
 	TestRunDays          *int `yaml:"testrun_days"`
 	LargeSizeMB          *int `yaml:"large_size_mb"`
+	AccessGraceDays      *int `yaml:"access_grace_days"`
 }
 
 // DirConfig is the parsed, validated config dir.
@@ -308,6 +313,13 @@ func LoadDir(dir string) (*DirConfig, error) {
 			"testrun_days":           ret.TestRunDays,
 			"large_size_mb":          ret.LargeSizeMB}); err != nil {
 			return nil, err
+		}
+		// The access grace is validated NON-NEGATIVE (0 = off is legal;
+		// a negative value is refused with the file named — the same
+		// posture as every retention knob, add-access-aware-retention
+		// design §3.1).
+		if ret.AccessGraceDays != nil && *ret.AccessGraceDays < 0 {
+			return nil, fmt.Errorf("config: retention.yaml: access_grace_days must be a non-negative integer (0 = off), got %d", *ret.AccessGraceDays)
 		}
 		dc.Retention = ret
 	}
@@ -679,6 +691,11 @@ func validateProject(id string, pf ProjectFile) error {
 		if v != nil && *v <= 0 {
 			return fmt.Errorf("config: projects/%s.yaml: retention.%s must be positive, got %d", id, key, *v)
 		}
+	}
+	// The access grace: non-negative (0 = off legal), the global key's
+	// own law (add-access-aware-retention).
+	if pf.Retention.AccessGraceDays != nil && *pf.Retention.AccessGraceDays < 0 {
+		return fmt.Errorf("config: projects/%s.yaml: retention.access_grace_days must be a non-negative integer (0 = off), got %d", id, *pf.Retention.AccessGraceDays)
 	}
 	for i, r := range pf.Attachments.Rules {
 		if r.Pattern == "" {
