@@ -42,8 +42,10 @@ title does not ask for. No cleanup on unmount is needed.
 
 **R5. Before the name: the short id, or the noun.** For a citable entity
 the title shows `shortId` (the ULID display law: prefix plus the last 7).
-Where `shortId` passes a foreign id through unchanged, and for things
-without a citable id (a board, a widget, a space), it shows the noun. A
+Where `shortId` passes a foreign id through unchanged it shows the
+registry's noun (`ENTITY`: Test run, Test result, Test case, Defect), and
+for things without a citable id (a board, a widget, a space) the noun in
+the table. A
 load that fails keeps this fallback: the title still says which address
 this is, and the page's heading says what went wrong.
 
@@ -75,7 +77,7 @@ Testorama"; "P" means the project segment stands before it.
 | `dashboards` | Dashboards | P |
 | `dashboards-manage` | All dashboards | P |
 | `board` | the board's name or Dashboard | P |
-| `board-edit` | Edit, then the board's name or dashboard | P |
+| `board-edit` | Edit, then the board's name or Dashboard | P |
 | `board-widget` | the widget's title or Widget, then the board's name or Dashboard | P |
 | `testruns` | Test runs | P |
 | `testrun-report` | the run's title, else its external reference, else `RUN-…` | P |
@@ -98,6 +100,9 @@ Testorama"; "P" means the project segment stands before it.
 | `not-found` | Nothing at this address | |
 
 - The parts of one row are joined by the same " · ".
+- `report-external`, `report-compare` and `bare-attachment` do not write
+  the run to `runContext`: they show its short id unless the same tab has
+  loaded its report. No page fetches a name for the title alone.
 - `testrun-detail` and `defect-compare` are redirect records: no reader
   settles there, so they have no entry.
 - A legacy report link can stop on an error, so its title names the link
@@ -131,7 +136,9 @@ when the loaded listing still holds that project, so it never leads to a
 second dead end. `TorResourceState` gains two optional props, `alsoLabel`
 and `alsoTo`, rendered beside the back link in the same style; no other
 caller passes them. This widens that component's "one teal action" to
-two on this page alone: both are ways out, and neither is a verb.
+two on this page alone: both are ways out, and neither is a verb. It is a
+named exception to DESIGN.md's "ONE teal action"; that sentence and the
+component's doc comment both gain it.
 
 **R12. On the server's page the second link is "Go to your start page"**,
 to `/`. The server cannot know the last project: the record lives in the
@@ -167,8 +174,8 @@ v2.9.0, v2.13.2, v2.19.0, v2.20.0 and v3.0.0:
   `Umami.Describe` writes, appears in none of them;
 - from v2 on, with tracking on, it reports each history change with the
   resolved path and the page title;
-- a named event (`umami.track(name, props)`, the form `lib/analytics.ts`
-  uses) carries the path and the title as well, even with tracking off.
+- from v2 on, a named event (`umami.track(name, props)`, the form
+  `lib/analytics.ts` uses) carries the path and the title as well, even with tracking off.
   No code calls the shim's named events today; the first caller would
   leak.
 
@@ -181,9 +188,13 @@ the master:
 1. `Umami.Describe` writes `data-auto-track="false"`; the analytics spec's
    requirement names that attribute.
 2. The shim sends page views and events through the tracker's function
-   form, keeping `website` and dropping the title, path and referrer.
-3. Page views need that form anyway: `track({ url })` sends the object as
-   it is, without the website id. Once automatic tracking is off, they
+   form, keeping `website` and dropping the title, path and referrer. Of
+   the versions read, v2.9.0 is the first with that form; v2.0.0 rejects it
+   and v1.40.0 has no `umami.track`, so the change names its oldest
+   supported tracker.
+3. Page views need that form anyway: from v2.9.0 on, `track({ url })` sends
+   the object as it is, without the website id (v2.0.0 adds the id, but
+   the title and referrer too). Once automatic tracking is off, they
    would otherwise reach Umami without one.
 
 Plausible's script was not read. Our calls to it pass no title.
@@ -200,7 +211,7 @@ Plausible's script was not read. Our calls to it pass no title.
 | U6, unit, the views | each of the seven publishing views writes its name under the right id | a write removed |
 | U7, unit, `NotFoundView` | the text, both links, no second link for an unknown or absent last project | the listing check removed |
 | U8, unit, the trail | on Preferences the trail ends in "Preferences" with `aria-current` | the label removed |
-| G1, Go, the 404 page | the title, both links, no em dash, the payload and the escaped path; 404 and headers as before | a link removed; the old title |
+| G1, Go, the 404 page | the title, the heading, the sentence, both links with their targets, no em dash, no script, the escaped path, the payload inside a closed `<details>`; 404 and headers as before; an unknown path under each reserved plane answers JSON | the projects link's target changed; the old title; `<details open>` |
 | J1, journey, 1440 and 390 | Test runs, then a run, then a test in it: `document.title` at each step, then Back restores the run's title | the watcher removed |
 | J2, journey, 1440 and 390 | an unknown address at the server and one under a project: the links work, axe is clean, no sideways scroll | the links' targets swapped |
 
@@ -229,12 +240,15 @@ The existing pins stay green unchanged: `TestUIShell404Page`,
 | `web/src/App.vue` | the call; the Preferences leaf |
 | `TestRunReportView`, `ReportExternalView`, `CaseDetailView`, `CaseMetricsView`, `SettingsView`, `PreferencesView` in `web/src/views/`; `components/defects/DefectView.vue` | each publishes its name, one write |
 | `web/src/views/NotFoundView.vue` | the text and the second link |
-| `web/src/components/ui/TorResourceState.vue`, `web/styleguide/TorResourceState.md` | the two props |
+| `web/src/components/ui/TorResourceState.vue`, `web/styleguide/TorResourceState.md` | the two props; the doc comment's exception |
+| `DESIGN.md` | one sentence after "with ONE teal action." (R11) |
 | `internal/server/routes_ui.go` | the 404 page; the notice's title |
 | `docs-site/docs/guides/web-navigation.md` | the section on tab titles |
 | tests | `pageTitle.spec.ts` (new), `page-titles.e2e.ts` (new), `oneShell.spec.ts`, `it_ui_test.go` |
 
 `router/index.ts` and `routes.ts` are read, not changed.
-`CaseDetailView`, `TestRunReportView` and `TorResourceState` may be in
-other lanes' zones (`improve-run-view`, `fix-result-a11y`): the master
-checks before the implementation opens.
+The order: one owner at a time. `TestRunReportView` is in the zones of
+`fix-false-facts`, `improve-test-view-results-first` (with
+`CaseDetailView`) and `improve-run-view`; `ReportExternalView` is in
+`fix-result-a11y`'s. The implementation opens from the `main` that holds
+all four. `DESIGN.md` is shared with `improve-run-view`, in another section.

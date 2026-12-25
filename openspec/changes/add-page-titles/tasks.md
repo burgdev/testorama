@@ -27,8 +27,11 @@ and seen red, then the code. Focused cells run through the devtool;
 
 ## 3. The unknown address
 
-- [ ] 3.1 `TorResourceState`: `alsoLabel` and `alsoTo`, and their rows in
-      `web/styleguide/TorResourceState.md` (R11).
+- [ ] 3.1 `TorResourceState`: `alsoLabel` and `alsoTo`, their rows in
+      `web/styleguide/TorResourceState.md`, and the exception in the
+      component's doc comment and in `DESIGN.md`, after "with ONE teal
+      action.": "One exception: the unknown-address page may show two ways
+      out, the projects and the last project." (R11).
 - [ ] 3.2 `NotFoundView`: the text and the second link (R10, R11).
 - [ ] 3.3 `serveUIShell404`: the page; the build notice's title (R10, R12,
       R13).

@@ -30,7 +30,8 @@ Read at `main` `14bdbdf5`:
 3. **Preferences gets its breadcrumb leaf.**
 4. **An unknown address says what happened and what to do next**, on the
    server's page and in the app, with a link to the projects and a second
-   link to the reader's last project.
+   link: the reader's last project in the app, the start page on the
+   server's page.
 5. **The docs**: `web-navigation.md` gains a short section on tab titles.
 
 ## What must land first
