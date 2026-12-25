@@ -3167,7 +3167,10 @@ fix-a11y-floors-and-popovers, design R8): on any surface, a trigger with
 no visible text SHALL stand 44 px wide under `@media (pointer: coarse)`
 with its height kept, whether or not it sits in the table above. The
 first site outside the table is the filter bar (`filter/TorFilter.vue`):
-its add-a-condition, save, expand and syntax-help actions. A surface's
+its add-a-condition action, and its save and expand actions where a
+filter is present (openspec simplify-filter-field: the two are not
+rendered without one, and the syntax help verb is a text control in the
+picker's foot, 44 px tall by its own box). A surface's
 journey sweep (the audit's S-C5 cell) SHALL read every interactive
 element in reach by this requirement's measure, each given room first,
 clear of the sticky bars: tall for all, wide too where it is icon-only;
@@ -3239,12 +3242,17 @@ keyboard focus indicators stay intact on every device.
 
 #### Scenario: The filter bar's actions at 390
 
-- **WHEN** the Defects registry renders at 390 with touch on
-- **THEN** the filter bar's four icon-only actions each measure a hit of
-  at least 44px in both directions, a tap 1px inside the help action's
-  left band opens the syntax help, and the sweep of every interactive
-  element in reach finds none under the floor (the coarse rule dropped
-  from `TorFilter.vue` reds the sweep naming the four)
+- **WHEN** the Defects registry renders at 390 with touch on, once with
+  a filter and once without, and the field picker is opened
+- **THEN** with a filter the filter bar's three icon-only actions (add,
+  save, expand) each measure a hit of at least 44px in both directions
+  and a tap 1px inside the save action's left band opens the save form;
+  without one the add action alone stands there and measures the same;
+  the picker's syntax help verb measures at least 44px tall by its own
+  box and a tap 1px inside its top edge opens the syntax help; and the
+  sweep of every interactive element in reach finds none under the floor
+  (the coarse rule dropped from `TorFilter.vue` reds the sweep naming
+  the three)
 
 #### Scenario: A fine pointer gives an icon-only square trigger a 24 by 24 hit area
 
@@ -4429,4 +4437,32 @@ shape and SHALL carry no sentence deferring the kind to another change.
   verbatim and no reachability hint; with a thrown value that carries
   none, the message alone and no hint; with the carried guidance dropped
   or an invented hint worn, the pin fails
+
+### Requirement: TorErrorState takes its host's actions
+
+`TorErrorState` SHALL offer an `actions` slot that stands in Retry's place. With
+the slot filled it SHALL render the host's verbs and no Retry; without it the
+state SHALL render as before, to the pixel. A host SHALL fill the slot only for
+a failure that asking again cannot cure. The styleguide section and the chapter
+SHALL show and document the slot.
+
+#### Scenario: The host's verbs replace Retry
+- **WHEN** a host fills `actions` with two verbs
+- **THEN** the alert holds the two verbs and no Retry button; with the slot
+  empty it holds Retry and nothing else
+
+### Requirement: A field whose frame shows focus shows one ring
+
+A text input inside a frame that takes the focus colour on its border SHALL
+NOT draw the global focus outline as well. The exemption SHALL be one class in
+`base.css` beside `.tor-ring-inset`, with its own forced-colours fallback, and
+never a focus rule in a component. The filter bar's text input is its first
+site.
+
+#### Scenario: The focused filter field
+- **WHEN** the filter's text input is focused by keyboard, in the light and in
+  the dark theme, and under forced colours
+- **THEN** the field's border reads the focus ring colour and the input's
+  outline style reads none; under forced colours the input shows a system
+  outline; with the class dropped from the input two rings paint
 

@@ -135,7 +135,9 @@ be faded by opacity (L22: it reads the muted tier, as its label does).
 Its list, while it holds a row, SHALL be one listbox whose options ARE the row buttons (each
 named by its content, NO TAB STOP: `tabindex="-1"`, the arrows and the pointer
 the road to every row, the search the panel's first tabbable control and the
-nav rows its last (openspec fix-house-picker-models-2: measured before it,
+nav rows its last but for the syntax help verb in the picker's foot, which
+follows them where the foot shows (openspec simplify-filter-field; the walk
+itself: openspec fix-house-picker-models-2: measured before it,
 11 of the panel's 17 tabbables were option buttons, where the arrows and the
 letters were dead), carrying its `aria-selected`, its row
 id and the inset ring, and holding no focusable child), its list items and section heads presentational (no role of their own), and Enter on the search with the
@@ -204,7 +206,10 @@ wholly inside the viewport at 1440 and at 820 in both themes, every
 point 1 px inside its edges SHALL resolve to the card (its hit area
 whole), and a real tap 1 px inside a row's right edge SHALL land on that
 row; the card keeps its own narrow law (its width capped at the viewport
-less the two gutters) and passes no `shiftIntoView`. THE OPEN, CLOSE AND
+less the two gutters) and passes no `shiftIntoView`; the cap is the
+card's alone, and every panel inside it takes the card's inner width,
+never a second width read off the viewport (openspec
+simplify-filter-field). THE OPEN, CLOSE AND
 FOCUS LAWS under the engine: opening a panel SHALL keep its own focus
 landing (the picker's search, the named card, the save form's name
 field); THE NAMED CARD SHALL BE WALKABLE BY KEYBOARD: its landing
@@ -648,12 +653,13 @@ layer, the engine unmounted (the save form and the named card, absolute over the
 
 - **THEN** every option carries `tabindex="-1"` and none is among the panel's
   tabbable controls (the search and the nav's rows, the saved rows where the
-  Saved pane shows, alone); Tab from the search rests on each nav row and the
-  next Tab closes the panel on the first tabbable control after the filter's
-  root, never on an option; Shift+Tab from the search closes it on the bar's
+  Saved pane shows, and on a page surface the syntax help verb in the foot,
+  alone); Tab from the search rests on each nav row, then on the help verb,
+  and the next Tab closes the panel on the first tabbable control after the
+  filter's root, never on an option; Shift+Tab from the search closes it on the bar's
   input; Tab from the add verb walks the bar's controls, enters the search and
-  goes on as from it; inline the walk leaves the picker for the dialog's next
-  control after the nav's rows; the arrows on the search walk every row and
+  goes on as from it; inline, where the picker has no foot, the walk leaves the picker for the
+  dialog's next control after the nav's rows; the arrows on the search walk every row and
   Enter opens the cursor's value step, and a row's press opens it as before;
   axe over the panel reads zero violations in each state (on the tip before
   this change: seventeen tabbables, eleven of them option buttons, sixteen
@@ -874,4 +880,158 @@ an error). Inference scans SHALL preserve the hidden flag.
   references `env.region==eu`
 - **THEN** the filter composes and the board answers the narrowed
   population (no 400, no silent drop)
+
+### Requirement: The picker stays inside its card
+
+The field picker (`TorFilterPicker`) SHALL take the inner width of the
+card that holds it and SHALL paint nothing outside the card's frame at any
+width. The card alone reads the viewport. At 640 and below the group pane
+SHALL take the width of its content, up to
+`--tor-filter-picker-nav-w`, so the field list gets the rest. In the field
+list the mono key, like the field's name, SHALL shorten with an ellipsis
+rather than push the type column out, and the list SHALL NOT scroll
+sideways. The two panes and the picker's token widths above 640 stand.
+
+#### Scenario: The picker's edges on a phone
+- **WHEN** the field picker is open on Test runs, Test cases, Defects and a
+  test run's Tests tab at 390 and 360 with touch, and at 1440, each group's
+  list shown in turn
+- **THEN** the picker's box, its search, its list and every row's key, name
+  and type column end at or before the card's inner right edge, that edge
+  ends at or before the viewport's less the gutter, and the list's
+  `scrollWidth` equals its `clientWidth`; with the picker's own viewport
+  width restored the box stands 26 px past at both phone widths, and with
+  the key kept rigid the list scrolls sideways
+
+#### Scenario: The field list gets the room
+- **WHEN** the picker is open on Test runs at 390
+- **THEN** the group pane is as wide as its longest label and count, no key
+  is cut, and the list is at least 200 px wide; with the group pane at its
+  token width on a phone the list reads 156 px
+
+### Requirement: Focus does not grow the filter field
+
+Focusing the filter field SHALL NOT change its height by itself: an empty
+field SHALL be `--tor-control-h` tall at rest and focused, in the bar and in
+the block layout, at every width. A field with no conditions SHALL reserve no
+row for them. While the field is edited, its conditions and its text input
+SHALL share the last line, and the field SHALL grow only when they do not fit
+one line, by `--tor-filter-line` a line, to three lines at most in the bar
+layout (`--tor-filter-max-h`) and to the block layout's five as before, then
+scroll. In the bar layout that growth SHALL
+happen in place, over what stands below, and SHALL NOT move the content under
+the bar, except while the filter's own error line stands under it (the
+requirement on the inline refusal).
+
+#### Scenario: An empty field is focused
+- **WHEN** the empty filter field on Test runs, Test cases, Defects, a test
+  run's Tests tab and a board's Filter popover takes focus at 1440, 390 and
+  360
+- **THEN** its height reads 32 before and after, and the top of the content
+  under it is the same number before and after; with the empty conditions row
+  put back the height reads 60
+
+#### Scenario: Conditions share the line with the input
+- **WHEN** a Test runs field holding `verdict==failed` takes focus at 1440 and
+  one holding three conditions takes focus at 390
+- **THEN** the first stays 32 tall with the input beside the condition, the
+  second is at most 88 tall and scrolls beyond that, and the list under the
+  bar has not moved in either case; with the conditions given a full row of
+  their own the first reads 60
+
+### Requirement: The filter's actions appear when they can act
+
+Save and Expand SHALL be in the filter bar only while a filter is present
+(the applied filter is not blank; words typed and not yet applied are none), and the bar SHALL reserve no room for them
+otherwise: an empty field takes the bar's whole width up to
+`--tor-filter-max-w`. A bar nested in the expand dialog SHALL keep offering
+Save under the same rule and no Expand. The expand shortcut SHALL work with
+and without a filter, as before. When a dialog closes and the control that
+opened it is gone, focus SHALL land on the bar's text input once the dialog's
+layer has left, never on the page's body.
+
+#### Scenario: An empty filter
+- **WHEN** Test runs opens with no filter, and a condition is then added and
+  removed again
+- **THEN** neither Save nor Expand is in the document at first, both are while
+  the condition stands, and neither is afterwards; Ctrl+Shift+F in the empty
+  field opens the expand dialog
+
+#### Scenario: The filter is emptied inside the dialog
+- **WHEN** the reader opens the expand dialog from its button, removes the
+  only condition and applies
+- **THEN** the dialog closes, the button is gone and focus is on the bar's
+  text input; with the landing dropped focus reads on the body
+
+#### Scenario: A resting field with conditions
+- **WHEN** a field holding a condition is not focused
+- **THEN** no placeholder is shown beside the condition, and the input keeps
+  one accessible name, at rest, focused, empty and filled
+
+### Requirement: Syntax help stands in the picker's foot
+
+The syntax help SHALL open from a text verb, "Filter syntax", in the foot of
+the field picker, on every surface that shows the picker outside the expand
+dialog (the dialog's own footer keeps its Help). The foot SHALL show with the
+field list, with the Saved pane and with a search that matches nothing, and
+SHALL NOT show in the value step. The verb SHALL be the picker's last tab stop.
+Under a coarse pointer it SHALL stand at least 44 px tall by its own box. The
+foot SHALL take its height out of the list's cap, so a full card is no taller
+than one without a foot. Choosing the verb SHALL close the picker and open the
+help dialog; closing that dialog SHALL return focus to the bar's text input.
+
+#### Scenario: Help from the picker
+- **WHEN** the reader opens the picker from an empty field, walks by Tab from
+  the search past the group rows, presses Enter on "Filter syntax", then
+  Escape
+- **THEN** the walk's last stop is the verb, the picker closes and the help
+  dialog holds focus, and Escape leaves focus on the bar's text input; with
+  the dialog opened straight from the verb focus reads on the body
+
+#### Scenario: Where the foot does not show
+- **WHEN** a field's value step is open, and when the picker is shown inside
+  the expand dialog
+- **THEN** no "Filter syntax" verb is in the picker
+
+#### Scenario: A full card keeps its height
+- **WHEN** the picker shows a group whose fields fill the list's cap, at 1440
+  and at 390 with touch
+- **THEN** the card is no taller than `--tor-filter-picker-max-h` plus its
+  search row, gaps and padding, the height it had before the foot; with the
+  cap left whole it is taller by the foot
+
+### Requirement: The inline refusal line carries its verbs and covers nothing
+
+The bar's inline refusal line SHALL read "This filter cannot be read." and the
+server's reason, by the same words as the lists' state, wherever a surface
+keeps the refusal inline (the defects registry, a test run's Defects tab). It
+SHALL carry Edit filter, which focuses the field, and Clear filter, which
+removes the filter. A press on either verb SHALL act the first time from the
+resting field: the press SHALL NOT move focus, so the field does not grow and
+the line does not move under it. After a Clear by keyboard, focus SHALL land
+on the field's text input; a Clear by pointer SHALL NOT focus it. The line
+SHALL stand in the page's flow under the field.
+While it stands, the field being edited SHALL stand in the flow as well, so
+the field never covers the reason and the line never covers the rows below.
+An error that is no filter refusal SHALL keep its own words and carry no
+verbs.
+
+#### Scenario: A refused filter on Defects
+- **WHEN** Defects opens with `?filter=status==nope` at 1440, 390 and 360, and
+  the field then takes focus
+- **THEN** the line reads the title, the reason and both verbs, its top is at
+  or below the field's bottom before and after the focus, and the quick row's
+  top is at or below the line's bottom; Clear filter removes the line and the
+  condition; with the field laid over the page while it is edited its
+  second line covers the start of the reason
+
+#### Scenario: The verbs act on the first press
+- **WHEN** Defects opens with `?filter=status==nope` at 1440 and at 390 and,
+  with the field at rest, Edit filter is pressed (button down, a pause, button
+  up; at 390 a tap too), and on a fresh load Clear filter; then Clear filter
+  by Enter
+- **THEN** Edit lands on the field's text input, Clear removes the filter and
+  the line, the verb's top reads the same number while the button is held, and
+  Clear by Enter leaves focus on the input; with the press left to move focus
+  the line drops 28 px under the pointer and neither verb does anything
 

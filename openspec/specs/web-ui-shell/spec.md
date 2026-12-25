@@ -176,7 +176,11 @@ message and guidance copy plus BOTH the retry and the back link. A
 declarative mount with no captured error (the router-level 404) renders
 the not-found posture with its explicit title and hint. List-level
 failures that are not missing resources keep their list error state
-with retry (a failed runs list is an outage, not a missing run).
+with retry (a failed runs list is an outage, not a missing run), save
+for a filter the server cannot read: asking again returns the same
+refusal, so that state offers Edit filter and Clear filter in Retry's
+place (openspec simplify-filter-field, "A list whose filter cannot be
+read offers Edit and Clear").
 
 THE COPY OF THE PROJECTS LIST'S FAILURE IS BY FAILURE KIND, composed through
 the one error-copy helper (`errorText.ts`) — the two projects-list states
@@ -206,7 +210,10 @@ value kept, the copy derived, the operation named once as the `what`:
 "<Thing> unavailable"), so on a 5xx each reads "server error (<status>)"
 with the correlation id whole as sent and never names the API key, a
 network failure and a 401 or 403 keep the reachability hint, and a 4xx
-keeps its own message and guidance. What yields to the table: a literal
+keeps its own message and guidance, save for the `filter` kind (a 400
+whose code is `bad-filter` or `unknown-field`), whose title is "This
+filter cannot be read" and whose guidance is the server's reason
+(openspec simplify-filter-field). What yields to the table: a literal
 guidance that named no next step a reader can take (the milestones
 list's and the unassigned lane's developer notes), a title's claim about
 the server's mounting that the server no longer answers (a 404 on the
@@ -2960,4 +2967,56 @@ this requirement.
   2000 tests
 - **THEN** both read "99.9%"; a run that passed every test reads "100.0%"; the
   raw ratio printed to one decimal reds the cells
+
+### Requirement: A list whose filter cannot be read offers Edit and Clear
+
+Test runs and Test cases SHALL show one error state in the list's place when
+the server refuses the filter (a 400 whose code is `bad-filter` or
+`unknown-field`): the title "This filter cannot be read", the server's reason
+without its "malformed filter:" lead and without its character position, and two
+verbs, Edit filter and Clear filter. No Retry SHALL be offered. The state SHALL
+be the same whether the refused filter came with the address or was typed over
+a loaded list: rows from the filter before it SHALL NOT stay on screen, no
+"could not refresh" note SHALL show, and nothing on the page SHALL state a count
+or a result for the refused filter (the header's count and its details, the
+status counts, the cases overview, the export). An arriving live event SHALL NOT
+ask the server again for a refused filter.
+
+Edit filter SHALL focus the filter's text input with the filter unchanged.
+Clear filter SHALL remove `filter` and `saved` from the address and keep every
+choice the address holds under another key (Test cases' quick filters and
+status picks, grouping, sorting); a saved filter's chip is part of `filter`
+and leaves with it. After a Clear by keyboard,
+focus SHALL land on the filter's text input; a Clear by pointer SHALL NOT focus
+it, so no phone keyboard opens. Every other failure SHALL keep its state, its
+note over kept rows and its Retry.
+
+#### Scenario: A refused filter in the address
+- **WHEN** Test runs opens with `?filter=verdict==broken` at 1440, 390 and 360
+- **THEN** the state reads "This filter cannot be read" and a reason that
+  starts "Invalid value" and names `verdict`, with Edit filter and Clear
+  filter and no Retry, and the header shows no count; with the kind dropped
+  from the copy table the state reads "Test runs unavailable" with a Retry
+
+#### Scenario: A refused filter typed over a loaded list
+- **WHEN** Test cases shows its rows and the reader types `nofield==1`
+- **THEN** no row, no count, no status count and no "could not refresh" note
+  is on the page, the state is the one the address gives, and the overview
+  states no result; with the rows kept the count of rows reads above zero
+
+#### Scenario: The two verbs
+- **WHEN** the reader chooses Edit filter, then Clear filter, on Test runs
+  with a grouping set and on Test cases with the Flaky quick filter on
+- **THEN** Edit lands on the filter's text input with the condition still
+  there; Clear leaves the grouping and Flaky, removes `filter` and `saved` from the
+  address and the rows return
+
+#### Scenario: A live event under a refused filter
+- **WHEN** a test run arrives while Test runs shows the refused state
+- **THEN** no list request is sent and the state does not flash a skeleton
+
+#### Scenario: A failure that is not the filter's
+- **WHEN** the list answers 500, or 400 with another code, with a filter set
+- **THEN** the state and the note over kept rows are as before, with Retry
+  and without Edit filter
 
