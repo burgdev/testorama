@@ -303,38 +303,40 @@ const hasBodySlot = computed(() => Boolean(useSlots()['body']))
   min-width: 0;
   max-width: 100%;
 }
+/* the button is the tap target, its inner span wears the pill: under a
+ * coarse pointer the button grows to 44px and the pill keeps its size */
 .meta-kv-value {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
   font: inherit;
   font-size: var(--tor-text-sm);
   font-weight: 400;
   color: var(--color-text-primary);
+  padding: 0;
+  border: 0;
+  border-radius: var(--tor-radius-control);
+  background: none;
+  cursor: pointer;
+  max-width: 240px;
+  min-width: 0;
+}
+/* user round 17: long values get … not two lines; full value via the
+ * parent's title attr. The ELLIPSIS lives on the inner text span —
+ * text-overflow only applies to an element's OWN inline content, so
+ * the button-level rule clipped the span flush with no … (the
+ * meta-tab pair's clipped-URL finding; the title always carried the
+ * full value, the visual signal was the lie) */
+.meta-kv-text {
+  min-width: 0;
   padding: 1px 8px;
   border: 1px solid var(--tor-chip-border);
   border-radius: var(--tor-radius-control);
   background: var(--tor-chip-bg);
-  cursor: pointer;
-  /* user round 17: long values get … not two lines; full value via the
-   * parent's title attr. The ELLIPSIS lives on the inner text span —
-   * text-overflow only applies to an element's OWN inline content, so
-   * the button-level rule clipped the span flush with no … (the
-   * meta-tab pair's clipped-URL finding; the title always carried the
-   * full value, the visual signal was the lie) */
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 240px;
-  min-width: 0;
-}
-.meta-kv-text {
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.meta-kv-value:hover {
+.meta-kv-value:hover .meta-kv-text {
   border-color: var(--color-border-strong);
 }
 /* the whole value, on as many lines as it takes */
@@ -353,6 +355,22 @@ const hasBodySlot = computed(() => Boolean(useSlots()['body']))
 }
 .meta-more :deep(.preact-island) {
   display: inline-flex;
+}
+/* the 44px floor under a coarse pointer (STYLEGUIDE "A11y floors"): the
+ * header is a stacked row that is a control, so its box takes it; a value's
+ * transparent button takes it round the pill, and the name keeps to the
+ * value's first line */
+@media (pointer: coarse) {
+  .meta-head {
+    min-height: 44px;
+  }
+  .meta-kv {
+    align-items: baseline;
+  }
+  .meta-kv-value {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 /* the tier line (Block 0 R1, lib/viewport.ts) — was 560px */
 @media (max-width: 640px) {

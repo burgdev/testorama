@@ -118,6 +118,14 @@ async function openResult(page: Page, run: string, rid: string, query = ''): Pro
 const tab = (page: Page, key: string) => page.getByTestId(`detail-tab-${key}`).first()
 const panel = (page: Page, key: string) => page.getByTestId(`detail-panel-${key}`).first()
 
+/** the whole of what is open, in a window tall enough to hold it */
+async function wholeShot(page: Page, name: string, size: { w: number; h: number }): Promise<void> {
+  await page.setViewportSize({ width: size.w, height: 2600 })
+  await page.waitForTimeout(300)
+  await shot(page, name)
+  await page.setViewportSize({ width: size.w, height: size.h })
+}
+
 async function topOf(page: Page, selector: string): Promise<number> {
   const box = await page.locator(selector).first().boundingBox()
   return box ? Math.round(box.y) : -1
@@ -144,6 +152,7 @@ for (const size of SIZES) {
       await openResult(page, s.run, s.rid)
       await expect(page.getByTestId('composed-steps').first()).toBeVisible()
       await shot(page, `results-first-${size.w}-${scheme}`)
+      await wholeShot(page, `results-whole-${size.w}-${scheme}`, size)
       console.log(
         `measured ${size.w}x${size.h}: Test body at ${await topOf(page, '[data-testid="composed-steps"]')}px, ` +
           `the failing step at ${await topOf(page, '[data-testid="composed-steps"] :text("apply the discount")')}px`,
@@ -177,11 +186,7 @@ for (const size of SIZES) {
       }
       await page.mouse.move(0, 0)
       await shot(page, `metadata-tab-${size.w}-${scheme}`)
-      // the whole tab, in a window tall enough to hold it
-      await page.setViewportSize({ width: size.w, height: 2600 })
-      await page.waitForTimeout(300)
-      await shot(page, `metadata-tab-whole-${size.w}-${scheme}`)
-      await page.setViewportSize({ width: size.w, height: size.h })
+      await wholeShot(page, `metadata-tab-whole-${size.w}-${scheme}`, size)
 
       await expect(tab(page, 'metadata')).toHaveAttribute('aria-selected', 'true')
       const meta = panel(page, 'metadata')
@@ -246,6 +251,43 @@ for (const size of SIZES) {
   })
 }
 
+/** a phone's own screen: a coarse pointer, where the 44px floor stands */
+for (const scheme of ['light', 'dark'] as const) {
+  test(`@pair touch 390 ${scheme}: Results, Metadata and the run's Meta under a finger`, async ({ browser }) => {
+    const size = { w: 390, h: 844 }
+    const context = await browser.newContext({ viewport: { width: size.w, height: size.h }, hasTouch: true, isMobile: true, baseURL: BASE })
+    const page = await context.newPage()
+    await theme(page, scheme)
+    const s = await seeded(page)
+    await openResult(page, s.run, s.rid)
+    await shot(page, `results-first-390-touch-${scheme}`)
+    await wholeShot(page, `results-whole-390-touch-${scheme}`, size)
+    // the base has no Metadata tab: its picture is the top of Summary
+    if (await tab(page, 'metadata').count()) {
+      await tab(page, 'metadata').click()
+      await expect(panel(page, 'metadata').getByTestId('result-description')).toBeVisible()
+      await settle(page)
+    }
+    await shot(page, `metadata-tab-390-touch-${scheme}`)
+    await wholeShot(page, `metadata-tab-whole-390-touch-${scheme}`, size)
+    // the run view's Meta pane: the same section component in its other host
+    const runs = ((await (await page.request.get('/api/v1/projects/demo/testruns?limit=50')).json()) as {
+      data: { id: string; externalRef?: string }[]
+    }).data
+    const withMeta = runs.find((r) => r.externalRef === 'journey-v3h#2')!.id
+    await page.goto(`/spaces/general/projects/demo/testruns/${withMeta}/report/`)
+    await page.getByTestId('pane-tab-meta').first().click()
+    await expect(page.getByTestId('run-meta-body').locator('.meta-head').first()).toBeVisible()
+    await settle(page)
+    await shot(page, `run-meta-390-touch-${scheme}`)
+
+    await openResult(page, s.run, s.rid, '?tab=metadata')
+    await expect(tab(page, 'metadata')).toHaveAttribute('aria-selected', 'true')
+    await expect(panel(page, 'metadata').getByTestId('composed-identity')).toBeVisible()
+    await context.close()
+  })
+}
+
 test('@pair tab-keys 1440 light: Right skips a disabled tab', async ({ page, clean }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await theme(page, 'light')
@@ -305,6 +347,22 @@ test('a selection drops the tab and keeps the flags; Back restores it (P6)', asy
   await expect(tab(page, 'history')).toHaveAttribute('aria-selected', 'true')
   expect(new URL(page.url()).searchParams.get('tab')).toBe('history')
   clean('selection and tab')
+})
+
+test('full size: an attempt link in History keeps the open tab', async ({ page, clean }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const s = await seeded(page)
+  await openResult(page, s.run, s.rid, `?tab=history&fs=result:${s.rid}`)
+  const dialog = page.getByRole('dialog')
+  const earlier = dialog.getByRole('button', { name: /earlier attempts/ })
+  await expect(earlier.first()).toBeVisible()
+  for (const b of await earlier.all()) await b.click()
+  await dialog.locator(`a[title="Open this exact attempt"][href*="${s.run}"]`).first().click()
+  await expect(page).not.toHaveURL(new RegExp(`#${s.rid}`))
+  await expect(dialog).toBeHidden()
+  await expect(tab(page, 'history')).toHaveAttribute('aria-selected', 'true')
+  await expect(page).toHaveURL(/[?&]tab=history/)
+  clean('full-size attempt link')
 })
 
 test('a test without metadata has the tab, with its IDs (P4)', async ({ page, clean }) => {
@@ -467,41 +525,81 @@ test('390 touch: the tabs and the Metadata controls take a tap across 44px', asy
   const page = await context.newPage()
   const s = await seeded(page)
   await openResult(page, s.run, s.rid)
+  const small: string[] = []
+  /** where a tap lands, on every match: sweep out from the centre while the
+   *  point still answers the target (or a child of it) */
+  const sweep = async (selector: string, count: number) => {
+    const found = page.locator(selector).filter({ visible: true })
+    await expect(found, `${selector} is there`).toHaveCount(count)
+    const boxes = await found.evaluateAll((els) =>
+      els.map((el) => {
+        el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })
+        const r = el.getBoundingClientRect()
+        const x = r.left + r.width / 2
+        const y = r.top + r.height / 2
+        const hits = (px: number, py: number) => {
+          const h = document.elementFromPoint(px, py)
+          return !!h && (h === el || el.contains(h))
+        }
+        const run = (dx: number, dy: number) => {
+          let n = 0
+          while (n < 80 && hits(x + dx * (n + 1), y + dy * (n + 1))) n++
+          return n
+        }
+        const text = (el.textContent?.trim() || el.getAttribute('aria-label') || '').slice(0, 30)
+        return { text, w: run(-1, 0) + run(1, 0) + 1, h: run(0, -1) + run(0, 1) + 1 }
+      }),
+    )
+    for (const box of boxes) {
+      console.log(`hit ${selector} "${box.text}": ${box.w} x ${box.h}`)
+      if (box.w < 44 || box.h < 44) small.push(`${selector} "${box.text}": ${box.w} x ${box.h}`)
+    }
+  }
+  for (const k of AFTER_TABS.filter((k) => !['matrix', 'metrics'].includes(k))) await sweep(`[data-testid="detail-tab-${k}"]`, 1)
+  await sweep('[data-testid="composed-parameters"] .meta-head', 1)
+  await sweep('[data-testid="composed-parameters"] .meta-kv-value', 3)
+
   await tab(page, 'metadata').click()
   await expect(panel(page, 'metadata').getByTestId('result-description')).toBeVisible()
   await settle(page)
-  /** where a tap lands: sweep out from the centre while the point still
-   *  answers the target (or a child of it) */
-  const reach = (selector: string) =>
-    page.locator(selector).first().evaluate((el) => {
-      el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })
-      const r = el.getBoundingClientRect()
-      const x = r.left + r.width / 2
-      const y = r.top + r.height / 2
-      const hits = (px: number, py: number) => {
-        const h = document.elementFromPoint(px, py)
-        return !!h && (h === el || el.contains(h))
+  const meta = '[data-testid="detail-panel-metadata"]'
+  await sweep(`${meta} .meta-head`, 5)
+  await sweep(`${meta} .tag-chip`, 5)
+  await sweep(`${meta} a.link-chip`, 3)
+  await sweep(`${meta} .meta-kv-value`, 15)
+  await sweep(`${meta} [data-testid="identity-fullname-copy"]`, 1)
+  await sweep(`${meta} [data-testid="composed-identity"] .tor-eid`, 3)
+
+  // the floor is the target's, never the paint's: a one-line chip is painted
+  // as under a mouse, and a label's name keeps to its value's middle
+  // the painted element is the one that wears the border
+  const painted = await page.locator(`${meta} .tag-chip, ${meta} a.link-chip, ${meta} [data-testid="label-value-owner:ada"]`).evaluateAll((els) =>
+    els.map((el) => {
+      const paint = [el, ...el.children].find((e) => parseFloat(getComputedStyle(e).borderTopWidth) > 0) ?? el
+      return Math.round(paint.getBoundingClientRect().height)
+    }),
+  )
+  const offMiddle = await page.locator(`${meta} .meta-kv`).evaluateAll((rows) =>
+    rows.map((row) => {
+      const middle = (sel: string) => {
+        const range = document.createRange()
+        range.selectNodeContents(row.querySelector(sel)!)
+        const line = range.getClientRects()[0]!
+        return line.top + line.height / 2
       }
-      const run = (dx: number, dy: number) => {
-        let n = 0
-        while (n < 80 && hits(x + dx * (n + 1), y + dy * (n + 1))) n++
-        return n
-      }
-      return { w: run(-1, 0) + run(1, 0) + 1, h: run(0, -1) + run(0, 1) + 1 }
-    })
-  const targets = [
-    ...AFTER_TABS.filter((k) => !['matrix', 'metrics'].includes(k)).map((k) => `[data-testid="detail-tab-${k}"]`),
-    '[data-testid="identity-fullname-copy"]',
-    '[data-testid="detail-panel-metadata"] [data-testid="result-tag-smoke"]',
-    '[data-testid="detail-panel-metadata"] [data-testid="label-value-owner:ada"]',
-    '[data-testid="detail-panel-metadata"] a.link-chip',
-  ]
-  const small: string[] = []
-  for (const t of targets) {
-    const box = await reach(t)
-    console.log(`hit ${t}: ${box.w} x ${box.h}`)
-    if (box.w < 44 || box.h < 44) small.push(`${t}: ${box.w} x ${box.h}`)
-  }
-  expect(small).toEqual([])
+      return Math.abs(middle('.meta-kv-text') - middle('.meta-kv-name'))
+    }),
+  )
+
+  // the failed description's Retry
+  await page.route('**/testcases/*/description', (r) =>
+    r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":{"code":"x","message":"unavailable"}}' }),
+  )
+  await openResult(page, s.run, s.rid, '?tab=metadata')
+  await sweep('[data-testid="result-description-retry"]', 1)
+  expect.soft(small, 'every target takes a tap across 44px').toEqual([])
+  expect(painted).toHaveLength(9)
+  for (const h of painted) expect.soft(h, 'a painted chip keeps its size').toBeLessThan(32)
+  for (const off of offMiddle) expect.soft(off, 'the name and the value share a middle').toBeLessThanOrEqual(2)
   await context.close()
 })

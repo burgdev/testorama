@@ -141,7 +141,7 @@ const environmentRows = computed(() =>
                 class="tag-chip"
                 :title="t"
                 :data-testid="`result-tag-${t}`"
-              >{{ t }}</button>
+              ><span class="chip-paint">{{ t }}</span></button>
             </template>
             <TagLabelPopup
               :text="t"
@@ -172,7 +172,7 @@ const environmentRows = computed(() =>
     </p>
     <button
       type="button"
-      class="retry tor-ring-inset"
+      class="retry tor-hit tor-ring-inset"
       data-testid="result-description-retry"
       @click="readCaseDescription()"
     >
@@ -209,18 +209,18 @@ const environmentRows = computed(() =>
             :href="safeHref(l.url)"
             target="_blank"
             rel="noopener noreferrer"
-          ><TorIcon
+          ><span class="chip-paint"><TorIcon
             :name="linkGlyph(l.type)"
             :size="12"
-          /><span class="link-text">{{ l.name || l.url }}</span></a>
+          /><span class="link-text">{{ l.name || l.url }}</span></span></a>
           <span
             v-else
             class="link-chip inert"
             title="non-http link not made clickable"
-          ><TorIcon
+          ><span class="chip-paint"><TorIcon
             :name="linkGlyph(l.type)"
             :size="12"
-          /><span class="link-text">{{ l.name || l.url }}</span></span>
+          /><span class="link-text">{{ l.name || l.url }}</span></span></span>
         </template>
       </div>
     </template>
@@ -235,7 +235,7 @@ const environmentRows = computed(() =>
       <dl class="identity">
         <template v-if="doc.fullName">
           <dt>Full name</dt>
-          <dd>
+          <dd class="identity-control">
             <span
               class="identity-fullname"
               data-testid="identity-fullname"
@@ -255,7 +255,7 @@ const environmentRows = computed(() =>
           <dd>{{ suitePath }}</dd>
         </template>
         <dt>Result</dt>
-        <dd>
+        <dd class="identity-control">
           <TorEntityId
             :id="resultId"
             kind="result"
@@ -264,7 +264,7 @@ const environmentRows = computed(() =>
         </dd>
         <template v-if="caseId">
           <dt>Test case</dt>
-          <dd>
+          <dd class="identity-control">
             <TorEntityId
               :id="caseId"
               kind="case"
@@ -273,7 +273,7 @@ const environmentRows = computed(() =>
           </dd>
         </template>
         <dt>Test run</dt>
-        <dd>
+        <dd class="identity-control">
           <TorEntityId
             :id="testrunId"
             kind="run"
@@ -307,21 +307,33 @@ const environmentRows = computed(() =>
   min-width: 0;
   max-width: 100%;
 }
+/* a chip is a control around its paint: the button or the link is the tap
+ * target (44px under a coarse pointer), the inner span wears the chip */
 .tag-chip {
   display: inline-flex;
   align-items: center;
-  padding: 1px 8px;
-  border: 1px solid var(--color-accent-border);
+  padding: 0;
+  border: 0;
   border-radius: var(--tor-radius-control);
-  background: var(--color-accent-bg-subtle);
+  background: none;
   color: var(--color-intent-primary-text);
   font: inherit;
   font-size: var(--tor-text-2xs);
   max-width: 100%;
-  overflow-wrap: anywhere;
   cursor: pointer;
 }
-.tag-chip:hover {
+.tag-chip .chip-paint {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 22px;
+  padding: 1px 8px;
+  border: 1px solid var(--color-accent-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-accent-bg-subtle);
+  overflow-wrap: anywhere;
+}
+.tag-chip:hover .chip-paint {
   filter: brightness(0.97);
 }
 
@@ -333,16 +345,22 @@ const environmentRows = computed(() =>
 .link-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border: 1px solid var(--tor-chip-border);
   border-radius: var(--tor-radius-control);
-  background: var(--tor-chip-bg);
   color: var(--color-link-text);
   font-size: var(--tor-text-xs);
   text-decoration: none;
   max-width: 100%;
   min-width: 0;
+}
+.link-chip .chip-paint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--tor-chip-border);
+  border-radius: var(--tor-radius-control);
+  background: var(--tor-chip-bg);
 }
 .link-chip:hover {
   color: var(--color-link-text-hover);
@@ -356,11 +374,13 @@ const environmentRows = computed(() =>
   overflow-wrap: anywhere;
 }
 
-/* key and value in two columns; one column on a phone */
+/* key and value in two columns; one column on a phone. The values stand
+ * where the other sections' values stand: those sit in one of two columns
+ * 5% apart (47.5% each), their name 30% of it and the gap 10% of it */
 .identity {
   display: grid;
-  grid-template-columns: minmax(0, 30%) minmax(0, 1fr);
-  column-gap: var(--tor-space-4);
+  grid-template-columns: minmax(0, 14.25%) minmax(0, 1fr);
+  column-gap: 4.75%;
   row-gap: var(--tor-space-2);
   align-items: baseline;
   margin: 0;
@@ -395,6 +415,8 @@ const environmentRows = computed(() =>
   align-items: center;
   flex-wrap: wrap;
   gap: var(--tor-space-2);
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-border-subtle);
   font-size: var(--tor-text-sm);
   color: var(--color-intent-danger-text);
 }
@@ -413,18 +435,27 @@ const environmentRows = computed(() =>
   cursor: pointer;
 }
 
-/* 44px where a tap lands: the boxes themselves take the floor, so no
- * invisible inset reaches a wrapped neighbour */
+/* 44px where a tap lands, the paint unchanged (STYLEGUIDE "A11y floors").
+ * A chip stands in a wrapped row, where a later row's inset would eat an
+ * earlier one: its transparent control takes the floor. The copy button is
+ * a 24px icon trigger: its inset reaches 44 both ways. An id brings its own
+ * inset (TorEntityId), so its row holds the height that inset needs */
 @media (pointer: coarse) {
   .tag-chip,
-  .link-chip,
-  .retry,
-  .identity-copy,
-  .identity :deep(.tor-eid),
-  :deep(.meta-kv-value) {
-    min-height: 44px;
+  a.link-chip {
     min-width: 44px;
-    justify-content: center;
+    min-height: 44px;
+  }
+  .identity-control {
+    min-height: 44px;
+  }
+  .identity-copy {
+    position: relative;
+  }
+  .identity-copy::before {
+    content: '';
+    position: absolute;
+    inset: calc(50% - 22px);
   }
 }
 @media (max-width: 640px) {

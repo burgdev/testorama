@@ -5890,6 +5890,7 @@ const durationText = computed(() => {
       <div class="rp-fullsize-body">
         <ComposedResultDetail
           v-if="selected"
+          :key="selected.id"
           :project="project"
           :testrun-id="testrunId"
           :result="selected"

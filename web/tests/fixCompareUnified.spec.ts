@@ -392,4 +392,43 @@ describe('two details side by side own their tabs (P8)', () => {
     expect(router.currentRoute.value.query.tab).toBe('retries')
     w.unmount()
   })
+
+  it('a history link carries the tab open HERE, not the URL\'s: both rows and the dot', async () => {
+    const run = (id: string, createdAt: number) => ({ id, lifecycle: 'finished', createdAt })
+    mockApi({
+      doc: {
+        ...baseDoc,
+        history: [
+          { id: 'l0', status: 'failed', timestamp: 90, duration: 5 },
+          { id: 'l1', status: 'failed', timestamp: 100, duration: 5 },
+        ],
+      },
+      history: [
+        { ...result, id: 'rA', testrun: run('l1', 100) },
+        { ...result, id: 'r0-last', createdAt: 91, testrun: run('l0', 90) },
+        { ...result, id: 'r0-first', createdAt: 90, isLatest: false, testrun: run('l0', 90) },
+      ],
+    })
+    // the URL's tab is the way back's: a detail side by side never reads it
+    const { w, router } = await mountDetail(
+      '/spaces/general/projects/demo/testruns/l1?tab=retries&nav=0', { sideBySide: true })
+    await w.find('[data-testid="detail-tab-history"]').trigger('click')
+    await flushPromises()
+    for (const b of w.findAll('button').filter((x) => /earlier attempts/.test(x.attributes('aria-label') ?? x.text())))
+      await b.trigger('click')
+    await flushPromises()
+    const links = w.findAll('a.row-link').map((a) => new URL(a.attributes('href')!, 'http://x'))
+    expect(links.map((u) => u.hash).sort(), 'the run\'s row and its earlier attempt').toEqual(['#r0-first', '#r0-last'])
+    for (const u of links) {
+      expect(u.searchParams.get('tab'), u.hash).toBe('history')
+      expect(u.searchParams.get('nav'), u.hash).toBe('0')
+    }
+    const push = vi.spyOn(router, 'push')
+    await w.findAll('.info-history-item')[0]!.trigger('click')
+    await flushPromises()
+    expect(push).toHaveBeenCalledWith(expect.objectContaining({
+      query: expect.objectContaining({ tab: 'history', nav: '0' }),
+    }))
+    w.unmount()
+  })
 })

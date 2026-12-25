@@ -602,12 +602,11 @@ async function goToHistoryDot(dot: { id: string }) {
   }
 }
 
-/** M7 (tab persistence): a selection change KEEPS the active tab when
- *  the new test's tab is non-empty (M5's upfront count makes 'empty'
- *  knowable); the empty-heal watcher above owns the reset when the new
- *  test's tab lands empty. Only the Matrix emptiness returns to
- *  honestly-unknown (item 7: pre-load the tab cannot dim on
- *  speculation) and the hydrated sibling docs reset with it. */
+/** A new result on the same instance starts on Results (openTab drops
+ *  ?tab=). Its Metadata counts as unvisited, the Matrix emptiness returns
+ *  to honestly-unknown (item 7: pre-load the tab cannot dim on
+ *  speculation), and the hydrated sibling docs and the stage collapse
+ *  flags reset with it. */
 watch(
   () => props.result.id,
   () => {
@@ -3029,10 +3028,18 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
 
 /* [V3-0] the .tabs/.tab/.tabpanel family moved VERBATIM into
  * ../../styles/detail-chrome.css (the shared detail chrome). */
-/* the last-runs strip at History's top, a soft rule under it */
+/* the last-runs strip at History's top, a soft rule under it. It reads
+ * on the tab's first visit, so its loaded height is held from the start:
+ * the rows below never jump when it lands */
 .history-lastruns {
+  min-height: 101px;
   padding-bottom: var(--tor-space-2);
   border-bottom: 1px solid var(--color-border-subtle);
+}
+@media (max-width: 640px) {
+  .history-lastruns {
+    min-height: 108px;
+  }
 }
 /* the shared strip in the detail: it bleeds to the pane's edges, its
  * first label stands on the panels' own inset. Two classes, so the

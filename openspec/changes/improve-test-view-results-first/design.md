@@ -68,6 +68,9 @@ ids `detail-tab-<key>` and `detail-panel-<key>` stay.
 
 - Selection follows focus, as in the strip's two other hosts. The cost is a
   read when the focus crosses a tab that loads on its first visit.
+- The 44px coarse floor and the scroll to the open tab live in the shared
+  strip, so the report's run tabs and the test case page's tabs get them
+  too: ruled, one law for tabs.
 - The report steps tests with the same arrows. Its handler already ignores keys
   pressed inside a tab list, so nothing changes there.
 

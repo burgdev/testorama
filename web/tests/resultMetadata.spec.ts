@@ -298,6 +298,21 @@ describe('where the description comes from (P5)', () => {
     w.unmount()
   })
 
+  it('the next result on the same instance leaves Metadata unvisited', async () => {
+    const { w } = await open()
+    await click(w, 'metadata')
+    expect(descriptionReads()).toBe(1)
+    // a host that does not key the detail hands it the next result
+    await w.setProps({ result: { ...result, id: 'r-next' } })
+    await settle()
+    expect(selected(w)).toBe('detail-tab-results')
+    expect(byId(w, 'composed-identity').exists(), 'Metadata is not mounted').toBe(false)
+    expect(descriptionReads(), 'its test case is not asked').toBe(1)
+    await click(w, 'metadata')
+    expect(descriptionReads()).toBe(2)
+    w.unmount()
+  })
+
   it('a 404 renders no part and no error', async () => {
     caseAnswer = refuses(404)
     const { w } = await open()

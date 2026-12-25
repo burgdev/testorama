@@ -95,6 +95,8 @@ const isLong = computed(
   flex-direction: column;
   gap: var(--tor-space-2);
   min-width: 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 .desc-head {
   display: flex;
