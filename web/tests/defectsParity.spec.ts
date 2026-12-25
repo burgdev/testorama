@@ -1658,6 +1658,12 @@ describe('the pager counts the whole list (fix-false-facts)', () => {
     w.unmount()
   })
 
+  it('a quick filter during the walk: the loaded number and "+"', async () => {
+    const { w } = await walking({ s: 'sug-000', cat: 'product' })
+    expect(pos(w)).toBe('1 / 25+')
+    w.unmount()
+  })
+
   it('a walk that ended short keeps the "+"', async () => {
     const fx = pagedQueue(60)
     apiMock.mockImplementation(fx.mock)

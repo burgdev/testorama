@@ -114,3 +114,28 @@ export async function axeClean(page: Page, where: string): Promise<void> {
   const serious = res.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
   expect(serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), `${where}: axe`).toEqual([])
 }
+
+/** projects WITH a description (the seeded world has none), each with a
+ *  dozen runs and a newest one of four passed tests: the phone row's widest
+ *  ordinary case. The ids sort just past `demo`, inside the overview's 20
+ *  rows on a grown scratch. */
+export const DESCRIBED = [
+  { id: 'ff-desc-18', description: 'Nightly API checks' },
+  { id: 'ff-desc-30', description: 'Checkout flows on the web shop' },
+  { id: 'ff-desc-74', description: 'End to end checkout, payment and refund flows of the web shop, both locales' },
+]
+
+export async function describedProjects(request: APIRequestContext): Promise<void> {
+  for (const d of DESCRIBED) {
+    const made = await request.post('/api/v1/projects', { data: { name: d.id, description: d.description } })
+    expect([201, 409], `project ${d.id}`).toContain(made.status())
+    const t0 = Date.now() - DAY
+    for (let i = 1; i <= 12; i++) {
+      const names = i === 12 ? ['one', 'two', 'three', 'four'] : ['one']
+      await mkRun(request, d.id, `${d.id}#${i}`, {
+        results: names.map((name, n) => ({ name, status: 'passed' as const, start: t0 + i * 60_000 + n * 1000 })),
+        finish: true,
+      })
+    }
+  }
+}

@@ -1729,19 +1729,23 @@ const pagerContext = computed(() => {
   // attempts (openspec fix-false-facts R8): the tree's rows are each
   // test's last attempt, in the active order, and so is the pager's walk
   const visibleFlat = Array.isArray(visibleFlatRows.value) ? visibleFlatRows.value.map((r) => r.result) : []
-  const visible = Array.isArray(visibleList.value) ? visibleList.value.filter((r) => r.isLatest) : []
+  // a live retry waits in the pill while the pane still lists the attempt
+  // before it: that row stays its test's place until the reader takes it
+  const heldPrior = new Set(liveList.pending.value.map((r) => r.retryOf))
+  const isRow = (r: ResultItem) => r.isLatest || heldPrior.has(r.id)
+  const visible = Array.isArray(visibleList.value) ? visibleList.value.filter(isRow) : []
   const list = flatMode.value
     ? visibleFlat
     : visible.some((r) => r.caseId === sel?.caseId)
       ? visible
-      : results.value.filter((r) => r.isLatest)
+      : results.value.filter(isRow)
   // an earlier attempt has no place of its own: it reads its test's
   let idx = sel ? list.findIndex((r) => r.id === sel.id) : -1
   if (sel && idx < 0) idx = list.findIndex((r) => r.caseId === sel.caseId)
   // R9: a page holding only a part of the run states the run's own count
   // of tests; under a filter it cannot know the number, so "+" (at least)
   const partly = resultsTotal.value > results.value.length
-  const narrowed = modelFiltersActive.value || transition.value !== '' || defectOnly.value
+  const narrowed = filterChains.value.length > 0 || transition.value !== '' || defectOnly.value
   const total = partly && !narrowed ? (run.value?.counters?.total ?? list.length) : list.length
   return {
     list,

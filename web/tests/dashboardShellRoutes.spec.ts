@@ -37,6 +37,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
+import { useProjectsStore } from '@/stores/projects'
 import { askTopDirtyLayer, topDirtyLayer } from '@/components/ui/layers'
 
 const apiMock = vi.fn()
@@ -458,6 +459,20 @@ describe('runs and no board: the read-only default board (fix-false-facts R12)',
     const plain = w.find('[data-testid="new-dashboard"]')
     expect(plain.classes()).toContain('ghost')
     expect(posts).toHaveLength(0)
+    w.unmount()
+  })
+
+  it('reads the number of runs afresh: the listing the app booted with may predate the first upload', async () => {
+    landingWorld({ project: RUNS })
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAuthStore().$patch({ status: 'principal', profile: { kind: 'key', id: 'k1', name: 'key', scopes: [], projects: [] } as never })
+    useProjectsStore().$patch({ items: [{ id: 'demo', name: 'demo', testruns: 0 } as never], loaded: true })
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push(AT)
+    const w = mount(Harness, { global: { plugins: [pinia, router] }, attachTo: document.body })
+    await settle()
+    expect(w.text()).toContain('default view, not saved')
     w.unmount()
   })
 

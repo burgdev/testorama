@@ -17,6 +17,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import { useTheme } from '@/composables/useTheme'
+import { failText } from '@/lib/errorText'
 import { absTime, humanDuration, runTimeFact } from '@/lib/format'
 import { reportRoutePath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
@@ -121,7 +122,7 @@ async function loadTrend() {
     trendPoints.value = trend.data?.results?.[0]?.data ?? []
   } catch (err) {
     if (seq !== trendSeq) return
-    trendError.value = (err as Error).message
+    trendError.value = failText('The trend could not be loaded', err)
   }
   trendFor.value = id
 }

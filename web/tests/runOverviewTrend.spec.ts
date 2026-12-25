@@ -218,11 +218,12 @@ describe('the overview states the host’s run (fix-false-facts)', () => {
 
   it('a failed trend read leaves the run’s facts and says so in the trend card', async () => {
     apiMock.mockImplementation(async () => {
-      throw new Error('trend down')
+      throw Object.assign(new Error('trend down'), { guidance: 'reload the page' })
     })
     const { w } = await mountOverview(REPORT)
     expect(w.find('.ov-title').exists()).toBe(true)
-    expect(w.find('.ov-trend').text()).toContain('trend down')
+    // what failed, then the server's words and what to do next
+    expect(w.find('.ov-trend [role="alert"]').text()).toBe('The trend could not be loaded: trend down. Reload the page.')
     expect(w.find('.ov-trend').text()).not.toContain('No trend data')
     w.unmount()
   })

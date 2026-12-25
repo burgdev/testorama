@@ -268,6 +268,8 @@ Space. With test runs and no board that landing is not a list: it is the
 read-only default board (the "Last test runs" template under
 `TorPageHeader` with the fact "default view, not saved", "Save as my
 dashboard" the one primary, "New dashboard" the plain verb beside it).
+A virtual project (its listing carries no count) keeps the zero-row
+List.
 Storage's and Space's BODIES are List bodies too (the spec
 review's ruling, item 5): Storage's per-project table (`<tr v-for>`
 in a card, `StorageView.vue:312`, today with a sticky first column

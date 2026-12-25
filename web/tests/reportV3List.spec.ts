@@ -211,7 +211,7 @@ function mockApi() {
       // ORDER-AWARE (the re-sort test): name orders alpha first
       const order = eff.searchParams.getAll('order').join(',')
       const out = order.includes('name:asc') ? [...runRows(rid)].sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '')) : runRows(rid)
-      return { data: out, page: { limit: 500, offset: 0, total: mockOpts.attemptsTotal ?? out.length } }
+      return { data: [...out], page: { limit: 500, offset: 0, total: mockOpts.attemptsTotal ?? out.length } }
     }
     if (u.includes('/report') && u.includes('api')) return { data: { mode: 'embedded', available: true, synthesis_ok: 'ok' } }
     if (u.includes('/testruns') && (u.includes('?') || u.endsWith('/testruns'))) return { data: [], page: { total: 0 } }
@@ -672,6 +672,43 @@ describe('the pager counts tests, never attempts (openspec fix-false-facts R8, R
     await new Promise((r) => setTimeout(r, 400))
     await flushPromises()
     expect(at(w)).toBe('1 / 1+')
+  })
+
+  it.each(['duration=gt=0', 'full_name~=a', 'start=gt=0'])('a partly loaded run under %s says at least: "+"', { timeout: 15000 }, async (filter) => {
+    mockOpts = { attemptsTotal: 4100, testsTotal: 4000 }
+    const { w } = await mountReport(`${REPORT}#ry1`)
+    onTestFinished(() => w.unmount())
+    w.findComponent({ name: 'TorFilter' }).vm.$emit('update:filter', filter)
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 400))
+    await flushPromises()
+    expect(at(w)).toBe('2 / 2+')
+  })
+
+  it('a live retry held in the pill: the open test keeps its place', { timeout: 15000 }, async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const kept = [...rows]
+    onTestFinished(() => {
+      rows.splice(0, rows.length, ...kept)
+    })
+    mockOpts = { testsTotal: 2 }
+    const { w } = await mountReport(`${REPORT}#ry1`)
+    onTestFinished(() => w.unmount())
+    expect(at(w)).toBe('2 / 2')
+    rows.splice(3, 1, { ...rows[3]!, isLatest: false }, mk({ id: 'ry2', caseId: 'case-y', name: 'test_alpha', fullName: 'demo#test_alpha', status: 'passed', startMs: 500, seq: 5, retryOf: 'ry1' }))
+    const { useLiveStore } = await import('@/stores/live')
+    useLiveStore()._dispatch({
+      event: 'batch.ingested',
+      data: [JSON.stringify({ testrun: TESTRUN, project: PROJECT, batch: 'b1', files: 1, results: 1, counters: { total: 2, passed: 2, failed: 0, broken: 0, skipped: 0, unknown: 0, flaky: 1 } })],
+    })
+    await pastOwnTimer(LIVE_SETTLE_MS)
+    await flushPromises()
+    expect(w.find('.rp-live-pill').exists()).toBe(true)
+    expect(at(w)).toBe('2 / 2')
+    expect(w.find('[data-testid="report-prev"]').attributes('disabled')).toBeUndefined()
   })
 
   it('a fully loaded run under a filter states the exact number', { timeout: 15000 }, async () => {

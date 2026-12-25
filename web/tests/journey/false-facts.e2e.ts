@@ -10,7 +10,7 @@
  */
 import type { APIRequestContext, Page } from '@playwright/test'
 import { test, expect, appReady } from './helpers'
-import { DAY, WIDE, PHONE, POSES, pose, shot, mkRun, postResults, noSidewaysScroll, axeClean } from './falseFactsWorld'
+import { DAY, WIDE, PHONE, POSES, pose, shot, mkRun, postResults, noSidewaysScroll, axeClean, DESCRIBED, describedProjects } from './falseFactsWorld'
 import type { Pose, Result } from './falseFactsWorld'
 
 const reportUrl = (project: string, id: string, hash = '') => `/projects/${project}/testruns/${id}/report${hash}`
@@ -592,3 +592,48 @@ for (const p of HEALTH_POSES.filter((x) => x.view === 'cards')) {
     await axeClean(page, `space ${p.tag}`)
   })
 }
+
+// a phone row with a description: the description gives way, never the
+// sentence. Measured against the ROW's edge: the shell clips the overflow,
+// so the document's scroll width cannot see it
+for (const width of [390, 360]) {
+  test(`health: a described project's phone row holds the whole sentence (${width}-light)`, async ({ page, request }) => {
+    test.setTimeout(90_000)
+    await describedProjects(request)
+    await pose(page, { tag: `${width}-light`, size: { width, height: 844 }, scheme: 'light' })
+    await page.goto('/projects')
+    await appReady(page)
+    const rows = DESCRIBED.map((d) => page.getByTestId(`project-row-${d.id}`))
+    for (const row of rows) await expect(row).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await rows[0]!.scrollIntoViewIfNeeded()
+    await shot(page, `health-projects-described-${width}-light`)
+    for (const row of rows) await expect(row).toContainText('Latest run 100% (4 tests)')
+    const measured = []
+    for (const [i, row] of rows.entries()) {
+      const m = await row.evaluate((el) => {
+        const right = (q: string) => el.querySelector(q)!.getBoundingClientRect().right
+        const facts = el.querySelector('.tor-list-row-meta > span:last-child')!
+        return {
+          // how far the figure ends past its row
+          figurePast: Math.round(right('.tor-list-row-counts') - el.getBoundingClientRect().right),
+          // how much of "12 runs, the activity" is cut off or under the figure
+          factsCut: Math.round(
+            Math.max(
+              facts.scrollWidth - facts.clientWidth,
+              facts.getBoundingClientRect().right - right('.tor-list-row-meta'),
+              facts.getBoundingClientRect().right - el.querySelector('.tor-list-row-counts')!.getBoundingClientRect().left,
+            ),
+          ),
+        }
+      })
+      measured.push({ project: DESCRIBED[i]!.id, figurePast: Math.max(0, m.figurePast), factsCut: Math.max(0, m.factsCut) })
+    }
+    expect(measured, `${width}: the figure ends inside its row, the runs and the activity stay whole`).toEqual(
+      DESCRIBED.map((d) => ({ project: d.id, figurePast: 0, factsCut: 0 })),
+    )
+    await noSidewaysScroll(page)
+    await axeClean(page, `described rows ${width}`)
+  })
+}
+

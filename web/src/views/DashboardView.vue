@@ -1292,6 +1292,25 @@ function retry() {
 .prows .pname-main {
   font-weight: 500;
 }
+/* THE DESCRIPTION GIVES WAY, never the pass-rate sentence (openspec
+   fix-false-facts R10): the primitive's parts do not shrink, so a long
+   description pushed the figure past the row, and the shell clipped it to
+   a false one. Here the meta part shrinks, its first item (the description
+   or the virtual project's line) ends in an ellipsis, and the runs and the
+   activity stay whole */
+.prows :deep(.tor-list-row-meta) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.prows :deep(.tor-list-row-meta > span) {
+  flex: none;
+}
+.prows :deep(.tor-list-row-meta > span:first-child:not(:only-child)) {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 /* the narrow row's second line: the "·" between the description (or
    the binding) and the figures, TorMetaLine's separator (muted, 6px
    about; the part's own 4px gap sits on both sides of it) */

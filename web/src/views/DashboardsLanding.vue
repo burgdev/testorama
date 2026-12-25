@@ -133,7 +133,7 @@ async function land() {
   if (!list.value.length) {
     countedFor.value = ''
     await projects.load(true)
-    countedFor.value = p
+    if (project.value === p) countedFor.value = p
     return
   }
   const target = store.landingId(p)
