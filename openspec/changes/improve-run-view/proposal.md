@@ -27,8 +27,8 @@ The run view is the page a reader opens when something failed. Today it:
    first on the overview; on a phone the same list above the tests.
 4. **THE COMPARE DOOR.** "Compare with previous run" leads the menu; the guide's
    sentence and the page's words for a first run are cured with it.
-5. **THE CHROME.** Quick filters on one row, the hierarchy row on one row, the
-   fact line on one line: the first test at 377 px instead of 458.
+5. **THE CHROME.** The hierarchy row on one row, the fact line on one line: the
+   first test at 407 px instead of 458.
 
 ## What does NOT change
 
@@ -56,7 +56,7 @@ The run view is the page a reader opens when something failed. Today it:
 | P9 | a 503 on the list: Retry in the card, totals and trend render | M14 |
 | P10 | below 1024 three rows above the filter, gone under a filter, absent from the sheet, 44 px targets measured by hit test | M15, M16 |
 | P11 | Compare with previous run is first, sends no `base`, keeps the flags, one entry; the first run of a branch reads the plain sentence and offers the picker | M17, M18 |
-| P12 | the first tree row at or above 380 px at 1440x900 and 1024x900 on `ci-nightly#1`; five quick filters on one row at 1440, each clickable | M19, M20 |
+| P12 | the first tree row at or above 410 px at 1440x900 and 1024x900 on `ci-nightly#1`; the five quick filters keep their words, lie inside the pane without a fade and take a click at both; the hierarchy selector's name is whole at both | M19, M20 |
 | P13 | the actions of a level-1 pane head stay inside it with a nav too long | M21 |
 
 THE MUTANTS:
@@ -71,7 +71,7 @@ THE MUTANTS:
 | M6 | the absolute time dropped from the overview |
 | M7 | the dot hidden in every state of a finished run |
 | M8 | the stream closed on a finished run |
-| M9 | the list sorted by status or name |
+| M9 | the list sorted by status or name, or read without an order |
 | M10 | earlier attempts counted |
 | M11 | the card rendered empty on a passed run |
 | M12 | the message's literal first line, or its raw codes |
@@ -81,14 +81,18 @@ THE MUTANTS:
 | M16 | the list in the sheet as well |
 | M17 | the newest run of the project sent as `base` |
 | M18 | the server's guidance printed as it comes |
-| M19 | the level buttons on a second row at 1440 |
-| M20 | Transition's accessible name lost with its word |
+| M19 | the level buttons on a second row at 1440, or the selector's name cut at 1024 |
+| M20 | a quick filter's word dropped, or the row made a scroller, on a fine pointer |
 | M21 | the actions cluster allowed to shrink |
 
 ## Impact
 
-- Capabilities: `web-ui-reports`, `design-system`, `security` (one regression
-  read the head's link; it reads the menu's entry now).
+- Capabilities: `web-ui-reports`, `design-system`, `web-ui-shell` (two
+  requirements promised the Overview button in every state), `security` (one
+  regression read the head's link; it reads the menu's entry now).
 - Class SMALL, one lane: six product files, one of them new, two docs pages. No
-  new control, no token. The zone and the landing order are in `tasks.md`.
+  new control, no token. The zone and the landing order are in `tasks.md`. It
+  names 31 files outside `openspec/`, 21 of them tests that name what moves; a
+  split would give `TestRunReportView.vue` several owners in turn and shoot the
+  same screen's evidence pair more than once, so it stays one change.
 - Reviews: the code review and the FULL UI review (A18: markup moves).

@@ -136,14 +136,15 @@ an attachment picked).
 The report's two panes together SHALL show the run's title once, as the
 left head's h1, and the run's verdict word once, as the left head's chip.
 The run overview SHALL lead with a level-2 heading "Overview" whose meta
-line reads the run's absolute start time and its duration, and its cards'
-headings SHALL be level 3. In the run-summary sheet, whose own bar already
+line reads "started" with the run's absolute start time, then its duration, and
+its cards' headings SHALL be level 3. In the run-summary sheet, whose own bar already
 reads "Overview", the overview SHALL render the meta line without a second
 heading. The run switcher, in the app shell's top bar or on the bare mount's trail,
 is the trail's current item, not the report's, and is unchanged.
 
 The left head's fact line SHALL say when the run started in relative form
-alone ("started 1h ago"), the absolute time in that fact's title. The build
+alone ("started 1h ago"), the absolute time in that fact's title. A run without
+a start SHALL read "uploaded" for "started" in both places. The build
 and commit chips, the external reference and the duration SHALL stay on the
 line in their order.
 
@@ -199,8 +200,10 @@ When a run has failed or broken tests, its overview SHALL lead with a card
 OWNER'S WORD; the master's recommendation: yes). This is A RECORDED
 DIFFERENCE FROM ALLURE, whose overview names no test. The card SHALL say how many of
 the run's tests it speaks of ("3 of 10 tests") and list the final attempts
-whose status is failed or broken, in run order. The report's default order
-SHALL stay run order. A run without failed or broken tests SHALL show no
+whose status is failed or broken, in run order: the report's default order,
+asked of the server by name. The list SHALL be read with the session's
+`show=hidden` when the report carries it, and while a run is live it SHALL
+follow the run's counts. The report's default order SHALL stay run order. A run without failed or broken tests SHALL show no
 card and no empty sentence in its place.
 
 Each row SHALL be one link holding the status glyph the tree uses, the
@@ -231,8 +234,8 @@ offer Retry, and the rest of the overview SHALL render.
 
 - **WHEN** a row is activated by click or by Enter and browser Back is then
   pressed
-- **THEN** that test's detail opens with its row selected in the tree, and
-  Back shows the overview again
+- **THEN** that test's detail opens, its row selected where the tree has it
+  loaded, and Back shows the overview again
 
 #### Scenario: Nothing failed
 
@@ -284,8 +287,9 @@ SHALL carry the session flags along. It SHALL push one history entry: Back
 returns to the report.
 
 When the run has no eligible earlier run, the compare page SHALL say in
-plain words that there is no earlier finished run to compare with and SHALL
-offer the base picker beside the sentence. It SHALL NOT print setting keys
+plain words that there is no earlier finished run on this branch to compare
+with, whatever other branches hold, and SHALL offer the base picker beside the
+sentence. It SHALL NOT print setting keys
 or query parameters.
 
 #### Scenario: Two clicks from the run
@@ -297,34 +301,35 @@ or query parameters.
 
 #### Scenario: The first run of a branch
 
-- **WHEN** the same entry is chosen on a run with no earlier finished run
-- **THEN** the page reads "No earlier finished run to compare with. Pick a
-  base run.", the base picker is offered, and neither `report.history` nor
-  `?base=` is printed
+- **WHEN** the same entry is chosen on a run with no earlier finished run on
+  its branch, in a project that holds earlier runs on another
+- **THEN** the page reads "No earlier finished run on this branch to compare
+  with. Pick a base run.", the base picker is offered, and neither
+  `report.history` nor `?base=` is printed
 
 ### Requirement: The report's controls leave the tests their room
 
-From 1024 up, the report's Tests tab SHALL keep the quick filters on one
-row and the hierarchy selector, its level buttons and the order trigger on
-one row whenever the selector's name and the level buttons fit the pane;
-when they do not fit, the level buttons SHALL wrap as they do today. No
-control SHALL be removed. Where the quick filters are wider than the pane,
-the Transition filter SHALL drop its word first and keep its glyph, its
-caret, its accessible name and its title; while a transition is chosen its
-word SHALL stay, and the row SHALL scroll with the fade it wears on a phone.
+From 1024 up, the report's Tests tab SHALL keep the hierarchy selector, its
+level buttons and the order trigger on one row whenever the selector's name
+and the level buttons fit the pane; when they do not fit, the level buttons
+SHALL wrap as they do today, and the selector's name SHALL NOT be cut to
+avoid it. No control SHALL be removed. The quick filters
+SHALL keep their words at every width, and from 1024 up on a fine pointer
+they SHALL wrap when they do not fit: they never scroll and never fade there.
 
-For a run whose title and sub row take one line each and whose hierarchy is
-Suites, the first row of the tree SHALL start no lower than 380 px from the
-top of the window at 1024x900 and at 1440x900.
+For a run whose title, sub row and fact line take one line each and whose
+hierarchy is Suites, the first row of the tree SHALL start no lower than
+410 px from the top of the window at 1024x900 and at 1440x900.
 
 #### Scenario: The first test's place
 
 - **WHEN** the parity run `ci-nightly#1` opens at 1440x900 and at 1024x900
-- **THEN** the first row of the tree starts at or above 380 px
+- **THEN** the first row of the tree starts at or above 410 px, and the
+  hierarchy selector reads "Suites" whole
 
 #### Scenario: Every quick filter is still there
 
-- **WHEN** the same report renders at 1440
-- **THEN** Failures, Retry, Flaky, Defect and Transition stand on one row,
-  each inside the pane and each taking a click, and Transition's accessible
-  name is unchanged
+- **WHEN** the same report renders at 1024 and at 1440 with a fine pointer
+- **THEN** Failures, Retry, Flaky, Defect and Transition each show their word,
+  each lie inside the pane and take a click, and the row neither scrolls nor
+  fades

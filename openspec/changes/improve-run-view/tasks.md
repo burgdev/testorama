@@ -10,19 +10,37 @@ the compare page's default filter) and after `improve-test-view-results-first`
 (it changes the selection writers, `testRunReport.spec.ts`, `report.e2e.ts`, the
 journey seed and the runs guide). Start from the `main` that holds both.
 
+THE NEIGHBOUR'S REQUIREMENT. `fix-false-facts` adds "The report's two panes state
+one run" to `web-ui-reports`; it speaks of the overview's name and verdict, which
+this change removes. Once it is on `main`, before task 2.1, the master carries it
+whole under this change's MODIFIED requirements, with four changes and no other:
+
+- the overview's facts: "(the name, the verdict, the start time, the duration,"
+  becomes "(the start time, the duration,";
+- Start and upload differ: "both panes read "started" with the Oct 21 time"
+  becomes "both panes read "started" for Oct 21, the left head's date in its
+  title";
+- The switch to another run: "the overview's name, verdict, start time and totals
+  are the passed run's, as in the left head" becomes "the overview's start time,
+  duration and totals are the passed run's, as is the left head";
+- A live run moves: "both panes change to "failed" without a reload, and the
+  overview's totals count the result" becomes "without a reload the left head
+  changes to "failed" and the overview's totals count the result".
+
 THE PENDING WORDS. Section 3 waits for the word on the dot, section 4 for the
 word on the card. A "no" drops its section and its requirements whole; the other
-sections do not depend on them.
+sections do not depend on them. A "yes" strikes its PENDING parenthesis from the
+delta before the landing.
 
 THE ZONE (nothing else is touched; a need outside it goes back to the master):
 
 | | Files |
 |---|---|
-| `web/src/views/` | `TestRunReportView.vue` (the head, the menu, the quick row, the Tests tab's top), `TestRunCompareView.vue` (the one sentence) |
+| `web/src/views/` | `TestRunReportView.vue` (the head, the menu, the Tests tab's top), `TestRunCompareView.vue` (the one sentence) |
 | `web/src/components/report/` | `RunOverviewView.vue`, `RunAttention.vue` (new), `ResultsTreeSidebar.vue` (the head row's style alone) |
 | `web/src/components/ui/` | `TorPaneHeader.vue` (the actions rule alone) |
 | docs | `docs-site/docs/guides/compare.md`, `docs-site/docs/guides/testruns.md`, `web/styleguide/TorPaneHeader.md`, `DESIGN.md` (the recorded difference, one line) |
-| `web/tests/` | `runAttention.spec.ts` (new), and the specs that name what moves: `testRunReport`, `runTotals`, `runViewAndMarkers`, `oneShell`, `reportBackgroundLoading`, `reportDetailSheet`, `reportDefectsSheet`, `reportAttachmentsSheet`, `reportDefectsUx`, `runOverviewTrend`, `runOverviewCompactTrend`, `intentTokenMigration`, `statusContrast`, `auditFixCluster1`, `designLaw/migratedViews.ts` |
+| `web/tests/` | `runAttention.spec.ts` (new), and the specs that name what moves: `testRunReport`, `runTotals`, `runViewAndMarkers`, `oneShell`, `reportBackgroundLoading`, `reportDetailSheet`, `reportDefectsSheet`, `reportAttachmentsSheet`, `reportDefectsUx`, `runOverviewTrend`, `runOverviewCompactTrend`, `intentTokenMigration`, `statusContrast`, `auditFixCluster1`, `reportV3ComparePage` (its pin on the printed guidance), `designLaw/migratedViews.ts` |
 | `web/tests/journey/`, `web/tests/security/` | `run-view.e2e.ts` (new), `seed-journey.sh`, `report.e2e.ts`, `security.e2e.ts` |
 
 NOT IN THE ZONE: `ReportDetailBody.vue`, `ComposedResultDetail.vue`, the filter
@@ -33,8 +51,9 @@ field, `CompareModeView.vue`, `CompareShell.vue`, any Go file.
 - [ ] 1.1 THE SEED: a failed run with an external report address and 12 tests, 7
       failed or broken, among them one without a message, one whose message
       starts with a blank line and carries colour codes and HTML, one that failed
-      first and passed on retry; an earlier finished run on the same branch; a
-      run that is the first of its branch. Safe to run twice.
+      first and passed on retry, their upload order unlike their start order; an
+      earlier finished run on the same branch; a run that is the first of its
+      branch while other branches hold earlier runs. Safe to run twice.
 - [ ] 1.2 `run-view.e2e.ts` with the cells and shots of design section 5, shots
       before assertions, the manifest with commit and sha256.
 - [ ] 1.3 The before shots at the base; the cells red after them.
@@ -74,7 +93,8 @@ field, `CompareModeView.vue`, `CompareShell.vue`, any Go file.
 ## 6. The chrome (R10)
 
 - [ ] 6.1 P12, red.
-- [ ] 6.2 The fact line, the quick row, the hierarchy row.
+- [ ] 6.2 The fact line, the hierarchy row. `mobileReportCompact.spec.ts` stays green
+      unedited: the quick filters do not change.
 
 ## 7. The end
 

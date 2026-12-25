@@ -29,7 +29,9 @@ Found on the way:
 - **F3.** The landed requirement on the run id pins the head at 140 px at 390.
   Today it is 152, so that pin was already stale. The delta carries new numbers.
 - **F4.** `RunOverviewView` reads the run once, on mount. On a live run its
-  totals stand still while the left counts move. NOT cured here; reported.
+  totals stand still while the left counts move. `fix-false-facts` (its R2)
+  cures it: the overview takes the host's run. This change lands after it, and
+  the card reads that run.
 
 ## 1. The head
 
@@ -113,8 +115,11 @@ removes the reason to change it.
 - **Which tests.** Final attempts with status failed or broken, in run order. A
   retried test that passed is not listed. The number equals the run's counters.
 - **The source.** The run's results list with the filter for the latest attempt
-  and the two statuses. It carries `message` today: no server change. A run whose
-  counters show no failure needs no read.
+  and the two statuses. It carries `message` today: no server change. The report's
+  default order is asked for by name, because the answer without an order is not
+  run order, and the session's `show=hidden` goes along, because a hidden run's
+  results answer 404 without it. A run whose counters show no failure needs no
+  read; on a live run the list is read again when those counts move.
 - **The row.** The tree's status glyph, the name, and below it the first
   non-empty line of the message. Two lines, because a name and an error do not
   fit beside each other at 390, and one row form serves every width. Colour codes
@@ -158,8 +163,10 @@ removes the reason to change it.
 - It sends no `base`. The server's rule and the trend's rule for "the previous
   run" are the same one; a base chosen in the browser would be a second truth.
 - It is offered on a branch's first run too. Knowing beforehand costs a request
-  on every opened report. There the page says "No earlier finished run to compare
-  with. Pick a base run." beside its picker (F1). The answer's code decides the
+  on every opened report. There the page says "No earlier finished run on this
+  branch to compare with. Pick a base run." beside its picker (F1). It names the
+  branch because the project may hold many earlier runs on others, and it is true
+  under each of the three history policies. The answer's code decides the
   sentence, never its text; other guidance prints as today.
 - THE GUIDE: `docs-site/docs/guides/compare.md` reads "Open it from a run's menu
   (*Compare with previous run*) or a `?base={run}` link".
@@ -175,20 +182,19 @@ of its own with its own UI review, not a small part of this one.
 
 ## 4. The chrome above the tests
 
-**R10. Three rows become one line each. Nothing is removed.**
+**R10. Two rows become one line each. Nothing is removed.**
 
 | What | Today at 1440 | After | Why it is allowed |
 |---|---|---|---|
 | Fact line | two lines, 38 px | one line: "ci-nightly#1 · started 1h ago · ran 25s" | the absolute time is in the title and on the overview |
-| Quick filters | two rows, 56 px | one row, 26 px: Transition shows glyph and caret | its name and title stay; the word returns with room or with a chosen value |
-| Hierarchy | selector, then levels and order, 79 px | one row, 47 px, as at 1920 today | tighter padding inside the level buttons, a selector that may shrink to its name |
+| Hierarchy | selector, then levels and order, 79 px | one row, 47 px, as at 1920 today | tighter padding inside the level buttons and tighter gaps between the three parts; the selector may shrink to its name and is never cut (at 1024 the padding alone leaves "Sui…"; with 4 px paddings and 4 px gaps "Suites" is whole) |
 
 First tree row, `ci-nightly#1`, Suites:
 
 | Width | Today | After, simulated | Head today, after |
 |---|---|---|---|
-| 1024 | 457 | 377 | 145, 125 |
-| 1440 | 458 | 377 | 145, 125 |
+| 1024 | 457 | 406 | 145, 125 |
+| 1440 | 458 | 407 | 145, 125 |
 | 1920 | 377 | 377 | 125, 125 |
 | 820 | 378 | 378, plus the list of R7 | 110, 110 |
 | 390 | 410 | 390, plus the list of R7 | 152, 132 |
@@ -196,25 +202,29 @@ First tree row, `ci-nightly#1`, Suites:
 - The review proposed folding the level buttons into the selector's menu. RULED
   OTHERWISE: the owner asked for them "next to the Hierarchy selector". On one
   row they stand exactly there.
-- The five quick filters need 349 of 350 px at 1440 and 325 of 324 at 1024. At
-  1024, and wherever "Clear" joins them, the row scrolls with its fade.
+- The quick filters stay as they are: two rows, 56 px, at 1024 and 1440. One row
+  would gain 30 px, but only with Transition's word dropped and with a scrolling
+  row at 1024 and beside "Clear". Two standing rulings refuse both: the chips
+  keep their labels (the owner: "What are this button two left of the 3 dots
+  menu"), and a row scrolls and fades "only on mobile or with touch"; on a fine
+  pointer it wraps.
 - A selector name or level names too long for the row wrap as today.
 
 **R11. THE 300 PX TARGET IS NOT MET, AND WHY.** The brief asks for the first test
-at or above 300 px at 1440. With everything above in place it stands at 377. The
+at or above 300 px at 1440. With everything above in place it stands at 407. The
 rest can only come from three rows that a standing ruling protects:
 
 | Row | Gains | The ruling it would reverse |
 |---|---|---|
 | The h1 beside the back verb | 28 | the Workspace head has two rows from 1024 up, and every member's h1 sits at the same height |
 | The fact line into the overview alone | 20 | the build and commit chips and the reference stay in sight while a test is read |
-| The quick filters into a menu | 26 | the owner's one-gesture Failures filter |
+| The quick filters into a menu | 56 | the owner's one-gesture Failures filter, and the chips' labels |
 
 All three together, simulated, give 304: still not 300. This spec therefore pins
-380 (377 and a font's tolerance) and recommends to stop there: with R6 the first
-failure is named above 200 px on the right, so the tree no longer has to be. If
-the owner wants 300, it is a change of its own, and it needs more than those
-three rows.
+410 (407 and a font's tolerance) and recommends to stop there: with R6 the first
+failure is named above 200 px on the right, so the tree no longer has to be.
+Without R6 the number stands on the three rulings alone. If the owner wants 300,
+it is a change of its own, and it needs more than those three rows.
 
 ### The inventory: what leaves the head, and where it goes
 
