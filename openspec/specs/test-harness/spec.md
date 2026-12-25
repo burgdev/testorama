@@ -694,3 +694,13 @@ conversion is evidence, never the oracle.
   offending call with zero grandfathered ratchet entries, and passes only
   once every mounted-view spec uses the mount's own Pinia
 
+#### Scenario: A mounted-view spec reads toasts through the law's helper
+- **WHEN** the dashboards landing's refused-save cell
+  (`web/tests/dashboardShellRoutes.spec.ts`, "a refused save says so and
+  the read-only board stays") reads the toast it asserts
+- **THEN** it reads it through `toastsOf(wrapper)`, the mount's own
+  Pinia, and `web/tests/toastStoreLaw.spec.ts` passes with its ratchet
+  empty; a bare `useToastStore()` in that cell reds the law naming the
+  file, and a landing that publishes no toast on a refused save reds the
+  cell
+
