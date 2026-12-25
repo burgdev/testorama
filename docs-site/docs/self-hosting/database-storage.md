@@ -164,9 +164,10 @@ at most), then the telemetry flush (2 s at most, when OpenTelemetry
 is on), then the server: the batches it accepted get a grace of 10 s to
 finish, and its planes (the tus upload pool, the accepted batches still
 running, the plugin host and the analytics loop) close against the
-still-open database (35 s at most with the grace, each bound logged when
-crossed), and only then the database itself — so give `docker stop` the
-worst case (`-t 50` for the 47 s it can take), not its 10 s default. A
+still-open database, then the last read times are written to it (37 s at
+most with the grace, each bound logged when crossed), and only then the
+database itself — so give `docker stop` the worst case (`-t 50` for the
+49 s it can take), not its 10 s default. A
 supervisor that kills sooner cuts a batch in flight off as a crash would:
 nothing of it is indexed, and the re-send converges.
 
