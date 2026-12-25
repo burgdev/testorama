@@ -36,9 +36,9 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { useToastStore } from '@/stores/toast'
 import { useProjectsStore } from '@/stores/projects'
 import { askTopDirtyLayer, topDirtyLayer } from '@/components/ui/layers'
+import { toastsOf } from './helpers/stableFact'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -495,7 +495,7 @@ describe('runs and no board: the read-only default board (fix-false-facts R12)',
     await settle()
     expect(router.currentRoute.value.name).toBe('dashboards')
     expect(w.text()).toContain('default view, not saved')
-    expect(useToastStore().toasts.map((t) => t.text).join(' ')).toContain('Not created')
+    expect(toastsOf(w).map((t) => t.text).join(' ')).toContain('Not created')
     w.unmount()
   })
 
