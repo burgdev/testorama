@@ -44,7 +44,8 @@ corrected embedded report reaches a returning reader".
 ## Impact
 
 - `internal/reports` (the synthesizer, one new file for the arcs, the shell's
-  stylesheet link, `assets/brand.css`) and tests. No file under
+  stylesheet link, `assets/brand.css`), their tests, `NOTICE`, and under `web/tests`
+  the brand mirror's enumeration spec and one new journey cell. No file under
   `internal/reports/vendor/` changes, so `VENDORED.md` needs no patch record and
   no re-vendor step.
 - No migration, route, response field, permission or setting. Each browser

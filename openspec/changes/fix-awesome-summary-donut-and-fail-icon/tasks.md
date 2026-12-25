@@ -8,7 +8,8 @@ the UI review follow on one commit. Red on the base first, then the cure.
 `internal/reports/synthesize.go`, `internal/reports/pie_arcs.go` (new),
 `internal/reports/pie_arcs_test.go` (new), `internal/reports/conformance_test.go`,
 `internal/reports/shell.go`, `internal/reports/shell_mirror_test.go`,
-`internal/reports/synthesize_test.go`, `internal/reports/assets/brand.css`,
+`internal/reports/etag_revision_internal_test.go` (new, in the package: `etagFor`
+is not exported), `internal/reports/assets/brand.css`,
 `web/tests/brandMirrorEnumeration.spec.ts`,
 `web/tests/journey/awesome-summary.e2e.ts` (new), `NOTICE`.
 
@@ -17,7 +18,8 @@ the UI review follow on one commit. Red on the base first, then the cure.
 - [ ] 1.1 P1, P2 and P3 written; P1 and P2 red on the base.
 - [ ] 1.2 The port in `pie_arcs.go` with its ISC notice, the `NOTICE` entry;
       `pieChart` reads it; the old arc helpers and the `pie-geometry` deviation
-      removed. P1 to P3 green, their mutants red.
+      removed. P1 to P3 green, their mutants red;
+      P3 green once more with `GOAMD64=v3` in the environment.
 
 ## 2. The failed icon (R2)
 
@@ -42,4 +44,6 @@ the UI review follow on one commit. Red on the base first, then the cure.
 
 - [ ] 5.1 The focused Go tests of `internal/reports`, `internal/offline` and the
       report routes of `internal/server`; the enumeration and status contrast
-      specs; the brand-binding journey; `dev build`; `dev lint` once, at the end.
+      specs; the brand-binding journey; the API fixture gate (`TestAPIVersionFixtureGate`)
+      and the OpenAPI golden (`TestOpenAPIGolden`), both green with no
+      regeneration; `dev build`; `dev lint` once, at the end.

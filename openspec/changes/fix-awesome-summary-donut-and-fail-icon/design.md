@@ -16,6 +16,10 @@ about 130 lines and was proven equal to d3-shape 3.2.0 on 12,358 slices.
 
 - The angular order is by count, ties in status order (failed, broken, passed,
   skipped, unknown). The array order in the file stays the status order.
+- Every product that is added to an angle in the pie walk is converted
+  (`float64(count*k)`), so that no compiler fuses it with the sum: arm64, which
+  the images ship, fuses, and an equal pair (5 failed beside 5 passed) then takes
+  the other side of the half-circle test and draws other corners than d3.
 - Numbers are rounded as d3-path rounds them: three decimals, a half rounds
   towards positive infinity, no negative zero, no trailing zeros.
 - One status alone is a full ring without pad or corners.
@@ -40,7 +44,7 @@ over the same file name. This stays inside the shell's recorded deviation D2.
 
 **R4. The synthesizer has a revision, and the ETag hashes it.** A constant beside
 `etagFor`, raised by any change that alters a synthesized file's bytes for
-unchanged inputs; this change makes the first raise. WHY not the build's version:
+unchanged inputs; this change makes the first raise, and P6 holds the next one. WHY not the build's version:
 every deployment would drop every cached report, and development builds share one
 version. The viewer also appends the ETag to its data requests, so their URLs
 move with it.
@@ -49,12 +53,12 @@ move with it.
 
 | pin | what it holds | mutant |
 |---|---|---|
-| P1 conformance | both `pie_chart.json` files equal the CLI's reference: status, count and path string; `pie-geometry` is gone from the deviations | the inner arc started with a move |
+| P1 conformance | both `pie_chart.json` files equal the CLI's reference: status, count and path string; `pie-geometry` is gone from the deviations | the inner arc started with a move; the closing `Z` left out; the inner arc swept clockwise |
 | P2 the owner's mix | failed 2, broken 1, passed 5, skipped 1 give the four strings of section 3 | the large-arc flag fixed at 0; the sort by count removed |
-| P3 the edges | one status: the full ring; none: the `__empty__` ring; one failed beside 999 passed: the failed slice, thinner than its pad, collapses to d3's hairline `M0.906,-49.992L0.724,-39.993Z` | the zero branch removed; the collapse removed |
+| P3 the edges | one status: the full ring; none: the `__empty__` ring; one failed beside 999 passed: the failed slice, thinner than its pad, collapses to d3's hairline `M0.906,-49.992L0.724,-39.993Z`; 5 failed beside 5 passed: `M0.96,-49.991A50,50,0,0,1,0.96,49.991L0.96,39.988A40,40,0,0,0,0.96,-39.988Z` and `M-0.96,49.991A50,50,0,0,1,-0.96,-49.991L-0.96,-39.988A40,40,0,0,0,-0.96,39.988Z`, run once more with `GOAMD64=v3`, where the compiler fuses as on arm64 | the zero branch removed; the collapse removed; the conversion removed (red under `GOAMD64=v3` alone) |
 | P4 the tokens | every `--tor-*` a theme block of the viewer's `brand.css` reads without a fallback is declared for that theme | the token back in the light block |
 | P5 the link | the shell links `brand.css` with the hash of the embedded bytes, once; the mirror test strips exactly that link | the plain link |
-| P6 the ETag | for a fixed set of inputs the ETag is not the one written before this change (a literal) | the revision left out of the hash |
+| P6 the ETag | for a fixed set of inputs the ETag is not the one written before this change (a literal); and the digest of one fixed snapshot's synthesized files equals the one recorded beside the current revision, so bytes that move without a raise fail with "raise the revision and record the new digest" | the revision left out of the hash; a synthesized file's bytes changed with the revision left alone |
 | P7 the journey | section 4, in light and in dark | each of P2's, P4's |
 
 P1 alone is not enough: the reference corpus has one result per status, where
@@ -89,6 +93,7 @@ owner's counts, at 1440 in light and in dark, on the standalone mount.
 The change moves pixels, so the UI review is owed. The cell shoots the summary
 and a failed row before it asserts: the before at the base, the after at the tip,
 both themes, each log naming its commit and every shot's sha256. The parity shot
-is the same page with `brand.css` blocked, which is the release's own styling
+is the same page with `brand.css` blocked (by a pattern that matches the link with
+its query, the block asserted to have fired), which is the release's own styling
 over the same strings. The colours differ from it by the recorded brand binding;
 the ring's geometry and the cross do not.

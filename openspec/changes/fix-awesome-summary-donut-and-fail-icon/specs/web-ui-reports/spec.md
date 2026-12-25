@@ -37,7 +37,7 @@ offline export SHALL carry the same file.
 
 A status icon of the embedded Allure report SHALL paint its glyph on its disc in
 the light and in the dark theme. Every token of ours that the viewer's brand
-stylesheet reads in a theme SHALL be declared for that theme.
+stylesheet reads in a theme without a fallback SHALL be declared for that theme.
 
 #### Scenario: A failed test in the dark theme
 
