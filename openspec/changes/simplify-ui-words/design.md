@@ -51,6 +51,7 @@ of a named file that is not in a table stays.
 | Sweep, label | Next sweep | Next cleanup |
 | Sweep, value | ~in {n} h (daily at {time} local, estimate) | in about {n} h, daily at {time} server time |
 | Sweep, past | ~past due (daily at {time} local, estimate) | due now, daily at {time} server time |
+| Sweep, no fixed time (`TESTORAMA_GC_AT=off` sends an empty one) | ~in {n} h (daily at  local, estimate) | in about {n} h |
 | Projects, note | Per-project blob bytes are dedupe-aware per project and NOT additive: a blob shared by two projects counts in each row, once in the org total. DB bytes per project are estimates ({method}). | A file used by two projects counts in both, so the rows do not add up to the total. Database sizes per project are estimates. |
 | Heads | Blobs; DB, estimated; Rows | Attachments; Database (estimate); Test results |
 | Trend, name | {project} blob bytes | {project} attachments |
@@ -91,10 +92,8 @@ never says which of the causes it is, as the server does not.
 | File | Old | New |
 |---|---|---|
 | `SettingsView`, description | Scopes stack global → space → project; explicit beats inherited. Topics stay in place at every scope. My account is yours alone. | A project uses its own value, then its space's, then the global one. |
-| `SettingsView`, General, no project | Settings at the project scope need a project: ingest a first testrun to create one, or work at the global scope meanwhile. | Upload a first test run to create a project, or change the global settings. |
-| `SettingsView`, Detectors, no project | Detectors are written from a project: ingest a first testrun to create one, or work at the global scope meanwhile. | Detectors belong to a project. Upload a first test run to create one. |
-| `SettingsView`, Detection policy, no project | The detection policy is set per project: ingest a first testrun to create one, or work at the global scope meanwhile. | The detection policy belongs to a project. Upload a first test run to create one. |
-| `SettingsView`, Milestones, no project | Milestone source rules live at the project scope; ingest a first testrun to create a project, or manage the global base list meanwhile. | Upload a first test run to create a project, or edit the global milestone sources. |
+| `SettingsView`, no project (every section) | Settings at the project scope need a project: ingest a first testrun to create one, or work at the global scope meanwhile. | Upload a first test run to create a project, or change the global settings. |
+| `SettingsView`, the "No projects yet" branches inside Detectors, Detection policy and Milestones | three more texts with "ingest a first testrun" | (removed: the row above answers first in every section, so no reader can reach them) |
 | `InheritableSetting` | the key on its own line, e.g. grouping_options | the `title` of the setting's name; no visible line |
 | `ReportDefaultsForm`, paragraph | How test results group in reports. The Flat list is always offered regardless; every tab here is hide-able, all of them too (only Flat stays). Every change saves at once. | How reports group test results. The flat list is always there. |
 | `ReportDefaultsForm`, tabs | Which tree tabs reports render, in order. | The tabs a report shows, in this order. |
@@ -104,7 +103,7 @@ never says which of the causes it is, as the server does not.
 | `MetricsSettingsForm`, Auto | Known dims ride the ingest envelope automatically. | Finds metrics in CSV and JSON attachments. |
 | `MetricsSettingsForm`, Strict | Only allowlisted dim keys are accepted. | Like Auto, but skips JSON that is not marked as metrics. |
 | `MetricsSettingsForm`, table | Dim key; Class | Column; Use |
-| `MetricsSettingsForm`, choices | identity (partitions series); breakdown (annotates points) | Identity: a line per value; Breakdown: a note on each point |
+| `MetricsSettingsForm`, choices | identity (partitions series); breakdown (annotates points) | Identity: a line per value; Breakdown: a note per point |
 | `MetricsSettingsForm`, field | dim key (envelope/CSV column name) | Column name |
 | `MetricsSettingsForm`, error | A dim key is required before this row saves. | Enter a column name to save this row. |
 | `MetricsSettingsForm`, button | Add dim | Add column |
@@ -252,3 +251,6 @@ is retaken at the landing by the docs' own generator.
 8. **A docs error, found on the way**: "Retention" in `database-storage.md` says
    `0` keeps a tier forever; the server refuses to start with 0 for every tier
    but the access grace and the cold age. For the next micro.
+9. **A docs gap**: the hierarchies' note loses "a result missing a mid-level key
+   attaches under its nearest known parent", and no docs page says it. For the
+   next micro: one line under "Report defaults" in `projects-settings.md`.

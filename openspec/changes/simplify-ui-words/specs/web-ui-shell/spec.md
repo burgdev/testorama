@@ -3,14 +3,15 @@
 ### Requirement: The storage page speaks in the reader's words
 The storage page SHALL name its four figures "Attachments", "Pinned",
 "Database" and "Test results", and its visible text SHALL NOT name the
-database's probe, blobs, the ledger, the rollup or rows. The exact byte counts
+database's probe, blobs, the ledger, the rollup or database rows. The exact byte counts
 of Attachments and Database, the probe that measured the database and the key of
 each retention rung SHALL be in the tooltip of the element they explain. The
 Attachments tooltip SHALL name what the total holds beside test attachments.
 The two label laws SHALL stay visible text: the project rows do not add up to
 the total, and a project's database size is an estimate. The retention line
-SHALL read "Kept for", every rung with its number, and the next pass SHALL read
-as a cleanup with its time in server time.
+SHALL read "Kept for", every rung with its number (a grace of 0 reads "no extra
+time after a view"), and the next pass SHALL read as a cleanup, with its time in
+server time when the server has a fixed one and without a time when it has none.
 
 #### Scenario: An admin opens Storage
 - **WHEN** the usage read answers a total measured by `page_count*page_size`
@@ -24,6 +25,12 @@ as a cleanup with its time in server time.
 - **THEN** the text above them reads "A file used by two projects counts in both,
   so the rows do not add up to the total. Database sizes per project are
   estimates."; either half dropped, or moved to a tooltip, reds the cell
+
+#### Scenario: No fixed cleanup time
+- **WHEN** the usage read answers a next sweep with an empty anchor
+  (`TESTORAMA_GC_AT=off`)
+- **THEN** the line reads "in about 24 h" and nothing after it; a line that
+  prints "daily at" without a time reds the cell
 
 #### Scenario: On a phone
 - **WHEN** a project without attachments is listed below 1024
@@ -40,10 +47,12 @@ applies. Every other failure SHALL keep the server's message and guidance. The
 server's sentences SHALL stay as they are for its other clients.
 
 #### Scenario: A wrong password
-- **WHEN** the sign-in answers 401 with the message "login failed"
-- **THEN** the two sentences show, "login failed" shows nowhere, and the text is
-  the same for an unknown login, a wrong password, a disabled account and an
-  account without a password
+- **WHEN** the sign-in answers 401, once with the message "login failed" and once
+  with another message
+- **THEN** the two sentences show both times and the server's message shows
+  nowhere, so the text is the same for an unknown login, a wrong password, a
+  disabled account and an account without a password; a pair chosen by the
+  message reds the second
 
 #### Scenario: Another refusal
 - **WHEN** the sign-in answers 429 with its message and guidance
@@ -80,8 +89,9 @@ The New milestone form SHALL say that milestones also appear by themselves when
 a run names one, with the default property set as code, and the empty milestones
 list SHALL say the same; neither SHALL name source rules, ingest or an origin. A
 milestone without case data SHALL say "no case data" once in its row, in the
-Verdict; Readiness SHALL show the empty mark with its spoken word. The buttons
-and fields of a test case's comments and members SHALL be in sentence case.
+Verdict; Readiness SHALL show the empty mark with its spoken word. In a test
+case's comments and members the post button, the attach button and the user id
+field SHALL be in sentence case.
 
 #### Scenario: The New milestone form
 - **WHEN** the form is open

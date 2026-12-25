@@ -8,11 +8,12 @@ once per lot, at its end. Never commit. Test mechanics are the implementer's.
 ## 1. Lot 1: Storage, sign in, keyboard help, cards
 
 - [ ] 1.1 `storageView.spec.ts`: the figures, notes, tooltips, rungs (the access
-      grace at 14 and at 0), the cleanup line ahead and past, the quota's three
+      grace at 14 and at 0), the cleanup line ahead, past and without a
+      fixed time, the quota's three
       states, the note, the heads, the phone rows. Mutants: the method back in a
       note; the note's "do not add up" dropped; a rung without its number.
 - [ ] 1.2 `StorageView.vue`: the words and the tooltips; its header comment.
-- [ ] 1.3 `auth.spec.ts`: a 401 shows the pair; a 429 with guidance shows the
+- [ ] 1.3 `auth.spec.ts`: a 401 shows the pair, whatever its message; a 429 with guidance shows the
       server's words; the removed sentence is gone; the named session is still
       posted. Mutants: the pair shown for every failure; the pair chosen by the
       message "login failed" instead of the status.
@@ -30,11 +31,13 @@ once per lot, at its end. Never commit. Test mechanics are the implementer's.
 ## 2. Lot 2: Settings and Milestones
 
 - [ ] 2.1 `inheritableSetting.spec.ts`: the key is the name's `title` and no
-      visible text. `settingsShell.spec.ts`: the description, the four empty
-      states (no "testrun" in them). `settingsProjectPlane.spec.ts`: the Reports
+      visible text. `settingsShell.spec.ts`: the description, the one
+      text without a project, in General, Detectors, Detection policy and
+      Milestones. `settingsProjectPlane.spec.ts`: the Reports
       and Metrics lines, the column field by its new words. Mutant: the key
       printed again.
-- [ ] 2.2 `InheritableSetting.vue` (and its dead style), `SettingsView.vue`,
+- [ ] 2.2 `InheritableSetting.vue` (and its dead style), `SettingsView.vue` (and its three
+      unreachable "No projects yet" branches),
       `ReportDefaultsForm.vue`, `MetricsSettingsForm.vue` (and its header
       comment, which repeats the false claim).
 - [ ] 2.3 `milestones.spec.ts`: the form's sentence with its property as code,

@@ -44,7 +44,8 @@ No new control, token, route or dependency. No API, server or CLI change.
   access grace reads on the page).
 - `web-ui-shell`: five ADDED requirements.
 - `web-ui-settings`: one ADDED requirement.
-- `web-ui-reports`: one ADDED requirement.
+- `web-ui-reports`: MODIFIED "Keep forever in the report's actions menu" (its
+  dialog and toast name the cleanup, not the ladder); one ADDED requirement.
 
 ## Impact
 
