@@ -100,6 +100,30 @@ the green dot pulses while they do, and turns muted with
 page keeps working — you see the last loaded data, and a refresh
 note offers to fetch it now).
 
+## The user menu
+
+When you are signed in, the control beside the theme toggle shows
+your name and nothing else. A long name is cut at its end; the whole
+name is in its tooltip and at the head of the menu. It sits at the
+top right, and on a phone at the bottom of the **More** sheet.
+
+Opening it shows, in order:
+
+1. **Who you are**: your name, your email (if the account has one)
+   and your roles.
+2. **Preferences**, then **Settings**. Settings is there only if you
+   may change some settings.
+3. **Sign out**, below a separator.
+
+Sessions and access tokens are in Preferences, under *Account*.
+
+From the keyboard, Enter or Space opens the menu on its first item;
+Down and Up on the closed control open it at the first and the last.
+Inside, Up and Down move between items, Home and End jump to the
+ends, Tab leaves the menu for the next control, and Esc closes it and
+puts you back on your name. On a phone that Esc closes the menu
+alone, and the **More** sheet stays open.
+
 ## Keyboard keys
 
 | Key | Action |

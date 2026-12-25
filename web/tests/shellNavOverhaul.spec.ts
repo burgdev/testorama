@@ -20,7 +20,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { NDropdown, NSelect } from 'naive-ui'
+import { NSelect } from 'naive-ui'
 import { waitForFact } from './helpers/stableFact'
 import { useAuthStore } from '@/stores/auth'
 import { usePrefsStore } from '@/stores/prefs'
@@ -199,10 +199,18 @@ describe('blocker #1 — every Settings entry point carries the current project'
 
   it('the user menu Settings item opens Settings WITH the project query', async () => {
     meKind = 'user'
+    // the item exists only with a settings write capability: a global admin
+    const base = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string) =>
+      path === '/api/v1/me'
+        ? Promise.resolve({ data: { user: { login: 'tobias', display_name: 'Tobias Q' }, global_admin: true } })
+        : base(path))
     const w = await mountApp()
-    const dd = w.findComponent(NDropdown)
-    expect(dd.exists()).toBe(true)
-    dd.vm.$emit('select', 'settings')
+    await w.find('[data-testid="identity-chip"]').trigger('click')
+    const settings = () =>
+      Array.from(document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')).find((e) => e.textContent?.trim() === 'Settings')
+    await waitForFact('the open menu carries the Settings item', () => expect(settings()).toBeDefined())
+    settings()!.click()
     await flushPromises()
     expect(pushMock).toHaveBeenCalledWith({ name: 'settings', query: { project: 'demo' } })
     w.unmount()
