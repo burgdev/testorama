@@ -80,6 +80,8 @@ the document's own and does not change between two reads of one result.
   a third control on a 28px row would break the hit floor; the link still opens
   there. It is not offered in a comparison, where two results share one URL.
 - If two rows ever carried one id, the first in run order wins.
+- A link to a hidden shared fixture shows the shared fixtures again: a hidden
+  row cannot be pointed at.
 
 ## 4. The attachments
 
@@ -112,6 +114,8 @@ opens the Attachments tab beneath, with the row in view.
 
 - The image comparison is added through the package's `ImageDiff`; writing our
   own is forbidden by the parity law.
+- The comparison's pictures are taken from inline image data alone: an address
+  in an uploaded file would be fetched by the reader's browser.
 - WHAT EXISTS about bandwidth: nothing is fetched before a row is opened; text
   kinds render at most 512 KiB inline and offer the rest as a download; images
   and videos are fetched whole, because the read needs the session and goes

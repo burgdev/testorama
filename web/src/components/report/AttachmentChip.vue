@@ -483,6 +483,8 @@ function ensurePreviewLoaded() {
 /** Retry asks again for what failed: the open preview's bytes, else the
  *  download's */
 function retry() {
+  // the button leaves with the error: focus stays on the row, never falls to the page
+  if (!fullscreen.value) attEl.value?.querySelector<HTMLElement>('button.att-main')?.focus()
   if (!open.value && !fullscreen.value) {
     void download()
     return
@@ -548,9 +550,12 @@ const vNamedSides: Directive<HTMLElement, Sides> = {
  *  have no visible surface to return from) */
 watch(
   fullscreen,
-  (open) => {
-    rendersModal.value = open && claimModal()
-    if (open) ensurePreviewLoaded()
+  (shown) => {
+    rendersModal.value = shown && claimModal()
+    if (shown) ensurePreviewLoaded()
+    // a preview's failure closes with it, like the row's: what stays
+    // under a closed row is a failed download's, and Retry downloads
+    else if (!open.value) textError.value = ''
   },
   { immediate: true },
 )
@@ -979,7 +984,7 @@ function prettyHtml(src: string): string {
 
     <!-- a failed read with no open preview to say it in: the download's -->
     <div
-      v-if="textError && !open"
+      v-if="textError && !fullscreen && (!open || kind === 'download')"
       class="att-failed"
     >
       <p

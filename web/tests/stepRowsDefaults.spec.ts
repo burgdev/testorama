@@ -268,6 +268,20 @@ describe('an attachment has one place (R3)', () => {
     w.unmount()
   })
 
+  it('P19: one name over two contents is two attachments: the one no step holds stays', async () => {
+    // the server gives every step of one name the first content, and lists both at the end
+    const atEnd = [file('screen.png', 'hash-first'), file('screen.png', 'hash-other')]
+    const w = await mountDoc({
+      steps: [step('open the cart', 'passed', [file('screen.png', 'hash-first')]), ...atEnd],
+      attachments: atEnd.map((a) => ({ used: true, link: a.link! })),
+    })
+    const body = stage(w, 'composed-steps')
+    const own = body.findAll('.steps-body > .rows > .row > .att').map((a) => a.attributes('data-att-id'))
+    expect(own).toEqual(['hash-other'])
+    expect(counter(body)).toBe('2')
+    w.unmount()
+  })
+
   it('P19: the tab lists each once per place, in run order, headed by origin', async () => {
     const w = await mountDoc(doc())
     const list = await openTab(w)
@@ -414,6 +428,15 @@ describe('a step has a link (R8)', () => {
     expect(w.find('[data-testid="step-link-copy"]').exists()).toBe(false)
     expect(marked(w)).toHaveLength(0)
     expect(query().step).toBe('s-confirm')
+    w.unmount()
+  })
+
+  it('P18: a link to a hidden shared fixture shows the shared fixtures', async () => {
+    const { sharedFixturesHidden } = await import('@/components/report/stepExpansion')
+    sharedFixturesHidden.value = true
+    const w = await mountDoc({ setup: [step('boot', 'passed', [], { shared: true })] }, '?step=s-boot')
+    expect(sharedFixturesHidden.value).toBe(false)
+    expect(w.find('li.row[data-linked] .step-name').text()).toBe('boot')
     w.unmount()
   })
 })

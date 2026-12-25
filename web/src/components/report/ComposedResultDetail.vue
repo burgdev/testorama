@@ -3877,9 +3877,13 @@ button.dimchip.quick.active {
  * drops under its basis; a row with room lays out on one line */
 .detail :deep(.att-row) {
   flex-wrap: wrap;
+  justify-content: flex-end;
   row-gap: 0;
 }
 .detail :deep(.att-main) {
   flex: 1 1 12rem;
+}
+.detail :deep(.att-row > .att-actions) {
+  margin-left: 0;
 }
 </style>

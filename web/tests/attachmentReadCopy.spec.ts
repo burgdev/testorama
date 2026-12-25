@@ -183,6 +183,42 @@ describe('a failed read is asked again (P23)', () => {
     expect(apiBlobMock).toHaveBeenCalledTimes(2)
     w.unmount()
   })
+
+  it('a failed download says so in the run file pane, where the row is mounted open', async () => {
+    apiBlobMock.mockRejectedValue(SLOW)
+    const zip: ViewerAttachmentLink = { id: 'hash4', name: 'trace.zip', contentType: 'application/zip', contentLength: 9 }
+    const w = mount(AttachmentChip, { props: { testrunId: 't1', link: zip, hrefOverride: '/globals/hash4', expanded: true }, attachTo: document.body })
+    await press(w, '[data-testid="att-download"]')
+    expect(w.find('[role="alert"]').text()).toContain(SLOW.message)
+    w.unmount()
+  })
+
+  it('a preview that failed fullscreen over a closed row closes with it', async () => {
+    const { useRouter } = await import('vue-router')
+    apiBlobMock.mockRejectedValue(SLOW)
+    const w = await chipFor({ id: 'hash5', name: 'shot.png', contentType: 'image/png', contentLength: 9 })
+    await press(w, '[aria-label="Open shot.png fullscreen"]')
+    useRouter().back()
+    await flushPromises()
+    expect(retryButton(w).exists()).toBe(false)
+    w.unmount()
+  })
+
+  // the button leaves with the error: the keyboard reader stays on the row
+  it.each([
+    ['the preview\'s, answered', log, '[data-testid="att-chip-text"]', true],
+    ['the preview\'s, failed again', log, '[data-testid="att-chip-text"]', false],
+    ['a download\'s', { id: 'hash4', name: 'trace.zip', contentType: 'application/zip', contentLength: 9 }, '[data-testid="att-download"]', false],
+  ])('Retry keeps the focus on the row: %s', async (_kind, l, asked, answers) => {
+    apiBlobMock.mockRejectedValue(SLOW)
+    const w = await chipFor(l)
+    await press(w, asked)
+    ;(retryButton(w).element as HTMLButtonElement).focus()
+    if (answers) apiBlobMock.mockResolvedValue(textBlob('hello\n'))
+    await press(w, '[data-testid="att-retry"]')
+    expect(document.activeElement).toBe(w.find('button.att-main').element)
+    w.unmount()
+  })
 })
 
 describe('the image comparison (P22)', () => {
