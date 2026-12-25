@@ -6,15 +6,18 @@
  * report button enters the browsing view.
  *
  * Data sources (all existing):
- *   - the testrun detail (counters, verdict, properties)
- *   - the dashboards verdict-trend aggregate (the chart helper is reused)
+ *   - the testrun detail (counters, verdict, properties): THE HOST'S READ,
+ *     never its own (openspec fix-false-facts R2: the report's two panes
+ *     state one run, through a switch and while a live run moves)
+ *   - the dashboards verdict-trend aggregate (the chart helper is reused),
+ *     the one read this view makes, again for each run id
  *   - properties split into environment (declared env.*) vs executor
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import { useTheme } from '@/composables/useTheme'
-import { absTime, humanDuration } from '@/lib/format'
+import { absTime, humanDuration, runTimeFact } from '@/lib/format'
 import { reportRoutePath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
 import { useSpaceNav } from '@/lib/spaceNav'
@@ -38,6 +41,8 @@ const { compact } = useViewport()
 const props = defineProps<{
   project: string
   testrunId: string
+  /** the host's read of the test run */
+  testrun?: TestRunDetail | null
   /** embedded in the report's overview pane (report-ux-refinements
    *  item 2): drops the Show report button — the reader is already IN
    *  the report (Allure's own overview has no such exit; it IS the
@@ -45,12 +50,16 @@ const props = defineProps<{
   embedded?: boolean
 }>()
 
-const run = ref<TestRunDetail | null>(null)
-const loading = ref(true)
-const error = ref('')
+/** the host's run, and only when it is the one this address names: a
+ *  switch never shows the previous run's facts under the new id */
+const run = computed(() => (props.testrun?.id === props.testrunId ? props.testrun : null))
 
 // trend data (the dashboards aggregate)
 const trendPoints = ref<TrendPoint[]>([])
+const trendError = ref('')
+/** the run id whose trend read has answered */
+const trendFor = ref('')
+const loading = computed(() => !run.value || trendFor.value !== props.testrunId)
 
 /** the trend card's measured width — feeds the 0/45/90 axis-label
  *  rotation (§6.4); a ResizeObserver keeps it honest on resizes */
@@ -96,27 +105,28 @@ const trendOption = computed(() => {
   }
 })
 
-async function load() {
-  loading.value = true
-  error.value = ''
+let trendSeq = 0
+async function loadTrend() {
+  const seq = ++trendSeq
+  const id = props.testrunId
+  trendFor.value = ''
+  trendPoints.value = []
+  trendError.value = ''
   try {
-    const [detail, trend] = await Promise.all([
-      api<{ data?: TestRunDetail }>(`/api/v1/projects/${encodeURIComponent(props.project)}/testruns/${encodeURIComponent(props.testrunId)}`),
-      api<{ data?: { results?: { data?: TrendPoint[] }[] } }>(`/api/v1/projects/${encodeURIComponent(props.project)}/dashboards/data`, {
-        method: 'POST',
-        body: { queries: [{ ref: 't', type: 'verdict-trend', query: { source: 'runs', window: { limit: 20 } } }] },
-      }),
-    ])
-    run.value = detail.data ?? null
+    const trend = await api<{ data?: { results?: { data?: TrendPoint[] }[] } }>(`/api/v1/projects/${encodeURIComponent(props.project)}/dashboards/data`, {
+      method: 'POST',
+      body: { queries: [{ ref: 't', type: 'verdict-trend', query: { source: 'runs', window: { limit: 20 } } }] },
+    })
+    if (seq !== trendSeq) return
     trendPoints.value = trend.data?.results?.[0]?.data ?? []
   } catch (err) {
-    error.value = (err as Error).message
-  } finally {
-    loading.value = false
+    if (seq !== trendSeq) return
+    trendError.value = (err as Error).message
   }
+  trendFor.value = id
 }
 
-onMounted(load)
+watch(() => [props.project, props.testrunId] as const, () => void loadTrend(), { immediate: true })
 
 // --- summary numbers ---
 const counters = computed(() => run.value?.counters)
@@ -203,6 +213,20 @@ const durationText = computed(() => {
   const end = r.endedAt ?? Date.now()
   return humanDuration(end - r.startedAt)
 })
+
+/** "started …" and the duration; a run without a start reads "created" */
+const metaText = computed(() => {
+  const r = run.value
+  if (!r) return ''
+  const t = runTimeFact(r)
+  return [`${t.word} ${absTime(t.at)}`, durationText.value].filter(Boolean).join(' · ')
+})
+/** the upload's own time, where it differs from the start: a title, never
+ *  a second printed time */
+const metaTitle = computed(() => {
+  const r = run.value
+  return r?.startedAt && r.createdAt !== r.startedAt ? `created ${absTime(r.createdAt)}` : undefined
+})
 </script>
 
 <template>
@@ -212,13 +236,6 @@ const durationText = computed(() => {
       class="state"
     >
       Loading run overview…
-    </p>
-    <p
-      v-else-if="error"
-      class="state bad"
-      role="alert"
-    >
-      {{ error }}
     </p>
     <template v-else-if="run">
       <!-- NO breadcrumbs here (ux-overhaul P2, the duplicate-trail fix):
@@ -236,7 +253,10 @@ const durationText = computed(() => {
           class="ov-verdict"
           :class="run.verdict"
         >{{ run.verdict === 'no-results' ? 'no results' : (run.verdict || 'unknown') }}</span>
-        <span class="ov-meta tor-nums">{{ absTime(run.createdAt) }} · {{ durationText }}</span>
+        <span
+          class="ov-meta tor-nums"
+          :title="metaTitle"
+        >{{ metaText }}</span>
         <slot name="actions" />
       </header>
 
@@ -336,6 +356,13 @@ const durationText = computed(() => {
             class="trend-chart"
             @click="onTrendClick"
           />
+          <p
+            v-else-if="trendError"
+            class="state bad"
+            role="alert"
+          >
+            {{ trendError }}
+          </p>
           <p
             v-else
             class="state"

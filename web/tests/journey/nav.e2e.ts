@@ -133,12 +133,17 @@ test('nav: Dashboards opens the shell (the section that once shipped unreachable
   // slice B: the section is the SHELL — the tab strip is always mounted;
   // the URL resolves the landing board (a redirect leaves /dashboards/)
   await expect(page.getByTestId('dashboard-tabs')).toBeVisible()
-  // empty project or populated — both are reachable; the tabs (or the
-  // picker) prove the render. .or().first(): during the landing's
-  // redirect both the leaving picker and the arriving tab can be in the
+  // empty project or populated — all are reachable; the tabs, the
+  // read-only default board (runs, no board: fix-false-facts R12) or the
+  // picker prove the render. .or().first(): during the landing's
+  // redirect both the leaving body and the arriving tab can be in the
   // DOM under the crossfade — strict mode would count 2 matches
   await expect(
-    page.getByRole('tab').or(page.getByTestId('dashboard-template-picker').getByRole('button')).first(),
+    page
+      .getByRole('tab')
+      .or(page.getByTestId('dashboards-default'))
+      .or(page.getByTestId('dashboard-template-picker').getByRole('button'))
+      .first(),
   ).toBeVisible()
   clean('nav Dashboards')
 })
@@ -263,7 +268,11 @@ test('nav badges G6: a new run badges Test runs, visiting clears it', async ({ p
   // the arriving tabs can be mounted under the crossfade (the existing
   // dashboards journey's strict-mode guard)
   await expect(
-    page.getByTestId('dashboard-tabs').or(page.getByTestId('dashboard-template-picker')).first(),
+    page
+      .getByTestId('dashboard-tabs')
+      .or(page.getByTestId('dashboards-default'))
+      .or(page.getByTestId('dashboard-template-picker'))
+      .first(),
   ).toBeVisible()
   const runs = page.locator('nav.sidenav a.nav-item', { hasText: 'Test runs' })
   await expect(runs).toHaveAttribute('aria-label', 'Test runs')
@@ -277,7 +286,8 @@ test('nav badges G6: a new run badges Test runs, visiting clears it', async ({ p
   // switch project (mobile → demo): arm the exact-pathname dashboards GET
   // before clicking demo so we cannot capture /dashboards/templates, then
   // await the landing's settled state (redirected board on a grown seed,
-  // template picker on a clean seed) before clicking Test runs.
+  // the read-only default board on a clean seed: demo has test runs)
+  // before clicking Test runs.
   const demoDashboards = page.waitForResponse(
     (r) =>
       r.request().method() === 'GET' &&
@@ -293,7 +303,7 @@ test('nav badges G6: a new run badges Test runs, visiting clears it', async ({ p
     await expect(page.getByTestId('dashboard-tabs')).toBeVisible()
   } else {
     await expect(page).toHaveURL(/\/projects\/demo\/dashboards$/)
-    await expect(page.getByTestId('dashboard-template-picker')).toBeVisible()
+    await expect(page.getByTestId('dashboards-default')).toBeVisible()
   }
   // THE LANDED GRAMMAR (fix-a11y-leftovers D-J; `App.vue`): the link's NAME
   // is `<item> <shown>: <words>` (`navAriaLabel`: the badge's shown form
@@ -356,7 +366,11 @@ test('nav at 390px: the bottom bar is the primary nav (D1), the mini DOT badge o
   await page.goto('/projects/mobile/dashboards')
   await appReady(page)
   await expect(
-    page.getByTestId('dashboard-tabs').or(page.getByTestId('dashboard-template-picker')).first(),
+    page
+      .getByTestId('dashboard-tabs')
+      .or(page.getByTestId('dashboards-default'))
+      .or(page.getByTestId('dashboard-template-picker'))
+      .first(),
   ).toBeVisible()
 
   // ONE PRIMARY NAV PER TIER (§2.2, D1): at compact the rail unmounts

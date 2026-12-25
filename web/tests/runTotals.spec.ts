@@ -30,7 +30,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import TorCounterBar from '@/components/ui/TorCounterBar.vue'
-import type { Counts, TestRunItem } from '@/api/types'
+import type { Counts, TestRunDetail, TestRunItem } from '@/api/types'
 
 vi.mock('@/api/client', async (importOriginal) => {
   return {
@@ -190,24 +190,24 @@ describe('the section is "Run totals" everywhere', () => {
   })
 
   it('the overview card is headed Run totals and carries the chip row (not the old counts dl)', async () => {
+    /** the run the host has read (the overview takes it as a prop) */
+    const host: TestRunDetail = {
+      id: 'run-1', projectId: 'demo', lifecycle: 'finished', verdict: 'failed',
+      createdAt: 1, startedAt: 1, endedAt: 2, resultSeq: 3,
+      counters: counts({ failed: 2, broken: 1, passed: 6, skipped: 1, total: 10 }),
+      properties: {},
+    }
     apiMock.mockReset()
     apiMock.mockImplementation(async (url: string | URL) => {
       const u = typeof url === 'string' ? url : url.toString()
       if (u.includes('/dashboards/data')) return { data: { results: [{ ref: 't', type: 'verdict-trend', data: [] }] } }
       if (u.includes('/testruns/')) {
-        return {
-          data: {
-            id: 'run-1', projectId: 'demo', lifecycle: 'finished', verdict: 'failed',
-            createdAt: 1, startedAt: 1, endedAt: 2, resultSeq: 3,
-            counters: counts({ failed: 2, broken: 1, passed: 6, skipped: 1, total: 10 }),
-            properties: {},
-          },
-        }
+        return { data: host }
       }
       return { data: {} }
     })
     const { default: RunOverviewView } = await import('@/components/report/RunOverviewView.vue')
-    const w = mount(RunOverviewView, { props: { project: 'demo', testrunId: 'run-1', embedded: true } })
+    const w = mount(RunOverviewView, { props: { project: 'demo', testrunId: 'run-1', testrun: host, embedded: true } })
     await flushPromises()
     await new Promise((r) => setTimeout(r, 0))
     await flushPromises()

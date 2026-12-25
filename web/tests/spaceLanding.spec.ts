@@ -95,16 +95,15 @@ describe('SpaceView (space landing page)', () => {
     expect(members.map((m) => m.find('.tor-mono').text())).toEqual(['alpha', 'beta'])
   })
 
-  it('an empty figure is said in words (the UI review of anatomy lane F, round 1, item 4): a space with no runs has no pass rate item in the header and the member reads "no pass rate", never "—"', async () => {
+  it('an empty figure is said in words (the UI review of anatomy lane F, round 1, item 4): a space with no runs has no rate item in the header and the member reads "no runs yet", never "—"', async () => {
     stubProjectsApi([proj('alpha', 'sp-42'), proj('beta', 'sp-42')], {})
     const w = mount(SpaceView)
     await flushPromises()
     const count = w.find('[data-testid="tor-page-header-count"]').text()
     expect(count).toContain('2 projects')
-    expect(count).toContain('0 test cases in the newest runs')
-    expect(count).not.toContain('pass rate')
+    expect(count).not.toContain('Latest runs')
     expect(count).not.toContain('—')
-    for (const m of w.findAll('[data-testid="space-member"]')) expect(m.text()).toContain('no pass rate')
+    for (const m of w.findAll('[data-testid="space-member"]')) expect(m.text()).toContain('no runs yet')
     expect(w.text()).not.toMatch(/—\s*pass/)
   })
 
@@ -122,8 +121,7 @@ describe('SpaceView (space landing page)', () => {
     // no-runs rollup entry (never counted as passing)
     // the count line is the header's (TorPageHeader's count + meta: D9)
     expect(w.find('[data-testid="tor-page-header-count"]').text()).toContain('2 projects')
-    expect(w.find('[data-testid="tor-page-header-count"]').text()).toContain('10 test cases')
-    expect(w.find('[data-testid="tor-page-header-count"]').text()).toContain('80% pass rate')
+    expect(w.find('[data-testid="tor-page-header-count"]').text()).toContain('Latest runs 80% (10 tests)')
     const roll = w.findAll('.roll').map((r) => r.text())
     expect(roll.some((t) => t.includes('passed') && t.includes('1'))).toBe(true)
     expect(roll.some((t) => t.includes('no runs') && t.includes('1'))).toBe(true)
@@ -227,5 +225,89 @@ describe('SpaceView: the error state\'s copy by failure kind', () => {
       expect(w.find('code.state-id').exists()).toBe(false)
       w.unmount()
     }
+  })
+})
+
+// ── openspec fix-false-facts R10 and R11 on the space's page ───────────────
+
+describe('the space says only what it can sum whole (fix-false-facts)', () => {
+  const head = (w: ReturnType<typeof mount>) => w.find('[data-testid="tor-page-header-count"]').text()
+  const member = (w: ReturnType<typeof mount>, id: string) =>
+    w.findAll('[data-testid="space-member"]').find((m) => m.find('.tor-mono').text() === id)!
+  const noRunsRolled = (w: ReturnType<typeof mount>) =>
+    w.findAll('.roll').find((r) => r.text().includes('no runs'))!.find('.roll-n').text()
+  const rolled = (w: ReturnType<typeof mount>) => w.findAll('.roll-n').reduce((n, r) => n + Number(r.text()), 0)
+
+  async function mountSpace(items: ProjectItem[], runs: Record<string, TestRunItem>, opts: { held?: string; failed?: string } = {}) {
+    stubProjectsApi(items, runs)
+    const healthy = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((url: string, o?: unknown) => {
+      if (opts.held && url === `/api/v1/projects/${opts.held}/testruns`) return new Promise(() => {})
+      if (opts.failed && url === `/api/v1/projects/${opts.failed}/testruns`) return Promise.reject(new Error('down'))
+      return healthy(url, o)
+    })
+    const w = mount(SpaceView)
+    await flushPromises()
+    return w
+  }
+
+  it('the line sums the members’ latest runs and says so; each row names its own', async () => {
+    const w = await mountSpace(
+      [proj('alpha', 'sp-42', { testruns: 18 }), proj('beta', 'sp-42', { testruns: 2 })],
+      { alpha: run('r1', 'passed', { passed: 4, failed: 0 }), beta: run('r2', 'failed', { passed: 4, failed: 2 }) },
+    )
+    expect(head(w)).toContain('Latest runs 80% (10 tests)')
+    expect(member(w, 'alpha').text()).toContain('Latest run 100% (4 tests)')
+    expect(member(w, 'alpha').text()).not.toContain('% pass')
+  })
+
+  it.each([['held'], ['failed']] as const)('a member’s latest run %s: no rate on the line, nothing said of it, in no roll-up row', async (how) => {
+    const w = await mountSpace(
+      [proj('alpha', 'sp-42', { testruns: 18 }), proj('beta', 'sp-42', { testruns: 19 })],
+      { alpha: run('r1', 'passed', { passed: 4, failed: 0 }) },
+      { [how]: 'beta' },
+    )
+    expect(head(w)).not.toContain('%')
+    expect(head(w)).not.toContain('test case')
+    const beta = member(w, 'beta').text()
+    expect(beta).toContain('19 test runs')
+    expect(beta).not.toContain('no runs')
+    expect(beta).not.toContain('unknown')
+    expect(beta).not.toContain('Latest run')
+    expect(noRunsRolled(w)).toBe('0')
+    expect(rolled(w)).toBe(1)
+  })
+
+  it('runs all hidden: counted in no roll-up row, and the line sums the rest', async () => {
+    const w = await mountSpace(
+      [proj('alpha', 'sp-42', { testruns: 18 }), proj('beta', 'sp-42', { testruns: 3 })],
+      { alpha: run('r1', 'passed', { passed: 4, failed: 0 }) },
+    )
+    expect(head(w)).toContain('Latest runs 100% (4 tests)')
+    expect(member(w, 'beta').text()).toContain('3 test runs')
+    expect(member(w, 'beta').text()).not.toContain('no runs')
+    expect(noRunsRolled(w)).toBe('0')
+    expect(rolled(w)).toBe(1)
+  })
+
+  it('a virtual member with runs: its sentence, and never "0 test runs" or "no runs"', async () => {
+    const w = await mountSpace(
+      [proj('view', 'sp-42', { kind: 'virtual' })],
+      { view: run('r1', 'failed', { passed: 9, failed: 1 }) },
+    )
+    const row = member(w, 'view').text()
+    expect(row).toContain('Latest run 90% (10 tests)')
+    expect(row).not.toContain('0 test runs')
+    expect(row).not.toContain('no runs')
+    expect(noRunsRolled(w)).toBe('0')
+  })
+
+  it('a member without runs reads "no runs yet" and counts in the "no runs" row', async () => {
+    const w = await mountSpace([proj('alpha', 'sp-42'), proj('view', 'sp-42', { kind: 'virtual' })], {})
+    for (const id of ['alpha', 'view']) {
+      expect(member(w, id).text()).toContain('no runs yet')
+      expect(member(w, id).text()).not.toContain('%')
+    }
+    expect(noRunsRolled(w)).toBe('2')
   })
 })

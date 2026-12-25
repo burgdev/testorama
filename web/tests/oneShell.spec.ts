@@ -24,6 +24,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { NSelect } from 'naive-ui'
+import type { TestRunDetail } from '@/api/types'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({
@@ -280,7 +281,7 @@ describe('ONE SHELL (M4) — the h1 law', () => {
       if (path.includes('/dashboards/data')) return { data: { results: [] } }
       return { data: {} }
     })
-    const w = mount(RunOverviewView, { props: { project: 'demo', testrunId: 'r1', embedded: true }, attachTo: document.body })
+    const w = mount(RunOverviewView, { props: { project: 'demo', testrunId: 'r1', testrun: RUN as unknown as TestRunDetail, embedded: true }, attachTo: document.body })
     await flushPromises()
     const title = w.find('.ov-title')
     expect(title.exists()).toBe(true)

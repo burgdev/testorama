@@ -54,6 +54,7 @@ vi.spyOn(console, 'error').mockImplementation(() => {})
 
 import type { TestRunDetail, TrendPoint } from '@/api/types'
 const apiMock = vi.mocked((await import('@/api/client')).api)
+const { absTime } = await import('@/lib/format')
 
 const { createRouter, createMemoryHistory } = await import('vue-router')
 const { routes } = await import('@/router/routes')
@@ -89,10 +90,10 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function mountOverview(path: string) {
+async function mountOverview(path: string, host: TestRunDetail | null = run) {
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(path)
-  const w = mount(RunOverviewView, { props: { project: 'demo', testrunId: 'run-1', embedded: true }, global: { plugins: [router] } })
+  const w = mount(RunOverviewView, { props: { project: 'demo', testrunId: 'run-1', testrun: host, embedded: true }, global: { plugins: [router] } })
   await flushPromises()
   await new Promise((r) => setTimeout(r, 0))
   await flushPromises()
@@ -148,6 +149,81 @@ describe("the overview's trend bars are run links (same as dashboard)", () => {
     expect(chips.text()).toContain('flaky')
     expect(chips.text()).toContain('untriaged')
     expect(chips.text()).toContain('known')
+    w.unmount()
+  })
+})
+
+// ── openspec fix-false-facts R2 and R3: the host's read, one time ──────────
+
+const REPORT = '/spaces/general/projects/demo/testruns/run-1/report'
+/** the run started long before it was uploaded */
+const STARTED = Date.UTC(2026, 9, 21, 12, 0)
+const UPLOADED = Date.UTC(2026, 11, 3, 12, 0)
+const late: TestRunDetail = { ...run, title: 'Uploaded late', startedAt: STARTED, createdAt: UPLOADED, endedAt: STARTED + 1000 }
+const reads = () => apiMock.mock.calls.map(([u]) => String(u))
+const flush = async () => {
+  await flushPromises()
+  await new Promise((r) => setTimeout(r, 0))
+  await flushPromises()
+}
+
+describe('the overview states the host’s run (fix-false-facts)', () => {
+  it('takes the run from its host and reads only the trend', async () => {
+    const { w } = await mountOverview(REPORT, late)
+    expect(w.find('.ov-title').text()).toBe('Uploaded late')
+    expect(reads().filter((u) => u.includes('/testruns/run-1'))).toEqual([])
+    expect(reads().filter((u) => u.includes('/dashboards/data'))).toHaveLength(1)
+    w.unmount()
+  })
+
+  it('"started" and the run’s start; the upload time only in the title', async () => {
+    const { w } = await mountOverview(REPORT, late)
+    const meta = w.find('.ov-meta')
+    expect(meta.text()).toBe(`started ${absTime(STARTED)} · 1.0s`)
+    expect(meta.attributes('title')).toBe(`created ${absTime(UPLOADED)}`)
+    w.unmount()
+  })
+
+  it('a run without a start reads "created", with no dangling separator', async () => {
+    const { w } = await mountOverview(REPORT, { ...run, startedAt: 0, endedAt: 0, createdAt: UPLOADED })
+    const meta = w.find('.ov-meta')
+    expect(meta.text()).toBe(`created ${absTime(UPLOADED)}`)
+    expect(meta.attributes('title')).toBeUndefined()
+    w.unmount()
+  })
+
+  it('a switch: loading until the host’s run carries the new id, then its facts; the trend read again', async () => {
+    const { w } = await mountOverview(REPORT)
+    expect(w.find('.ov-title').exists()).toBe(true)
+    // the address moves first; the host still holds the old run
+    await w.setProps({ testrunId: 'run-2' })
+    await flush()
+    expect(w.text()).toContain('Loading run overview…')
+    expect(w.find('.ov-title').exists()).toBe(false)
+    await w.setProps({ testrun: { ...run, id: 'run-2', title: 'Run two', verdict: 'passed' } })
+    await flush()
+    expect(w.find('.ov-title').text()).toBe('Run two')
+    expect(w.find('.ov-verdict').text()).toBe('passed')
+    expect(reads().filter((u) => u.includes('/dashboards/data'))).toHaveLength(2)
+    w.unmount()
+  })
+
+  it('a live run moves: the host’s new read is what stands', async () => {
+    const { w } = await mountOverview(REPORT, { ...run, verdict: undefined })
+    expect(w.find('.ov-verdict').text()).toBe('unknown')
+    await w.setProps({ testrun: { ...run, verdict: 'failed' } })
+    expect(w.find('.ov-verdict').text()).toBe('failed')
+    w.unmount()
+  })
+
+  it('a failed trend read leaves the run’s facts and says so in the trend card', async () => {
+    apiMock.mockImplementation(async () => {
+      throw new Error('trend down')
+    })
+    const { w } = await mountOverview(REPORT)
+    expect(w.find('.ov-title').exists()).toBe(true)
+    expect(w.find('.ov-trend').text()).toContain('trend down')
+    expect(w.find('.ov-trend').text()).not.toContain('No trend data')
     w.unmount()
   })
 })

@@ -35,7 +35,8 @@ import { usePref } from '@/stores/prefs'
 import { FIRST_SECTION } from '@/lib/nav'
 import { api } from '@/api/client'
 import type { ListEnvelope, ProjectItem, TestRunItem, VirtualProject } from '@/api/types'
-import { passRatePct, relTime, EMPTY_VALUE } from '@/lib/format'
+import { passRatePct, projectRuns, rateSentence, relTime, EMPTY_VALUE, type ProjectRuns } from '@/lib/format'
+import { pluralize } from '@/lib/plural'
 import { reportRoutePath } from '@/lib/reportUrls'
 import { safeHref } from '@/lib/safeUrl'
 import { vpSpaceOf, vpSpaceLabel } from '@/lib/vpSpace'
@@ -49,6 +50,7 @@ import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorDialog from '@/components/ui/TorDialog.vue'
 import TorPageHeader from '@/components/ui/TorPageHeader.vue'
+import TorMetaLine from '@/components/ui/TorMetaLine.vue'
 import TorListRow from '@/components/ui/TorListRow.vue'
 import type { TorListRowSlot } from '@/components/ui/torListRow.types'
 import type { RouteLocationRaw } from 'vue-router'
@@ -160,6 +162,8 @@ const loading = ref(true)
  *  latest-run probe — one fetch per project carries both: the last 12
  *  runs feed the pass curve, runs[0] is the latest verdict/counters) */
 const TREND_RUNS = 12
+/** each project's answered run read; no entry = unread, or the read
+ *  failed (openspec fix-false-facts R11: that is silence, never "no runs") */
 const runsByProject = ref<Record<string, TestRunItem[]>>({})
 /** latest testrun per project id (runs[0]; a miss is an honest EMPTY_VALUE,
  *  never a blocker for the dashboard itself) */
@@ -220,7 +224,7 @@ onMounted(async () => {
           `/api/v1/projects/${p.id}/testruns`,
           { params: { limit: TREND_RUNS, order: 'created:desc' } },
         )
-        if (env.data.length) runsByProject.value[p.id] = env.data
+        runsByProject.value[p.id] = env.data ?? []
       } catch {
         /* no verdict column for this project — still listed */
       }
@@ -251,14 +255,23 @@ function passRate(p: { id: string }): string {
   const r = passPctOf(p.id)
   return r === null ? EMPTY_VALUE : `${r}%`
 }
-/** the narrow row's one figure (the counts slot): the latest run's pass
- *  rate in the card foot's words, nothing when there is no run (the
- *  status slot says "no runs yet") */
-function narrowPass(p: { id: string }): string {
+/** what may be said of one project's runs (R11) */
+function runsOf(p: ProjectItem): ProjectRuns<TestRunItem> {
+  return projectRuns(p, runsByProject.value[p.id])
+}
+/** the narrow row's one figure (the counts slot): the card foot's sentence,
+ *  nothing when there is no run to speak of */
+function narrowRate(p: { id: string }): string {
   const l = latest.value[p.id]
-  if (!l) return ''
-  const r = passRatePct(l.counters)
-  return r === null ? 'no results' : `${r}% pass`
+  return l ? rateSentence('Latest run', l.counters) : ''
+}
+/** the number of runs, '' where the listing carries none (a virtual project) */
+function runCount(p: ProjectItem): string {
+  return p.kind === 'virtual' ? '' : pluralize(p.testruns, 'run')
+}
+/** the narrow row's figures after the description: the runs, the activity */
+function rowFacts(p: ProjectItem): string {
+  return [runCount(p), p.lastTestRunAt ? relTime(p.lastTestRunAt) : ''].filter(Boolean).join(' · ')
 }
 function passPctOf(id: string): number | null {
   const l = latest.value[id]
@@ -322,17 +335,38 @@ interface ProjectCard {
   p: ProjectItem
   /** the latest run (drives the ring's verdict hue + the meta line) */
   run?: TestRunItem
-  /** latest pass rate (null = no runs) */
+  /** latest pass rate (null = no run, or a run without results) */
   pct: number | null
+  /** the ring's name where there is no latest run to draw (R11) */
+  bare: string
+  /** where the curve would stand: '' while nothing is known */
+  noCurve: string
+  /** the foot's facts: the latest run, the number of runs, the activity */
+  facts: string[]
   trend: { polyline: string; dot: { x: number; y: number } | null }
   /** plotted runs behind the curve (aria truth) */
   n: number
 }
 const cards = computed<ProjectCard[]>(() =>
   projects.items.slice(0, 20).map((p) => {
-    const run = latest.value[p.id]
+    const known = runsOf(p)
+    const run = known.state === 'run' ? known.run : undefined
     const pts = trendPts(p.id)
-    return { p, run, pct: run ? passRatePct(run.counters) : null, trend: trendGeom(pts), n: pts.length }
+    const none = known.state === 'none'
+    return {
+      p,
+      run,
+      pct: run ? passRatePct(run.counters) : null,
+      trend: trendGeom(pts),
+      n: pts.length,
+      bare: none ? 'no runs yet' : known.state === 'hidden' ? 'no visible run' : 'latest run not loaded',
+      noCurve: none ? 'no runs yet' : run ? 'no results yet' : '',
+      facts: [
+        run ? rateSentence('Latest run', run.counters) : '',
+        runCount(p),
+        p.lastTestRunAt ? relTime(p.lastTestRunAt) : '',
+      ],
+    }
   }),
 )
 
@@ -547,7 +581,7 @@ function retry() {
               v-else
               class="pc-ring empty"
               role="img"
-              aria-label="no runs yet"
+              :aria-label="c.bare"
               data-testid="project-card-ring"
             >
               <svg
@@ -615,8 +649,9 @@ function retry() {
             <span
               v-else
               class="pc-notrend"
-            >no runs yet</span>
-            <span class="pc-meta tor-nums">{{ c.pct !== null ? `${c.pct}% pass` : (c.run ? 'no results' : 'no runs') }} · {{ c.p.testruns }} run{{ c.p.testruns === 1 ? '' : 's' }}{{ c.p.lastTestRunAt ? ` · ${relTime(c.p.lastTestRunAt)}` : '' }}</span>
+            >{{ c.noCurve }}</span>
+            <!-- the foot breaks between facts and is never cut (R10) -->
+            <span class="pc-meta tor-nums"><TorMetaLine :items="c.facts" /></span>
           </template>
         </TorListRow>
       </ul>
@@ -644,7 +679,7 @@ function retry() {
                 scope="col"
                 class="num"
               >
-                Pass rate
+                Latest pass rate
               </th>
               <th
                 scope="col"
@@ -708,7 +743,7 @@ function retry() {
                 {{ passRate(p) }}
               </td>
               <td class="tor-nums num">
-                {{ p.testruns }}
+                {{ p.kind === 'virtual' ? EMPTY_VALUE : p.testruns }}
               </td>
               <td class="muted tor-nums">
                 {{ p.lastTestRunAt ? relTime(p.lastTestRunAt) : EMPTY_VALUE }}
@@ -747,7 +782,7 @@ function retry() {
               :status="latest[p.id]!.verdict || 'unknown'"
             />
             <span
-              v-else
+              v-else-if="runsOf(p).state === 'none'"
               class="none"
             >no runs yet</span>
           </template>
@@ -764,17 +799,17 @@ function retry() {
             >{{ vpSubline(p) }}</span>
             <span v-else-if="p.description">{{ p.description }}</span>
             <span
-              v-if="p.kind === 'virtual' || p.description"
+              v-if="(p.kind === 'virtual' || p.description) && rowFacts(p)"
               class="prow-sep"
               aria-hidden="true"
             >·</span>
-            <span class="tor-nums">{{ p.testruns }} run{{ p.testruns === 1 ? '' : 's' }}{{ p.lastTestRunAt ? ` · ${relTime(p.lastTestRunAt)}` : '' }}</span>
+            <span class="tor-nums">{{ rowFacts(p) }}</span>
           </template>
           <template #counts>
             <span
-              v-if="narrowPass(p)"
+              v-if="narrowRate(p)"
               class="tor-nums"
-            >{{ narrowPass(p) }}</span>
+            >{{ narrowRate(p) }}</span>
           </template>
         </TorListRow>
       </ul>
@@ -1162,6 +1197,9 @@ function retry() {
 .pc-meta {
   color: var(--color-text-secondary);
   font-size: var(--tor-text-xs);
+}
+.pc-meta :deep(.tor-meta) {
+  font-size: inherit;
 }
 
 .tablewrap {

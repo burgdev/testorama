@@ -154,7 +154,7 @@ afterEach(() => {
 async function mountOverview(path: string) {
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(path)
-  const w = mount(RunOverviewView, { props: { project: 'demo', testrunId: 'run-9', embedded: true }, global: { plugins: [router] } })
+  const w = mount(RunOverviewView, { props: { project: 'demo', testrunId: 'run-9', testrun: run, embedded: true }, global: { plugins: [router] } })
   await flushPromises()
   await new Promise((r) => setTimeout(r, 0))
   await flushPromises()

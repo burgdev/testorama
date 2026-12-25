@@ -9,6 +9,17 @@ dashboards belong to you alone. Three templates ship built-in
 (Last test runs, Trends, Quality) and "save as" turns any of them
 into your own board.
 
+## What the section opens on
+
+- A project with a dashboard you can see opens on it: the one you
+  looked at last in this tab, else the default.
+- A project with test runs and no dashboard opens on **Last test
+  runs**, a read-only default view of the project's own data. Nothing
+  is saved by looking at it. **Save as my dashboard** makes your
+  personal copy and opens it; **New dashboard** starts another one.
+- A project without test runs offers the three templates to start from.
+  So does a virtual project without a dashboard.
+
 <Shot name="dashboard-board" alt="A dashboard: trend charts and KPI tiles over the project's runs">
   A dashboard: trend charts and KPI tiles over the project's runs.
 </Shot>

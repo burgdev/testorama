@@ -138,7 +138,7 @@ const runGlobals = {
 /** per-mount mock options (the item-5 edge tests): a defects DELAY
  *  holds the response so a run switch can race it; the clean run
  *  answers with its own fixtures */
-let mockOpts: { defectsDelay?: number; defectsEmpty?: boolean } = {}
+let mockOpts: { defectsDelay?: number; defectsEmpty?: boolean; attemptsTotal?: number; testsTotal?: number } = {}
 
 const cleanRun: TestRunDetail = {
   ...run, id: CLEAN_RUN, externalRef: 'l4c-1', title: 'Clean suite', verdict: 'passed', lifecycle: 'finished',
@@ -211,12 +211,15 @@ function mockApi() {
       // ORDER-AWARE (the re-sort test): name orders alpha first
       const order = eff.searchParams.getAll('order').join(',')
       const out = order.includes('name:asc') ? [...runRows(rid)].sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '')) : runRows(rid)
-      return { data: out, page: { limit: 500, offset: 0, total: out.length } }
+      return { data: out, page: { limit: 500, offset: 0, total: mockOpts.attemptsTotal ?? out.length } }
     }
     if (u.includes('/report') && u.includes('api')) return { data: { mode: 'embedded', available: true, synthesis_ok: 'ok' } }
     if (u.includes('/testruns') && (u.includes('?') || u.endsWith('/testruns'))) return { data: [], page: { total: 0 } }
     if (u.includes('/testruns/') && u.includes('api'))
-      return { data: runDetail(rid), ...(rid === CLEAN_RUN ? {} : { globals: runGlobals }) }
+      return {
+        data: mockOpts.testsTotal ? { ...runDetail(rid), counters: { ...runDetail(rid).counters, total: mockOpts.testsTotal } } : runDetail(rid),
+        ...(rid === CLEAN_RUN ? {} : { globals: runGlobals }),
+      }
     return { data: {} }
   })
 }
@@ -631,5 +634,53 @@ describe('fix-web-followups 5 — the Defects tab says what is true of THIS test
     expect(state.find('.state-hint').exists()).toBe(false)
     expect(state.find('[data-testid="registry-clear-filters"]').text()).toBe('Clear the filters')
     expect(w.find('[data-testid="pane-panel-defects"]').text()).not.toContain('No defects in this test run')
+  })
+})
+
+describe('the pager counts tests, never attempts (openspec fix-false-facts R8, R9)', () => {
+  const REPORT = `/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`
+  const at = (w: Awaited<ReturnType<typeof mountReport>>['w']) => w.find('[data-testid="report-pager-pos"]').text()
+
+  it('in the tree a retried test has one place: its last attempt’s', { timeout: 15000 }, async () => {
+    const { w } = await mountReport(`${REPORT}#ry1`)
+    onTestFinished(() => w.unmount())
+    expect(at(w)).toBe('2 / 2')
+  })
+
+  it('an open earlier attempt reads its test’s position and steps from there', { timeout: 15000 }, async () => {
+    const { w, router } = await mountReport(`${REPORT}#rx1`)
+    onTestFinished(() => w.unmount())
+    expect(at(w)).toBe('1 / 2')
+    await w.find('[data-testid="report-next"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.hash).toBe('#ry1')
+  })
+
+  it('a partly loaded run states the run’s own count of tests', { timeout: 15000 }, async () => {
+    mockOpts = { attemptsTotal: 4100, testsTotal: 4000 }
+    const { w } = await mountReport(`${REPORT}#ry1`)
+    onTestFinished(() => w.unmount())
+    expect(at(w)).toBe(`2 / ${(4000).toLocaleString()}`)
+  })
+
+  it('a partly loaded run under a filter says at least: "+"', { timeout: 15000 }, async () => {
+    mockOpts = { attemptsTotal: 4100, testsTotal: 4000 }
+    const { w } = await mountReport(`${REPORT}#ry1`)
+    onTestFinished(() => w.unmount())
+    await w.find('.rp-left').findAll('button').find((b) => /^failed/i.test(b.attributes('aria-label') ?? b.text()))!.trigger('click')
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 400))
+    await flushPromises()
+    expect(at(w)).toBe('1 / 1+')
+  })
+
+  it('a fully loaded run under a filter states the exact number', { timeout: 15000 }, async () => {
+    const { w } = await mountReport(`${REPORT}#ry1`)
+    onTestFinished(() => w.unmount())
+    await w.find('.rp-left').findAll('button').find((b) => /^failed/i.test(b.attributes('aria-label') ?? b.text()))!.trigger('click')
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 400))
+    await flushPromises()
+    expect(at(w)).toBe('1 / 1')
   })
 })

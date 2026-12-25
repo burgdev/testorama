@@ -32,7 +32,7 @@ import { useViewport } from '@/lib/viewport'
 import { api } from '@/api/client'
 import type { ListEnvelope, ProjectItem, TestRunItem, Counts } from '@/api/types'
 import { GENERAL_SPACE, GENERAL_SPACE_LABEL, resolveSpaceScope, spaceSegmentOf } from '@/lib/spaceNav'
-import { passRatePct, relTime, EMPTY_VALUE } from '@/lib/format'
+import { passRatePct, projectRuns, rateSentence, relTime, type ProjectRuns } from '@/lib/format'
 import { pluralize } from '@/lib/plural'
 import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
 import TorCounterBar from '@/components/ui/TorCounterBar.vue'
@@ -52,14 +52,16 @@ const loading = ref(true)
 /** the member row's recipe (TorListRow's chapter; the List's tier
  *  switch): at 1024 and up ONE line, the name, its verdict, the facts and
  *  the run count; below, the chapter's narrow form (the verdict leads
- *  line 1 with the name and the facts, the count on line 2) */
+ *  line 1 with the name; the facts and the count on line 2: the facts'
+ *  sentence on line 1 cut the name) */
 const MEMBER_WIDE: readonly (readonly TorListRowSlot[])[] = [['title', 'status', 'meta', 'counts']]
-const MEMBER_NARROW: readonly (readonly TorListRowSlot[])[] = [['status', 'title', 'meta'], ['counts']]
+const MEMBER_NARROW: readonly (readonly TorListRowSlot[])[] = [['status', 'title'], ['meta', 'counts']]
 const { wide } = useViewport()
 const memberLines = computed(() => (wide.value ? MEMBER_WIDE : MEMBER_NARROW))
-/** newest run per member project id (bounded parallel fetches; a miss is
- *  an honest EMPTY_VALUE row, never a blocker for the page) */
-const latest = ref<Record<string, TestRunItem>>({})
+/** each member's answered newest-run read (bounded parallel fetches); no
+ *  entry = unread, or the read failed (openspec fix-false-facts R11: that
+ *  is silence, never a blocker and never "no runs") */
+const answers = ref<Record<string, TestRunItem[]>>({})
 
 const spaceId = computed(() => String(route.params.spaceId ?? ''))
 /** the semantic scope the URL segment names, RESOLVED (fix-space-slug,
@@ -78,13 +80,18 @@ const spaceName = computed(
     spaceId.value,
 )
 
+/** what may be said of one member's runs (R11) */
+function runsOf(p: ProjectItem): ProjectRuns<TestRunItem> {
+  return projectRuns(p, answers.value[p.id])
+}
+
 /** summed counters over the members' newest runs — the space's current
  *  shape. Projects without runs contribute nothing (their absence is the
  *  no-runs column of the rollup below). */
 const aggregate = computed<Counts>(() => {
   const out: Counts = { passed: 0, failed: 0, broken: 0, skipped: 0, unknown: 0, total: 0, flaky: 0 }
   for (const m of members.value) {
-    const run = latest.value[m.id]
+    const run = answers.value[m.id]?.[0]
     if (!run) continue
     out.passed += run.counters.passed
     out.failed += run.counters.failed
@@ -98,33 +105,26 @@ const aggregate = computed<Counts>(() => {
 })
 
 /** per-verdict project rollup: how the space's projects stand right now
- *  (a project without runs counts as no-runs, never as passing) */
+ *  (a project without runs counts as no-runs, never as passing; one whose
+ *  latest run is unread or hidden counts in no row) */
 const rollup = computed(() => {
   const counts = { passed: 0, failed: 0, broken: 0, unknown: 0, 'no-runs': 0 }
   for (const m of members.value) {
-    const v = latest.value[m.id]?.verdict ?? 'no-runs'
+    const known = runsOf(m)
+    if (known.state !== 'run' && known.state !== 'none') continue
+    const v = known.state === 'run' ? (known.run.verdict ?? 'unknown') : 'no-runs'
     if (v in counts) counts[v as keyof typeof counts]++
     else counts.unknown++
   }
   return counts
 })
 
-/** THE pass rate (shared passRatePct): passed/total — skipped never
- *  counts as passed; agrees with every other surface. */
-const aggregateRate = computed(() => {
-  const pct = passRatePct(aggregate.value)
-  return pct === null ? EMPTY_VALUE : `${pct}%`
-})
-
-function memberRate(p: ProjectItem): string {
-  const run = latest.value[p.id]
-  const pct = run ? passRatePct(run.counters) : null
-  return pct === null ? EMPTY_VALUE : `${pct}%`
-}
-
-function lastActivity(p: ProjectItem): string {
-  const run = latest.value[p.id]
-  return run ? relTime(run.createdAt) : p.lastTestRunAt ? relTime(p.lastTestRunAt) : EMPTY_VALUE
+/** a member row's facts: the latest run's sentence and its activity */
+function memberFacts(p: ProjectItem): string[] {
+  const known = runsOf(p)
+  const run = known.state === 'run' ? known.run : undefined
+  const at = run?.createdAt ?? p.lastTestRunAt
+  return [run ? rateSentence('Latest run', run.counters) : '', at ? relTime(at) : ''].filter(Boolean)
 }
 
 /** the member's own route (the row is the link): the space segment rides
@@ -139,13 +139,14 @@ function back() {
   void router.push({ name: 'dashboard' })
 }
 
-/** the header's count line: "n projects" (the prop), then the aggregate facts;
- *  an empty figure has no item (the UI review of round 1, item 4: "— pass
- *  rate" reads as a negative number; the count alone names the empty space) */
-const headerMeta = computed(() => [
-  `${pluralize(aggregate.value.total, 'test case')} in the newest runs`,
-  ...(aggregateRate.value === EMPTY_VALUE ? [] : [`${aggregateRate.value} pass rate`]),
-])
+/** the header's count line: "n projects" (the prop), then the space's own
+ *  rate, "Latest runs 100% (10 tests)": the members' latest runs summed, and
+ *  only when every one of them can be (R10: an unread member means no rate;
+ *  an empty figure has no item) */
+const headerMeta = computed(() => {
+  if (members.value.some((m) => runsOf(m).state === 'unread')) return []
+  return passRatePct(aggregate.value) === null ? [] : [rateSentence('Latest runs', aggregate.value)]
+})
 
 onMounted(async () => {
   await projects.load(true)
@@ -159,7 +160,7 @@ onMounted(async () => {
           `/api/v1/projects/${p.id}/testruns`,
           { params: { limit: 1, order: 'created:desc' } },
         )
-        if (env.data.length) latest.value[p.id] = env.data[0]
+        answers.value[p.id] = env.data ?? []
       } catch {
         /* no verdict for this member — still listed */
       }
@@ -271,15 +272,27 @@ onMounted(async () => {
             >virtual</span>
           </template>
           <template #status>
-            <TorStatusLabel :status="latest[p.id]?.verdict ?? 'unknown'" />
+            <TorStatusLabel
+              v-if="answers[p.id]?.[0]"
+              :status="answers[p.id]![0]!.verdict ?? 'unknown'"
+            />
+            <span
+              v-else-if="runsOf(p).state === 'none'"
+              class="no-runs"
+            >no runs yet</span>
           </template>
           <template #counts>
-            <span :title="`${p.testruns} test runs`">{{ pluralize(p.testruns, 'test run') }}</span>
+            <!-- a virtual project's listing row carries no count -->
+            <span
+              v-if="p.kind !== 'virtual'"
+              :title="`${p.testruns} test runs`"
+            >{{ pluralize(p.testruns, 'test run') }}</span>
           </template>
           <template #meta>
-            <!-- an empty rate is said in words (item 4), never "— pass" -->
-            <span>{{ memberRate(p) === EMPTY_VALUE ? 'no pass rate' : `${memberRate(p)} pass` }}</span>
-            <span>{{ lastActivity(p) }}</span>
+            <span
+              v-for="fact in memberFacts(p)"
+              :key="fact"
+            >{{ fact }}</span>
           </template>
         </TorListRow>
       </ul>

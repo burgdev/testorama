@@ -262,8 +262,12 @@ drives a `<ul>` of two-line rows with the tier's height as its
 (bottom). States: `TorSkeleton` rows, `TorEmptyState` (one per page;
 the count line stays and reads "0 noun"), `TorErrorState`. Master:
 Test runs. Members: Milestones, Projects, Dashboards-manage, the
-dashboards landing when a project has no board (the zero-row List
-whose empty state is the create flow, design 9), Storage, Space.
+dashboards landing when a project has no board and no test run (the
+zero-row List whose empty state is the create flow, design 9), Storage,
+Space. With test runs and no board that landing is not a list: it is the
+read-only default board (the "Last test runs" template under
+`TorPageHeader` with the fact "default view, not saved", "Save as my
+dashboard" the one primary, "New dashboard" the plain verb beside it).
 Storage's and Space's BODIES are List bodies too (the spec
 review's ruling, item 5): Storage's per-project table (`<tr v-for>`
 in a card, `StorageView.vue:312`, today with a sticky first column

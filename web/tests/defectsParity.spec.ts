@@ -37,6 +37,7 @@ vi.mock('vue-router', async (importOriginal) => {
 })
 
 import DefectsView from '@/views/DefectsView.vue'
+import DefectView from '@/components/defects/DefectView.vue'
 import RegistryLane from '@/components/defects/RegistryLane.vue'
 import RunsSurface from '@/components/defects/runs/RunsSurface.vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -1606,5 +1607,72 @@ describe('the fix round: F3, P0-1, P0-2 and the floors (source laws; the live pi
     const more = coarse(styleOf(src('components/ui/TorToolbarMore.vue')), '.tmore-btn').map((r) => r.body).join()
     expect(more).toContain('min-width: 44px')
     expect(more).not.toContain('min-height: 44px')
+  })
+})
+
+// ── openspec fix-false-facts R9: the pager counts the whole list ───────────
+
+describe('the pager counts the whole list (fix-false-facts)', () => {
+  const pos = (w: Awaited<ReturnType<typeof mountDefects>>) =>
+    w.find('[data-testid="defect-pager-pos"]').text()
+
+  async function walking(query: Record<string, string>, total = 60) {
+    const fx = pagedQueue(total)
+    apiMock.mockImplementation(fx.mock)
+    fx.holdPages(true)
+    const w = await mountDefects(query)
+    expect(rowIds(w).length).toBe(25)
+    return {
+      fx,
+      w,
+      async settle() {
+        fx.releaseNext().resolve(undefined)
+        await flushPromises()
+        fx.holdPages(false)
+        fx.releaseNext().resolve(undefined)
+        await flushPromises()
+      },
+    }
+  }
+
+  it('while the registry walks, nothing narrowing: the walk’s own total, the count line’s', async () => {
+    const { w, settle } = await walking({ s: 'sug-000' })
+    expect(countLine(w)).toBe('60 defects · loading 25 of 60')
+    expect(pos(w)).toBe('1 / 60')
+    await settle()
+    expect(pos(w)).toBe('1 / 60')
+    w.unmount()
+  })
+
+  it('a chip during the walk: the loaded number and "+", the exact number after it', async () => {
+    const { w, settle } = await walking({ s: 'sug-000', status: 'queue' })
+    expect(pos(w)).toBe('1 / 25+')
+    await settle()
+    expect(pos(w)).toBe('1 / 60')
+    w.unmount()
+  })
+
+  it('a search during the walk: "+" (the server does not search the suggestions)', async () => {
+    const { w } = await walking({ s: 'sug-000', q: 'got 500' })
+    expect(pos(w)).toBe('1 / 25+')
+    w.unmount()
+  })
+
+  it('a walk that ended short keeps the "+"', async () => {
+    const fx = pagedQueue(60)
+    apiMock.mockImplementation(fx.mock)
+    fx.failNextAt(50)
+    const w = await mountDefects({ s: 'sug-000' })
+    expect(w.find('[data-testid="registry-walk-note"]').exists()).toBe(true)
+    expect(rowIds(w).length).toBe(50)
+    expect(pos(w)).toBe('1 / 50+')
+    w.unmount()
+  })
+
+  it('the "N defects" text counts the same total', async () => {
+    // the open row is not among the loaded pages: no position, the total
+    const { w } = await walking({ s: 'sug-055' })
+    expect(w.findComponent(DefectView).props('pagerText')).toBe('60 defects')
+    w.unmount()
   })
 })

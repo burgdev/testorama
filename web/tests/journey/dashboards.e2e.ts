@@ -1,6 +1,11 @@
 /**
  * Journeys: dashboards (openspec add-test-strategy, layer 1).
  *
+ * fix-false-facts R12: `demo` has test runs, so with no board its section
+ * opens on the read-only default board, and "Save as my dashboard" is the
+ * create-from-template verb the first cell walks. The default board's own
+ * cells (and their evidence shots) stand at the end of this file.
+ *
  * The journey that shipped as a dead end: the dashboards list existed,
  * templates rendered, but create-from-template produced a board whose
  * KPIs read zero (wrong query wiring) — invisible to every unit test
@@ -19,7 +24,9 @@
  * landing assumes none.
  */
 import { test, expect, appReady, samplePopoverFrames, assertPickerKeepsPageInside } from './helpers'
-import type { Page } from '@playwright/test'
+import { DAY, pose, shot, mkRun, noSidewaysScroll, axeClean } from './falseFactsWorld'
+import type { Pose } from './falseFactsWorld'
+import type { APIRequestContext, Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 
 /** delete every leftover personal copy of the template board (the row
@@ -44,23 +51,20 @@ async function cleanupMine(page: Page) {
 
 test('dashboards: create-from-template → board renders non-zero KPIs', async ({ page, clean }) => {
   // SELF-HEAL first: a failed prior run leaves copies behind, and the
-  // empty-state landing (the '' child) assumes a board-less project
+  // landing (the '' child) assumes a board-less project
   await cleanupMine(page)
   clean('dashboards self-heal')
 
   await page.goto('/projects/demo/dashboards')
   await appReady(page)
-  // empty project: the landing child stays on the template picker (the
-  // empty state IS the landing — never a blank page). On the List anatomy
-  // (openspec add-ui-page-anatomy task 3.C) the state is the one
-  // TorEmptyState (its title is the primitive's paragraph, not a heading)
-  // under the page header and its count
-  await expect(page.getByTestId('dashboards-landing-header')).toBeVisible()
-  await expect(page.getByTestId('dashboards-landing-empty')).toContainText('No dashboards yet')
-  await expect(page.getByTestId('tor-page-header-count')).toHaveText('0 dashboards')
+  // a project with test runs and no board: the read-only default board
+  // (fix-false-facts R12), never "No dashboards yet"
+  await expect(page.getByTestId('dashboards-default')).toBeVisible()
+  await expect(page.getByTestId('dashboards-landing-header')).toContainText('default view, not saved')
+  await expect(page.getByText('No dashboards yet')).toHaveCount(0)
 
   // create from the KPI-carrying template (server template "last-test-runs")
-  await page.getByTestId('template-last-test-runs').first().click()
+  await page.getByTestId('default-board-save').click()
 
   // lands directly on the created board
   await expect(page).toHaveURL(/\/projects\/demo\/dashboards\/[^/]+$/)
@@ -778,5 +782,85 @@ for (const [w, h] of [[390, 844], [360, 800]] as const) {
       await context.close()
       await unseedBoards(base, /^Last test runs/)
     }
+  })
+}
+
+// ── fix-false-facts R12: runs and no board. The landing is the shipped "Last
+// test runs" template from the project's own data, read-only, and saving it
+// is the one primary. A project of each cell's own, so no other journey's
+// board reaches it (design, section 4: the FULL evidence, markup moves).
+
+const DEFAULT_POSES: Pose[] = [
+  { tag: '1440-light', size: { width: 1440, height: 900 }, scheme: 'light' },
+  { tag: '1440-dark', size: { width: 1440, height: 900 }, scheme: 'dark' },
+  { tag: '820-light', size: { width: 820, height: 1180 }, scheme: 'light' },
+  { tag: '820-dark', size: { width: 820, height: 1180 }, scheme: 'dark' },
+  { tag: '390-light', size: { width: 390, height: 844 }, scheme: 'light' },
+  { tag: '390-dark', size: { width: 390, height: 844 }, scheme: 'dark' },
+]
+
+async function boardsOf(request: APIRequestContext, project: string): Promise<{ id: string; name: string }[]> {
+  const res = await request.get(`/api/v1/projects/${project}/dashboards`)
+  return ((await res.json()) as { data?: { id: string; name: string }[] }).data ?? []
+}
+
+/** a project with test runs; the boards an earlier run saved are removed */
+async function boardless(request: APIRequestContext, project: string): Promise<void> {
+  for (const [ref, age, failed] of [['ff-default#1', 2, true], ['ff-default#2', 1, false]] as const) {
+    const start = Date.now() - age * DAY
+    await mkRun(request, project, ref, {
+      results: [
+        { name: 'checkout', status: 'passed', start },
+        { name: 'payment', status: failed ? 'failed' : 'passed', start: start + 1000 },
+      ],
+      finish: true,
+    })
+  }
+  for (const b of await boardsOf(request, project)) {
+    const gone = await request.delete(`/api/v1/projects/${project}/dashboards/${b.id}`)
+    expect(gone.ok(), `remove the board ${b.name}`).toBe(true)
+  }
+}
+
+for (const p of DEFAULT_POSES) {
+  test(`default board: a project with runs and no board shows its data (${p.tag})`, async ({ page, request, clean }) => {
+    await boardless(request, 'zz-ff-default')
+    await pose(page, p)
+    await page.goto('/projects/zz-ff-default/dashboards')
+    await appReady(page)
+    await expect(page.getByTestId('dashboards-default').or(page.getByTestId('dashboards-landing'))).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await shot(page, `default-board-${p.tag}`)
+
+    await expect(page.getByTestId('dashboards-default')).toBeVisible()
+    const header = page.getByTestId('dashboards-landing-header')
+    await expect(header.getByRole('heading', { level: 1 })).toHaveText('Last test runs')
+    await expect(header).toContainText('default view, not saved')
+    await expect(page.getByTestId('dashboard-grid')).toBeVisible()
+    await expect(page.locator('[data-testid^="widget-"]').first()).toBeVisible()
+    await expect(page.getByText('No dashboards yet')).toHaveCount(0)
+    await expect(page.getByTestId('default-board-save')).toHaveText('Save as my dashboard')
+    await expect(page.getByTestId('new-dashboard')).toBeVisible()
+    await noSidewaysScroll(page)
+    await axeClean(page, `the default board ${p.tag}`)
+    expect(await boardsOf(request, 'zz-ff-default'), 'the visit writes nothing').toEqual([])
+    clean('the default board')
+  })
+}
+
+for (const p of [DEFAULT_POSES[0]!, DEFAULT_POSES[4]!]) {
+  test(`default board: "Save as my dashboard" opens the personal copy (${p.tag})`, async ({ page, request, clean }) => {
+    await boardless(request, 'zz-ff-default-save')
+    await pose(page, p)
+    await page.goto('/projects/zz-ff-default-save/dashboards')
+    await appReady(page)
+    await page.getByTestId('default-board-save').click()
+    await expect(page).toHaveURL(/\/projects\/zz-ff-default-save\/dashboards\/[^/]+$/)
+    await expect(page.getByTestId('dashboard-grid')).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await shot(page, `default-board-saved-${p.tag}`)
+    expect((await boardsOf(request, 'zz-ff-default-save')).map((b) => b.name)).toEqual(['Last test runs'])
+    clean('the saved board')
+    await boardless(request, 'zz-ff-default-save')
   })
 }
