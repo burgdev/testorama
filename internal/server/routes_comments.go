@@ -247,6 +247,12 @@ func (s *Server) handleCommentAttachment(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	defer func() { _ = rc.Close() }()
+	// THE ACCESS STAMP (add-access-aware-retention, design §2.2 — a byte
+	// plane): a read through the comment plane is a read of the blob the
+	// comment's ref names — the blob row by (org, hash), the only stamp
+	// that could hold an object the comment lane keeps (its reference is
+	// the blob's, not a run's).
+	s.stampBlob(reqOrg(r), hash)
 	ct, inline := attachmentServeType(ref.Name, ref.Mime)
 	w.Header().Set("Content-Type", ct)
 	// ATTACHMENT CLASS (the serving/caching policy — same contract as the

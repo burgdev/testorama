@@ -361,7 +361,12 @@ func confessionPin(t *testing.T, newEnv func(*testing.T) *gcEnv) {
 			// sweep's drop removes it and a reference landing after the drop
 			// re-creates it by its upsert — the confession must not hinge on the
 			// drop's row count (design §5, the fourth interleaving).
-			if err := blobledger.Ref(context.Background(), e.d.Write, e.d.Rebind, model.DefaultOrgID, hash, int64(len(content)), int64(len(content)), e.ago(0)); err != nil {
+			// e.ago(400): the orphan's row is an OLD write (the object is an
+			// old orphan; add-access-aware-retention reads the row's own
+			// write as a never-read blob's effective access — a write dated
+			// today would stand one 14d grace and the sweep must not hold
+			// the old orphan the window already opened for).
+			if err := blobledger.Ref(context.Background(), e.d.Write, e.d.Rebind, model.DefaultOrgID, hash, int64(len(content)), int64(len(content)), e.ago(400)); err != nil {
 				t.Fatal(err)
 			}
 			if err := blobledger.Unref(context.Background(), e.d.Write, e.d.Rebind, model.DefaultOrgID, hash); err != nil {

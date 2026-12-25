@@ -112,6 +112,10 @@ func (s *Server) handleBareAttachmentShell(w http.ResponseWriter, r *http.Reques
 	if !s.viewerRunVisible(w, r, project, testRun) {
 		return
 	}
+	// THE ACCESS STAMP (add-access-aware-retention): the bare-attachment
+	// share mount resolved the run (the guarded bytes stay on the viewer
+	// tree's data route — serveAttachmentRow stamps the object there).
+	s.stampRun(testRun)
 	s.serveReportStyleShell(w, r)
 }
 
@@ -438,6 +442,12 @@ func (s *Server) handleReportViewer(w http.ResponseWriter, r *http.Request) {
 	if !s.viewerRunVisible(w, r, project, testRun) {
 		return
 	}
+	// THE ACCESS STAMP (add-access-aware-retention, design §2.2): the
+	// mount resolved the run — the whole viewer family below (the shell,
+	// the style shell and data, the tree data, the synthesized data files,
+	// the attachment entries) rides this one stamp: one request, one run
+	// stamp, before any memoized-snapshot or ETag branch.
+	s.stampRun(testRun)
 
 	p := strings.TrimPrefix(r.URL.Path, "/testruns/"+testRun+"/report/")
 
@@ -674,6 +684,10 @@ func (s *Server) handleResultViewer(w http.ResponseWriter, r *http.Request) {
 	if !s.viewerRunVisible(w, r, project, testRun) {
 		return
 	}
+	// THE ACCESS STAMP (add-access-aware-retention): the per-result
+	// viewer resolved the run — one request, one run stamp, before the
+	// memoized snapshot below.
+	s.stampRun(testRun)
 	snap, err := s.reports.ResultSnapshotFor(ctx, "", testRun, result)
 	if err != nil {
 		if errors.Is(err, reports.ErrResultNotFound) {
@@ -936,6 +950,15 @@ func (s *Server) serveAttachmentRow(w http.ResponseWriter, r *http.Request, test
 		return
 	}
 	defer func() { _ = rc.Close() }()
+	// THE ACCESS STAMPS (add-access-aware-retention, design §2.2 — a byte
+	// plane): the run BESIDE the object it serves — the blob row by (org,
+	// hash) for a blob-keyed ref (its read propagates to every run whose
+	// live ref names the same shared blob), the pack row by the ref's key
+	// for a packed member (a pack is run-scoped; its stamp feeds the run
+	// whose pack row it is). A pruned/missing object serves nothing
+	// (the 404 above) and stamps nothing.
+	s.stampRun(testRun)
+	s.stampRef(att.Ref)
 	ct, inline := attachmentServeType(att.Name, att.Mime)
 	w.Header().Set("Content-Type", ct)
 	// ATTACHMENT CLASS (the serving/caching policy): content-addressed by
@@ -1120,6 +1143,9 @@ func (s *Server) handleReportStatus(w http.ResponseWriter, r *http.Request) {
 	if !s.viewerRunVisible(w, r, r.PathValue("project"), r.PathValue("testRun")) {
 		return
 	}
+	// THE ACCESS STAMP (add-access-aware-retention): the status read
+	// resolved the run.
+	s.stampRun(r.PathValue("testRun"))
 	// VIRTUAL URL: the synthesis keys on the run's REAL member project
 	// (fix-virtual-project-resolution — the build's own project equality
 	// never resolved through virtual_project_members before).
@@ -1164,6 +1190,10 @@ func (s *Server) handleResultAttachments(w http.ResponseWriter, r *http.Request)
 	if !s.viewerRunVisible(w, r, r.PathValue("project"), r.PathValue("testRun")) {
 		return
 	}
+	// THE ACCESS STAMP (add-access-aware-retention): the attachments
+	// listing resolved the run (a listing of RESULTS stamps nothing; this
+	// is the run-scoped entries list of one result's surface).
+	s.stampRun(r.PathValue("testRun"))
 	// VIRTUAL URL: the snapshot plane keys on the run's REAL member
 	// project (same resolution as report-status above).
 	attProject, serr := s.synthesisProject(r, r.PathValue("project"), r.PathValue("testRun"))

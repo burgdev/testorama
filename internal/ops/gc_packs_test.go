@@ -226,7 +226,13 @@ func TestP11PurgedFileReleasesItsMember(t *testing.T) {
 		status string
 		age    int
 	}{{"a-result.json", "passed", 20}}})
-	key, refs := e.seedPack(t, "1123456789abcdef0123456789abcdef", 5, map[string][]byte{
+	// The pack aged WITH the run (add-access-aware-retention): a pack
+	// written days after its run refreshes the run's effective access (its
+	// write is its stamp, 0 = never read) — a 5-day-old pack would hold
+	// the run's raw tier inside the 14-day grace and the ladder would
+	// rightly not take the file. 20 days: the run's whole world is past
+	// the grace, the ladder takes the file as the test pins.
+	key, refs := e.seedPack(t, "1123456789abcdef0123456789abcdef", 20, map[string][]byte{
 		"pruned.json": []byte(`{"name":"pruned","status":"passed","start":1,"stop":2}`),
 		"kept.png":    namedBytes("kept", 64),
 		"anchor.json": []byte(`{"name":"anchor","status":"failed","start":1,"stop":2}`),
@@ -359,7 +365,7 @@ func TestP12TheListing(t *testing.T) {
 	// (The counter above saw every listing; the pack phase's is the one
 	// under the packs/ prefix — re-run the phase alone to read it.)
 	counting2 := &opCounters{Storage: e.store}
-	if err := sweepPacks(context.Background(), e.d, counting2, e.opts, s, e.opts.Now().UnixMilli()); err != nil {
+	if err := sweepPacks(context.Background(), e.d, counting2, e.view, e.opts, s, e.opts.Now().UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
 	packListings = counting2.lists
@@ -376,7 +382,7 @@ func TestP12TheListing(t *testing.T) {
 	}
 	counting3 := &opCounters{Storage: e.store}
 	s3 := &GCSummary{}
-	if err := sweepPacks(context.Background(), e.d, counting3, e.opts, s3, e.opts.Now().UnixMilli()); err != nil {
+	if err := sweepPacks(context.Background(), e.d, counting3, e.view, e.opts, s3, e.opts.Now().UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
 	if s3.PacksFlagged != 1 || e.packFlag(key) == 0 {
@@ -394,7 +400,7 @@ func TestP12TheListing(t *testing.T) {
 	s4 := &GCSummary{}
 	e.opts.Now = func() time.Time { return time.Now().Add(401 * 24 * time.Hour) } // a later sweep
 	sweepStart := e.opts.Now().UnixMilli()                                        // the flag written above is older than it
-	if err := sweepPacks(context.Background(), e.d, counting4, e.opts, s4, sweepStart); err != nil {
+	if err := sweepPacks(context.Background(), e.d, counting4, e.view, e.opts, s4, sweepStart); err != nil {
 		t.Fatal(err)
 	}
 	if s4.PackFlagsCleared != 1 || e.packFlag(key) != 0 {

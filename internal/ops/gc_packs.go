@@ -73,19 +73,20 @@ func loadRunHolds(ctx context.Context, d *db.DB, testRunID string) (*runHolds, e
 
 // runPack is one pack row of a run with its members.
 type runPack struct {
-	id        string
-	key       string
-	size      int64
-	createdAt int64
-	missingAt int64
-	members   []blobstore.PackMember
+	id           string
+	key          string
+	size         int64
+	createdAt    int64
+	lastAccessed int64
+	missingAt    int64
+	members      []blobstore.PackMember
 }
 
 // loadRunPacks reads a run's packs and their members (the members joined
 // to their pack so the ref is one concatenation).
 func loadRunPacks(ctx context.Context, d *db.DB, testRunID string) ([]runPack, error) {
 	rows, err := d.Read.QueryContext(ctx, d.Rebind(`
-		SELECT p.id, p.storage_key, p.size, p.created_at, p.missing_at, m.hash, m.frame_offset, m.frame_len, m.size, m.encoding
+		SELECT p.id, p.storage_key, p.size, p.created_at, p.last_accessed_at, p.missing_at, m.hash, m.frame_offset, m.frame_len, m.size, m.encoding
 		FROM raw_packs p LEFT JOIN raw_pack_members m ON m.pack_id = p.id
 		WHERE p.testrun_id = ?
 		ORDER BY p.created_at, p.id, m.hash`), testRunID)
@@ -97,18 +98,18 @@ func loadRunPacks(ctx context.Context, d *db.DB, testRunID string) ([]runPack, e
 	byID := map[string]int{}
 	for rows.Next() {
 		var id, key string
-		var size, createdAt, missingAt int64
+		var size, createdAt, lastAccessed, missingAt int64
 		var hash sql.NullString
 		var off, flen, msize sql.NullInt64
 		var enc sql.NullString
-		if err := rows.Scan(&id, &key, &size, &createdAt, &missingAt, &hash, &off, &flen, &msize, &enc); err != nil {
+		if err := rows.Scan(&id, &key, &size, &createdAt, &lastAccessed, &missingAt, &hash, &off, &flen, &msize, &enc); err != nil {
 			return nil, err
 		}
 		i, ok := byID[id]
 		if !ok {
 			i = len(packs)
 			byID[id] = i
-			packs = append(packs, runPack{id: id, key: key, size: size, createdAt: createdAt, missingAt: missingAt})
+			packs = append(packs, runPack{id: id, key: key, size: size, createdAt: createdAt, lastAccessed: lastAccessed, missingAt: missingAt})
 		}
 		if hash.Valid {
 			packs[i].members = append(packs[i].members, blobstore.PackMember{PackID: id, StorageKey: key, Hash: hash.String,
@@ -231,7 +232,7 @@ func packRuns(ctx context.Context, d *db.DB) ([]packRun, error) {
 // older than the sweep is cleared when the object is back. The dry run
 // counts and writes nothing. A healthy instance spends one listing per
 // run and no probe.
-func sweepPacks(ctx context.Context, d *db.DB, store storage.Storage, opts GCOptions, s *GCSummary, sweepStart int64) error {
+func sweepPacks(ctx context.Context, d *db.DB, store storage.Storage, view RetentionView, opts GCOptions, s *GCSummary, sweepStart int64) error {
 	graceCutoff := opts.Now().Add(-time.Duration(opts.GraceDays) * 24 * time.Hour).UnixMilli()
 	pace := newPacer(opts)
 	runs, err := packRuns(ctx, d)
@@ -239,6 +240,14 @@ func sweepPacks(ctx context.Context, d *db.DB, store storage.Storage, opts GCOpt
 		return err
 	}
 	for _, r := range runs {
+		// The pack phase's own access condition (add-access-aware-retention,
+		// design §3.3): an unheld pack's last read newer than the RUN'S
+		// PROJECT grace stands one grace (R7: it bounds the byte
+		// reclamation of the lanes that release without the grace — the
+		// quota tiers, the delete-intent lane; in the TTL flow the pack's
+		// reference is held by the same grace, so the object never reaches
+		// here while recently read).
+		packGate := newAccessGate(view.LadderFor(r.projectID).AccessGraceDays, opts.Now().Unix(), d.Dialect)
 		holds, err := loadRunHolds(ctx, d, r.testRunID)
 		if err != nil {
 			return err
@@ -272,6 +281,20 @@ func sweepPacks(ctx context.Context, d *db.DB, store storage.Storage, opts GCOpt
 			}
 			_, inListing := listed[p.key]
 			if !held && p.createdAt < graceCutoff {
+				// The pack's own stamp (0 = never read, read as its own
+				// write): a recently read pack stands one grace, counted
+				// (the dry run and the enforcing run alike).
+				if !packGate.off {
+					eff := p.lastAccessed
+					if v := p.createdAt / 1000; v > eff {
+						eff = v
+					}
+					if eff >= packGate.cutoff {
+						s.AccessHeldPacks++
+						s.AccessHeldPackBytes += p.size
+						continue
+					}
+				}
 				if opts.DryRun {
 					s.PacksDeleted++
 					s.BytesFreed += p.size
