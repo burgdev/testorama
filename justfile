@@ -2110,7 +2110,9 @@ _release-cut *args:
 # item 2; ci-release "Three-tier verify ladder"): every working-tree
 # recipe that runs `pnpm install` against `web/` runs this guard BEFORE
 # its install (and before `_journey-serve` where the recipe starts a
-# scratch server, or the compile slot on `_web-build`). On a shared dev
+# scratch server, or the compile slot on `_web-build`), save `journey`
+# and `visual`, which skip the install through a link instead
+# (`_web-check-linked-modules` below). On a shared dev
 # box a clone often symlinks `web/node_modules` to the worktree's
 # install; `pnpm install --frozen-lockfile` resolves to remove
 # `node_modules` and re-create it, wiping every lane's and the demo's
@@ -2124,6 +2126,20 @@ _web-guard-modules:
     if [ -L web/node_modules ]; then
         target=$(readlink web/node_modules 2>/dev/null || true)
         echo "web-modules-guard: refused: web/node_modules is a symlink${target:+ (-> $target)}; pnpm install through a symlink can remove or rewrite the shared modules directory. Law: a clone that runs the gate carries a real, private install — remove the symlink (rm web/node_modules) and install privately (cd web && CI=true pnpm install --frozen-lockfile --prefer-offline)." >&2
+        exit 2
+    fi
+
+# (internal) LINKED-MODULES CHECK (openspec fix-micro-2026-12-25, item
+# 4): `journey` and `visual`, which lanes run by hand, accept a symlinked
+# `web/node_modules` that resolves to a directory, and then run NO
+# install: the guard above's law (never an install through the link)
+# holds. A dangling link is refused before a scratch server starts.
+[group('web')]
+_web-check-linked-modules:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -L web/node_modules ] && [ ! -d web/node_modules ]; then
+        echo "web-modules-check: refused: web/node_modules is a symlink (-> $(readlink web/node_modules)) that leads to no directory; point it at a real install, or remove it and install privately." >&2
         exit 2
     fi
 
@@ -2335,16 +2351,19 @@ _journey-serve:
 # filters, so the gate's own filter still takes every file): narrow
 # with --grep.
 [group('verify')]
-journey *args: _web-guard-modules _journey-serve
+journey *args: _web-check-linked-modules _journey-serve
     #!/usr/bin/env bash
     set -euo pipefail
-    cd web && pnpm install --frozen-lockfile
+    cd web
+    # a symlinked node_modules is another tree's install: run on it, never
+    # install through it
+    if [ ! -L node_modules ]; then pnpm install --frozen-lockfile; fi
     # scale.e2e.ts is NOT in this gate (RULING R6): its probe refuses by
     # design on a busy box, which is a verdict about the box, not a
     # product red. It runs alone, by hand on a quiet box: `just scale`.
     # (The filter is a negative lookahead on the file's path: Playwright's
     # positional filters are regular expressions.)
-    TOR_JOURNEY_BASE={{ journey_base }} pnpm exec playwright test -c tests/journey/playwright.config.ts '^(?!.*scale\.e2e\.ts)' {{ args }}
+    TOR_JOURNEY_BASE={{ journey_base }} pnpm --config.verify-deps-before-run=false exec playwright test -c tests/journey/playwright.config.ts '^(?!.*scale\.e2e\.ts)' {{ args }}
 
 # Stop the journey server (keeps .journey/ data — `just journey-clean`
 # wipes it; a fresh seed happens on the next `just journey`).
@@ -2558,7 +2577,7 @@ audit-sheets run="ui-consistency-1" *args:
 # ride with its review. S2 appends the styleguide sections to the
 # suite.
 [group('verify')]
-visual what="": _web-guard-modules _journey-serve
+visual what="": _web-check-linked-modules _journey-serve
     #!/usr/bin/env bash
     set -euo pipefail
     case "{{ what }}" in
@@ -2566,8 +2585,11 @@ visual what="": _web-guard-modules _journey-serve
         update) mode="--update-snapshots" ;;
         *) echo "usage: just visual [update]" >&2; exit 2 ;;
     esac
-    cd web && pnpm install --frozen-lockfile
-    TOR_JOURNEY_BASE={{ journey_base }} pnpm exec playwright test -c tests/visual/playwright.config.ts $mode
+    cd web
+    # a symlinked node_modules is another tree's install: run on it, never
+    # install through it
+    if [ ! -L node_modules ]; then pnpm install --frozen-lockfile; fi
+    TOR_JOURNEY_BASE={{ journey_base }} pnpm --config.verify-deps-before-run=false exec playwright test -c tests/visual/playwright.config.ts $mode
 
 # The committed-tree battery's docs leg, the LAST GATE after a landing
 # (openspec add-test-strategy, design 9.3, RULING R15): `just check

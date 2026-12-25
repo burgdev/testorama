@@ -985,8 +985,9 @@ async function expectClosedAndReturned(page: Page, via: string): Promise<void> {
   const focus = await readFocus(page)
   expect(focus.isAction, `${via}: the focus is back on the action, the same element (read: ${JSON.stringify(focus)})`).toBe(true)
   await expect(vendoredOverlay(page), `${via}: no vendored attachment modal remains in the mount`).toHaveCount(0)
-  const state = await readNoticeState(page)
-  expect(state.bodyOverflow, `${via}: the page's scroll lock is released`).not.toBe('hidden')
+  // awaited, never read once: the viewer releases the lock in an after-paint
+  // effect, so the overlay leaves the DOM up to a frame or more before the lock
+  await expect.poll(async () => (await readNoticeState(page)).bodyOverflow, { message: `${via}: the page's scroll lock is released` }).not.toBe('hidden')
 }
 
 test("trace-opener-never-leaves: the Awesome trace action opens no popup, no request leaves the instance, Testorama's own notice shows in place of the viewer's dialog; the host and the blank window by name are refused; a same-origin open still opens; the download starts", async ({ page, context, baseURL, clean }) => {
@@ -2088,16 +2089,38 @@ test("trace-blocked-notice-house-laws: opened from the keyboard the focused cont
     for (const [name, value] of Object.entries({ ...read.contrast, 'download hovered': hoveredDownload, 'close hovered': hoveredClose })) {
       expect(value, `P18: the ${name} pair reads 4.5:1 or better (dark)`).toBeGreaterThanOrEqual(4.5)
     }
-    const closed = page.evaluate(() => new Promise<number>((resolve) => {
+    // THE DELAY THE NOTICE REQUESTS, never the time that passed: a busy box
+    // stretches the clock (115 and 127ms read for the 80ms step), not the ask.
+    // The shell's close waits on setTimeout(finishClose, --tor-motion-fast).
+    // THE RECORDER IS IN PLACE BEFORE THE PRESS (awaited): sent together, the
+    // key can reach the page before the script that records
+    await page.evaluate(() => {
       const d = document.getElementById('tor-trace-notice') as HTMLDialogElement
-      const t0 = performance.now()
-      d.addEventListener('close', () => resolve(Math.round(performance.now() - t0)), { once: true })
-      setTimeout(() => resolve(-1), 2_000)
-    }))
+      const w = window as unknown as {
+        setTimeout: (handler: () => void, delay?: number, ...args: unknown[]) => number
+        __torExit: Promise<{ exitMs: number; requested: number[] }>
+      }
+      const real = w.setTimeout
+      const requested: number[] = []
+      w.setTimeout = (handler, delay, ...args) => {
+        if (handler.name === 'finishClose') requested.push(delay ?? 0)
+        return real.call(window, handler, delay, ...args)
+      }
+      w.__torExit = new Promise((resolve) => {
+        const t0 = performance.now()
+        const done = (exitMs: number): void => {
+          w.setTimeout = real
+          resolve({ exitMs, requested })
+        }
+        d.addEventListener('close', () => done(Math.round(performance.now() - t0)), { once: true })
+        real.call(window, () => done(-1), 2_000)
+      })
+    })
     await page.keyboard.press('Escape')
-    const exitMs = await closed
-    expect(exitMs, 'P18: the exit under the preference is the instant step (about 80ms, never the 120ms fade)').toBeGreaterThanOrEqual(0)
-    expect(exitMs, 'P18: the exit under the preference is the instant step (about 80ms, never the 120ms fade)').toBeLessThan(115)
+    const { exitMs, requested } = await page.evaluate(() => (window as unknown as { __torExit: Promise<{ exitMs: number; requested: number[] }> }).__torExit)
+    console.log(`P18: the exit under the preference: requested ${JSON.stringify(requested)}ms, ${exitMs}ms elapsed`)
+    expect(exitMs, 'P18: the notice closes on Escape').toBeGreaterThanOrEqual(0)
+    expect(requested, 'P18: the exit under the preference asks for one delay, the instant step of 80ms, never the 120ms fade').toEqual([80])
     expect(counter.left, 'nothing left the instance').toEqual([])
     expect(failures, 'zero failed fetches (the cell’s own context)').toEqual([])
     await context.close()

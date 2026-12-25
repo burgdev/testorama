@@ -100,8 +100,8 @@ func ResultContainersForChildren(marks string) string {
 // (internal/ingest commitBatch, the result-first arrival order of
 // add-allure2-container-ingest, design §8): the result rows whose source
 // uuid a landed container names, ONE statement per chunk over the
-// batch's children (P9: never per child). The WHERE states
-// `source_uuid <> ''` beside the IN list — SQLite serves the partial
+// batch's children (P9: never per child). The WHERE states that
+// source_uuid is not empty beside the IN list — SQLite serves the partial
 // index ix_results_source_uuid only to a query that implies its WHERE
 // (INDEXED BY over the IN list alone fails "no query solution"; unpinned
 // it scans: the spec review's sqlite-partial-index-probe.log) — and the

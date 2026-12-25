@@ -153,7 +153,7 @@ The safe backup of a running single-box install is stop, copy, start,
 SQLite with WAL needs a quiet moment for a consistent file copy:
 
 ```console
-$ docker stop testorama
+$ docker stop -t 60 testorama
 $ docker run --rm -v testorama-data:/data -v "$PWD":/backup \
     alpine:3 tar czf /backup/testorama-data.tgz -C /data .
 $ docker start testorama
@@ -166,7 +166,7 @@ finish, and its planes (the tus upload pool, the accepted batches still
 running, the plugin host and the analytics loop) close against the
 still-open database, then the last read times are written to it (37 s at
 most with the grace, each bound logged when crossed), and only then the
-database itself — so give `docker stop` the worst case (`-t 50` for the
+database itself — so give `docker stop` the worst case (`-t 60` for the
 49 s it can take), not its 10 s default. A
 supervisor that kills sooner cuts a batch in flight off as a crash would:
 nothing of it is indexed, and the re-send converges.

@@ -49,9 +49,12 @@ mapfile -t referenced < <(grep -rhoE -- 'var\(--tor-[a-zA-Z0-9-]+' web/src web/i
 mapfile -t quoted < <(grep -rhoE -- "[\"']+--tor-[a-zA-Z0-9-]+" web/src --include='*.ts' --include='*.vue' 2>/dev/null \
     | sed -E "s/^[\"']+//" | sort -u)
 
+# A here-string, never a pipe: grep -q leaves at its match, and under
+# pipefail the writer's SIGPIPE read a defined token as missing.
+defined_list=$(printf '%s\n' "${defined[@]}")
 missing=()
 for tok in "${referenced[@]}" "${quoted[@]}"; do
-    if ! printf '%s\n' "${defined[@]}" | grep -qxF -- "$tok"; then
+    if ! grep -qxF -- "$tok" <<<"$defined_list"; then
         missing+=("$tok")
     fi
 done
