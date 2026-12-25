@@ -665,8 +665,9 @@ describe('fix-house-picker-models-2: the options are no tab stops; Escape is the
     }
     stops = tabbablesIn(panel).map(nameOf)
     expect(stops.filter((n) => n.startsWith('filter-picker-field-')), 'no option among the panel\'s tabbable controls').toEqual([])
-    expect(stops.length, 'the walk\'s count: the search and the nav\'s rows alone (on the tip eleven option buttons stood among them)').toBe(1 + navs.length)
+    expect(stops.length, 'the walk\'s count: the search, the nav\'s rows and the foot\'s syntax verb alone (on the tip eleven option buttons stood among them)').toBe(1 + navs.length + 1)
     expect(stops[0]).toBe('filter-picker-search')
+    expect(stops.at(-1), 'the syntax verb is the walk\'s last stop').toBe('filter-picker-help')
     w.unmount()
   })
 

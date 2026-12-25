@@ -122,8 +122,8 @@ const pillReserve = useZenPillReserve(() => inZen.value)
 //         pinned tab rendered, the scroller carries the data-scroll
 //         edge masks (the useScrollFades law, §2.6)
 // compact the 34px underline strip is replaced by the 24px CHIP strip
-//         (the picker's narrow variant — TorFilterPicker's tfp-navchip
-//         grammar), and the toolbar collapses to ONE More in the
+//         (a horizontally scrolling chip strip, this file's .dchips),
+//         and the toolbar collapses to ONE More in the
 //         shell's grammar (aria-expanded + a bottom sheet, BottomBar's
 //         More): the ⟳ cadence, fullscreen and the D4 Edit note ride
 //         the sheet; the Edit button itself is HIDDEN (owner ruling:
@@ -1574,9 +1574,8 @@ defineExpose({
 .dchips-row.only-more {
   justify-content: flex-end;
 }
-/* the chips ARE the picker's narrow variant (TorFilterPicker's
- * tfp-navstrip/tfp-navchip grammar, fable-decided): a horizontally
- * scrolling strip of 24px chips — bar hidden, the data-scroll fades */
+/* THE CHIP STRIP (fable-decided): a horizontally scrolling strip of
+ * 24px chips — bar hidden, the data-scroll fades */
 .dchips {
   display: flex;
   align-items: center;
@@ -1610,8 +1609,7 @@ defineExpose({
     scroll-behavior: smooth;
   }
 }
-/* the chips ARE the picker's narrow variant (TorFilterPicker's
- * tfp-navstrip/tfp-navchip grammar, fable-decided): a horizontally
+/* THE CHIP STRIP (fable-decided): a horizontally
  * scrolling strip of 24px chips — bar hidden, the data-scroll fades.
  * Scoped as `.dchips a.dchip` on purpose: the DESKTOP tab rules
  * (`a[role='tab'] { height: 34px … }` + the active ::after underline)

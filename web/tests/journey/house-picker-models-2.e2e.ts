@@ -498,7 +498,10 @@ async function openDialog(page: Page, url = RUNS): Promise<void> {
   await appReady(page)
   await page.getByTestId('filter-input').first().click()
   await settle(page, 400)
-  await page.getByTestId('filter-expand').first().click()
+  // the Expand verb stands only with an applied filter (openspec simplify-filter-field, R7); on an
+  // empty one the shortcut opens the dialog, and its opener is the input
+  if (await page.getByTestId('filter-expand').count()) await page.getByTestId('filter-expand').first().click()
+  else await page.keyboard.press('Control+Shift+F')
   await page.waitForSelector(`${DLG}:visible`, { timeout: 8_000 })
   await settle(page, 600)
 }
@@ -690,7 +693,7 @@ for (const theme of THEMES) {
         await page.addInitScript(() => localStorage.clear())
       })
 
-      test(`pin 2 and 3: the options are no tab stops; the search and the nav's rows its stops; Tab closes after the root; Shift+Tab closes on the bar's input; Tab from the add verb enters the search; the arrows walk, Enter opens the value step, a row's press opens it; axe zero`, async ({ page, clean }) => {
+      test(`pin 2 and 3: the options are no tab stops; the search, the nav's rows and the foot's verb its stops; Tab closes after the root; Shift+Tab closes on the bar's input; Tab from the add verb enters the search; the arrows walk, Enter opens the value step, a row's press opens it; axe zero`, async ({ page, clean }) => {
         test.setTimeout(150_000)
         const cell = `${tier} pin 2`
         await openFilterPicker(page)
@@ -710,7 +713,8 @@ for (const theme of THEMES) {
         console.log(`${cell}: the Tab walk from the search: ${walk.inside.length} stops inside ${JSON.stringify(walk.inside)}; the closing Tab lands on ${walk.closing}; the next on ${walk.out}; the tabbable after the root ${JSON.stringify(after)}`)
         expect.soft(walk.inside.some((s) => s.includes('filter-picker-field-')), `${cell}: the walk never stands on an option (on the tip it stands on eleven)`).toBe(false)
         for (const n of navs) expect.soft(walk.inside.some((s) => s.includes(n)), `${cell}: the walk rests on the nav row ${n}`).toBe(true)
-        expect.soft(walk.inside.length, `${cell}: the walk's count: the nav's rows alone (on the tip sixteen)`).toBe(navs.length)
+        expect.soft(walk.inside.length, `${cell}: the walk's count: the nav's rows and the foot's syntax verb (on the tip sixteen)`).toBe(navs.length + 1)
+        expect.soft(walk.inside.at(-1), `${cell}: the syntax verb is the walk's last stop (openspec simplify-filter-field, R7)`).toContain('filter-picker-help')
         expect.soft(walk.closing.includes('filter-picker-field-'), `${cell}: the closing Tab lands on no option`).toBe(false)
         expect.soft(walk.closing, `${cell}: the closing Tab lands on the first tabbable control after the filter's root`).toBe(`${after?.tag}${after?.testid ? `[${after.testid}]` : ''}`)
         await ensureClosed(page)
@@ -1206,8 +1210,9 @@ for (const theme of THEMES) {
         d = await askRoad(page, `${cell} (the draft alone)`, DLG, '')
         expect.soft(d.panels, `${cell}: no panel was open`).toEqual([])
         await ensureBare(page)
-        // the CLEAN close (tip-green): the picker open, no draft
-        await openDialog(page)
+        // the CLEAN close (tip-green): the picker open, no draft (over an applied filter, so the
+        // dialog's opener is the Expand verb)
+        await openDialog(page, `/projects/${PROJECT}/testruns?filter=${encodeURIComponent('verdict == failed')}`)
         await verbEnter(page, 'filter-add')
         await page.keyboard.type('label.', { delay: 30 })
         await settle(page, 300)

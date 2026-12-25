@@ -881,7 +881,9 @@ for (const theme of ['light', 'dark'] as const) {
         const cell = `${tier} inline`
         await page.goto(`/projects/${PROJECT}/testruns`)
         await appReady(page)
-        await page.getByTestId('filter-expand').click()
+        // an empty filter has no Expand verb (openspec simplify-filter-field, R7): the shortcut opens the dialog
+        await page.getByTestId('filter-input').focus()
+        await page.keyboard.press('Control+Shift+F')
         await page.getByTestId('filter-dialog').waitFor()
         const add = page.locator('[data-testid="filter-dialog"] [data-testid="filter-add"]')
         await add.focus()

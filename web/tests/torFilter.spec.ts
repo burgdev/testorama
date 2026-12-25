@@ -283,9 +283,13 @@ describe('named tokens (§3)', () => {
     expect(post![1].body).toMatchObject({ name: 'My linux', filter: 'os==linux', favorite: true, scope: 'personal' })
   })
 
-  it('the disabled Save title carries no em dash', async () => {
+  it('the Save title carries no em dash, and no disabled Save stands without a filter', async () => {
     const w = await mountFilter('')
-    expect(w.get('[data-testid="filter-save"]').attributes('title')).toBe('Build a query first to save it')
+    expect(w.find('[data-testid="filter-save"]').exists()).toBe(false)
+    await w.setProps({ filter: 'os==linux' })
+    const save = w.get('[data-testid="filter-save"]')
+    expect(save.attributes('title')).toBe('Save this query as a named filter')
+    expect(save.attributes('disabled')).toBeUndefined()
   })
 })
 
@@ -1833,5 +1837,180 @@ describe('TorFilter inline cancel guards (fix-inline-cancels-composition-guard, 
       expect(realEv.defaultPrevented, 'TorFilterLane.valueEdit: real Enter marks defaultPrevented').toBe(true)
       expect(w.find('[data-testid="filter-group"] [data-testid="filter-value-edit"]').exists(), 'TorFilterLane.valueEdit closes on real Enter').toBe(false)
     }
+  })
+})
+
+describe('simplify-filter-field: the icons, the words, the ring, the landings', () => {
+  const q = <T extends Element = HTMLElement>(sel: string) => document.querySelector<T>(sel)
+  /** the dialog's exit (120 ms) and the landing that follows it */
+  const afterExit = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await flushPromises()
+  }
+
+  it('P12: Save and Expand are in the document only with an applied filter (blank text is none), and reserve no room otherwise', async () => {
+    const w = await mountFilter('')
+    for (const filter of ['', '   ']) {
+      await w.setProps({ filter })
+      expect(w.find('[data-testid="filter-save"]').exists(), `no Save for '${filter}'`).toBe(false)
+      expect(w.find('[data-testid="filter-expand"]').exists(), `no Expand for '${filter}'`).toBe(false)
+      expect(w.find('.torf-actions').exists(), `no reserved room for '${filter}'`).toBe(false)
+    }
+    // words typed and not yet applied are no filter
+    await w.get('[data-testid="filter-input"]').setValue('verdict==failed')
+    expect(w.find('[data-testid="filter-save"]').exists(), 'typed words alone').toBe(false)
+    await w.setProps({ filter: 'verdict==failed' })
+    expect(w.find('[data-testid="filter-save"]').exists(), 'Save with a filter').toBe(true)
+    expect(w.find('[data-testid="filter-expand"]').exists(), 'Expand with a filter').toBe(true)
+    expect(w.find('[data-testid="filter-help"]').exists(), 'no help verb in the bar').toBe(false)
+  })
+
+  it('P12: the bar nested in a dialog keeps Save under the same rule and never an Expand', async () => {
+    const w = await mountFilter('', { embedded: true, pickersInline: true, layout: 'block' })
+    expect(w.find('[data-testid="filter-save"]').exists()).toBe(false)
+    await w.setProps({ filter: 'verdict==failed' })
+    expect(w.find('[data-testid="filter-save"]').exists()).toBe(true)
+    expect(w.find('[data-testid="filter-expand"]').exists()).toBe(false)
+  })
+
+  it('P12: the expand shortcut works on an empty field', async () => {
+    const w = await mountFilter('')
+    await w.get('[data-testid="filter-input"]').trigger('keydown', { key: 'F', ctrlKey: true, shiftKey: true })
+    await flushPromises()
+    expect(q('[data-testid="filter-dialog"]'), 'Ctrl+Shift+F opens the expand dialog').toBeTruthy()
+  })
+
+  it('P15: a filter emptied in the dialog takes its button along; focus lands on the input once the layer has left', async () => {
+    const w = await mountFilter('verdict==failed')
+    await w.setProps({ 'onUpdate:filter': (v: string) => void w.setProps({ filter: v }) })
+    const expand = w.get('[data-testid="filter-expand"]').element as HTMLButtonElement
+    expand.focus()
+    await w.get('[data-testid="filter-expand"]').trigger('click')
+    await flushPromises()
+    const dialog = q('[data-testid="filter-dialog"]')!
+    dialog.querySelector<HTMLButtonElement>('[aria-label="Remove value failed from verdict"]')!.click()
+    await flushPromises()
+    dialog.querySelector<HTMLButtonElement>('[data-testid="filter-dialog-apply"]')!.click()
+    await flushPromises()
+    await afterExit()
+    expect(q('[data-testid="filter-dialog"]'), 'the dialog closed').toBeNull()
+    expect(w.find('[data-testid="filter-expand"]').exists(), 'the opener is gone').toBe(false)
+    expect((document.activeElement as HTMLElement | null)?.dataset.testid, 'focus on the input').toBe('filter-input')
+  })
+
+  it('P16: one accessible name at rest, focused, empty and filled; no placeholder beside a condition at rest', async () => {
+    const w = await mountFilter('', { label: 'Search test cases', placeholder: 'Search: words, milestone:v1.2' })
+    const input = () => w.get('[data-testid="filter-input"]')
+    const names: (string | undefined)[] = [input().attributes('aria-label')]
+    expect(input().attributes('placeholder')).toBe('Search: words, milestone:v1.2')
+    await input().trigger('focusin')
+    names.push(input().attributes('aria-label'))
+    await w.setProps({ filter: 'verdict==failed' })
+    names.push(input().attributes('aria-label'))
+    const rest = await mountFilter('verdict==failed', { label: 'Search test cases', placeholder: 'Search: words, milestone:v1.2' })
+    names.push(rest.get('[data-testid="filter-input"]').attributes('aria-label'))
+    expect(rest.get('[data-testid="filter-input"]').attributes('placeholder') ?? '', 'no placeholder beside a condition at rest').toBe('')
+    expect(names).toEqual(['Search test cases', 'Search test cases', 'Search test cases', 'Search test cases'])
+  })
+
+  it('P16: the name falls back to the placeholder, then to "Filter" and the noun', async () => {
+    const withPlaceholder = await mountFilter('', { placeholder: 'Search defects' })
+    expect(withPlaceholder.get('[data-testid="filter-input"]').attributes('aria-label')).toBe('Search defects')
+    const bare = await mountFilter('')
+    expect(bare.get('[data-testid="filter-input"]').attributes('aria-label')).toBe('Filter test runs')
+  })
+
+  it('P5: the field input wears the one-ring class, its exemption and forced-colours fallback live in base.css, never a focus rule in the component', async () => {
+    const w = await mountFilter('')
+    expect(w.get('[data-testid="filter-input"]').classes()).toContain('tor-ring-framed')
+    const base = readFileSync(join(import.meta.dirname, '..', 'src', 'styles', 'base.css'), 'utf8')
+    expect(base).toMatch(/\.tor-ring-framed:focus-visible[^{]*\{\s*outline:\s*none;\s*\}/)
+    const forced = base.slice(base.indexOf('@media (forced-colors: active)'))
+    expect(forced.slice(0, forced.indexOf('::selection'))).toMatch(/\.tor-ring-framed\.tor-ring-framed:focus-visible[^{]*\{\s*outline:\s*2px solid Highlight;/)
+  })
+
+  it('P13: "Filter syntax" stands in the foot of a page picker, lands the input, closes the picker and opens the help', async () => {
+    const w = await mountFilter('')
+    await openPicker(w)
+    const verb = q<HTMLButtonElement>('[data-testid="filter-picker-help"]')!
+    expect(verb?.textContent?.trim()).toBe('Filter syntax')
+    verb.focus()
+    verb.click()
+    await flushPromises()
+    await afterExit()
+    expect(q('[data-testid="filter-popover"]'), 'the picker closed').toBeNull()
+    const help = q('[data-testid="filter-help-dialog"]')!
+    expect(help, 'the help dialog is open').toBeTruthy()
+    // the dialog's opener is the input: its close returns there
+    popLayer(openLayers()[openLayers().length - 1]!)
+    await flushPromises()
+    expect((document.activeElement as HTMLElement | null)?.dataset.testid).toBe('filter-input')
+  })
+
+  it('P13: no syntax verb in the value step, nor in the picker nested in a dialog', async () => {
+    const w = await mountFilter('')
+    await pickField(w, 'status', 'verdict')
+    expect(q('[data-testid="filter-value-commit"]'), 'the value step is up').toBeTruthy()
+    expect(q('[data-testid="filter-picker-help"]')).toBeNull()
+    const nested = await mountFilter('', { embedded: true, pickersInline: true, layout: 'block' })
+    await nested.get('[data-testid="filter-add"]').trigger('click')
+    await flushPromises()
+    expect(nested.find('[data-testid="filter-picker-search"]').exists(), 'the inline picker is up').toBe(true)
+    expect(nested.find('[data-testid="filter-picker-help"]').exists()).toBe(false)
+  })
+})
+
+describe('simplify-filter-field: the inline refusal line (P11)', () => {
+  const REFUSAL = 'malformed filter: invalid value "nope" for field "status" (want one of new|known) near "nope" at position 1'
+  const click = async (el: Element, detail: number) => {
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }))
+    await flushPromises()
+  }
+  const verb = (w: Awaited<ReturnType<typeof mountFilter>>, name: string) =>
+    w.findAll('[data-testid="filter-error"] button').find((b) => b.text() === name)!
+
+  it('reads the title and the server\'s reason by the lists\' words, with both verbs', async () => {
+    const w = await mountFilter('status==nope', { context: 'defects', error: REFUSAL })
+    const line = w.get('[data-testid="filter-error"]')
+    expect(line.text().replace(/\s+/g, ' ')).toContain('This filter cannot be read. Invalid value "nope" for field "status" (want one of new|known) near "nope"')
+    expect(line.text()).not.toContain('at position')
+    expect(line.text()).not.toContain('malformed filter')
+    expect(line.findAll('button').map((b) => b.text())).toEqual(['Edit filter', 'Clear filter'])
+    expect(w.get('[data-testid="tor-filter"]').classes(), 'the line and the edited field stand in the flow').toContain('refused')
+  })
+
+  it('an error that is no filter refusal keeps its own words and carries no verbs', async () => {
+    const w = await mountFilter('status==open', { context: 'defects', error: 'invalid filter' })
+    const line = w.get('[data-testid="filter-error"]')
+    expect(line.text().trim()).toBe('invalid filter')
+    expect(line.findAll('button')).toHaveLength(0)
+    expect(w.get('[data-testid="tor-filter"]').classes()).not.toContain('refused')
+  })
+
+  it('a press on either verb does not move focus', async () => {
+    const w = await mountFilter('status==nope', { context: 'defects', error: REFUSAL })
+    for (const name of ['Edit filter', 'Clear filter']) {
+      const press = new Event('pointerdown', { bubbles: true, cancelable: true })
+      verb(w, name).element.dispatchEvent(press)
+      expect(press.defaultPrevented, `${name}: the press is kept from moving focus`).toBe(true)
+    }
+  })
+
+  it('Edit focuses the input; Clear removes the filter and the annotation, and lands on the input by keyboard only', async () => {
+    const w = await mountFilter('status==nope', { context: 'defects', error: REFUSAL, saved: 'sf-1' })
+    await click(verb(w, 'Edit filter').element, 1)
+    expect((document.activeElement as HTMLElement).dataset.testid).toBe('filter-input')
+    expect(w.emitted('update:filter'), 'Edit changes nothing').toBeUndefined()
+    ;(document.activeElement as HTMLElement).blur()
+
+    // the mount drops the dead annotation by its own watch: count from here
+    const annotations = w.emitted('update:saved')?.length ?? 0
+    await click(verb(w, 'Clear filter').element, 1)
+    expect(w.emitted('update:filter')).toEqual([['']])
+    expect(w.emitted('update:saved')?.slice(annotations)).toEqual([['']])
+    expect((document.activeElement as HTMLElement | null)?.dataset.testid, 'a pointer Clear focuses nothing').toBeUndefined()
+
+    await click(verb(w, 'Clear filter').element, 0)
+    expect((document.activeElement as HTMLElement).dataset.testid, 'a keyboard Clear lands on the input').toBe('filter-input')
   })
 })

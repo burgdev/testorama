@@ -197,12 +197,21 @@ before it is code).
   28; the editing overlay caps at `--tor-filter-max-h` 88 (3 lines) then scrolls;
   `--tor-filter-lines-max` 3 is the cap itself. Widths: bar `--tor-filter-max-w` 560
   (host-overridable), chip text ellipsis at `--tor-filter-chip-max-w` 240, picker
-  `--tor-filter-picker-w` 480 (nav `--tor-filter-picker-nav-w` 152 + list), picker
+  `--tor-filter-picker-w` 480 (nav `--tor-filter-picker-nav-w` 152 + list; the
+  picker fills its card and never reads the viewport, and at 640 and below the nav
+  is as wide as its content, capped by its token), picker
   rows `--tor-filter-picker-row-h` 32, picker list `--tor-filter-picker-max-h` 420,
   expand dialog `--tor-filter-dialog-w` 640. Standalone quick-favorite chips are
   `--tor-filter-quick-h` 28 (a 28px target inside a 32px row). A component test
   gates every token type at 24 / the bar at 32 in both themes and inside
   `.tor-type-v1` (the height cannot drift back quietly).
+  **Focus costs no height** (simplify-filter-field): an empty field is 32 at rest
+  and focused; while the bar wraps, the conditions share the last line with `+`
+  and the input, and only conditions make it grow. The focused frame carries the
+  one ring (`.tor-ring-framed` on the input). Save and Expand stand only with an
+  applied filter; the syntax help is the picker's foot verb "Filter syntax",
+  whose height comes out of the list's cap. Under a refused filter the inline
+  line stands in the flow, and the edited field with it.
 * **Milestone geometry** (fix-web-followups design §2): `--tor-milestone-badge-w` 52 is
   the source badge's fixed inline size, border-box — the wider of the words "manual"
   and "source" on both type scales the control renders at (the report's parity

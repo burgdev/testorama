@@ -5,7 +5,7 @@
  * doubled periods).
  */
 import { describe, expect, it } from 'vitest'
-import { errorLine, errorStatus, errorText, failText } from '@/lib/errorText'
+import { errorLine, errorStatus, errorText, failText, readFilterRefusal } from '@/lib/errorText'
 import { ApiError } from '@/api/client'
 
 describe('errorText', () => {
@@ -292,5 +292,37 @@ describe('correlationIdOf (the id as the server sent it)', () => {
     expect(correlationIdOf(new ApiError(502, 'http-502', 'Request failed with status 502'))).toBeUndefined()
     expect(correlationIdOf(new ApiError(403, 'forbidden', 'missing scope results:write'))).toBeUndefined()
     expect(correlationIdOf(null)).toBeUndefined()
+  })
+})
+
+describe('simplify-filter-field: a filter the server cannot read is a kind of failure', () => {
+  const BAD = 'malformed filter: invalid value "broken" for field "verdict" (want one of passed|failed) near "broken" at position 1'
+  const REASON = 'Invalid value "broken" for field "verdict" (want one of passed|failed) near "broken"'
+  const UNKNOWN = 'unknown filter field "flavor"'
+
+  it('P6: the two codes are the filter kind, with its title and the server\'s reason without lead or position', () => {
+    for (const [code, message, reason] of [
+      ['bad-filter', BAD, REASON],
+      ['unknown-field', UNKNOWN, 'Unknown filter field "flavor"'],
+    ] as const) {
+      const err = new ApiError(400, code, message)
+      expect(failureKind(err), code).toBe('filter')
+      expect(loadFailureCopy(err, 'Test runs unavailable'), code).toEqual({ message: 'This filter cannot be read', guidance: reason })
+    }
+  })
+
+  it('P6: the code decides: any other 400, a list too large and a 500 wearing the code keep their kinds', () => {
+    expect(failureKind(new ApiError(400, 'invalid-request', BAD))).toBe('client')
+    expect(failureKind(new ApiError(413, 'in-list-too-large', 'too many values'))).toBe('client')
+    expect(failureKind(new ApiError(500, 'bad-filter', BAD))).toBe('server')
+    expect(loadFailureCopy(new ApiError(400, 'invalid-request', 'bad page size'), 'Test runs unavailable').message).toBe('Test runs unavailable: bad page size')
+  })
+
+  it('P17: the helper reads the server\'s two sentence forms as refusals and no other text', () => {
+    expect(readFilterRefusal('malformed filter: invalid value "nope" for field "status" (want one of new|known) near "nope" at position 1'))
+      .toBe('Invalid value "nope" for field "status" (want one of new|known) near "nope"')
+    expect(readFilterRefusal('malformed filter: expected a closing parenthesis at position 13')).toBe('Expected a closing parenthesis')
+    expect(readFilterRefusal(UNKNOWN)).toBe('Unknown filter field "flavor"')
+    expect(readFilterRefusal('invalid filter')).toBeNull()
   })
 })

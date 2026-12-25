@@ -39,6 +39,7 @@ interface ErrorLike {
   message?: unknown
   guidance?: unknown
   status?: unknown
+  code?: unknown
 }
 
 /** Extract message + guidance from any thrown value. Never throws. */
@@ -125,6 +126,9 @@ export function errorLine(err: unknown, fallback = 'Something went wrong'): stri
 //                                         title, the correlation id the
 //                                         server sent shown whole, never
 //                                         the key hint
+//   filter (400 bad-filter or           → "This filter cannot be read", the
+//           unknown-field)                server's reason (simplify-filter-field:
+//                                         the same text gets the same refusal)
 //   client (other 4xx)                  → the server's own message and guidance
 //   unknown (no status)                 → the message; a guidance the thrown
 //                                         value carries, verbatim; never an
@@ -149,17 +153,47 @@ export const QUOTE_ID_HINT = 'Quote the correlation id when reporting this.'
 export const RETRY_AND_REPORT_HINT =
   'Retry in a moment. If the error stays, report it to whoever runs this Testorama.'
 
-export type FailureKind = 'network' | 'auth' | 'server' | 'client' | 'unknown'
+export type FailureKind = 'network' | 'auth' | 'server' | 'filter' | 'client' | 'unknown'
+
+// --- a filter the server cannot read (openspec simplify-filter-field, R4, R6) ---
+
+/** the title of the lists' state and the lead of the inline line */
+export const FILTER_REFUSED_TITLE = 'This filter cannot be read'
+
+/** the two codes the server answers a refused filter with (both 400) */
+const FILTER_REFUSAL_CODES: readonly unknown[] = ['bad-filter', 'unknown-field']
+
+/** the server's two fixed sentence forms, pinned at both ends (this grammar
+ *  and the Go cell `TestFilterRefusalSentences`) */
+const FILTER_REFUSAL_SENTENCE = /^(malformed filter: |unknown filter field )/
+
+/** the server's sentence as the reader of chips reads it: no "malformed
+ *  filter:" lead, no character position (it counts the raw text; "near"
+ *  names the spot), first letter upper case */
+function filterReason(message: string): string {
+  const bare = message.replace(/^malformed filter: /, '').replace(/ at position \d+$/, '')
+  return bare.charAt(0).toUpperCase() + bare.slice(1)
+}
+
+/** For a host that holds the message alone (the inline line): the reason when
+ *  the text is one of the server's refusal forms, null for any other text. A
+ *  host holding the thrown value asks `failureKind`: there the code decides,
+ *  never the message. */
+export function readFilterRefusal(message: string): string | null {
+  return FILTER_REFUSAL_SENTENCE.test(message) ? filterReason(message) : null
+}
 
 /** The failure KIND of a thrown value, by the HTTP status it carries:
- *  `network` (0), `auth` (401, 403), `server` (500 and up), `client` (any
- *  other 4xx), `unknown` (no status: a string, a plain Error, null). */
+ *  `network` (0), `auth` (401, 403), `server` (500 and up), `filter` (400
+ *  with a refused filter's code), `client` (any other 4xx), `unknown` (no
+ *  status: a string, a plain Error, null). */
 export function failureKind(err: unknown): FailureKind {
   const status = errorStatus(err)
   if (status === null) return 'unknown'
   if (status === 0) return 'network'
   if (status === 401 || status === 403) return 'auth'
   if (status >= 500) return 'server'
+  if (status === 400 && FILTER_REFUSAL_CODES.includes((err as ErrorLike).code)) return 'filter'
   if (status >= 400) return 'client'
   return 'unknown'
 }
@@ -199,6 +233,8 @@ export function loadFailureCopy(err: unknown, what: string): FailureCopy {
         ...(correlationId ? { correlationId } : {}),
       }
     }
+    case 'filter':
+      return { message: FILTER_REFUSED_TITLE, guidance: filterReason(c.message) }
     case 'client':
       return { message: `${what}: ${c.message}`, guidance: c.guidance }
     case 'unknown':
