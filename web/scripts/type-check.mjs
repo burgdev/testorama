@@ -1,0 +1,182 @@
+#!/usr/bin/env node
+/**
+ * The web app's type check: an incremental `vue-tsc -b` behind a guard
+ * that never trusts a timestamp (openspec improve-build-time, R1).
+ * `pnpm run check` is this script and `pnpm run build` runs it before the
+ * bundle. It works on the directory it is run in; its arguments go to
+ * vue-tsc, and vue-tsc's output and exit code are its own.
+ *
+ * WHY A GUARD. `vue-tsc -b` compares a cache's modification time with the
+ * times of the project's root files and its configuration, and nothing
+ * else. So it passes a file put back under an old time (`cp -p`), a
+ * changed dependency, an edit under src that breaks only a spec (the test
+ * project does not date what it imports) and an edit made while the check
+ * ran (the cache is written at the end and is the newer one).
+ *
+ * THE THREE STEPS. The start is read first, before the guard looks at any
+ * file.
+ *  1. GUARD: every cache's time goes to the epoch when the caches do not
+ *     all carry one time, or one is missing beside another, or anything a
+ *     project reads changed since that time by its CHANGE time (which no
+ *     `cp -p`, `touch`, `mv` or `tar` sets back). At the epoch vue-tsc
+ *     compares contents in every project. The installed lockfile alone is
+ *     judged by its content: pnpm rewrites it at every install, one with
+ *     nothing to do included.
+ *  2. CHECK: vue-tsc -b. `--force` reads no cache and skips the guard.
+ *  3. STAMP: after a green check, and only then, every cache takes the
+ *     check's start time, and the installed lockfile's hash, read at that
+ *     start, is recorded beside them. A run with any argument but `--force` checked
+ *     something else or nothing (`--dry` exits 0) and stamps nothing.
+ *
+ * A false alarm costs one content check; no alarm is a wrong pass.
+ *
+ * Node, not a shell script: one of the images that builds the app has no
+ * bash.
+ */
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { lstatSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { constants } from 'node:os'
+import { join, posix, resolve } from 'node:path'
+
+const INSTALLED = 'node_modules/.pnpm/lock.yaml'
+/** What the installed lockfile held at the last green check. */
+const RECORD = 'type-check.installed.tsbuildinfo'
+
+const args = process.argv.slice(2)
+const isForce = (arg) => arg === '--force' || arg === '-f'
+
+const read = (file) => JSON.parse(readFileSync(file, 'utf8'))
+const stat = (file) => statSync(file, { throwIfNoEntry: false })
+
+/** The start, in whole milliseconds, from the clock the file system dates
+ *  its changes with (it lags the process clock by up to a tick, so
+ *  Date.now() would be later than an edit that follows it). The
+ *  millisecond taken off covers the rounding of the stamp. */
+function startTime() {
+  const probe = `type-check.${process.pid}.tsbuildinfo`
+  writeFileSync(probe, '')
+  try {
+    return new Date(Math.floor(statSync(probe).ctimeMs) - 1)
+  } finally {
+    rmSync(probe, { force: true })
+  }
+}
+
+const hashInstalled = () =>
+  stat(INSTALLED) ? createHash('sha256').update(readFileSync(INSTALLED)).digest('hex') : 'none'
+const recorded = () => (stat(RECORD) ? readFileSync(RECORD, 'utf8') : '')
+
+/** Whether a file or directory changed at or after `since`: its own entry,
+ *  or what a link leads to. A missing one has changed. */
+function changed(path, since) {
+  const entry = lstatSync(path, { throwIfNoEntry: false })
+  if (!entry || entry.ctimeMs >= since) return true
+  if (!entry.isSymbolicLink()) return false
+  const target = stat(path)
+  return !target || target.ctimeMs >= since
+}
+
+/** The first change under `dir` since `since`: a file where one changed,
+ *  else a directory, `dir` itself included. A deleted file shows only in
+ *  its directory, and an editor that saves by a rename changes both. */
+function firstChanged(dir, since) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'node_modules') continue
+    const path = join(dir, entry.name)
+    if (entry.isDirectory() || (entry.isSymbolicLink() && stat(path)?.isDirectory())) {
+      const found = firstChanged(path, since)
+      if (found) return found
+    } else if (changed(path, since)) {
+      return path
+    }
+  }
+  return changed(dir, since) ? dir : undefined
+}
+
+/** The first input of any project that changed since `since`: the lockfile,
+ *  every TypeScript configuration and what one names, the source directories, and anything else a cache lists as read. */
+function changedInput(configs, caches, since) {
+  const files = new Set(['package.json', 'pnpm-lock.yaml'])
+  const dirs = new Set(['src', 'tests', 'scripts'])
+  for (const name of readdirSync('.')) {
+    if (/^tsconfig.*\.json$/.test(name)) files.add(name)
+  }
+  for (const config of configs) {
+    files.add(config)
+    const { include = [], files: named = [] } = read(config)
+    for (const pattern of [...include, ...named]) {
+      const glob = pattern.search(/[*?]/)
+      if (glob < 0) files.add(posix.normalize(pattern))
+      // The directory above the first wildcard.
+      else dirs.add(posix.dirname(`${posix.normalize(pattern.slice(0, glob))}x`))
+    }
+  }
+  const walked = [...dirs].filter((dir) => stat(dir))
+  // A file imported from outside those directories is no root file and
+  // nothing above names it: the caches do. Packages are the lockfiles'.
+  for (const cache of caches) {
+    let listed
+    try {
+      listed = read(cache).fileNames ?? []
+    } catch {
+      return cache
+    }
+    for (const name of listed) {
+      const file = posix.normalize(name)
+      if (file.includes('node_modules/')) continue
+      if (!walked.some((dir) => dir === '.' || file.startsWith(`${dir}/`))) files.add(file)
+    }
+  }
+  for (const file of files) {
+    if (changed(file, since)) return file
+  }
+  for (const dir of walked) {
+    const found = firstChanged(dir, since)
+    if (found) return found
+  }
+  return undefined
+}
+
+/** Why the caches' times may not be trusted, or nothing. */
+function distrust(configs, caches, dependencies) {
+  const times = caches.map((cache) => stat(cache)?.mtimeMs)
+  // No cache at all: a cold check reads everything anyway.
+  if (times.every((time) => time === undefined)) return undefined
+  const missing = times.indexOf(undefined)
+  if (missing >= 0) return `${caches[missing]} is missing`
+  const other = times.findIndex((time) => time !== times[0])
+  if (other >= 0) return `${caches[other]} does not carry the time of ${caches[0]}`
+  if (times[0] === 0) return 'the caches are at the epoch (a seed, or a check that did not end green)'
+  const file = recorded() === dependencies ? changedInput(configs, caches, times[0]) : INSTALLED
+  return file && `${file} changed after the last green check`
+}
+
+const setTimes = (caches, time) => {
+  for (const cache of caches) {
+    if (stat(cache)) utimesSync(cache, time, time)
+  }
+}
+
+const start = startTime()
+const dependencies = hashInstalled()
+const configs = read('tsconfig.json').references.map(({ path }) => posix.normalize(path))
+const caches = configs.map((config) => config.replace(/\.json$/, '.tsbuildinfo'))
+
+if (!args.some(isForce)) {
+  const why = distrust(configs, caches, dependencies)
+  if (why) {
+    setTimes(caches, 0)
+    console.log(`type-check: comparing contents: ${why}`)
+  }
+}
+
+const bin = createRequire(resolve('package.json')).resolve('vue-tsc/bin/vue-tsc.js')
+const run = spawnSync(process.execPath, [bin, '-b', ...args], { stdio: 'inherit' })
+if (run.error) throw run.error
+if (run.status === 0 && args.every(isForce)) {
+  writeFileSync(RECORD, dependencies)
+  setTimes(caches, start)
+}
+process.exit(run.status ?? 128 + (constants.signals[run.signal] ?? 0))

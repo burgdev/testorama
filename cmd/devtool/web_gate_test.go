@@ -327,8 +327,10 @@ var webGated = regexp.MustCompile(`compile-slot\.sh"? --web (bash -c "$|pnpm (ru
 // script line that builds or checks the web app, read from both
 // justfiles, scripts/ and web/tests/journey/, goes through --web; a
 // script that builds in another clone calls its OWN tree's slot script
-// (that clone's may predate --web and refuse it). THE NAMED MUTANTS:
-// one call site back on the plain slot; one back on the clone's script.
+// (that clone's may predate --web and refuse it). The train's check is
+// the one that reads no cache: its line carries --force. THE NAMED
+// MUTANTS: one call site back on the plain slot; one back on the clone's
+// script; --force dropped from the train's check.
 func TestEveryWebBuildAndCheckGoesThroughTheGate(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..")
@@ -346,17 +348,15 @@ func TestEveryWebBuildAndCheckGoesThroughTheGate(t *testing.T) {
 			files = append(files, filepath.ToSlash(rel))
 		}
 	}
-	// The evidence-pair scripts still build under the plain slot, in the
-	// clone they are given: the change's web lot moves them (openspec
-	// improve-build-time, task 4.3), and removes these entries.
-	lot2 := []string{
+	// The evidence-pair scripts build in the clone they are given, whose
+	// slot script may predate --web.
+	pairs := []string{
 		"scripts/declared-pair.sh",
 		"scripts/git-link-evidence-pair.sh",
 		"scripts/packs-evidence-pair.sh",
 		"scripts/projects-repo-key-pair.sh",
 	}
 	var sites []string
-	unused := slices.Clone(lot2)
 	stepsCalls := 0
 	for _, file := range files {
 		if file == "scripts/compile-slot.sh" {
@@ -378,6 +378,9 @@ func TestEveryWebBuildAndCheckGoesThroughTheGate(t *testing.T) {
 					continue
 				}
 			}
+			if recipe == "_check-committed-full" && strings.Contains(line, "pnpm run check") && !strings.Contains(line, "pnpm run check --force ") {
+				t.Errorf("%s:%d is the train's check and reads no cache (--force): %q", file, i+1, trimmed)
+			}
 			if strings.HasSuffix(trimmed, `just _web-build-steps`) {
 				stepsCalls++
 				if !strings.HasSuffix(trimmed, `scripts/compile-slot.sh --web just _web-build-steps`) {
@@ -389,16 +392,21 @@ func TestEveryWebBuildAndCheckGoesThroughTheGate(t *testing.T) {
 			}
 			if m := webGated.FindStringSubmatch(line); m != nil && strings.HasPrefix(m[1], "bash -c") {
 				inGatedBlock = true
-				if file == "web/tests/journey/viewer-cookie-recipe.sh" && !strings.Contains(line, `bash "$ROOT/scripts/compile-slot.sh" --web`) {
-					t.Errorf("%s:%d builds in another clone and must call its own tree's slot script ($ROOT): %q", file, i+1, trimmed)
+				own := `bash "$RECIPE_ROOT/scripts/compile-slot.sh" --web`
+				if file == "web/tests/journey/viewer-cookie-recipe.sh" {
+					own = `bash "$ROOT/scripts/compile-slot.sh" --web`
+				}
+				if (slices.Contains(pairs, file) || file == "web/tests/journey/viewer-cookie-recipe.sh") && !strings.Contains(line, own) {
+					t.Errorf("%s:%d builds in another clone and must call its own tree's slot script (%s): %q", file, i+1, own, trimmed)
 				}
 				continue
 			}
-			if !webCommand.MatchString(line) || strings.Contains(line, "cd docs-site") || strings.HasPrefix(trimmed, "echo ") {
+			// The seed script READS the installed version of vue-tsc (its
+			// key) and runs nothing on that line.
+			if strings.Contains(line, `"$(version vue-tsc)"`) {
 				continue
 			}
-			if slices.Contains(lot2, file) {
-				unused = slices.DeleteFunc(unused, func(f string) bool { return f == file })
+			if !webCommand.MatchString(line) || strings.Contains(line, "cd docs-site") || strings.HasPrefix(trimmed, "echo ") {
 				continue
 			}
 			where := file
@@ -416,9 +424,15 @@ func TestEveryWebBuildAndCheckGoesThroughTheGate(t *testing.T) {
 		"justfile _web-build-steps",
 		"justfile _web-test",
 		"justfile _check-committed-full",
+		"justfile _web-types",
 		"web/justfile build",
 		"web/justfile check",
 		"web/tests/journey/viewer-cookie-recipe.sh",
+		"scripts/declared-pair.sh",
+		"scripts/git-link-evidence-pair.sh",
+		"scripts/packs-evidence-pair.sh",
+		"scripts/projects-repo-key-pair.sh",
+		"scripts/web-types-seed.sh",
 	}
 	slices.Sort(sites)
 	slices.Sort(want)
@@ -427,8 +441,5 @@ func TestEveryWebBuildAndCheckGoesThroughTheGate(t *testing.T) {
 	}
 	if stepsCalls != 1 {
 		t.Errorf("_web-build-steps is run from %d places, want 1 (_web-build)", stepsCalls)
-	}
-	if len(unused) != 0 {
-		t.Errorf("no web build left in %v: remove the entry from the list", unused)
 	}
 }

@@ -79,6 +79,12 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   and the gate shares nothing with the recipes'); the master's repair is the one
   line of `.modules.yaml`. Evidence: 2026-12-08, the shared
   node_modules incident at fix-label-leaf-hash-by-runs' landing.
+- **THE TYPE CHECK IS `dev web types`** (incremental, under the web
+  gate, no install): never `vue-tsc` by hand (it trusts file times and
+  skips the guard of `web/scripts/type-check.mjs`), and a lane's script
+  never passes `--force` (it discards the cache) and never runs `rm -rf
+  node_modules/.tmp` (it holds no cache of ours and, through the link,
+  reaches into every lane's install).
 - **A SURFACE's NEW NAME OR BADGE FORM REACHES EVERY JOURNEY**: the
   lane's unit pins are not the whole gate (the journey battery runs at
   the landing's committed-tree check and in the quiet window); grep

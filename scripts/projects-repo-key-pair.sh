@@ -20,7 +20,7 @@
 #             carry the same project (`demo`) and the same pair.
 #   <clone>   the checkout to shoot (the recipe cds there and builds IN
 #             it: the web build without the install — node_modules must
-#             already stand — and the binary under the compile slot).
+#             already stand — and the binary under the web gate).
 #   <port>    the scratch server's port. THE LANE'S BAND: 9190–9199
 #             (never 8670 — the shared demo — never 49231).
 #
@@ -28,7 +28,8 @@
 #   1. the side's log opens with its commit (`git rev-parse HEAD`);
 #   2. the web build without the install (scripts/gen-web-buildinfo.sh,
 #      `pnpm run build`, web/scripts/gen-embed.sh) and the binary
-#      (./cmd/testorama), one take under scripts/compile-slot.sh;
+#      (./cmd/testorama), one take under the web gate (the slot script of
+#      the tree this recipe runs from, --web);
 #   3. the scratch config dir: the AFTER side's projects.yaml (one
 #      declaration, `demo`, with the pair — verbatim below); the BEFORE
 #      side's stays empty;
@@ -105,7 +106,6 @@ RECIPE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 cd "$CLONE"
 [ -d web/node_modules ] || die "web/node_modules missing in $CLONE — the recipe builds without the install"
-[ -f scripts/compile-slot.sh ] || die "scripts/compile-slot.sh missing in $CLONE"
 
 BIN="$STATE_ABS/testorama"
 BASE="http://127.0.0.1:$PORT"
@@ -174,9 +174,9 @@ step "side $SIDE — commit $COMMIT ($(git rev-parse --abbrev-ref HEAD 2>/dev/nu
 git rev-parse HEAD >> "$LOG"
 echo "dirty_paths=$DIRTY tree_diff_sha256=$DIFF_SHA" >> "$LOG"
 
-# ── 2. the build (one take, under the compile slot) ─────────────────
-step "build: web without the install + binary, under scripts/compile-slot.sh"
-bash scripts/compile-slot.sh env GOFLAGS="${GOFLAGS:--p=4}" GOMAXPROCS="${GOMAXPROCS:-4}" bash -c "
+# ── 2. the build (one take, under the web gate) ────────────────────
+step "build: web without the install + binary, under the web gate"
+TMPDIR="${TMPDIR:-$HOME/.tmp-ci}" GOFLAGS="${GOFLAGS:--p=4}" GOMAXPROCS="${GOMAXPROCS:-4}" bash "$RECIPE_ROOT/scripts/compile-slot.sh" --web bash -c "
   set -e
   bash scripts/gen-web-buildinfo.sh
   cd web && pnpm run build && bash scripts/gen-embed.sh

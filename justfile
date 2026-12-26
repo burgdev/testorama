@@ -88,7 +88,7 @@ _build-dev:
     @mkdir -p "$TMPDIR"
     go build -o bin/testorama ./cmd/testorama
 
-# Web workspace: just web [install|build|test|dev|seed] (default build)
+# Web workspace: just web [install|build|test|types|dev|seed] (default build)
 [group('web')]
 web what="" *rest:
     #!/usr/bin/env bash
@@ -96,9 +96,10 @@ web what="" *rest:
         ""|build)  exec just _web-build ;;
         install)   exec just _web-install ;;
         test)      exec just _web-test ;;
+        types)     exec just _web-types ;;
         dev)       exec just _web-dev ;;
         seed)      exec just _web-demo-seed ;;
-        *) echo "usage: just web [install|build|test|dev|seed]" >&2; exit 2 ;;
+        *) echo "usage: just web [install|build|test|types|dev|seed]" >&2; exit 2 ;;
     esac
 
 # Docs site: just docs [serve [port]|build|mobile-check|hit-check|screenshots|changelogs|schemas|api|cli] (default serve)
@@ -2172,6 +2173,13 @@ _web-build-steps: _web-guard-modules
     go build -trimpath -ldflags="-s -w" -o bin/testorama ./cmd/testorama
     @echo "web-build: UI embedded — serve it: ./bin/testorama serve (dashboard at /)"
 
+# The type check alone, incremental and through the web gate, with NO
+# install (openspec improve-build-time, R3): a clone whose node_modules
+# is a link gets a gated check, where `just web build` refuses it.
+[group('web')]
+_web-types: _web-check-linked-modules
+    cd web && bash ../scripts/compile-slot.sh --web pnpm run check
+
 # Web workspace gates: type-check, unit tests (vitest), lint + the
 # design-token lint (every referenced var(--tor-*) defined —
 # openspec add-test-strategy layer 3) + the quarantine gate beside the
@@ -2800,8 +2808,9 @@ _check-committed-full:
       # fraction of the wall time (Tier 3's _test-full).
       just _test-full
       # The type check alone goes through the web gate (openspec
-      # improve-build-time, R3); the suite runs outside it.
-      (cd web && bash ../scripts/compile-slot.sh --web pnpm run check && pnpm run test --maxWorkers={{ web_workers }} && pnpm run lint)
+      # improve-build-time, R3); the suite runs outside it. --force: the
+      # train's check reads no cache of the type check (R1).
+      (cd web && bash ../scripts/compile-slot.sh --web pnpm run check --force && pnpm run test --maxWorkers={{ web_workers }} && pnpm run lint)
       bash scripts/token-lint.sh
       bash scripts/check-vocabulary.sh
       # The layout pin (openspec fix-repo-layout, R-RL7) reads the index —

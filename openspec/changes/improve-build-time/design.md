@@ -74,6 +74,10 @@ between the two is older than the stamp and is never seen.
    tsconfig. All caches, never one: an edit under `src` is the test
    project's input too, and only the epoch makes that project look. It
    prints one line naming the first such file. Contents then decide.
+   The installed lockfile is compared by CONTENT (pnpm 10.28.2 rewrites
+   it at every install; its hash at a green check's start is recorded
+   beside the caches), and a file a cache lists as read outside those
+   directories is looked at too.
 2. **Check.** `vue-tsc -b` with the caller's arguments, its output and
    exit code passed through. `--force` reads no cache; the guard is
    skipped.
@@ -298,15 +302,15 @@ unless marked.
 
 | What | Before | After, to be shown |
 |---|---|---|
-| type check, warm clone, nothing changed | 3:16, 3.5 GB | 2 s or less, 0.2 GB (0.33 s, 0.15 GB: this lane) |
-| the same, one leaf component edited | 3:16 (a full check) | 30 s or less at load under 5 with no compile beside it, 2.7 GB (20 to 22 s, 2.5 GB; 54 s beside a Go compile: the spec review) |
-| type check, new clone with the seed | 1:34 to 4:22, 3.5 GB | 30 s or less at load under 8, 2.7 GB (17 to 20 s, 2.4 GB) |
-| the second check in that clone, nothing edited | 17 to 20 s without the stamp (this lane) | 2 s or less |
-| full check (`--force`) | 1:00 to 1:34 at load 4 to 14, 3.5 GB | the same time, 2.4 GB or less with R4 (3.5 GB, recorded, when neither version gets there) |
+| type check, warm clone, nothing changed | 3:16, 3.5 GB | 2 s or less, 0.2 GB (0.33 s, 0.15 GB: this lane). Measured: 0.4 to 0.8 s, 0.14 GB; before at this base 2:10 at load 7 to 9 |
+| the same, one leaf component edited | 3:16 (a full check) | 30 s or less at load under 5 with no compile beside it, 2.7 GB (20 to 22 s, 2.5 GB; 54 s beside a Go compile: the spec review). Measured: 23 to 30 s at load 5, 2.6 GB, other lanes compiling; one run 44 s at load 4 |
+| type check, new clone with the seed | 1:34 to 4:22, 3.5 GB | 30 s or less at load under 8, 2.7 GB (17 to 20 s, 2.4 GB). Measured: 19 s at load 5, 2.5 GB |
+| the second check in that clone, nothing edited | 17 to 20 s without the stamp (this lane) | 2 s or less. Measured: 0.4 s |
+| full check (`--force`) | 1:00 to 1:34 at load 4 to 14, 3.5 GB | the same time, 2.4 GB or less with R4 (3.5 GB, recorded, when neither version gets there). Measured with 3.4.2: 2:31 at load 9, 3.54 GB (before: 2:27 at load 9, 3.54 GB). 3.4.4: 2.60 to 2.62 GB, not taken; 3.4.5 owed |
 | first `internal/server` test in a new clone | 1:48; 62 s at load 5 (lot 1, at the base) | 15 s or less (6 s: the probe). Measured: 8 s at load 9 |
 | the first fill, and after a Go upgrade | not applicable | 3:35, once, recorded. Measured: 2:31 at load 6 to 9 |
-| type checks and web bundles at once, machine-wide | no limit on checks, two builds | one (lot 1: P10; the evidence scripts' builds join in lot 2) |
-| the web bundle | as built at the base | the same files, the same sha256, the build stamp held equal and the notices' generation date left out |
+| type checks and web bundles at once, machine-wide | no limit on checks, two builds | one (lot 1: P10; the evidence scripts' builds join in lot 2: P14) |
+| the web bundle | as built at the base | the same files, the same sha256, the build stamp held equal and the notices' generation date left out. Measured: 217 files, identical |
 
 ## 10. The pins
 

@@ -126,8 +126,9 @@ state.
 
 ### The lane caches
 
-Many clones of this repository are built on one machine. Two rules keep
-them from repeating each other's work and from crowding each other out.
+Many clones of this repository are built on one machine. The rules below
+keep them from repeating each other's work and from crowding each other
+out.
 
 **One set of compiled Go packages.** The devtool adds `-trimpath` to
 every command's `GOFLAGS`, so Go's cache key no longer holds the clone's
@@ -142,9 +143,9 @@ flag).
 
 **One web type check or bundle at a time.** They go through
 `scripts/compile-slot.sh --web`, which `just web build`, the type-check
-steps of the web gates and `just --justfile web/justfile build|check`
-already use (the evidence-pair scripts still take the plain compile
-slot). Such a run waits for three things at once: the one web slot, the
+steps of the web gates, `dev web types`, `just --justfile web/justfile
+build|check`, the evidence-pair scripts and the seed's `make` all use.
+Such a run waits for three things at once: the one web slot, the
 memory, and one of the two compile slots, and holds none of them while
 it waits; its one line says what is missing.
 
@@ -157,6 +158,46 @@ it waits; its one line says what is missing.
 What runs through the slot script also asks the kernel to end it first
 when memory runs out (`oom_score_adj` 900), before the session that
 started it.
+
+**The type check is incremental.** `pnpm run check` and the first half of
+`pnpm run build` are `web/scripts/type-check.mjs`: `vue-tsc -b` with its
+cache in the clone (`web/*.tsbuildinfo`, git-ignored, never in a shared
+`node_modules`). `vue-tsc` alone trusts file times and can pass a broken
+tree, so the script looks first: when anything a project reads changed
+after the last green check started (by its change time, which `cp -p` and
+`touch` cannot set back), or the installed dependencies differ, it makes
+`vue-tsc` compare contents and prints one line naming the file. A check
+with nothing changed takes under a second. A false alarm costs one
+content check, never a wrong pass.
+
+`dev web types` (`just web types`) is the type check alone, through the
+web gate and with no install, so it works in a clone whose `node_modules`
+is a link. Run the check through these or `pnpm run`, never `vue-tsc` by
+hand: a direct run skips the guard. A lane's script needs neither
+`--force`, which discards the cache, nor `rm -rf node_modules/.tmp`, which
+holds no cache of ours and reaches into every clone's install through the
+link. `--force` belongs to the landing's committed-tree check and to the
+seed.
+
+**One clone layout.** A lane's clone is `$TMPDIR/<name>` itself, its
+`web/node_modules` a link to the worktree's. A cache is only good for one
+path from `web/` to the real `node_modules`, so clones of one layout share
+one seed.
+
+**A new clone starts from a seed.** `scripts/web-types-seed.sh` has two
+verbs:
+
+| Verb | Who and when | What it does |
+| --- | --- | --- |
+| `make` | the lander, once per landing train, in a clone of that layout at the landed commit | refuses a tree with changes under `web/`, runs the forced check, and only when it is green replaces the seed |
+| `apply <clone>` | whoever creates a clone, once `web/node_modules` is in place | copies the seed's caches in with their times at the epoch, so the first check compares contents with them; keeps a cache that is there |
+
+Seeds live under `$TMPDIR/testorama-web-types-seed/`
+(`TESTORAMA_WEB_TYPES_SEED_DIR` names another directory), one per path to
+`node_modules`, TypeScript version and vue-tsc version. A change of any of
+those, or of the Vue compiler options, makes the first check a full one. A
+changed source file costs that file and what imports it. A stale seed is
+slower, never wrong; with no seed `apply` says why and succeeds.
 
 ### Database dialect floor
 

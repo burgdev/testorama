@@ -208,6 +208,7 @@ func TestWebGates(t *testing.T) {
 		"build":   {"web", "build"},
 		"test":    {"web", "test"},
 		"vitest":  {"_web-vitest"},
+		"types":   {"_web-types"},
 		"e2e":     {"e2e"},
 		"journey": {"journey"},
 	} {

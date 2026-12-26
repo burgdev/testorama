@@ -13,7 +13,7 @@
 #             repository (the pair's difference IS the form and the chip).
 #   <clone>   the checkout to shoot (the recipe cds there and builds IN
 #             it: the web build without the install — node_modules must
-#             already stand — and the binary under the compile slot).
+#             already stand — and the binary under the web gate).
 #   <port>    the scratch demo's port. THE LANE'S BAND: 9130–9139
 #             (never 8670 — the shared demo — never 49231).
 #
@@ -21,7 +21,8 @@
 #   1. the side's log opens with its commit (`git rev-parse HEAD`);
 #   2. the web build without the install (scripts/gen-web-buildinfo.sh,
 #      `pnpm run build`, web/scripts/gen-embed.sh) and the binary
-#      (./cmd/testorama), one take under scripts/compile-slot.sh;
+#      (./cmd/testorama), one take under the web gate (the slot script of
+#      the tree this recipe runs from, --web);
 #   3. a scratch demo serves (sqlite and fs under the side's logs dir,
 #      TESTORAMA_AUTH=none, --insecure, `setsid nohup ... < /dev/null &`,
 #      the pid recorded) on the given port; the wait ends on /healthz
@@ -91,9 +92,9 @@ note() { echo "$*" | tee -a "$LOG"; }
 step "side $SIDE — commit $(git rev-parse HEAD)"
 git rev-parse HEAD >> "$LOG"
 
-# ── 2. the build (one take, under the compile slot) ─────────────────
-step "build: web without the install + binary, under scripts/compile-slot.sh"
-bash scripts/compile-slot.sh bash -c "
+# ── 2. the build (one take, under the web gate) ────────────────────
+step "build: web without the install + binary, under the web gate"
+TMPDIR="${TMPDIR:-$HOME/.tmp-ci}" bash "$RECIPE_ROOT/scripts/compile-slot.sh" --web bash -c "
   set -e
   bash scripts/gen-web-buildinfo.sh
   cd web && pnpm run build && bash scripts/gen-embed.sh

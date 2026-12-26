@@ -16,12 +16,15 @@ four scripts until it moves them. Logs: `~/.tmp-ci/buildtime-impl-logs/`.
 ## 0. Before the implementation
 
 - [ ] 0.1 The spec review of record (AGENTS.md rule 2, A5).
-- [ ] 0.2 The before numbers of the design's section 9 re-read at this
+- [x] 0.2 The before numbers of the design's section 9 re-read at this
       change's base, each with its load: the type check with nothing
       changed, the full check, a new clone's first `internal/server`
       test. The base's bundle kept: its file list with sha256.
       (Lot 1: the Go row only, 62 s at load 5,
       `before-newclone-server-test.log`. The web rows are lot 2's.)
+      (Lot 2: `before-check-nochange.log` 2:10 at load 7 to 9,
+      `before-check-force.log` 2:27, 3.54 GB, `before-bundle-files.sha256`,
+      217 files, on a base clone of `4d5902d5`, under `~/.tmp-ci/buildtime-impl-lot2-logs/`.)
 
 ## 1. Go: the four helpers, then the flag (R2)
 
@@ -63,16 +66,29 @@ four scripts until it moves them. Logs: `~/.tmp-ci/buildtime-impl-logs/`.
 
 ## 2. The type check (R1)
 
-- [ ] 2.1 `web/tests/typeCheckCache.spec.ts`: P1 to P5, red on the base.
-- [ ] 2.2 `incremental` in the two tsconfigs;
+- [x] 2.1 `web/tests/typeCheckCache.spec.ts`: P1 to P5, red on the base.
+      (Lot 2 logs: `~/.tmp-ci/buildtime-impl-lot2-logs/`.) `red-p1-p5-base.log` (no wrapper),
+      `red-p1-p5-passthrough.log` (a plain `vue-tsc -b` in its place: every
+      behaviour red), `green-p1-p5.log` (24 cells); mutants in
+      `mutants/` and `mutants-summary.log`.
+- [x] 2.2 `incremental` in the two tsconfigs;
       `web/scripts/type-check.mjs`; `check` and `build` in
       `web/package.json`. Show that an install with nothing to do does
       not reset the cache; if pnpm rewrites its installed lockfile each
       time, compare its content instead of its times.
-- [ ] 2.3 Both images' web stages still build with the wrapper
+      `noop-install-keeps-cache.log`; pnpm DOES rewrite its installed
+      lockfile at every install (`pnpm-noop-install.log`), so its content is
+      compared. The five planted errors each fail the warm check under the
+      file's old time: `planted-errors-342.log`.
+- [x] 2.3 Both images' web stages still build with the wrapper
       (`Dockerfile`, `docker/Dockerfile.ui`): by the CI image job, or by
       hand in the quiet window.
-- [ ] 2.4 Read: nothing changed; one leaf edited; the full check.
+      By hand, both web stages under the web gate, `node:24-alpine`:
+      `image-ui.log`, `image-server.log`.
+- [x] 2.4 Read: nothing changed; one leaf edited; the full check.
+      `after-check-nochange.log`, `after-check-leaf-2.log`,
+      `-leaf-3.log` (and `after-check-leaf.log`, the 44 s run),
+      `after-check-force-342.log`.
 
 ## 3. vue-tsc (R4)
 
@@ -80,9 +96,15 @@ four scripts until it moves them. Logs: `~/.tmp-ci/buildtime-impl-logs/`.
       planted errors of the advisor's record, the peak memory beside
       3.4.2's. 3.4.5 the same way, from 2026-12-28 09:02 UTC, only if
       3.4.4 is above 2.4 GB.
+      3.4.4 measured: full check clean, the five errors caught, 2.60 to
+      2.62 GB (`vtsc344-force*.log`, `planted-errors-344.log`, the pins green:
+      `green-p1-p5-vtsc344.log`), above 2.4 GB. BLOCKED on the cooldown:
+      3.4.5 is measurable from 2026-12-28 09:02 UTC.
 - [ ] 3.2 The bump by the design's rule, with pnpm, the lockfile's diff
       read. The number named in the commit's text. The master refreshes
       the shared install at a moment it picks.
+      NOT bumped: by the design's rule 3.4.4 is not taken, and 3.4.2
+      stays until 3.4.5 is measured.
 
 ## 4. The web gate (R3)
 
@@ -94,7 +116,7 @@ four scripts until it moves them. Logs: `~/.tmp-ci/buildtime-impl-logs/`.
       `webgate-real-webjustfile-check.log`.
 - [x] 4.2 The score adjustment on every path of the script. P12.
       `mutant-p12-*.log`; 900 read on the real build.
-- [ ] 4.3 The call sites: `_web-build`, `_web-test`,
+- [x] 4.3 The call sites: `_web-build`, `_web-test`,
       `_check-committed-full` (with `--force`), the four evidence-pair
       scripts and the cookie recipe's `capture-before` (each through its
       own tree's slot script), `web/justfile`'s `build` and `check`, the
@@ -104,16 +126,22 @@ four scripts until it moves them. Logs: `~/.tmp-ci/buildtime-impl-logs/`.
       `mutant-p14-*.log`; `capture-before.log`: the build ran under the
       gate in a base clone, then the script refused the pair because
       that base already carries the fix it photographs.)
+      (Lot 2: `green-p14.log`, `mutants/p14-*.log`, `dev-web-types.log`,
+      the shared install untouched.)
 - [x] 4.4 `scripts/web-workers.sh`: the load. P13.
       `TestJustfileWebGatesCarryThePoolCap` stays green unchanged.
       `mutant-p13-*.log`.
 
 ## 5. The seed (R1)
 
-- [ ] 5.1 `scripts/web-types-seed.sh make` and `apply`. P6, P7.
-- [ ] 5.2 Read, after task 3.2: one real `make`, one real clone seeded
+- [x] 5.1 `scripts/web-types-seed.sh make` and `apply`. P6, P7.
+      `red-p6-p7-base.log`, `green-p6-p7.log`, `mutants/p6-*`, `p7-*`.
+- [x] 5.2 Read, after task 3.2: one real `make`, one real clone seeded
       from it, its first check, the second check, and a planted type
       error caught.
+      On vue-tsc 3.4.2 (no bump), from a scratch commit of this tree and a
+      private seed directory: `seed-make.log`, `seed-apply.log`,
+      `after-seeded-first.log` 19 s, `-second.log` 0.4 s, `-planted.log` red.
 
 ## 6. The count (R5): a number, no code
 
@@ -122,38 +150,48 @@ four scripts until it moves them. Logs: `~/.tmp-ci/buildtime-impl-logs/`.
 
 ## 7. Docs
 
-- [ ] 7.1 `DEVELOPMENT.md`, "The lane caches": the one clone layout; the
+- [x] 7.1 `DEVELOPMENT.md`, "The lane caches": the one clone layout; the
       seed's two verbs, who runs them and when; what invalidates it; the
       web gate and its two variables; `dev web types`; one fill after a
       Go upgrade.
       (Lot 1 wrote the section: the shared Go cache and the web gate.
       The layout, the seed and `dev web types` are lot 2's.)
-- [ ] 7.2 `.agents/skills/lane-worker/SKILL.md`: the export line reads
+      (Lot 2: the layout, the check, the seed, `dev web types`.)
+- [x] 7.2 `.agents/skills/lane-worker/SKILL.md`: the export line reads
       `GOFLAGS="-p=4 -trimpath" GOMAXPROCS=4`; the by-hand web build
       goes under `compile-slot.sh --web`; `dev web types` for the type
       check; never `--force` and never `rm -rf node_modules/.tmp` in a
       lane's script.
       (Lot 1: the export line and the by-hand build under `--web`.)
+      (Lot 2: `dev web types`, no `--force`, no `rm -rf`.)
 
-- [ ] 7.3 `.agents/skills/lane-master/SKILL.md`: the same export line;
+- [x] 7.3 `.agents/skills/lane-master/SKILL.md`: the same export line;
       a lane's clone is `$TMPDIR/<name>` itself and gets `apply` at its
       creation; each landing train runs `make`.
       (Lot 1: the export line.)
+      (Lot 2: the layout with `apply`, `make` at each train. The master's own
+      process texts: a proposed fold in the lane's handoff.)
 
 ## 8. Acceptance
 
-- [ ] 8.1 The design's section 9 filled in: each row's after number, its
+- [x] 8.1 The design's section 9 filled in: each row's after number, its
       load and its log.
-- [ ] 8.2 The bundle: the same files with the same sha256 as 0.2, both
+      The web rows; lot 1 filled the Go rows.
+- [x] 8.2 The bundle: the same files with the same sha256 as 0.2, both
       sides built by `vite build` with one hand-written
       `web/.buildstamp.json` (the recipe stamps the commit and the time)
       and compared with the generation date cut from line 4 of
       `third-party-notices.txt`, which every build writes anew. Both
       lists and their `cmp` in `bundle-sha256.log`. `git diff --stat`
       over `web/src` empty.
-- [ ] 8.3 The gates: the focused packages, the web suite once, `dev
+      `bundle-sha256.log`: identical; `git diff --stat` over `web/src` empty.
+- [x] 8.3 The gates: the focused packages, the web suite once, `dev
       lint` once at the end, `openspec validate improve-build-time
       --strict`, the vocabulary, the typos count.
+      (Lot 2: `pkg-devtool.log`, `web-vitest.log` (rc 0, quiet),
+      `dev-lint.log` (one gosec finding in the new test, fixed:
+      `dev-lint-devtool.log`), `openspec-validate.log`, `vocabulary.log`,
+      `typos.log`, `land-check.log`.)
 - [ ] 8.4 The code review (A9, by mutation).
 
 ## 9. At the landing (the master's)
