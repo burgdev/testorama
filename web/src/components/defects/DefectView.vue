@@ -21,7 +21,7 @@
  * enabled (ruling Q8: an honest empty state for kinds whose feed has
  * not landed, never a disabled tab).
  */
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Counter } from '@allurereport/web-components/core'
@@ -38,6 +38,7 @@ import type {
 } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
 import { useLiveStore } from '@/stores/live'
+import { usePageNamesStore } from '@/stores/pageNames'
 import { useLiveEntity } from '@/composables/useLiveEntity'
 import RefreshStaleNote from '@/components/RefreshStaleNote.vue'
 import { errorText, failText } from '@/lib/errorText'
@@ -195,6 +196,13 @@ const detailLoading = ref(false)
  * to read as "pick a defect on the left") */
 const detailError = ref<unknown>(null)
 let dseq = 0
+
+// the tab's title names the defect (openspec add-page-titles R4)
+const pageNames = usePageNamesStore()
+watchEffect(() => {
+  const d = detail.value?.defect
+  if (d) pageNames.set(d.id, d.title)
+})
 
 /** the Activity feed's server total once its tab has loaded (per-defect
  *  state — the selection watcher resets it) */

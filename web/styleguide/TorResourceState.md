@@ -20,6 +20,7 @@ List-level states (`TorEmptyState` / `TorErrorState` / `TorSkeleton`).
 | `error` | `unknown` | — | the captured error object (drives the error mode) |
 | `title` / `hint` | `string` | — | explicit overrides (the router 404) |
 | `backLabel` / `backTo` | — | — | the optional in-content way back (a `RouteLocationRaw`) |
+| `alsoLabel` / `alsoTo` | — | — | a second way out, beside the back link and in its style (the unknown-address page alone) |
 
 ## The contract
 

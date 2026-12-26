@@ -11,6 +11,7 @@ package server_test
 import (
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
@@ -179,6 +180,74 @@ func TestUIThirdPartyNotices(t *testing.T) {
 	}
 	if resp.Header.Get("X-Content-Type-Options") != "nosniff" {
 		t.Error("notices lack nosniff")
+	}
+}
+
+// TestUIShell404WayHome (openspec add-page-titles R10, R12, R13; pin G1):
+// the server's own unknown-address page says what happened and what to do
+// next, links the projects and the start page, runs no script, keeps the
+// escaped path and the JSON payload (behind a closed disclosure), and
+// leaves the reserved planes their JSON answer.
+func TestUIShell404WayHome(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, nil)
+	resp, body := e.get(t, "/zz-not-a-route")
+	defer resp.Body.Close()
+	if resp.StatusCode != 404 {
+		t.Fatalf("unknown shell path: want 404, got %d", resp.StatusCode)
+	}
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+		t.Fatalf("404 content-type %q, want text/html", ct)
+	}
+	if cc := resp.Header.Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("404 cache-control %q, want no-store", cc)
+	}
+	if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self';") {
+		t.Errorf("404 CSP %q, want the shell's baseline", csp)
+	}
+	if resp.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Error("404 lacks nosniff")
+	}
+	for _, want := range []string{
+		"<title>Nothing at this address · Testorama</title>",
+		"<h1>Nothing at this address</h1>",
+		"<p>The link may be old or mistyped. Check the address, or go to your projects.</p>",
+		`<a href="/projects">Go to projects</a>`,
+		`<a href="/">Go to your start page</a>`,
+		`<img src="/logo.svg" alt=""`,
+		"<code>/zz-not-a-route</code>",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("404 page lacks %q", want)
+		}
+	}
+	for _, banned := range []string{"—", "<script"} {
+		if strings.Contains(body, banned) {
+			t.Errorf("404 page holds %q", banned)
+		}
+	}
+	// the payload sits inside a CLOSED disclosure: no open attribute
+	closed := regexp.MustCompile(`(?s)<details>\s*<summary>Technical details</summary>\s*<pre>\{[^<]*"error":"not-found"[^<]*\}</pre>\s*</details>`)
+	if !closed.MatchString(body) {
+		t.Errorf("404 payload is not inside a closed <details>: %s", body)
+	}
+
+	for _, p := range []string{"/api/zz-nope", "/files/zz-nope", "/testruns/zz-nope"} {
+		r, b := e.get(t, p)
+		_ = r.Body.Close()
+		if r.StatusCode != 404 {
+			t.Errorf("%s: want 404, got %d", p, r.StatusCode)
+		}
+		if ct := r.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+			t.Errorf("%s: content-type %q, want the JSON answer (%.120s)", p, ct, b)
+		}
+	}
+
+	// the build notice carries the same title grammar, without the dash
+	rec := httptest.NewRecorder()
+	server.ServeUINotBuilt(&server.Server{}, rec)
+	if n := rec.Body.String(); !strings.Contains(n, "<title>Web UI not built · Testorama</title>") {
+		t.Errorf("the build notice's title: %.300s", n)
 	}
 }
 

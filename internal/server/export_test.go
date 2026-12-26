@@ -39,6 +39,9 @@ var (
 	// P13): the second provider, over the same database and pepper, takes
 	// the callback the first one's start minted, as another replica would.
 	SwapOIDCProvider = swapOIDCProvider
+	// ServeUINotBuilt is the build notice's handler: a binary that carries
+	// the bundle never routes to it (openspec add-page-titles, its title).
+	ServeUINotBuilt = (*Server).serveUINotBuilt
 )
 
 // swapOIDCProvider is SwapOIDCProvider's body: the unexported field is

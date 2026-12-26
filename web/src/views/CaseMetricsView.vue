@@ -16,6 +16,7 @@ import TorDetailHeader from '@/components/ui/TorDetailHeader.vue'
 import TorMetaLine from '@/components/ui/TorMetaLine.vue'
 import MetricHistoryPanel from '@/components/MetricHistoryPanel.vue'
 import { shortId } from '@/lib/entityId'
+import { usePageNamesStore } from '@/stores/pageNames'
 
 const route = useRoute()
 const { projectParams } = useSpaceNav()
@@ -25,6 +26,7 @@ const embed = computed(() => route.query.embed === '1')
 
 // case display name (best effort — the panel works without it)
 const caseName = ref('')
+const pageNames = usePageNamesStore()
 watch(
   () => [project.value, caseId.value],
   async () => {
@@ -34,7 +36,11 @@ watch(
         `/api/v1/projects/${encodeURIComponent(project.value)}/testcases`,
         { params: { filter: `id==${caseId.value}`, limit: 1 } },
       )
-      caseName.value = env.data[0]?.name || env.data[0]?.fullName || ''
+      const found = env.data[0]
+      caseName.value = found?.name || found?.fullName || ''
+      // the tab's title (openspec add-page-titles R4), under the id of the
+      // case that loaded: a late answer never names another address
+      if (found) pageNames.set(found.id, caseName.value)
     } catch {
       /* name is decoration; the panel still renders */
     }

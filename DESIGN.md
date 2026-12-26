@@ -849,6 +849,8 @@ status hue. Measured exceptions, all lightness-only (hue never moves):
 
 The teal-emphasis pass (add-ui-nav): nav active + empty-state verb links carry the
 accent; empty states stay muted copy over the mono watermark with ONE teal action.
+One exception: the unknown-address page may show two ways out, the projects and the
+last project.
 
 **The nav-badge defect exception (fix-defect-icon-system §2c, owner ruling
 2026-11-22 "with the same color as in the defect view")**: the Defects rail

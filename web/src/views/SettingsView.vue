@@ -31,13 +31,14 @@
  * share the content's x in every one of them. The header owns the
  * space below it, so the page's own gap starts at the scope row.
  */
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { isSafeQueryKey } from '@/lib/chromeFlags'
 import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
 import { BUILD_SHA, BUILD_TS } from '@/generated/buildInfo'
 import { useProjectsStore } from '@/stores/projects'
+import { usePageNamesStore } from '@/stores/pageNames'
 import ScopeEmptyState from '@/components/settings/ScopeEmptyState.vue'
 import { radioKeyNav } from '@/components/settings/rovingRadio'
 import TorPageHeader from '@/components/ui/TorPageHeader.vue'
@@ -257,6 +258,12 @@ const section = computed<string>(() => {
   const viaTab = tab ? TAB_SECTION[tab] : ''
   if (viaTab && sectionKeys.has(viaTab)) return viaTab
   return 'general'
+})
+
+// the tab's title names the open section (openspec add-page-titles R7)
+const pageNames = usePageNamesStore()
+watchEffect(() => {
+  pageNames.set('settings', ALL_SECTIONS.find((s) => s.key === section.value)?.label)
 })
 
 /** the topic-group caption: the current scope in one glance */

@@ -7,7 +7,7 @@
  * scatter; the domain is clamped to the data — no future padding, no
  * legend; hover/touch a dot for the run's detail).
  */
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { CaseItem, HistoryItem, ListEnvelope, Mute } from '@/api/types'
@@ -18,6 +18,7 @@ import { useSpaceNav } from '@/lib/spaceNav'
 import { isSafeQueryKey } from '@/lib/chromeFlags'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
+import { usePageNamesStore } from '@/stores/pageNames'
 import { useAuthStore } from '@/stores/auth'
 import { canCollabWrite, canModerateCollab, myActor, myUserId } from '@/lib/collab'
 import { runStripPoints } from '@/lib/caseHealth'
@@ -72,6 +73,13 @@ const caseId = computed(
 )
 
 const detail = ref<CaseItem | null>(null)
+// the tab's title names the case (openspec add-page-titles R4), under the
+// id of the detail that loaded, never the address's
+const pageNames = usePageNamesStore()
+watchEffect(() => {
+  const d = detail.value
+  if (d) pageNames.set(d.id, d.name || d.fullName)
+})
 const history = ref<HistoryItem[]>([])
 const mutes = ref<Mute[]>([])
 const loading = ref(false)

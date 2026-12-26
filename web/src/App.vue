@@ -30,6 +30,7 @@ import type { BottomTab } from '@/components/nav/bottomBar.types'
 import RunSwitcher from '@/components/report/RunSwitcher.vue'
 import type { SwitchRun } from '@/components/report/runSwitcher.types'
 import { useTheme } from '@/composables/useTheme'
+import { usePageTitle } from '@/composables/usePageTitle'
 import { useProjectsStore } from '@/stores/projects'
 import { useDashboardsStore } from '@/stores/dashboards'
 import { useAuthStore } from '@/stores/auth'
@@ -70,6 +71,9 @@ const auth = useAuthStore()
 
 const project = computed(() => (route.params.project as string) ?? '')
 const hasKey = ref(!!storedKey())
+// the browser tab's title (openspec add-page-titles R3): this one call,
+// in the component that renders the shell and the bare branch alike
+usePageTitle()
 const runContext = useRunContextStore()
 
 // ── nav badges (lane G6): ONE aggregate poll per effective project ──
@@ -564,6 +568,8 @@ function isActive(name?: string): boolean {
 
 const sectionLabel = computed(() => {
   if (route.name === 'settings') return 'Settings'
+  // Preferences is no NAV_ITEM either: its own plain leaf, as Settings has
+  if (route.name === 'preferences') return 'Preferences'
   const item = NAV_ITEMS.find((i) => isActive(i.name))
   return item?.label ?? ''
 })
