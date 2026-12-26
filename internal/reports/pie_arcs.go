@@ -15,8 +15,8 @@ package reports
 // patches and draws no arc of ours). It is derived from them and carries their
 // notices:
 //
-//	d3-shape: Copyright 2010-2022 Mike Bostock
-//	d3-path:  Copyright 2015-2022 Mike Bostock
+//	d3-shape: Copyright 2010-2026 Mike Bostock
+//	d3-path:  Copyright 2015-2026 Mike Bostock
 //
 //	Permission to use, copy, modify, and/or distribute this software for any
 //	purpose with or without fee is hereby granted, provided that the above

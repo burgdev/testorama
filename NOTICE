@@ -63,7 +63,7 @@ Third-party attributions
    License: licenses/ofl-1.1.txt
 
 4. d3-shape 3.2 and d3-path 3.1 (ported to Go, ISC)
-   Copyright 2010-2022 Mike Bostock (d3-shape), Copyright 2015-2022 Mike
+   Copyright 2010-2026 Mike Bostock (d3-shape), Copyright 2015-2026 Mike
    Bostock (d3-path). internal/reports/pie_arcs.go is derived from their
    arc, pie and path sources: it writes the embedded report's summary
    ring as the vendored release does. The file's head carries the

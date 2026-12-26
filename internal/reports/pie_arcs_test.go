@@ -47,7 +47,8 @@ func TestPieChartOwnerMix(t *testing.T) {
 
 // P3: the edges. The half-and-half mix sits exactly on the release's
 // half-circle test, where one fused multiply-add takes the other side: it
-// holds under GOAMD64=v3 too, where the compiler fuses as it does on arm64.
+// holds under GOAMD64=v3 too, where the compiler fuses the walk's sums as
+// arm64 does (arm64 fuses differences too).
 func TestPieChartEdges(t *testing.T) {
 	t.Parallel()
 
@@ -88,6 +89,29 @@ func TestPieChartEdges(t *testing.T) {
 		const want = "M2.74,-49.925A0,0,0,0,1,2.74,-49.925A0,0,0,0,1,2.74,-49.925L2.192,-39.94Z"
 		if got[0].Status != "failed" || got[0].D != want {
 			t.Errorf("%s slice = %s, want failed %s", got[0].Status, got[0].D, want)
+		}
+	})
+
+	// A thin slice, its two corners merged into one arc at each edge: the
+	// shape of a few failures among many passes.
+	t.Run("corners merged", func(t *testing.T) {
+		got, _ := pieOf(t, 1, 0, 99, 0)
+		const want = "M0.96,-48.663A1.285,1.285,0,1,1,3.526,-48.545L2.809,-40.797A0.926,0.926,0,0,1,0.96,-40.883Z"
+		if got[0].Status != "failed" || got[0].D != want {
+			t.Errorf("%s slice = %s, want failed %s", got[0].Status, got[0].D, want)
+		}
+	})
+
+	// The equal pair on the other side of the half-circle test: one against
+	// one keeps its rounded corners, five against five (below) does not.
+	t.Run("one and one", func(t *testing.T) {
+		got, _ := pieOf(t, 1, 0, 1, 0)
+		want := []pieSlice{
+			{Status: "failed", Count: 1, D: "M0.96,-47.909A2,2,0,0,1,3.084,-49.905A50,50,0,0,1,3.084,49.905A2,2,0,0,1,0.96,47.909L0.96,41.896A2,2,0,0,1,2.819,39.901A40,40,0,0,0,2.819,-39.901A2,2,0,0,1,0.96,-41.896Z"},
+			{Status: "passed", Count: 1, D: "M-0.96,47.909A2,2,0,0,1,-3.084,49.905A50,50,0,0,1,-3.084,-49.905A2,2,0,0,1,-0.96,-47.909L-0.96,-41.896A2,2,0,0,1,-2.819,-39.901A40,40,0,0,0,-2.819,39.901A2,2,0,0,1,-0.96,41.896Z"},
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("slices:\n got %+v\nwant %+v", got, want)
 		}
 	})
 
