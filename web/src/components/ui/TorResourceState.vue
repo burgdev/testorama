@@ -17,6 +17,10 @@
  *
  * The router-level 404 (NotFoundView) passes an explicit title/hint -
  * there the missing resource is the address itself.
+ *
+ * One exception to the one teal action (openspec add-page-titles R11):
+ * the unknown-address page may show two ways out, the projects and the
+ * last project (`alsoLabel`/`alsoTo`); neither is a verb.
  */
 import { computed } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
@@ -40,8 +44,12 @@ const props = withDefaults(
      *  right pane) has no way back — the list owns the navigation */
     backLabel?: string
     backTo?: RouteLocationRaw
+    /** a second way out, in the back link's style: the unknown address
+     *  alone passes it */
+    alsoLabel?: string
+    alsoTo?: RouteLocationRaw
   }>(),
-  { kind: '', error: undefined, title: '', hint: '', backLabel: '', backTo: undefined },
+  { kind: '', error: undefined, title: '', hint: '', backLabel: '', backTo: undefined, alsoLabel: '', alsoTo: undefined },
 )
 
 const emit = defineEmits<{ retry: [] }>()
@@ -102,6 +110,11 @@ const text = computed(() => {
           class="back"
           :to="backTo"
         >{{ backLabel }}</router-link>
+        <router-link
+          v-if="alsoLabel && alsoTo"
+          class="back"
+          :to="alsoTo"
+        >{{ alsoLabel }}</router-link>
         <button
           v-if="!notFound"
           type="button"
@@ -167,12 +180,15 @@ const text = computed(() => {
 }
 .rstate-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: var(--tor-space-3);
   margin-top: var(--tor-space-1);
 }
 .back {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--color-link-text);
   font-size: var(--tor-text-sm);
   text-decoration: none;

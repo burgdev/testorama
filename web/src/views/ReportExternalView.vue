@@ -14,12 +14,13 @@
  * (the result id is the route param); the theme follows the browser's
  * document (the persisted data-theme — same origin as the app).
  */
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, watchEffect } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '@/api/client'
 import type { ListEnvelope, ResultItem } from '@/api/types'
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import { usePageNamesStore } from '@/stores/pageNames'
 
 const route = useRoute()
 
@@ -32,6 +33,13 @@ const loading = ref(false)
 const missing = ref(false)
 const error = ref('')
 let seq = 0
+
+// the tab's title names the test (openspec add-page-titles R4)
+const pageNames = usePageNamesStore()
+watchEffect(() => {
+  const r = result.value
+  if (r) pageNames.set(r.id, r.name || r.fullName)
+})
 
 async function load() {
   const mySeq = ++seq

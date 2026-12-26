@@ -314,7 +314,7 @@ func (s *Server) serveUINotBuilt(w http.ResponseWriter) {
 	const page = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Testorama — web UI not built</title>
+<title>Web UI not built · Testorama</title>
 <style>
 :root{color-scheme:light dark}
 body{margin:0;min-height:100vh;display:grid;place-items:center;
@@ -366,7 +366,10 @@ var htmlTextEsc = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 
 // serveUIShell404 is the shell plane's browser-facing unknown-path 404
 // (fix-followup-misc task 1): an HTML page carrying the JSON payload,
-// never raw JSON. The why: a bare JSON body ships no viewport meta, so a
+// never raw JSON. The page says what happened and what to do next, with
+// the projects and the start page as ways out (openspec add-page-titles
+// R10, R12, R13): no script, the app's light and dark colors, the payload
+// behind a closed disclosure. The why of the HTML: a bare JSON body ships no viewport meta, so a
 // phone lays it out at the legacy 980px width and the single-line payload
 // scrolls sideways (the audit sweep's not-found-route cell measured
 // scrollWidth 980 at viewport 390). The page keeps the viewport meta and
@@ -387,29 +390,44 @@ func (s *Server) serveUIShell404(w http.ResponseWriter, r *http.Request, message
 	const page = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>404 — Testorama</title>
+<title>Nothing at this address · Testorama</title>
 <style>
-:root{color-scheme:light dark}
+/* the app's own tokens (web/src/styles/brand.css), light and dark */
+:root{color-scheme:light dark;--canvas:#e8edee;--surface:#f6f8f8;
+--border:#e3e8e8;--text:#15201f;--muted:#596463;--link:#046c73}
+@media (prefers-color-scheme:dark){:root{--canvas:#0e1414;--surface:#141b1b;
+--border:#2b3a3a;--text:#e8eeed;--muted:#a2afae;--link:#27ca85}}
 body{margin:0;padding:1rem;box-sizing:border-box;min-height:100vh;
 display:grid;place-items:center;
-font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;
-background:#f3f6f9;color:#1f2933}
-@media (prefers-color-scheme:dark){body{background:#12181f;color:#d8dee6}}
-main{box-sizing:border-box;width:100%%;max-width:34rem;padding:1.5rem;
-border-radius:8px;background:#fff;border:1px solid #e3e8ef}
-@media (prefers-color-scheme:dark){main{background:#1a222b;border-color:#2a3542}}
-h1{font-size:18px;margin:0 0 .75rem}
-p{margin:.5rem 0;overflow-wrap:anywhere}
-code{background:rgba(127,127,127,.12);padding:.1rem .35rem;border-radius:4px;
-overflow-wrap:anywhere}
-pre{margin:.5rem 0 0;padding:.75rem;border-radius:6px;font:inherit;
+font:15px/1.6 ui-sans-serif,system-ui,sans-serif;
+background:var(--canvas);color:var(--text)}
+main{box-sizing:border-box;width:100%%;max-width:34rem;padding:2rem 1.5rem;
+border-radius:10px;background:var(--surface);border:1px solid var(--border);
+text-align:center}
+h1{font-size:20px;line-height:1.3;margin:.75rem 0}
+p{margin:.75rem 0;overflow-wrap:anywhere}
+code,pre{font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
+.ways{display:flex;flex-wrap:wrap;justify-content:center;column-gap:1.5rem}
+a{color:var(--link)}
+summary{cursor:pointer;color:var(--muted)}
+/* 44px where a finger lands; the summary stays a list item, which keeps
+its disclosure marker */
+@media (pointer:coarse){a{display:inline-flex;align-items:center;min-height:44px}
+summary{padding:10px 0}}
+pre{margin:.5rem 0 0;padding:.75rem;border-radius:6px;text-align:left;
 background:rgba(127,127,127,.12);white-space:pre-wrap;
 overflow-wrap:anywhere;word-break:break-word}
 </style></head>
 <body><main>
-<h1>404 — not found</h1>
-<p>No page lives at <code>%s</code> on this server.</p>
+<img src="/logo.svg" alt="" width="48" height="48">
+<h1>Nothing at this address</h1>
+<p>The link may be old or mistyped. Check the address, or go to your projects.</p>
+<p><code>%s</code></p>
+<p class="ways"><a href="/projects">Go to projects</a> <a href="/">Go to your start page</a></p>
+<details>
+<summary>Technical details</summary>
 <pre>%s</pre>
+</details>
 </main></body></html>`
 	body := fmt.Sprintf(page, html.EscapeString(r.URL.Path), htmlTextEsc.Replace(string(payload)))
 	h := w.Header()

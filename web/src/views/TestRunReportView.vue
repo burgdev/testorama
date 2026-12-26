@@ -67,7 +67,7 @@
  * parity: collapsible summary sections, hide-with-confirmation, the
  * transition quick filter, full-size dialog, external view.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, storedKey } from '@/api/client'
 import { swrApi } from '@/lib/reportCache'
@@ -164,6 +164,7 @@ import { useSpaceNav } from '@/lib/spaceNav'
 import { ENTITY_GLYPH } from '@/lib/glyphs'
 import { useProjectsStore } from '@/stores/projects'
 import { useRunContextStore } from '@/stores/runContext'
+import { usePageNamesStore } from '@/stores/pageNames'
 import { useAuthStore } from '@/stores/auth'
 import { refusedSession, retryRefusedSession } from '@/lib/refusedSession'
 import { useScrollFades } from '@/composables/useScrollFades'
@@ -650,6 +651,12 @@ const PANE_TAB_KEYS: readonly string[] = PANE_TABS.map((t) => t.key)
 // --- selection: the #<result-hash> law -----------------------------------------
 
 const selected = ref<ResultItem | null>(null)
+// the tab's title names the selected test (openspec add-page-titles R4)
+const pageNames = usePageNamesStore()
+watchEffect(() => {
+  const r = selected.value
+  if (r) pageNames.set(r.id, r.name || r.fullName)
+})
 const selectedExtra = ref<ResultItem | null>(null) // fetch-by-id beyond the list
 const selectLoading = ref(false)
 const selectMissing = ref(false)

@@ -7,7 +7,7 @@
  * well-formed one reaches the form.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { reactive } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 
@@ -91,6 +91,10 @@ beforeEach(() => {
 afterEach(() => {
   document.body.innerHTML = ''
 })
+// every view is unmounted after its test: the mocked route is one reactive
+// object, so a view left mounted answers the NEXT test's route, and its store
+// writes make its own pinia the active one again
+enableAutoUnmount(afterEach)
 
 async function mountView() {
   const w = mount(SettingsView, { attachTo: document.body })

@@ -23,10 +23,11 @@
  * labels wear the licensed `.tor-eyebrow` (the hand copy of its form
  * retired). Every write here was already instant (the ruling's model).
  */
-import { computed, watch } from 'vue'
+import { computed, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { usePrefsStore } from '@/stores/prefs'
+import { usePageNamesStore } from '@/stores/pageNames'
 import AppearanceSection from '@/components/preferences/AppearanceSection.vue'
 import DefaultsSection from '@/components/preferences/DefaultsSection.vue'
 import NotificationsSection from '@/components/preferences/NotificationsSection.vue'
@@ -90,6 +91,12 @@ const current = computed(
     ?? (authNone.value ? SECTIONS.find((s) => s.key === section.value) : undefined)
     ?? visibleSections.value[0],
 )
+
+// the tab's title names the open section (openspec add-page-titles R7)
+const pageNames = usePageNamesStore()
+watchEffect(() => {
+  pageNames.set('preferences', current.value?.label)
+})
 
 // an unknown or signed-out-account section lands on the first visible
 // one — but NEVER while the auth probe is unsettled (see authSettled)

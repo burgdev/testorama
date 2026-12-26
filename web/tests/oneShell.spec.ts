@@ -91,6 +91,8 @@ const TorResourceState = (await import('@/components/ui/TorResourceState.vue')).
 const NotFoundView = (await import('@/views/NotFoundView.vue')).default
 const RunOverviewView = (await import('@/components/report/RunOverviewView.vue')).default
 const { useRunContextStore } = await import('@/stores/runContext')
+const { useProjectsStore } = await import('@/stores/projects')
+const { usePrefsStore } = await import('@/stores/prefs')
 const { ApiError } = await import('@/api/client')
 
 const RUN: { id: string; title: string; externalRef: string; [k: string]: unknown } = {
@@ -269,6 +271,22 @@ describe('ONE SHELL (M10) — the project select exists only in project scope', 
     expect(crumbs.find('[aria-current="page"]').text()).toBe(leaf)
     w.unmount()
   })
+
+  // openspec add-page-titles R9: the Preferences trail ends in its own
+  // leaf, at both tiers
+  it.each([
+    ['wide', false],
+    ['compact', true],
+  ] as const)('the Preferences trail ends in "Preferences", marked current (%s)', async (_tier, compact) => {
+    const mk = (matches: boolean) => ({ matches, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    vi.stubGlobal('matchMedia', vi.fn((q: string) => mk(compact && q.includes('max-width: 640px)'))))
+    setRoute('preferences', { section: 'appearance' })
+    const w = await mountApp()
+    const current = w.find('.crumbs [aria-current="page"]')
+    expect(current.exists()).toBe(true)
+    expect(current.text()).toBe('Preferences')
+    w.unmount()
+  })
 })
 
 // ── 2. the h1 law (M4) ───────────────────────────────────────────────────────
@@ -298,6 +316,53 @@ describe('ONE SHELL (M4) — the h1 law', () => {
     expect(h1.exists()).toBe(true)
     expect(h1.text()).toBe('Nothing at this address')
     expect(w.text()).toContain('Go to projects')
+    w.unmount()
+  })
+})
+
+// ── the unknown address inside the app (openspec add-page-titles R10, R11) ──
+
+describe('the unknown address: what happened, what to do next, two ways out', () => {
+  const LINK = { props: ['to'], template: '<a :data-to="JSON.stringify(to)"><slot /></a>' }
+
+  /** the page with a remembered last project and a listing */
+  async function mountNotFound(last: string, listed: { id: string; name: string }[]) {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    if (last) usePrefsStore().setLastProject(last)
+    useProjectsStore().items = listed.map((p) => ({ ...p, createdAt: 1, testruns: 1 }))
+    const w = mount(NotFoundView, { attachTo: document.body, global: { components: { RouterLink: LINK } } })
+    await flushPromises()
+    return w
+  }
+  const links = (w: Awaited<ReturnType<typeof mountNotFound>>) =>
+    w.findAll('a').map((a) => [a.text(), JSON.parse(a.attributes('data-to') ?? 'null')])
+
+  it('says what happened and what to do, without explaining the router', async () => {
+    const w = await mountNotFound('', [])
+    expect(w.find('h1').text()).toBe('Nothing at this address')
+    expect(w.find('.rstate-hint').text()).toBe(
+      'The link may be old or mistyped. Check the address, or go to your projects.',
+    )
+    w.unmount()
+  })
+
+  it('links the projects and the last project, opened on its dashboards', async () => {
+    const w = await mountNotFound('demo', [{ id: 'demo', name: 'Project demo' }])
+    expect(links(w)).toEqual([
+      ['Go to projects', { name: 'dashboard' }],
+      ['Go to Project demo', { name: 'dashboards', params: { spaceId: 'general', project: 'demo' } }],
+    ])
+    w.unmount()
+  })
+
+  it.each([
+    ['the last project is gone from the listing', 'gone', [{ id: 'demo', name: 'Project demo' }]],
+    ['the listing is not loaded', 'demo', []],
+    ['this browser has visited none', '', [{ id: 'demo', name: 'Project demo' }]],
+  ])('shows the projects link alone when %s', async (_case, last, listed) => {
+    const w = await mountNotFound(last, listed)
+    expect(links(w)).toEqual([['Go to projects', { name: 'dashboard' }]])
     w.unmount()
   })
 })

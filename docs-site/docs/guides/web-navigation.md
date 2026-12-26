@@ -49,6 +49,25 @@ Fullscreen views put their state in the URL — `?fs=trace:RUN…` — so
 pressing Back lands on the page the artifact came from, not outside
 the app.
 
+## Tab titles
+
+Every screen names itself in the browser tab, so two runs open side by
+side, and the entries of your history, can be told apart. The title
+reads the page first, then the project, then Testorama:
+
+| You are on | The tab says |
+|---|---|
+| the test runs of the project `demo` | Test runs · demo · Testorama |
+| a run | Nightly #141 · demo · Testorama |
+| a test in that run | api/login · Nightly #141 · demo · Testorama |
+| your preferences | Appearance · Preferences · Testorama |
+
+Until a name has loaded, the title shows the short id (`RUN-…`,
+`CASE-…`) or the page's noun.
+
+An address that matches no page says so, and links the projects and a
+second way out: the project you visited last, or your start page.
+
 ## Zen
 
 Zen hides the app chrome (side navigation, top bar) so a surface —
