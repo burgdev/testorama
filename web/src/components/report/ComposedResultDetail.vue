@@ -1158,6 +1158,14 @@ function toggleRunAttempts(row: HistoryRunRow) {
 function runExpanded(row: HistoryRunRow): boolean {
   return row.attempts.length > 1 && expandedRuns.value.has(row.runId)
 }
+/** the count toggle's sentence: its title, and its name after the shown "×N"
+ *  (fix-result-a11y, label in name) */
+function runToggleTitle(row: HistoryRunRow): string {
+  const earlier = row.attempts.length - 1
+  return runExpanded(row)
+    ? `Hide this testrun's ${earlier} earlier attempts`
+    : `Show this testrun's ${earlier} earlier attempts (the latest is shown)`
+}
 /** an attempt's ordinal from the run's START (the oldest attempt is 1);
  *  i is the index in attempts (0 = the latest) */
 function attemptOrdinal(row: HistoryRunRow, i: number): number {
@@ -2382,6 +2390,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                 />
                 <span
                   class="row-icon"
+                  role="img"
                   :title="run.latest.status"
                   :aria-label="run.latest.status"
                 >
@@ -2443,8 +2452,8 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                   class="row-toggle"
                   type="button"
                   :aria-expanded="runExpanded(run)"
-                  :aria-label="runExpanded(run) ? `Hide this testrun's ${run.attempts.length - 1} earlier attempts` : `Show this testrun's ${run.attempts.length - 1} earlier attempts (the latest is shown)`"
-                  :title="runExpanded(run) ? `Hide this testrun's ${run.attempts.length - 1} earlier attempts` : `Show this testrun's ${run.attempts.length - 1} earlier attempts (the latest is shown)`"
+                  :aria-label="`×${run.attempts.length}: ${runToggleTitle(run)}`"
+                  :title="runToggleTitle(run)"
                   :data-testid="`history-run-toggle-${run.runId || run.latest.id}`"
                   @click="toggleRunAttempts(run)"
                 >
@@ -2506,6 +2515,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               >
                 <span
                   class="row-icon"
+                  role="img"
                   :title="h.status"
                   :aria-label="h.status"
                 >
@@ -2656,6 +2666,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             >
               <span
                 class="row-icon"
+                role="img"
                 :title="r.status"
                 :aria-label="r.status"
               >

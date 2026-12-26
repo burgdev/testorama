@@ -877,11 +877,17 @@ describe('pin 6: the writers\' table, row by row (the history\'s length read at 
     await settle()
     expect(a.router.currentRoute.value.hash).toBe('#ra&tab=defects')
     expect(a.w.find('[data-testid="report-back-btn"]').attributes('title')).toBe('Back to the defect details')
+    // label in name (fix-result-a11y C5): the sentence lacks the shown word,
+    // so the word leads the name
+    expect(a.w.find('[data-testid="report-back-btn"]').text()).toBe('Defects')
+    expect(a.w.find('[data-testid="report-back-btn"]').attributes('aria-label')).toBe('Defects: Back to the defect details')
     await a.w.find('[data-testid="report-back-btn"]').trigger('click')
     await settle()
     expect(a.router.currentRoute.value.hash).toBe('#tab=defects')
     expect(a.w.find('[data-testid="run-defect-detail"]').exists(), 'the auto-pick\'s detail returns').toBe(true)
     expect(a.w.find('[data-testid="report-back-btn"]').attributes('title')).toBe('Back to the defects list')
+    // where the sentence holds the word, the name is the sentence
+    expect(a.w.find('[data-testid="report-back-btn"]').attributes('aria-label')).toBe('Back to the defects list')
     a.w.unmount()
     wrapper = null
     document.body.innerHTML = ''

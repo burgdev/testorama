@@ -181,6 +181,8 @@ function consequenceSentence(s: TriageSuggestion): string {
 // ── the inline actions (never leaving the test) ─────────────────────
 
 const confirming = ref(false)
+/** the one-click verb's word: on the button, and as the size of its room */
+const confirmWord = computed(() => (confirming.value ? 'Confirming…' : 'Confirm'))
 const dismissing = ref(false)
 
 // --- the draft pattern (add-confirm-with-pattern): the expanded row's
@@ -442,7 +444,10 @@ async function onDismissAskDone() {
 
         <!-- the pending suggestion: the same two-line rhythm, the
              one-click Confirm riding line 1 (the tier law unchanged) -->
-        <li v-if="filteredSuggestion && suggestion">
+        <li
+          v-if="filteredSuggestion && suggestion"
+          class="rdt-sug"
+        >
           <button
             type="button"
             class="rdt-row"
@@ -467,22 +472,15 @@ async function onDismissAskDone() {
               />
               <span class="rdt-title">{{ suggestion.sampleMessage || shortId('suggestion', suggestion.id) }}</span>
               <!-- ONE-CLICK CONFIRM rides on the collapsed row (the
-                   tier law: a T0 row fires here, a tiered one routes) -->
-              <span @click.stop>
-                <button
-                  type="button"
-                  class="rdt-btn primary"
-                  :disabled="confirming || draftInvalidFor(suggestion)"
-                  data-testid="result-defects-confirm"
-                  :title="draftInvalidFor(suggestion)
-                    ? 'The pattern edit cannot ride yet: both sides are empty or the server rejects the syntax'
-                    : needsStrip(suggestion)
-                      ? 'Open the registry: the confirm strip states the consequence first (the Signature tab there edits the pattern before the confirm)'
-                      : `Confirm: create the defect, attach its ${suggestion.occurrences} failure${suggestion.occurrences === 1 ? '' : 's'}${draftPairFor(suggestion) ? ', with the edited pattern' : ''}`"
-                  @click="confirmSuggestion(suggestion)"
-                >
-                  {{ confirming ? 'Confirming…' : 'Confirm' }}
-                </button>
+                   tier law: a T0 row fires here, a tiered one routes).
+                   A control never stands inside another (fix-result-a11y):
+                   the row keeps this empty room of the verb's own size, and
+                   the verb itself is the row's next sibling, laid over it -->
+              <span aria-hidden="true">
+                <span
+                  class="rdt-btn primary rdt-confirm-room"
+                  :data-room="confirmWord"
+                />
               </span>
             </span>
             <span class="rdt-line2 tor-nums">
@@ -491,6 +489,20 @@ async function onDismissAskDone() {
               <span class="rdt-fact">category {{ suggestion.category }}</span>
               <span class="rdt-fact">seen {{ relTime(suggestion.lastSeenAt) }}</span>
             </span>
+          </button>
+          <button
+            type="button"
+            class="rdt-btn primary rdt-confirm"
+            :disabled="confirming || draftInvalidFor(suggestion)"
+            data-testid="result-defects-confirm"
+            :title="draftInvalidFor(suggestion)
+              ? 'The pattern edit cannot ride yet: both sides are empty or the server rejects the syntax'
+              : needsStrip(suggestion)
+                ? 'Open the registry: the confirm strip states the consequence first (the Signature tab there edits the pattern before the confirm)'
+                : `Confirm: create the defect, attach its ${suggestion.occurrences} failure${suggestion.occurrences === 1 ? '' : 's'}${draftPairFor(suggestion) ? ', with the edited pattern' : ''}`"
+            @click="confirmSuggestion(suggestion)"
+          >
+            {{ confirmWord }}
           </button>
           <!-- the expanded row: the consequence sentence, the DRAFT
                pattern editor (a T0 plain-create suggestion ONLY — the
@@ -729,6 +741,34 @@ async function onDismissAskDone() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* the suggestion's Confirm, over the room its row keeps for it: 7px and 9px
+ * are the row's padding plus its 1px border */
+.rdt-sug {
+  position: relative;
+}
+.rdt-confirm {
+  position: absolute;
+  top: 7px;
+  right: 9px;
+}
+.rdt-confirm-room {
+  visibility: hidden;
+}
+.rdt-confirm-room::after {
+  content: attr(data-room);
+}
+/* pointing at Confirm is pointing at its row: the hover fill, and the words
+ * stepped on it (L21), as when the verb stood inside */
+.rdt-sug:has(> .rdt-confirm:hover) > .rdt-row:not(.sel) {
+  border-color: var(--color-border-subtle);
+  background: var(--color-control-bg-hover);
+}
+.rdt-sug:has(> .rdt-confirm:hover) > .rdt-row .rdt-line2,
+.rdt-sug:has(> .rdt-confirm:hover) > .rdt-row .rdt-fact,
+.rdt-sug:has(> .rdt-confirm:hover) > .rdt-row .tor-eid {
+  color: var(--color-text-secondary);
 }
 
 /* ── the expanded row's detail ── */

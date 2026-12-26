@@ -1030,8 +1030,8 @@ function onBackButton() {
  * owner: "Name where back goes"): the button reads like every mobile
  * shell's back affordance — the chevron plus the PLACE one level up, per
  * the honest-back ladder above (a test selection, a tab-local selection,
- * the runs list). The accessible name keeps the sentence ("Back to test
- * runs") and contains the visible words (WCAG 2.5.3, label in name). */
+ * the runs list). The title says the sentence ("Back to test runs"); the
+ * accessible name is backName below. */
 const backLabel = computed(() => {
   if (selected.value || selectLoading.value || selectMissing.value) return attachmentShown.value ? 'Attachments' : pickShown.value ? 'Defects' : wide.value ? 'Overview' : 'Tests'
   if (defectDetailOwnsPlane.value) return 'Defects'
@@ -1058,6 +1058,14 @@ const backTitle = computed(() => {
     default: return 'Back to test runs'
   }
 })
+/** LABEL IN NAME (fix-result-a11y, WCAG 2.5.3): the name holds the word the
+ *  verb shows. "Back to the defect details" does not hold "Defects" (nor the
+ *  test list "Tests", nor the preview "Attachments"): there the word leads */
+const backName = computed(() =>
+  backTitle.value.toLowerCase().includes(backLabel.value.toLowerCase())
+    ? backTitle.value
+    : `${backLabel.value}: ${backTitle.value}`,
+)
 
 // --- filters ---------------------------------------------------------------------
 
@@ -4019,7 +4027,7 @@ const durationText = computed(() => {
                 class="tor-pane-header-verb tor-hit"
                 data-testid="report-back-btn"
                 :title="backTitle"
-                :aria-label="backTitle"
+                :aria-label="backName"
                 @click="onBackButton()"
               >
                 <TorIcon

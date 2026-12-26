@@ -180,6 +180,14 @@ const thinNote = computed(() => {
 function titleOf(cell: LastRunCell): string {
   return lastRunTitle(cell, absTime, humanDuration)
 }
+
+/** LABEL IN NAME (fix-result-a11y, WCAG 2.5.3): the link's name starts with
+ *  the words the cell shows (its label, and "this run" on the viewed run, so
+ *  the title's own mark is not said twice), then says what the title says */
+function nameOf(cell: LastRunCell, label: string): string {
+  const shown = cell.isCurrent ? `${label} this run` : label
+  return `${shown} · ${titleOf({ ...cell, isCurrent: false })}`
+}
 </script>
 
 <template>
@@ -261,7 +269,7 @@ function titleOf(cell: LastRunCell): string {
             query: { ...route.query },
           }"
           :title="titleOf(c)"
-          :aria-label="titleOf(c)"
+          :aria-label="nameOf(c, labels[i] ?? '')"
           :data-testid="`lrs-cell-${i}`"
           :data-status="c.entry.status"
         >
@@ -275,10 +283,12 @@ function titleOf(cell: LastRunCell): string {
             />
           </span>
           <span class="label tor-nums">{{ labels[i] }}</span>
-          <span
-            v-if="c.isCurrent"
-            class="now"
-          >this run</span>
+          <!-- the space is read, never painted (a flex column): without it
+               the cell's shown text is one word, "20:42this run", that no
+               name can hold -->
+          <template v-if="c.isCurrent">
+            {{ ' ' }}<span class="now">this run</span>
+          </template>
           <span class="tor-sr">{{ c.entry.status }}<template v-if="c.retries">
             , {{ c.retries }} retr{{ c.retries === 1 ? 'y' : 'ies' }}
           </template></span>
