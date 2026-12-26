@@ -31,7 +31,11 @@ testorama-design.
    sonnet (A5, A6). Specs state behaviour, cite symbols, target 400
    lines (A4).
 3. **Implement** (zai, lane-worker): openspec-apply-change drives the
-   tasks; zone-disciplined; never commits.
+   tasks; zone-disciplined; never commits. A LANE's CLONE HAS ONE
+   LAYOUT: `$TMPDIR/<name>` itself (never a `repo` directory under it),
+   its `web/node_modules` linked to the worktree's, and at its creation,
+   once the link is there, `bash scripts/web-types-seed.sh apply
+   $TMPDIR/<name>` (its type check starts from the last landing's).
 4. **Code review** (lane-code-reviewer) + the **UI review**
    (lane-ui-reviewer) for UX surfaces DISPATCHED TOGETHER on the same
    commit (A10); one zai fix round answers both; re-shoots honored;
@@ -39,7 +43,11 @@ testorama-design.
    ROUND TO AN ARCHIVED AUTHOR GOES THROUGH A NEW LANE THAT RESUMES,
    OR A SEND IN THE BACKGROUND (the CLI's send blocks).
 5. **Land**: the master verifies targeted gates itself, commits by
-   STRICT PATHSPEC, pushes. THE LANDING ASKS "what does the reader
+   STRICT PATHSPEC, pushes. EACH LANDING TRAIN REFRESHES THE TYPE
+   CHECK's SEED, once: `bash scripts/web-types-seed.sh make` in a clone
+   of the lanes' layout at the landed commit (it runs the forced check;
+   where the train's check clone has that layout, it is one check, not
+   two). THE LANDING ASKS "what does the reader
    see differently?" BEFORE "does a pixel move?" (the owner's ruling
    of 2026-12-20, "Screen decides.": A18). A PUSH WAITS WHILE ANY
    BATTERY ON `main` RUNS: the count is a condition of the push, not

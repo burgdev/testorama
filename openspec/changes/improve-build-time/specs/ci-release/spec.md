@@ -150,7 +150,10 @@ input of any project changed on disk after the last green check started
 carries), or when the lockfile, the installed dependencies or a
 TypeScript configuration did, the check SHALL compare contents in every
 project, the test project's imports from `src` included, and SHALL
-print one line naming the file. After a green check the cache SHALL
+print one line saying why: the first changed file, or, where the caches
+themselves cannot be trusted (one is missing, their times differ after
+a check that did not end green, or all stand at the epoch), that
+instead, naming no source file. After a green check the cache SHALL
 count as fresh from the moment that check started, before it looked at
 any file, also when the check rewrote it; after a red or an interrupted
 one, or a run that checked nothing (`--dry`), it SHALL not.

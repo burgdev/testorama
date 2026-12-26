@@ -164,6 +164,7 @@ var webGates = map[string]runRecipePlan{
 	"build":   {JustArgs: []string{"web", "build"}},
 	"test":    {JustArgs: []string{"web", "test"}},
 	"vitest":  {JustArgs: []string{"_web-vitest"}},
+	"types":   {JustArgs: []string{"_web-types"}},
 	"install": {JustArgs: []string{"web", "install"}},
 	"e2e":     {JustArgs: []string{"e2e"}},
 	"journey": {JustArgs: []string{"journey"}},
@@ -179,7 +180,7 @@ func runWeb(ctx context.Context, args []string) error {
 		return err
 	}
 	if len(rest) != 1 {
-		return usageErrf("web: one gate required (build | test | lint | vitest | e2e | journey)")
+		return usageErrf("web: one gate required (build | test | lint | vitest | types | e2e | journey)")
 	}
 	gate := rest[0]
 	if gate == "lint" {
@@ -209,7 +210,7 @@ func runWeb(ctx context.Context, args []string) error {
 	}
 	plan, ok := webGates[gate]
 	if !ok {
-		return usageErrf("web: unknown gate %q (build | test | lint | vitest | e2e | journey)", gate)
+		return usageErrf("web: unknown gate %q (build | test | lint | vitest | types | e2e | journey)", gate)
 	}
 	return plan.run(ctx, opts, "web")
 }

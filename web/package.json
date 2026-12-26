@@ -6,8 +6,8 @@
   "packageManager": "pnpm@10.28.2",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc -b && vite build",
-    "check": "vue-tsc -b",
+    "build": "node scripts/type-check.mjs && vite build",
+    "check": "node scripts/type-check.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",
