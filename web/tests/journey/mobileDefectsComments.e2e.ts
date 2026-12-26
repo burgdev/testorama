@@ -349,7 +349,7 @@ test('the case comments at 390: the reply nests full-width below its parent; the
       inputFont: parseFloat(getComputedStyle(document.querySelector('.tme-input')!).fontSize),
     }
   })
-  expect(composer.attach, '"attach (0/5)" keeps one line').toBe(true)
+  expect(composer.attach, '"Attach (0/5)" keeps one line').toBe(true)
   expect(composer.hint, 'the hint keeps one line').toBe(true)
   expect(composer.kbdShown, 'the Ctrl+Enter half renders exactly where a keyboard exists').toBe(composer.hoverCapable)
   if (!composer.hoverCapable) {

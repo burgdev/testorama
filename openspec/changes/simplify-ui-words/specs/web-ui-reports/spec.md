@@ -5,7 +5,7 @@ The report's 3-dot menu SHALL offer the retention pin beside the Hide item,
 gated by the caller's principal: "Keep forever" on an unpinned run (one click,
 no dialog — granting the sweep's protection needs no confirmation) and "Stop
 keeping forever…" on a pinned run (an explicit confirmation dialog whose copy
-names the consequence: the next cleanup deletes what is past its keep time). The
+names the consequence: cleanup can delete what is past its keep time, and sooner over quota). The
 menu item's label SHALL carry the state (the Hide item's own grammar — no
 checkbox, no pressed state), and the dialog SHALL be the primitive's (the
 hide family's shape: transient, a title question, a body naming that
@@ -28,7 +28,7 @@ the run's pin and unpin events as a refresh of the run.
 
 #### Scenario: Unpin confirms and names the cleanup
 - **WHEN** the same principal picks Stop keeping forever… on a pinned run
-- **THEN** the confirmation dialog opens with the title question and the body naming the next cleanup's deletion, Cancel leaves the run pinned, and confirming posts the unpin, toasts that the next cleanup includes the run and clears the tag; a one-click unpin with no dialog reds the cell
+- **THEN** the confirmation dialog opens with the title question and the body naming what cleanup can delete, Cancel leaves the run pinned, and confirming posts the unpin, toasts that the next cleanup includes the run and clears the tag; a one-click unpin with no dialog reds the cell
 
 #### Scenario: The permission's two states
 - **WHEN** the same report renders for a principal whose profile carries the run write scope on the project, and for one whose does not
@@ -58,6 +58,6 @@ keep the word "pinned".
 
 #### Scenario: Keeping it ends
 - **WHEN** the reader picks Stop keeping forever…
-- **THEN** the dialog reads "The next cleanup deletes whatever in this run is past
-  its keep time. Choose Keep forever again before then to protect it."; a dialog
-  that does not name the deletion reds the cell
+- **THEN** the dialog reads "Cleanup can delete this run's data once it is past
+  its keep time, or sooner if storage is over quota. Choose Keep forever again to
+  protect it."; a dialog that does not name the deletion reds the cell

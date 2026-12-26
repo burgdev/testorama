@@ -69,7 +69,7 @@ const run = (over: Partial<TestRunItem> = {}): TestRunItem => ({
   ...over,
 })
 
-const PIN_TITLE = 'pinned: exempt from the retention sweep and quota tiers; pinned bytes still count toward quota'
+const PIN_TITLE = 'Kept forever: cleanup skips this run. Its files still count toward the quota.'
 
 let wrappers: VueWrapper[] = []
 function track<T extends VueWrapper>(w: T): T {

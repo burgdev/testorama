@@ -130,7 +130,7 @@ The Verdict chip keeps "no case data": it is the one a phone row shows too.
 |---|---|---|
 | `TestRunReportView`, toast | Run pinned: exempt from the retention sweep | Kept forever: cleanup will skip this run |
 | `TestRunReportView`, toast | Run unpinned: the retention ladder resumes at the next sweep | No longer kept forever: the next cleanup includes this run |
-| `TestRunReportView`, dialog | The retention ladder resumes at the next sweep; a layer past its TTL goes then. Pinning again before that sweep restores the protection. | The next cleanup deletes whatever in this run is past its keep time. Choose Keep forever again before then to protect it. |
+| `TestRunReportView`, dialog | The retention ladder resumes at the next sweep; a layer past its TTL goes then. Pinning again before that sweep restores the protection. | Cleanup can delete this run's data once it is past its keep time, or sooner if storage is over quota. Choose Keep forever again to protect it. |
 | `TestRunReportView` and `RunTriage`, tooltip | pinned: exempt from the retention sweep and quota tiers; pinned bytes still count toward quota | Kept forever: cleanup skips this run. Its files still count toward the quota. |
 
 ### 2.7 Test case, lot 3
@@ -182,6 +182,7 @@ The Verdict chip keeps "no case data": it is the one a phone row shows too.
   field.
 - **R10 A count agrees with its noun (the fold's D1).** Section 2.1's "with {n} attachments" and phone "{n} test results" read in the singular at 1 (`pluralize`).
 - **R11 The quota sentence names the live run (the fold's Q1).** It supersedes section 2.1's: "Over quota: everything deletable is pinned or protected by a keep rule, or belongs to a run still in progress."
+- **R12 The dialog promises no deletion (the lot 3 review).** The next cleanup spares a run viewed within the access grace (14 days by default; the reader has just viewed it), and over quota data younger than its keep time goes too. So the dialog says what cleanup can delete and names no pass.
 
 ## 4. The evidence (A18)
 
