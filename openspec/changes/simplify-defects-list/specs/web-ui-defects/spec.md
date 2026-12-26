@@ -70,7 +70,10 @@ this filter"; in the rows' place it SHALL read "No list for this filter" with
 the hint "It returns when the filter can be read." and no verb of its own. This
 SHALL hold whether the filter was typed over a loaded list or stood in the
 address, and wherever the lane mounts. Whatever else reads the rows SHALL leave
-with them: select all, the head's group scope and the page note. On the Defects
+with them: select all, the head's group scope and the page note. Where the
+Select verb shows (below 1024 and on a coarse pointer) it SHALL be disabled
+while the filter is refused; a Select mode entered before the refusal SHALL
+stand, with no bar, until the filter can be read. On the Defects
 page the refusal SHALL stand until the next read has answered, so no claim about
 the list stands in between, and no key SHALL reach a row that is not shown.
 
@@ -109,6 +112,14 @@ chips kept.
 
 - **WHEN** Clear filter is pressed in the line
 - **THEN** the 12 rows return, under the grouping and sorting that stood
+
+#### Scenario: Select under a refusal
+
+- **WHEN** a filter is refused below 1024 or on a coarse pointer, and Select is
+  pressed
+- **THEN** the verb is disabled and takes no pressed state, and no bulk bar
+  stands; after the filter is cleared the verb is enabled and a press shows the
+  bar; leaving the verb enabled reds the cell
 
 #### Scenario: a test run's Defects tab
 
