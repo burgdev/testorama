@@ -485,12 +485,13 @@ test('the description is edited on the test case page, on Metadata (P11)', async
   clean('case edit')
 })
 
-/** what axe already reads on the build before part A, and no more than
- *  that: the names of the last-runs strip's cells (the strip moved, its
- *  cells are unchanged). The step tree's own debts (a focusable caret
- *  inside a summary) are paid: nothing of it is excused. */
-function standing(rule: string, target: string): boolean {
-  return rule === 'label-content-name-mismatch' && target.includes('lrs-cell-')
+/** the serious and critical findings of the page as it stands, one line a
+ *  rule: nothing is excused (fix-result-a11y paid the last-runs cells) */
+async function seriousOf(page: Page, where: string): Promise<string[]> {
+  const res = await new AxeBuilder({ page }).analyze()
+  const bad = res.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
+  console.log(`axe ${where}: ${res.violations.length} violation(s), ${bad.length} serious or critical`)
+  return bad.map((v) => `${where}: ${v.impact} ${v.id} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`)
 }
 
 for (const size of SIZES) {
@@ -499,20 +500,7 @@ for (const size of SIZES) {
       await page.setViewportSize({ width: size.w, height: size.h })
       await theme(page, scheme)
       const s = await seeded(page)
-      const serious = async (where: string) => {
-        const res = await new AxeBuilder({ page }).analyze()
-        const bad = res.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
-        const read: string[] = []
-        for (const v of bad) {
-          const nodes: string[] = []
-          for (const target of v.nodes.map((n) => n.target.join(' '))) {
-            if (!standing(v.id, target)) nodes.push(target)
-          }
-          if (nodes.length) read.push(`${where}: ${v.impact} ${v.id} (${nodes.join(', ')})`)
-        }
-        console.log(`axe ${size.w} ${scheme} ${where}: ${res.violations.length} violation(s), ${bad.length} serious or critical`)
-        return read
-      }
+      const serious = (where: string) => seriousOf(page, `${size.w} ${scheme} ${where}`)
       const found: string[] = []
       await openResult(page, s.run, s.rid)
       found.push(...(await serious('results')))
@@ -530,6 +518,75 @@ for (const size of SIZES) {
       found.push(...(await serious('case metadata')))
       expect(found).toEqual([])
       clean('axe')
+    })
+  }
+}
+
+/** openspec fix-result-a11y C7: the states the cell above does not reach.
+ *  The History rows and the suggestion stand on this file's own failed test;
+ *  a retried case (the count toggle, the Retries rows) is the default seed's */
+async function retriedCase(page: Page): Promise<{ run: string; rid: string }> {
+  const api = '/api/v1/projects/demo/testruns'
+  const runs = ((await (await page.request.get(`${api}?limit=50`)).json()) as { data: { id: string; title?: string }[] }).data
+  const run = runs.find((r) => r.title === 'Journey v3 list')?.id ?? ''
+  expect(run, 'journey-v3l3 is seeded').toBeTruthy()
+  const results = ((await (await page.request.get(`${api}/${run}/results?limit=50`)).json()) as { data: { id: string; name: string }[] }).data
+  return { run, rid: results.find((r) => r.name === 'v3/retried-case')!.id }
+}
+
+for (const size of SIZES) {
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`axe ${size.w} ${scheme}: History, Retries, Defects and the external page read zero serious`, async ({ page, clean }) => {
+      await page.setViewportSize({ width: size.w, height: size.h })
+      await theme(page, scheme)
+      const s = await seeded(page)
+      const serious = (where: string) => seriousOf(page, `${size.w} ${scheme} ${where}`)
+      const found: string[] = []
+
+      await openResult(page, s.run, s.rid)
+      await tab(page, 'history').click()
+      await expect(page.getByTestId('lrs-cell-1').first()).toBeVisible()
+      await settle(page)
+      found.push(...(await serious('history')))
+      await tab(page, 'defects').click()
+      // the state is reached: a pending suggestion with its Confirm
+      await expect(page.getByTestId('result-defects-confirm').first()).toBeVisible()
+      await settle(page)
+      found.push(...(await serious('defects')))
+      // from 1024 up: the report's own Defects tab under the open test turns
+      // the back verb to "Defects" (below 1024 the test's sheet covers it)
+      if (size.w > 1023) {
+        await page.getByRole('tab', { name: /^Defects/ }).first().click()
+        await expect(page.getByTestId('report-back-btn')).toHaveText('Defects')
+        await expect(page.getByTestId('report-back-btn')).toHaveAccessibleName('Defects: Back to the defect details')
+        await settle(page)
+        found.push(...(await serious('over a picked defect')))
+      }
+
+      await page.goto(`${REPORT}/${s.run}/report/external/${s.rid}`)
+      await expect(page.getByTestId('composed-verdict').first()).toBeVisible()
+      await tab(page, 'history').click()
+      await expect(page.getByTestId('lrs-cell-1').first()).toBeVisible()
+      await settle(page)
+      // the page's landmarks are moderate findings, not this change's
+      found.push(...(await serious('external history')))
+
+      const r = await retriedCase(page)
+      await page.goto(`/spaces/general/projects/demo/testruns/${r.run}/report/#${r.rid}`)
+      await expect(page.getByTestId('composed-verdict').first()).toBeVisible()
+      await tab(page, 'history').click()
+      const toggle = page.locator('[data-testid^="history-run-toggle-"]').first()
+      await toggle.click()
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+      await settle(page)
+      found.push(...(await serious('history with attempts')))
+      await tab(page, 'retries').click()
+      await expect(panel(page, 'retries').getByTestId('composed-retries')).toBeVisible()
+      await settle(page)
+      found.push(...(await serious('retries')))
+
+      expect(found).toEqual([])
+      clean('axe result view')
     })
   }
 }
@@ -729,7 +786,6 @@ for (const size of SIZES) {
       const serious = axe.violations
         .filter((v) => v.impact === 'serious' || v.impact === 'critical')
         .flatMap((v) => v.nodes.map((n) => ({ rule: v.id, target: n.target.join(' ') })))
-        .filter((n) => !standing(n.rule, n.target))
       expect(serious, 'axe on the result with attachments open').toEqual([])
       fail = false
       await serverLog.getByRole('button', { name: 'Retry' }).click()
