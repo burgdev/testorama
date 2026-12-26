@@ -39,11 +39,14 @@ build` SHALL stay the type check followed by that bundle. `dev web
 bundle` (`just web bundle`) SHALL write the build stamp, bundle, embed
 the app and build the binary through the web gate, with no install and
 no type check, so it works in a clone whose `node_modules` is a link;
-`dev web build` SHALL keep its install and its check. The four
-evidence-pair scripts under `scripts/` SHALL bundle only, calling
-`vite build` itself, since the before clone they build may predate the
-bundle script. `web/tests/journey/viewer-cookie-recipe.sh
-capture-before` is not among them and still builds with the check.
+`dev web build` SHALL keep its install and its check. The five
+evidence-pair builds (`declared-pair.sh`, `git-link-evidence-pair.sh`,
+`packs-evidence-pair.sh` and `projects-repo-key-pair.sh` under
+`scripts/`, and `web/tests/journey/viewer-cookie-recipe.sh
+capture-before`) SHALL bundle only, calling `vite build` itself, since
+the before clone they build may predate the bundle script. The hand
+build of the tip that the viewer-cookie recipe's header names SHALL
+bundle only too.
 
 #### Scenario: Nothing changed
 - **WHEN** a lane runs the type check twice with no edit between
@@ -81,7 +84,8 @@ capture-before` is not among them and still builds with the check.
 #### Scenario: A bundle runs no check
 - **WHEN** a type error stands under `web/src` and `dev web bundle` runs
 - **THEN** it succeeds, and `pnpm run check` on the same tree fails
-  naming the error (`TestTheBundleScriptRunsNoTypeCheck`)
+  naming the error (`TestTheBundleScriptRunsNoTypeCheck`,
+  `TestWebGates`)
 
 #### Scenario: A rebuild in a clone with a linked install
 - **WHEN** `dev web bundle` runs in a clone whose `node_modules` is a
@@ -92,7 +96,7 @@ capture-before` is not among them and still builds with the check.
   `TestEveryWebBuildAndCheckGoesThroughTheGate`)
 
 #### Scenario: An evidence pair's side
-- **WHEN** one of the four evidence-pair scripts builds a side, a base
+- **WHEN** one of the five evidence-pair builds builds a side, a base
   that predates the bundle script included
 - **THEN** it bundles with `vite build` and runs no type check
   (`TestTheEvidencePairScriptsBundleOnly`)

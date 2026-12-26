@@ -9,8 +9,8 @@ One lane, spec and code (A20, the small class). Private clone on branch
 - [x] 1.1 `build:bundle` in `web/package.json`.
 - [x] 1.2 The recipes `_web-bundle` and `_web-bundle-steps`, `just web
   bundle`, `dev web bundle` and its help.
-- [x] 1.3 The four evidence-pair scripts on `pnpm exec vite build`, their
-  headers saying why.
+- [x] 1.3 The four evidence-pair scripts and the viewer-cookie recipe on
+  `pnpm exec vite build`, their comments saying why.
 
 ## 2. The lane law
 

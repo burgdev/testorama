@@ -60,7 +60,8 @@ would a dev mistake this surface for its reference oracle?
   commit you review is already checked, by its implementer's logged
   type check. Build with `dev web bundle`; a clone that predates the
   recipe (a before may) runs `pnpm exec vite build` under the web gate,
-  never `pnpm run build`.
+  then `web/scripts/gen-embed.sh` and the go build where a server is
+  needed, never `pnpm run build`.
 - THE BEFORE IS READ FROM THE PARENT OPERATOR: a brief names no
   before by hash; read `<landing>^` from git yourself and build the
   before there. Evidence: 2026-12-10, two briefs named a before from

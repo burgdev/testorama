@@ -193,8 +193,9 @@ checked again by everyone who builds it:
 `dev web bundle` (`just web bundle`) writes the build stamp, runs `pnpm
 run build:bundle` (`vite build` and nothing else), embeds the app and
 builds `bin/testorama`, through the web gate and with no install.
-`dev web build` still installs and checks. The four evidence-pair scripts
-call `pnpm exec vite build` themselves, because the before clone they
+`dev web build` still installs and checks. The evidence-pair builds (the
+four scripts and the viewer-cookie recipe's `capture-before`) call `pnpm
+exec vite build` themselves, because the before clone they
 build may predate the `build:bundle` script; in such a clone, do the same
 by hand, under the web gate. A green bundle says nothing about types.
 

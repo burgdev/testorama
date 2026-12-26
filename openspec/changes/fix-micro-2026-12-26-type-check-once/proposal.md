@@ -30,7 +30,9 @@ The saving is small, and the owner ruled for it knowing that: since
   `_web-bundle-steps`): the build stamp, the bundle, the embed and the binary,
   under the web gate, with no install and no type check. `dev web build`
   keeps its install and its check: the unchecked form is the new verb.
-- The four evidence-pair scripts build with `pnpm exec vite build`. They name
+- The five evidence-pair builds (the four scripts under `scripts/` and the
+  viewer-cookie recipe's `capture-before`, with its header's hand build of
+  the tip) build with `pnpm exec vite build`. They name
   the bundler and not the new script because the before clone sits at a base
   that may not have the script.
 - The lane law: the `lane-worker`, `lane-master`, `lane-code-reviewer` and
@@ -54,16 +56,17 @@ and is in the lane's log, not in a cell.
 | Cell | Pins | Reds under |
 | --- | --- | --- |
 | `TestTheBundleScriptRunsNoTypeCheck` | `build:bundle` is `vite build` alone; `build` is the wrapper then that; `check` is the wrapper | the wrapper put into `build:bundle`; dropped from `build`; `check` replaced |
-| `TestTheBundleRecipeInstallsAndChecksNothing` | the recipe accepts a linked `node_modules`, installs and checks nothing, bundles, embeds, builds the binary | `run build` for `run build:bundle`; an install; the guard that refuses a link; the embed dropped |
+| `TestTheBundleRecipeInstallsAndChecksNothing` | the recipe accepts a linked `node_modules`, installs and checks nothing, bundles, embeds, builds the binary; `just web bundle` runs it | `run build` for `run build:bundle`; an install; the guard that refuses a link; the embed dropped; `just web bundle` mapped to `_web-build`; `just _web-types` in the steps |
 | `TestEveryWebBuildAndCheckGoesThroughTheGate` | the new steps are reached once, through the web gate | the gate dropped from `_web-bundle` |
-| `TestTheEvidencePairScriptsBundleOnly` | each of the four scripts bundles with the command of `build:bundle` and checks nothing | any one script back on `pnpm run build` |
+| `TestTheEvidencePairScriptsBundleOnly` | each of the five builds bundles with the command of `build:bundle` and checks nothing | any one of them back on `pnpm run build` |
 | `TestWebGates` | `dev web bundle` is `_web-bundle` | the verb mapped to `web build` |
 
 ## The small class's entry list (A20)
 
 - Files outside `openspec/`: the four skills, `AGENTS.md`, `DEVELOPMENT.md`,
   `web/package.json`, `justfile`, `cmd/devtool` (the verb, its help and its
-  cells) and the four evidence-pair scripts. No product file.
+  cells), the four evidence-pair scripts and the viewer-cookie recipe. No
+  product file.
 - No migration.
 - No new or changed route, response field, permission or storage format.
 - No security surface.
@@ -72,8 +75,5 @@ and is in the lane's log, not in a cell.
 
 ## Not in this change
 
-- `web/tests/journey/viewer-cookie-recipe.sh capture-before` also builds a
-  before side and still runs the check. It was not among the four scripts
-  named for this change.
 - `just demo rebuild`, the release tail and CI keep `just web build`, with
   its check.

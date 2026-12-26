@@ -100,6 +100,11 @@ func TestTheBundleRecipeInstallsAndChecksNothing(t *testing.T) {
 			t.Errorf("%s depends on %q, want _web-check-linked-modules (a clone with a linked node_modules builds)", name, deps)
 		}
 	}
+	// `just web bundle` is the dispatcher's arm to the recipe.
+	_, dispatch := justRecipe(t, `web what="" *rest`)
+	if !regexp.MustCompile(`(?m)^bundle\)\s+exec just _web-bundle ;;$`).MatchString(dispatch) {
+		t.Errorf("`just web bundle` does not run _web-bundle:\n%s", dispatch)
+	}
 	_, body := justRecipe(t, "_web-bundle-steps")
 	for _, want := range []string{
 		"bash scripts/gen-web-buildinfo.sh",
@@ -110,12 +115,12 @@ func TestTheBundleRecipeInstallsAndChecksNothing(t *testing.T) {
 			t.Errorf("_web-bundle-steps lacks %q:\n%s", want, body)
 		}
 	}
-	if m := regexp.MustCompile(`pnpm (install|i)\b|pnpm run (build|check)(\s|$)|vue-tsc|type-check|_web-build`).FindString(body); m != "" {
+	if m := regexp.MustCompile(`pnpm (install|i)\b|pnpm run (build|check)(\s|$)|vue-tsc|type-check|_web-(build|types|test)|web (build|types|test)\b`).FindString(body); m != "" {
 		t.Errorf("_web-bundle-steps installs or checks types (%q):\n%s", m, body)
 	}
 }
 
-// TestTheEvidencePairScriptsBundleOnly: each pair script builds a side
+// TestTheEvidencePairScriptsBundleOnly: each pair build builds a side
 // with the command of build:bundle, named directly (a before clone may
 // predate the script), and neither builds with the check nor checks. THE
 // NAMED MUTANT: one script back on `pnpm run build`.
@@ -124,12 +129,13 @@ func TestTheEvidencePairScriptsBundleOnly(t *testing.T) {
 	bundle := "cd web && pnpm exec " + webScripts(t)["build:bundle"] + " && bash scripts/gen-embed.sh"
 	checked := regexp.MustCompile(`pnpm (run )?(build|check)\b|vue-tsc|type-check\.mjs`)
 	for _, name := range []string{
-		"declared-pair.sh",
-		"git-link-evidence-pair.sh",
-		"packs-evidence-pair.sh",
-		"projects-repo-key-pair.sh",
+		"scripts/declared-pair.sh",
+		"scripts/git-link-evidence-pair.sh",
+		"scripts/packs-evidence-pair.sh",
+		"scripts/projects-repo-key-pair.sh",
+		"web/tests/journey/viewer-cookie-recipe.sh",
 	} {
-		b, err := os.ReadFile(filepath.Join("..", "..", "scripts", name)) //nolint:gosec // G304: the repository's own scripts, named above
+		b, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(name)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -141,10 +147,10 @@ func TestTheEvidencePairScriptsBundleOnly(t *testing.T) {
 		}
 		all := strings.Join(code, "\n")
 		if !strings.Contains(all, bundle) {
-			t.Errorf("scripts/%s does not build with %q", name, bundle)
+			t.Errorf("%s does not build with %q", name, bundle)
 		}
 		if m := checked.FindString(all); m != "" {
-			t.Errorf("scripts/%s builds with the type check or checks types (%q)", name, m)
+			t.Errorf("%s builds with the type check or checks types (%q)", name, m)
 		}
 	}
 }

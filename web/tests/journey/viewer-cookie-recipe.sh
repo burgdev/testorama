@@ -48,8 +48,9 @@
 #     bash web/tests/journey/viewer-cookie-recipe.sh capture-before <base clone>
 #   bash web/tests/journey/viewer-cookie-recipe.sh capture-manifest
 # The build step (run once, under the web gate, scripts/compile-slot.sh
-#   --web; install left out — the shared-install law):
-#   bash scripts/gen-web-buildinfo.sh && cd web && pnpm run build \
+#   --web; install left out — the shared-install law; the bundle alone,
+#   no type check: the commit is already checked):
+#   bash scripts/gen-web-buildinfo.sh && cd web && pnpm exec vite build \
 #     && bash scripts/gen-embed.sh && cd .. \
 #     && go build -o .journey-viewer/testorama ./cmd/testorama
 # The BEFORE side's build (in the base clone, under the web gate):
@@ -380,11 +381,14 @@ capture-before)
   # web build without the install + the binary, ONE take under the web
   # gate (openspec improve-build-time, R3). The slot script is THIS
   # tree's ($ROOT), not the clone's, whose own may predate --web and
-  # refuse it; the slot files live in the justfile's TMPDIR.
+  # refuse it; the slot files live in the justfile's TMPDIR. The bundle
+  # alone, NO type check (openspec fix-micro-2026-12-26-type-check-once);
+  # `vite build` by its own name: the before clone may predate
+  # `build:bundle`.
   ( cd "$CLONE" && TMPDIR="${TMPDIR:-$HOME/.tmp-ci}" bash "$ROOT/scripts/compile-slot.sh" --web bash -c "
     set -e
     bash scripts/gen-web-buildinfo.sh
-    cd web && pnpm run build && bash scripts/gen-embed.sh
+    cd web && pnpm exec vite build && bash scripts/gen-embed.sh
     cd ..
     go build -trimpath -o '$CAPTURE_LOG/before-state/testorama' ./cmd/testorama
   " ) 2>&1 | tee "$CAPTURE_LOG/before-build.log"
