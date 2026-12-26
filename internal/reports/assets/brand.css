@@ -107,6 +107,11 @@ html:root {
    * Allure's raw green (the shell's own gray-950 ink is nearly the
    * same; ours is teal-tinted per the neutral law). One value both
    * schemes — it sits ON the opaque status fill, never on the page. */
+  /* and its near-white twin, on the failed fill: one value both schemes
+   * too. A token of the light block alone is unset on dark, where the failed
+   * icon's cross then computes to `stroke: none` — a bare disc (openspec
+   * fix-awesome-summary-donut-and-fail-icon, design R2). */
+  --tor-status-on-fill: #f8fbfa;
   --tor-status-on-fill-dark: #15201f;
 }
 
@@ -185,7 +190,6 @@ html:root:not([data-theme='dark']) {
   --color-status-passed-on-bg: var(--tor-status-on-fill-dark);
   --color-status-failed-bg: #dc2626;
   --color-status-failed-on-bg: var(--tor-status-on-fill);
-  --tor-status-on-fill: #f8fbfa;
 
   /* skipped text lightness nudge over AA: the package's slate measured
    * 4.46/4.03 on primary/canvas — same hue, one step darker */

@@ -169,8 +169,9 @@ type Snapshot struct {
 // failure table: render with what exists, never fabricate).
 func (s *Snapshot) Partial() bool { return s.partial }
 
-// ETag is the per-testRun entity tag: hash over the vendored version, testRun
-// counters, result seq, case-stats freshness and history policy (spec 06:
+// ETag is the per-testRun entity tag: hash over the synthesizer's revision, the
+// vendored version, testRun counters, result seq, case-stats freshness and
+// history policy (spec 06:
 // "ETag from (testRun counters + case stats hash)"). Any new result, counter
 // change or aggregate maintenance moves it.
 func (s *Snapshot) ETag() string { return s.etag }
@@ -365,6 +366,13 @@ func hasAttachments(rows []ResultRow) bool {
 	return false
 }
 
+// synthesizerRevision is raised by any change that alters a synthesized file's
+// bytes for unchanged inputs (openspec
+// fix-awesome-summary-donut-and-fail-icon, design R4): the ETag hashes it, so a
+// client holding the older bytes gets the new ones, not a 304.
+// TestSynthesizerRevisionFollowsTheBytes holds the raise.
+const synthesizerRevision = 1
+
 // etagFor hashes every synthesis input: the vendored version, testRun
 // counters, result seq, case-stats freshness, history policy, the
 // attachment stamp (count, max stored_at and the run's flagged set), the
@@ -375,11 +383,12 @@ func hasAttachments(rows []ResultRow) bool {
 // SnapshotFor memo-staleness gap: report.mode, report.url, report.links,
 // build.*, executor.* — any testrun_properties edit — moves the stamp, so
 // the memoized snapshot rebuilds instead of serving the pre-edit bytes
-// until restart.
+// until restart. And the synthesizer's own revision: the inputs alone would
+// confirm the bytes an older binary wrote as current.
 func etagFor(m *TestRunMeta, statsV int64, policy HistoryPolicy, version string, attCount, attMax int64, flags string, ctrCount, ctrMax int64) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|att:%d:%d:%s|ctr:%d:%d|props:%s",
-		version, m.Total, m.Passed, m.Failed, m.Broken, m.Skipped, m.Unknown,
+	fmt.Fprintf(h, "syn:%d|%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%s|att:%d:%d:%s|ctr:%d:%d|props:%s",
+		synthesizerRevision, version, m.Total, m.Passed, m.Failed, m.Broken, m.Skipped, m.Unknown,
 		m.Flaky, m.ResultSeq, statsV, m.CreatedAt, m.FinishedAt, policy, m.ID, attCount, attMax, flags,
 		ctrCount, ctrMax, propsStamp(m.Props))
 	return hex.EncodeToString(h.Sum(nil))[:20]
@@ -1649,8 +1658,10 @@ func (s *Snapshot) timeline() []map[string]any {
 	return out
 }
 
-// pieChart renders the status ring with real arc paths (the CLI precomputes
-// SVG path data; the shape is part of the file's contract).
+// pieChart renders the status ring: the CLI precomputes the SVG path data and
+// the viewer draws it as served, so the slices are the release's own (statuses
+// in its order, pie_arcs.go's paths; its one `__empty__` slice for a total of
+// zero).
 func (s *Snapshot) pieChart() map[string]any {
 	order := []string{"failed", "broken", "passed", "skipped", "unknown"}
 	failed, broken, passed, skipped, unknown := s.statusCounts()
@@ -1658,27 +1669,19 @@ func (s *Snapshot) pieChart() map[string]any {
 		"failed": failed, "broken": broken, "passed": passed,
 		"skipped": skipped, "unknown": unknown,
 	}
-	total := int64(0)
-	for _, v := range counts {
-		total += v
-	}
 	slices := []pieSlice{}
-	if total > 0 {
-		const rOut, rIn = 50.0, 40.0
-		start := -90.0
-		for _, st := range order {
-			c := counts[st]
-			if c == 0 {
-				continue
-			}
-			frac := float64(c) / float64(total)
-			end := start + frac*360
-			if end-start >= 359.9 {
-				slices = append(slices, pieSlice{D: fullRing(rOut, rIn), Status: st, Count: c})
-			} else {
-				slices = append(slices, pieSlice{D: arcPath(rOut, start, end) + arcPath(rIn, end, start), Status: st, Count: c})
-			}
-			start = end
+	var sizes []int64
+	for _, st := range order {
+		if c := counts[st]; c > 0 {
+			slices = append(slices, pieSlice{Status: st, Count: c})
+			sizes = append(sizes, c)
+		}
+	}
+	if len(slices) == 0 {
+		slices = []pieSlice{{D: emptyRing(), Status: "__empty__", Count: 1}}
+	} else {
+		for i, d := range pieArcs(sizes) {
+			slices[i].D = d
 		}
 	}
 	// percentage is the release's success rate (web-commons@3.34.1's
@@ -1694,22 +1697,6 @@ func (s *Snapshot) pieChart() map[string]any {
 	}
 	pct := math.Floor(rate*10000+1e-7) / 100
 	return map[string]any{"slices": slices, "percentage": pct}
-}
-
-func pt(r, deg float64) (float64, float64) {
-	rad := deg * math.Pi / 180
-	return r * math.Cos(rad), r * math.Sin(rad)
-}
-
-func arcPath(r float64, a1, a2 float64) string {
-	x1, y1 := pt(r, a1)
-	x2, y2 := pt(r, a2)
-	return fmt.Sprintf("M%.2f,%.2fA%.2f,%.2f,0,0,1,%.2f,%.2f", x1, y1, r, r, x2, y2)
-}
-
-func fullRing(rOut, rIn float64) string {
-	return fmt.Sprintf("M0,-%.2fA%.2f,%.2f,0,1,1,0,%.2fA%.2f,%.2f,0,1,1,0,-%.2fM0,-%.2fA%.2f,%.2f,0,1,0,0,%.2fA%.2f,%.2f,0,1,0,0,-%.2f",
-		rOut, rOut, rOut, rOut, rOut, rOut, rOut, rIn, rIn, rIn, rIn, rIn, rIn, rIn)
 }
 
 // --- per-result detail -----------------------------------------------------------

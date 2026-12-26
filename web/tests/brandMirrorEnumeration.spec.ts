@@ -308,3 +308,36 @@ describe('the viewer mirror\'s values are the app\'s (the SYNC LAW, a ratchet)',
     expect([...seen].sort()).toEqual([...RECORDED_DIVERGENCES].sort())
   })
 })
+
+// A STATUS ICON SHOWS ITS GLYPH IN BOTH THEMES (openspec
+// fix-awesome-summary-donut-and-fail-icon P4): a `--tor-*` token read without a
+// fallback and declared for one theme only computes to nothing in the other —
+// the failed icon's cross was `stroke: none` on dark.
+describe('every token of ours the viewer mirror reads in a theme is declared for it', () => {
+  /** the theme a rule is scoped to; undefined = it applies in both */
+  const themeOf = (selector: string): 'light' | 'dark' | undefined => {
+    if (/:not\(\[data-theme=['"]?dark['"]?\]\)/.test(selector)) return 'light'
+    return /\[data-theme=['"]?dark['"]?\]/.test(selector) ? 'dark' : undefined
+  }
+  const rules = mirror.filter((r) => r.at !== '@font-face')
+
+  it('light and dark: none is read undeclared', () => {
+    const undeclared: string[] = []
+    for (const theme of ['light', 'dark'] as const) {
+      const applying = rules.filter((r) => (themeOf(r.selector) ?? theme) === theme)
+      // declared: the shared root blocks and the theme's own block
+      const declared = new Set(
+        applying
+          .filter((r) => r.at === '' && (r.selector === 'html:root' || themeOf(r.selector) === theme))
+          .flatMap((r) => Object.keys(declarations(r.body))),
+      )
+      const read = new Set(
+        applying.flatMap((r) => [...r.body.matchAll(/var\(\s*(--tor-[\w-]+)\s*\)/g)].map((m) => m[1]!)),
+      )
+      // the scan is not vacuous: the failed pill's ink is read in both themes
+      expect([...read], `${theme}: the scan`).toContain('--tor-status-on-fill')
+      undeclared.push(...[...read].filter((t) => !declared.has(t)).map((t) => `${theme} ${t}`))
+    }
+    expect(undeclared).toEqual([])
+  })
+})

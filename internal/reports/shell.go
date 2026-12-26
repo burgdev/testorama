@@ -2,10 +2,25 @@ package reports
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 )
+
+// brandStylesheetURL is the shell's link to brand.css: the file's name with its
+// content hash as the query (openspec
+// fix-awesome-summary-donut-and-fail-icon, design R3). The file is served
+// immutable for a year under its plain name, so only a new URL reaches a
+// browser that holds an older one; the shell itself is no-cache. The mount and
+// a static folder ignore the query.
+var brandStylesheetURL = sync.OnceValue(func() string {
+	css, _, _ := BrandFile("brand.css")
+	sum := sha256.Sum256(css)
+	return "brand.css?v=" + hex.EncodeToString(sum[:8])
+})
 
 // shellOptions mirrors the inline window.allureReportOptions shape the
 // vendored release's CLI writes — the reportOptions literal of
@@ -121,7 +136,8 @@ type ShellOptions struct {
 // fragments — with exactly eight recorded deviations and no others:
 //
 //	D1  no analytics tags (the CLI's gtag loader and its config script are omitted);
-//	D2  the brand.css stylesheet link in the head (our palette and type stack);
+//	D2  the brand.css stylesheet link in the head (our palette and type stack),
+//	    its URL carrying the file's content hash (brandStylesheetURL);
 //	D3  the per-request CSP nonce attribute on every inline script;
 //	D4  the window.allure shim omitted (no viewer bundle reads it — zero
 //	    references in the 3.16.0 and the 3.34.1 bundles alike);
@@ -241,7 +257,7 @@ func ShellHTML(o ShellOptions) []byte {
 	// (the CLI joins the tags with single newlines), and an empty set is a
 	// line of four spaces. D2: the brand stylesheet rides the set, in the
 	// release's own link form, where the CLI writes its stylesheet links.
-	b.WriteString("    " + strings.Join(append(headTags, stylesLinkTag("brand.css")), "\n") + "\n")
+	b.WriteString("    " + strings.Join(append(headTags, stylesLinkTag(brandStylesheetURL())), "\n") + "\n")
 	b.WriteString("    <script" + nonce + ">\n      window.allureReportOptions = " + string(opts) + "\n    </script>\n")
 	b.WriteString("</head>\n<body>\n")
 	b.WriteString("    " + appLoaderMarkup + "\n")

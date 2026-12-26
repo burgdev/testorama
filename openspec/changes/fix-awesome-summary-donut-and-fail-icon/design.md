@@ -22,6 +22,11 @@ about 130 lines and was proven equal to d3-shape 3.2.0 on 12,358 slices.
   the other side of the half-circle test and draws other corners than d3.
 - Numbers are rounded as d3-path rounds them: three decimals, a half rounds
   towards positive infinity, no negative zero, no trailing zeros.
+- The port follows the versions the CLI install that wrote the reference
+  resolves, d3-shape 3.2.1 over d3-path 3.1.1: its one rule over 3.1.0 (an arc
+  of half a circle or more whose ends read alike once rounded is written as two
+  halves) shows only at a corner of no radius, and P3 pins it (failed 3, broken
+  2058, passed 131, skipped 2), its mutant the rule removed.
 - One status alone is a full ring without pad or corners.
 - A total of zero is the release's one `__empty__` slice (count 1, percentage 0),
   which the viewer paints in its neutral colour.
