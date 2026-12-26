@@ -107,12 +107,12 @@ const text = computed(() => {
       <div class="rstate-actions">
         <router-link
           v-if="backLabel && backTo"
-          class="back"
+          class="back tor-hit"
           :to="backTo"
         >{{ backLabel }}</router-link>
         <router-link
           v-if="alsoLabel && alsoTo"
-          class="back"
+          class="back tor-hit"
           :to="alsoTo"
         >{{ alsoLabel }}</router-link>
         <button
@@ -185,6 +185,13 @@ const text = computed(() => {
   justify-content: center;
   gap: var(--tor-space-3);
   margin-top: var(--tor-space-1);
+}
+/* wrapped links part by 24px on a coarse pointer, so a later link's
+ * 44px band never eats the one above it */
+@media (pointer: coarse) {
+  .rstate-actions {
+    row-gap: var(--tor-space-6);
+  }
 }
 .back {
   min-width: 0;

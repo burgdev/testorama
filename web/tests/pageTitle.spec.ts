@@ -354,12 +354,15 @@ describe('U5 one writer', () => {
 
 // ── U6: the views publish the names only they have ──────────────────────────
 
+let viewRouter: ReturnType<typeof createRouter>
+
 async function mountView(view: Component, path: string, props: Record<string, unknown> = {}) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const router = createRouter({ history: createMemoryHistory(), routes: stubbed(routes) })
   await router.push(path)
   await router.isReady()
+  viewRouter = router
   wrapper = shallowMount(view, { props, global: { plugins: [pinia, router] } })
   await flushPromises()
   await flushPromises()
@@ -437,5 +440,34 @@ describe('U6 each publishing view writes its name under the right id', () => {
     const view = (await import('@/views/PreferencesView.vue')).default
     const names = await mountView(view, '/preferences/defaults')
     expect(names.byId.preferences).toBe('Defaults')
+  })
+})
+
+// a view files a name under the id it LOADED, never under the address's
+describe('U6 the next address never takes the last name', () => {
+  const NEXT = '1b4f0e9851971998e732078544c96b36'
+  const held = () => new Promise<never>(() => {})
+
+  it('the test case page, while the next case is held', async () => {
+    apiMock.mockResolvedValue({ data: [{ id: CASE, name: 'checkout totals' }], page: { total: 1 } })
+    const view = (await import('@/views/CaseDetailView.vue')).default
+    const names = await mountView(view, `${BASE}/testcases/${CASE}`)
+    apiMock.mockImplementation(held)
+    await viewRouter.push(`${BASE}/testcases/${NEXT}`)
+    await flushPromises()
+    expect(names.byId[NEXT]).toBeUndefined()
+  })
+
+  it('the metrics page, when the last answer lands late', async () => {
+    let answer: (v: unknown) => void = () => {}
+    apiMock.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve }))
+    apiMock.mockImplementation(held)
+    const view = (await import('@/views/CaseMetricsView.vue')).default
+    const names = await mountView(view, `${BASE}/testcases/${CASE}/metrics`)
+    await viewRouter.push(`${BASE}/testcases/${NEXT}/metrics`)
+    answer({ data: [{ id: CASE, name: 'checkout totals' }] })
+    await flushPromises()
+    expect(names.byId[NEXT]).toBeUndefined()
+    expect(names.byId[CASE]).toBe('checkout totals')
   })
 })

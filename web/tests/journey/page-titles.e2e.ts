@@ -181,6 +181,16 @@ for (const size of [
         await expect(page.getByRole('link', { name: 'Go to demo' })).toBeVisible()
         await expect(page).toHaveTitle(`${HEADING} · Testorama`)
         await noSidewaysScroll(page, `app ${scheme}`)
+        if (size.touch) {
+          // the hit area, not the box: .tor-hit draws the floor outside it
+          const reach = await page.locator('.rstate-actions a').evaluateAll((links) =>
+            links.map((a) => {
+              const r = a.getBoundingClientRect()
+              return [-21, 21].every((dy) => a.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2 + dy)))
+            }),
+          )
+          expect(reach, 'each way out answers a 44px touch').toEqual([true, true])
+        }
         await axeAndContrast(page, `app ${size.width} ${scheme}`, ['.rstate-title', '.rstate-hint', '.rstate-actions a'])
       }
       await page.getByRole('link', { name: 'Go to projects' }).click()
