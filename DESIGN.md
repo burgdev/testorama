@@ -260,10 +260,16 @@ which archetype is the table at the end.
 **List (full page).** `TorPageHeader` (h1 `--tor-text-xl`/600/
 `--tor-tracking-tight`; the count "n noun" in `--tor-text-sm`
 secondary; the primary action in the accent at the right, then
-`TorToolbarMore`; the actions wrap under the title below 1024) →
+`TorToolbarMore`; the actions wrap under the title below 1024, except
+on Test runs, whose header takes `one-row`: there the title and the
+actions share one row and the count stands under both) →
 `TorFilterBar` (the search row at `--tor-control-h`,
 `--tor-filter-gap`; search →
-quick → status) → the body (a table at 1024 and up, `TorListRow`
+quick → status; below 1024 the quick row is ONE line on Test runs,
+Test cases and Defects: Sort, Group by, then the quick filters,
+scrolling sideways, its edges faded only while there is more, a mouse
+wheel scrolling it too; Sort leaves under a grouping, and Test cases
+has no Sort, its Clear pinned outside the scroller) → the body (a table at 1024 and up, `TorListRow`
 two-line rows below 1024; never a sideways-scrolled table; a
 virtualized table keeps its window below 1024: the same `useVirtualList`
 drives a `<ul>` of two-line rows with the tier's height as its

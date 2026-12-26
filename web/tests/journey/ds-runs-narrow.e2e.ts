@@ -9,14 +9,17 @@
  * (the ref on the first, the human title at the second's leading edge
  * with the chips, the totals and the rate at its trailing edge: the fix
  * round's P1-1), the measured pitch about 42, and grows a third only when
- * its chips outgrow the second line (the rate never leaves its bar);
+ * the totals outgrow the second line, the chips staying beside the title
+ * (simplify-phone-lists R4; the rate never leaves its bar);
  * THE TITLE KEEPS A MINIMUM (the second fix round's P1-1): at 390 every
  * row with a distinct title shows it at or above the minimum (eight of
- * the title's own size, read from the computed flex-basis), and a counts
- * group that cannot fit beside it moves WHOLE to its own right-aligned
- * line under the title (a third line is fine; a missing title is not);
+ * the title's own size, read from the computed flex-basis), and totals
+ * that cannot fit beside it move with their rate to their own
+ * right-aligned line under the title (a third line is fine; a missing
+ * title is not);
  * every ref starts at one x (the status part's fixed size: P1-2); the
- * sort strip is ONE control at the control's height, sentence case, its
+ * sort strip is ONE control, leading the page's quick row
+ * (simplify-phone-lists R2), at the control's height, sentence case, its
  * DIRECTION AN ARROW (the second fix round's P2: turned down for
  * descending, up for ascending, never a caret chevron), opening a menu
  * with the keys and the direction (P1-3); the count line waits for the
@@ -51,7 +54,8 @@ async function expectNoSidewaysScroll(page: Page, where: string) {
   expect(wrap.sw, `${where}: the pane's wrap scrollWidth equals its clientWidth`).toBe(wrap.cw)
   // the retired posture: no table, no scroll-fade scroller, no pinned cell, no fade
   await expect(page.locator('.testruns table'), `${where}: no table below 1024`).toHaveCount(0)
-  await expect(page.locator('.testruns [data-scroll]'), `${where}: no scroll-fade scroller`).toHaveCount(0)
+  // the one scroller of the page is the quick row (simplify-phone-lists R2)
+  await expect(page.locator('.testruns [data-scroll]:not([data-testid="list-quick-row"])'), `${where}: no scroll-fade scroller`).toHaveCount(0)
   await expect(page.locator('.testruns .pin'), `${where}: no pinned identity column`).toHaveCount(0)
   await expect(page.locator('.testruns [data-fade]'), `${where}: no edge fade`).toHaveCount(0)
 }
@@ -100,11 +104,11 @@ async function expectTwoLineRows(page: Page, where: string) {
   await expect(line2.locator('.tor-list-row-counts .counters'), `${where}: the totals on line 2`).toBeVisible()
   // TWO LINES (P1-1): a row's height is two lines' (the measured pitch
   // 41.89 with the hairline), never the stacked three (about 58). A row
-  // whose chips cannot fit beside the title's minimum (the second fix
-  // round: a triage chip and a counter set at 390) grows a third line by
-  // design, the WHOLE counts group on its own right-aligned line under
-  // the title (a group wider than the row wraps inside that line: a
-  // fourth), and the rate rides the bar's line (its pair), never alone
+  // whose totals cannot fit beside the title's minimum and the chips
+  // grows a third line by design, the bar and its rate together on their
+  // own right-aligned line under the title, the chips staying on the
+  // title's line (simplify-phone-lists R4: the counts are no block), and
+  // the rate rides the bar's line (its pair), never alone
   const shapes = await rows.evaluateAll((els) =>
     els.map((el) => {
       const r = el.getBoundingClientRect()
@@ -113,15 +117,15 @@ async function expectTwoLineRows(page: Page, where: string) {
       // never as a TypeError thrown inside the browser's evaluate
       const counters = el.querySelector('.tor-list-row-counts .counters')
       const rate = el.querySelector('.rl-rate')
-      const group = el.querySelector('.rl-counts')
-      const countsEl = el.querySelector('.tor-list-row-counts')
+      // the counts part and its group are no boxes (display: contents):
+      // the pair is what wraps
+      const pair = el.querySelector('.rl-pair')
       const title = el.querySelector('.tor-list-row-title')
-      if (!counters || !rate || !group || !countsEl) {
+      if (!counters || !rate || !pair) {
         return {
           ref: el.querySelector('.ref')?.textContent?.trim() ?? '',
           malformed: true,
           h: Math.round(r.height),
-          group: 0,
           rateOff: false,
           titled: false,
           titleW: null,
@@ -132,14 +136,12 @@ async function expectTwoLineRows(page: Page, where: string) {
       }
       const bar = counters.getBoundingClientRect()
       const rateRect = rate.getBoundingClientRect()
-      const groupRect = group.getBoundingClientRect()
-      const counts = countsEl.getBoundingClientRect()
+      const counts = pair.getBoundingClientRect()
       const tb = title?.getBoundingClientRect()
       return {
         ref: el.querySelector('.ref')?.textContent?.trim() ?? '',
         malformed: false,
         h: Math.round(r.height),
-        group: Math.round(groupRect.height),
         rateOff: Math.abs(bar.top - rateRect.top) > bar.height,
         titled: !!el.querySelector('.rl-title'),
         titleW: tb ? Math.round(tb.width * 10) / 10 : null,
@@ -157,9 +159,9 @@ async function expectTwoLineRows(page: Page, where: string) {
   const three = shapes.filter((x) => x.h >= 48)
   expect(two.length, `${where}: the two-line rows (${shapes.map((x) => x.h).join(', ')})`).toBeGreaterThan(0)
   for (const x of three) {
-    expect(x.h, `${where}: a taller row is the counts group under the title (about 65; a group wider than the row about 85), nothing else`).toBeLessThan(100)
-    expect(x.countsBelow, `${where}: ${x.ref}: a taller row is one whose counts group sits under the title`).toBe(true)
-    expect(x.countsRight, `${where}: ${x.ref}: the group on its own line keeps the trailing edge`).toBe(true)
+    expect(x.h, `${where}: a taller row is the totals under the title (about 65), nothing else`).toBeLessThan(75)
+    expect(x.countsBelow, `${where}: ${x.ref}: a taller row is one whose totals sit under the title`).toBe(true)
+    expect(x.countsRight, `${where}: ${x.ref}: the totals on their own line keep the trailing edge`).toBe(true)
   }
   expect(shapes.filter((x) => x.rateOff).length, `${where}: the rate sits on its counter bar's line, never alone`).toBe(0)
   const heights = shapes.map((x) => x.h)
@@ -305,15 +307,16 @@ for (const width of [390, 820]) {
     await expect(quick).toBeAttached()
     await expect(page.locator('header.tor-page-header [data-testid="tor-quick-chips"]')).toHaveCount(0)
     await expect(page.locator('.testruns > .tor-filter-bar [data-testid^="quick-chip-"]')).toHaveCount(0)
-    // below 1024 the actions sit under the title, right-aligned (the
-    // primitive's phone scenario): the toolbar's top is at or under the
-    // title's bottom
+    // below 1024 this list's head is one row (simplify-phone-lists R1): the
+    // actions share the title's line at the right, the count under both
     const geo = await header.evaluate((el) => {
       const title = el.querySelector('h1')!.getBoundingClientRect()
       const actions = el.querySelector('[role="toolbar"]')!.getBoundingClientRect()
-      return { titleBottom: title.bottom, actionsTop: actions.top, actionsRight: actions.right, headerRight: el.getBoundingClientRect().right }
+      const count = el.querySelector('[data-testid="tor-page-header-count"]')!.getBoundingClientRect()
+      return { titleTop: title.top, titleBottom: title.bottom, actionsTop: actions.top, actionsBottom: actions.bottom, countTop: count.top, actionsRight: actions.right, headerRight: el.getBoundingClientRect().right }
     })
-    expect(geo.actionsTop, `the actions wrap under the title at ${width}`).toBeGreaterThanOrEqual(geo.titleBottom - 1)
+    expect(geo.actionsTop < geo.titleBottom && geo.actionsBottom > geo.titleTop, `the actions share the title's line at ${width}`).toBe(true)
+    expect(geo.countTop, `the count stands under both at ${width}`).toBeGreaterThanOrEqual(Math.max(geo.titleBottom, geo.actionsBottom) - 1)
     expect(Math.abs(geo.actionsRight - geo.headerRight), `the actions are right-aligned at ${width}`).toBeLessThanOrEqual(1)
 
     // ONE SORT CONTROL (P1-3): at the control's height, sentence case, the
@@ -323,6 +326,7 @@ for (const width of [390, 820]) {
     // container), the keys as menuitemradio, then the direction pair
     const sort = page.getByTestId('testrun-sort-trigger')
     await expect(sort).toBeVisible()
+    await expect(page.locator('[data-testid="list-quick-row"] > :first-child'), `testruns@${width}: Sort leads the quick row`).toHaveAttribute('data-testid', 'testrun-sort')
     await expect(sort, `testruns@${width}: the control reads the current sort, sentence case`).toContainText('Sort: Created')
     await expect(sort).not.toHaveAttribute('aria-sort')
     const sortBox = (await sort.boundingBox())!

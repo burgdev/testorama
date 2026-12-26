@@ -43,6 +43,9 @@ import type { MetaLineItem } from '@/components/ui/torPageHeader.types'
 import { apiBase } from '@/lib/runtimeEnv'
 import { docsHref } from '@/docs-links'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
+import RunSortMenu from '@/components/runs/RunSortMenu.vue'
+import { useScrollFades } from '@/composables/useScrollFades'
+import { useWheelSideways } from '@/composables/useWheelSideways'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import TorGroupLevels from '@/components/filter/TorGroupLevels.vue'
 import TestRunGroupedList from '@/components/runs/TestRunGroupedList.vue'
@@ -70,7 +73,7 @@ const toast = useToastStore()
 // actions behind the ⋯ More (R5 §2.4) — Auto + refresh (the live
 // heartbeat, §2.5's always-visible law) and the grouping select stay
 // inline; narrow/wide keep the full toolbar
-const { compact } = useViewport()
+const { compact, wide } = useViewport()
 
 const project = computed(() => (route.params.project as string) ?? '')
 
@@ -109,12 +112,25 @@ function patchQuery(patch: Record<string, string | undefined>) {
 // the quick chips: onQuickPatch clears the saved pill in the same single
 // navigation)
 const setOrder = (v: string) => patchQuery({ order: v === 'created:desc' ? undefined : v })
+
 const setGroupBy = (v: string) =>
   patchQuery({
     group_by: v || undefined,
     // latest-per-group only reads under an active grouping
     latest_per_group: v && latestPerGroup.value ? '1' : undefined,
   })
+
+// THE QUICK ROW (simplify-phone-lists R2, R3): its parts in the tier's
+// order. Below 1024 Sort leads, and leaves under a grouping
+type QuickPart = 'sort' | 'chips' | 'sep' | 'group'
+const quickParts = computed<QuickPart[]>(() => {
+  if (wide.value) return ['chips', 'sep', 'group']
+  const lead: QuickPart[] = groupBy.value ? [] : ['sort']
+  return [...lead, 'group', 'sep', 'chips']
+})
+const quickRowEl = ref<HTMLElement | null>(null)
+const quickFade = useScrollFades(quickRowEl)
+useWheelSideways(quickRowEl)
 
 /** Applying a saved filter is ONE navigation (filter + saved id
  *  together) — the quick chips emit both synchronously, so a
@@ -1133,12 +1149,14 @@ onBeforeUnmount(() => loadSeq++)
          title, the count line (the count through `count`, its facts
          through `meta`: L34) and the spacing under it; the toolbar is
          the `actions` slot (the primary controls first, the one
-         TorToolbarMore at compact: L33). Below 1024 the primitive wraps
-         the actions under the title, right-aligned. -->
+         TorToolbarMore at compact: L33). Below 1024 the title and the
+         actions share one row, the count under both (`one-row`,
+         simplify-phone-lists R1). -->
     <TorPageHeader
       title="Test runs"
       :count="headerCount"
       :meta="meta"
+      one-row
     >
       <template #actions>
         <!-- Toolbar clusters (DESIGN.md control tokens): one height/radius/
@@ -1321,31 +1339,63 @@ onBeforeUnmount(() => loadSeq++)
         />
       </template>
       <template #quick>
-        <!-- quick favorite chips OUTSIDE the input (design §4.1): they
-             replace the SavedFiltersMenu slot: one click from the table -->
-        <TorFilterQuickChips
-          context="testruns"
-          :filter="filter"
-          :saved="savedId"
-          @update:filter="(v) => onQuickPatch({ filter: v })"
-          @update:saved="(v) => onQuickPatch({ saved: v })"
-        />
-        <!-- THE GROUPING (improve-dashboards design 1; the web-ui-shell
-             delta): the level chips in the quick slot — the same
-             TorGroupLevels the board's filter bar carries — behind a
-             hairline after the chips -->
-        <span
-          class="quick-sep"
-          aria-hidden="true"
-        />
-        <TorGroupLevels
-          :model-value="groupBy"
-          context="testruns"
-          :project="project"
-          testid="group-by"
-          :compact="compact"
-          @update:model-value="setGroupBy"
-        />
+        <!-- THE QUICK ROW'S PARTS, one set, ordered by the tier (the order
+             is the DOM's, so Tab follows what the eye reads):
+             from 1024 up the quick favorite chips, the hairline, the
+             grouping; below it Sort, the grouping, the hairline, the chips
+             (simplify-phone-lists R2). From 1024 up the wrapper is no box
+             (display: contents) and the parts are the bar's own items;
+             below it the wrapper is the one scrolling line. The parts are
+             keyed, so a change of tier moves them and remounts none -->
+        <div
+          ref="quickRowEl"
+          class="quick-row"
+          :data-scroll="quickFade"
+          data-testid="list-quick-row"
+        >
+          <template
+            v-for="part in quickParts"
+            :key="part"
+          >
+            <!-- Sort stands wherever the list can be ordered: with rows,
+                 while it loads, empty and refused; a grouped list is
+                 ordered by its levels, so it leaves then (R3) -->
+            <RunSortMenu
+              v-if="part === 'sort'"
+              :order="order"
+              @update:order="setOrder"
+            />
+            <!-- quick favorite chips OUTSIDE the input (design §4.1): they
+                 replace the SavedFiltersMenu slot: one click from the
+                 table -->
+            <TorFilterQuickChips
+              v-else-if="part === 'chips'"
+              context="testruns"
+              :filter="filter"
+              :saved="savedId"
+              @update:filter="(v) => onQuickPatch({ filter: v })"
+              @update:saved="(v) => onQuickPatch({ saved: v })"
+            />
+            <!-- the hairline between the chips and the grouping -->
+            <span
+              v-else-if="part === 'sep'"
+              class="quick-sep"
+              aria-hidden="true"
+            />
+            <!-- THE GROUPING (improve-dashboards design 1; the web-ui-shell
+                 delta): the level chips in the quick slot — the same
+                 TorGroupLevels the board's filter bar carries -->
+            <TorGroupLevels
+              v-else
+              :model-value="groupBy"
+              context="testruns"
+              :project="project"
+              testid="group-by"
+              :compact="compact"
+              @update:model-value="setGroupBy"
+            />
+          </template>
+        </div>
       </template>
     </TorFilterBar>
 
@@ -1554,11 +1604,72 @@ onBeforeUnmount(() => loadSeq++)
 /* THE QUICK ROW always renders (improve-dashboards design 1): the
    grouping's level chips are its tenant beside the quick favorite chips.
    An empty chips root (no chip for this project and viewer) takes no
-   room, and the hairline that would dangle before the grouping hides
+   room, and the hairline that would dangle beside the grouping hides
    with it — the row itself never does. (The old rule hid the whole row
    on an empty root; the grouping moved in.) */
-.testruns > .tor-filter-bar > :deep(.tor-filter-bar-quick:has(> .tqc:empty)) > .quick-sep {
+.testruns > .tor-filter-bar > :deep(.tor-filter-bar-quick > .quick-row:has(> .tqc:empty)) > .quick-sep {
   display: none;
+}
+/* from 1024 up the wrapper is no box: its parts are the bar's own items */
+.quick-row {
+  display: contents;
+}
+/* BELOW 1024 ONE LINE (simplify-phone-lists R2): Sort, Group by and the
+   quick filters scroll sideways together, the registry's strip grammar
+   (the hidden scrollbar, the contained overscroll, the fades keyed on the
+   live position). The padding, given back by the margin, is the room the
+   focus rings draw in: a scroller clips what leaves its box */
+@media (max-width: 1023px) {
+  .quick-row {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--tor-space-2);
+    min-width: 0;
+    margin: calc(var(--tor-space-1) * -1);
+    padding: var(--tor-space-1);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    scroll-padding-inline: var(--tor-space-6);
+  }
+  .quick-row > * {
+    flex: none;
+  }
+  .quick-row > .tqc {
+    flex-wrap: nowrap;
+  }
+  .quick-row > .tqc:empty {
+    display: none;
+  }
+  .quick-row[data-scroll='start'] {
+    mask-image: linear-gradient(to left, transparent, black var(--tor-space-6));
+  }
+  .quick-row[data-scroll='end'] {
+    mask-image: linear-gradient(to right, transparent, black var(--tor-space-6));
+  }
+  .quick-row[data-scroll='middle'] {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black var(--tor-space-6),
+      black calc(100% - var(--tor-space-6)),
+      transparent
+    );
+  }
+}
+/* the saved chips keep their 28px look; on a touch screen each takes a
+   44px band, inside the row the grouping already holds at 44 */
+@media (pointer: coarse) and (max-width: 1023px) {
+  .quick-row :deep(.tqc-chip) {
+    position: relative;
+  }
+  .quick-row :deep(.tqc-chip)::before {
+    content: '';
+    position: absolute;
+    inset: calc(50% - 22px) 0;
+  }
 }
 
 /* ── THE CARD VIEW (overhaul-grouping task 3): the run summary tiles —

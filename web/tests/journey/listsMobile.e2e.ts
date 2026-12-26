@@ -82,9 +82,11 @@ test('the list surfaces at 390: scroll-fade tables, pinned identity, ⋯ toolbar
   await page.waitForTimeout(600) // the live SSE settles
   await assertScrollGate(page, 'testruns')
   await expect(page.locator('.testruns table'), 'testruns: no table below 1024').toHaveCount(0)
-  await expect(page.locator('.testruns [data-scroll]'), 'testruns: no scroll-fade scroller').toHaveCount(0)
+  // the quick row scrolls its own controls on one line (openspec
+  // simplify-phone-lists, R2); the LIST under it has no scroller
+  await expect(page.locator('.testruns [data-scroll]:not([data-testid="list-quick-row"])'), 'testruns: no scroll-fade scroller').toHaveCount(0)
   await expect(page.locator('.testruns .pin'), 'testruns: no pinned identity column').toHaveCount(0)
-  await expect(page.locator('.testruns [data-fade]'), 'testruns: no edge fade').toHaveCount(0)
+  await expect(page.locator('.testruns [data-fade]'), 'testruns: no edge fade on the list').toHaveCount(0)
   await expect(page.locator('ul[data-testid="testrun-rows"] > li.tor-list-row[data-testrun]').first(), 'testruns: the two-line rows').toHaveClass(/is-two-line/)
 
   // the compact toolbar (§2.4 + §2.5): Auto + refresh inline, the

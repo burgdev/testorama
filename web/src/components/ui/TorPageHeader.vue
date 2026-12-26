@@ -10,6 +10,16 @@
  * (wrapping under the title below 1024), the description on one line
  * UNDER the title row.
  *
+ * ONE ROW (simplify-phone-lists, R1): `oneRow` changes the form below
+ * 1024 alone. The title and the actions share one wrapping row, the
+ * actions at its right, and the count line stands under both across the
+ * full width; actions that do not fit wrap under the title, still right
+ * aligned. The count line takes no part in the fit (it has a line of its
+ * own), so a count that changes while a list loads moves neither. One
+ * DOM, so the form is CSS alone, as TorPaneHeader's compact form is: the
+ * text block steps out of the layout (display: contents). From 1024 up
+ * the prop changes nothing. Its one wearer is the Test runs list.
+ *
  * THE ORDER (the opus UI review's F4): the description row is the
  * title row's SIBLING inside the header, never a line of the text
  * block. The row is align-items: flex-end, so whatever ends the text
@@ -58,8 +68,10 @@ const props = withDefaults(
     meta?: MetaLineItem[]
     /** h1 by default (Lists, the Board, Settings); 2 changes the element only */
     level?: 1 | 2
+    /** below 1024 the title and the actions share one row, the count under both */
+    oneRow?: boolean
   }>(),
-  { count: undefined, meta: undefined, level: 1 },
+  { count: undefined, meta: undefined, level: 1, oneRow: false },
 )
 
 const descOpen = ref(false)
@@ -111,7 +123,10 @@ const descCut = useTruncated(descEl)
 </script>
 
 <template>
-  <header class="tor-page-header">
+  <header
+    class="tor-page-header"
+    :class="{ 'is-one-row': oneRow }"
+  >
     <div
       v-if="$slots.nav"
       class="tor-page-header-nav"
@@ -322,6 +337,36 @@ const descCut = useTruncated(descEl)
   }
   .tor-page-header-actions {
     flex-wrap: wrap;
+  }
+  /* ONE ROW (simplify-phone-lists, R1): the title and the actions on one
+   * wrapping row, the count under both. The title's basis is its own text
+   * and it may shrink to the row (the ellipsis); actions that do not fit
+   * beside it take the next line, and wrap among themselves when they are
+   * wider than the row */
+  .is-one-row .tor-page-header-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--tor-space-2);
+    row-gap: var(--tor-space-1);
+  }
+  .is-one-row .tor-page-header-text {
+    display: contents;
+  }
+  .is-one-row .tor-page-header-title {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .is-one-row .tor-page-header-actions {
+    order: 1;
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-left: auto;
+  }
+  .is-one-row .tor-page-header-count {
+    order: 2;
+    flex: 0 0 100%;
+    margin: 0;
   }
 }
 </style>

@@ -3,25 +3,38 @@
  * RunListRow (add-ui-page-anatomy, lane A1; design 2's tier switch,
  * the List tables' only): ONE test run as the List's NARROW row, the
  * two-line `TorListRow` form below 1024, on the recipe
- * `[['status', 'id', 'meta'], ['title', 'counts']]` with `separated`
- * (the hairline between rows). TWO LINES (the opus UI review's P1-1):
+ * `[['status', 'id', 'meta'], ['title', 'counts', 'actions']]` with
+ * `separated` (the hairline between rows). TWO LINES (the opus UI
+ * review's P1-1), THREE AT MOST (simplify-phone-lists R4):
  *
  *   line 1  the verdict, the run's REF (the identity: the id slot) and
  *           the started time with the duration at the trailing edge;
  *   line 2  the human title at the leading edge (the name: the title
- *           slot, the part that shrinks), the triage chips, the totals
- *           and the rate at its trailing edge.
+ *           slot, the part that shrinks), the triage chips beside it,
+ *           then the totals and the rate. What does not fit wraps, at
+ *           the trailing edge: the totals and the rate go together.
+ *
+ * THE COUNTS ARE NO BLOCK. The chips and the bar-and-rate pair are each
+ * an item of line 2 (the counts part and its group are display:
+ * contents), so the chips stand beside the title while only the totals
+ * take the next line. As one block they took two lines under the title,
+ * and the row four.
  *
  * THE TITLE KEEPS A MINIMUM (the second fix round's P1-1): the human
  * title never shrinks below eight of its own size
  * (`--rl-title-min`, the xs token times eight: about a dozen letters,
  * built from tokens, never a raw number). The wrap decision is made
- * against that minimum, never against the title's full text: when the
- * counts group cannot fit beside it, the WHOLE group moves to its own
- * right-aligned line under the title (a third line is fine; a missing
- * title is not). A row without a distinct title has no title part at
- * all (its recipe leaves the slot out), so an empty part never claims
- * the minimum and pushes the chips under nothing.
+ * against that minimum, never against the title's full text: what cannot
+ * fit beside it moves to its own right-aligned line under the title (a
+ * third line is fine; a missing title is not). A row without a distinct
+ * title has no title part at all (its recipe leaves the slot out), so an
+ * empty part never claims the minimum and pushes the chips under
+ * nothing. A run without chips keeps no place for them.
+ *
+ * A HOST'S OWN CONTROL (the `actions` slot: Unassigned runs' milestone
+ * picker, simplify-phone-lists R5) stands last on line 2 and wraps like
+ * the rest. A press on it is the control's, never the row's, and it is
+ * no part of the row's name (the primitive's rule).
  *
  * The subtitle ellipsizes first; the rate rides the counter bar's own
  * pair (bar, then rate) and is never orphaned on a line of its own; a
@@ -31,10 +44,8 @@
  * rows; each host opens the run (click, Enter or Space on the focused
  * row through the host's keydown, P1-6).
  *
- * NO SIDEWAYS SCROLL (R-U6): the second line's group is capped at the
- * row's own inner width (the host's `<ul>` is an inline-size container,
- * so 100cqw is the row's width) and wraps; the counter bar may shrink
- * and walks its own name-fit ladder.
+ * NO SIDEWAYS SCROLL (R-U6): the second line wraps, and no part of it
+ * is wider than the line.
  *
  * ONE TITLE X (the opus UI review's P1-2): the status part is a FIXED
  * inline size, the palette's widest verdict word ("no results"), so
@@ -69,15 +80,23 @@ const props = defineProps<{
 
 const emit = defineEmits<{ open: [id: string] }>()
 
+/** a press inside the host's own control is that control's, not the row's
+ *  (no propagation is stopped: an open popover's outside close still
+ *  hears it) */
+function onPress(e: MouseEvent) {
+  if ((e.target as Element | null)?.closest('.tor-list-row-actions')) return
+  emit('open', props.run.id)
+}
+
 const { projectParams } = useSpaceNav()
 
 /** the chapter's recipe for a List table's narrow form, in visual order:
  *  the id is the ref (the identity), the title the human title (the name) */
-const LINES = [['status', 'id', 'meta'], ['title', 'counts']] as const
+const LINES = [['status', 'id', 'meta'], ['title', 'counts', 'actions']] as const
 /** the same row without a distinct title: the slot is left out of the
  *  recipe (a provided slot the recipe leaves out would follow on line
  *  1, the primitive's rule), so line 2 is the counts group alone */
-const LINES_UNTITLED = [['status', 'id', 'meta'], ['counts']] as const
+const LINES_UNTITLED = [['status', 'id', 'meta'], ['counts', 'actions']] as const
 
 const runRef = computed(() => props.run.externalRef || props.run.title || shortId('run', props.run.id))
 const hasDistinctTitle = computed(
@@ -121,7 +140,7 @@ const to = computed(() => ({
     class="run-list-row"
     :data-testrun="run.id"
     tabindex="0"
-    @click="emit('open', run.id)"
+    @click="onPress"
   >
     <template #status>
       <!-- the fixed-size status: the widest verdict word under the row's
@@ -180,6 +199,12 @@ const to = computed(() => ({
         </span>
       </span>
     </template>
+    <template
+      v-if="$slots.actions"
+      #actions
+    >
+      <slot name="actions" />
+    </template>
   </TorListRow>
 </template>
 
@@ -193,13 +218,25 @@ const to = computed(() => ({
 .run-list-row :deep(.tor-list-row-title) {
   flex: 1 0 var(--rl-title-min);
 }
-/* the title's line wraps WHOLE: the counts part, which cannot fit
- * beside the minimum, drops to its own line under the title, pushed to
- * the trailing edge by the primitive's margin (a third line is fine; a
- * missing title is not). INTERIM, for P (the primitive's owner): the
- * wrap is the host's line form and belongs on the recipe */
-.run-list-row :deep(.tor-list-row-line:has(> .tor-list-row-title)) {
+/* line 2 wraps (a third line is fine; a missing title is not), and what
+ * wraps keeps the trailing edge; the title grows to fill its own line.
+ * INTERIM, for P (the primitive's owner): the wrap is the host's line
+ * form and belongs on the recipe */
+.run-list-row :deep(.tor-list-row-line + .tor-list-row-line) {
   flex-wrap: wrap;
+  justify-content: flex-end;
+}
+/* THE COUNTS ARE NO BLOCK: the part and its group step out of the layout,
+ * so the chips and the pair are line 2's own items (the part keeps its id
+ * and its place in the row's name) */
+.run-list-row :deep(.tor-list-row-counts),
+.rl-counts {
+  display: contents;
+  font-size: var(--tor-text-sm);
+}
+/* the host's control ends the line by the line's own justification */
+.run-list-row :deep(.tor-list-row-actions) {
+  margin-left: 0;
 }
 /* ONE TITLE X: the status part's two labels share one grid cell, the
  * invisible widest word sizing the cell, the row's own word over it */
@@ -251,27 +288,16 @@ const to = computed(() => ({
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
-/* LINE 2's group: the chips, the totals and the rate at the trailing
- * edge, CAPPED at the row's inner width (the host's <ul> is the
- * inline-size container; the primitive's row padding is 8 left, 12
- * right) so the group wraps instead of widening the row; the counter
- * bar may shrink and walks its own ladder (TorStatusCounts). On its
- * own line (the title's minimum could not share it) the group keeps
- * the trailing edge: the cap is the whole inner width there */
-.rl-counts {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: var(--tor-space-1-5);
-  max-width: calc(100cqw - var(--tor-space-2) - var(--tor-space-3));
-  min-width: 0;
-  font-size: var(--tor-text-sm);
-}
+/* LINE 2's chips and pair: each may wrap to the next line alone; the
+ * counter bar may shrink and walks its own ladder (TorStatusCounts) */
 .rl-triage,
 .rl-counts > .counters {
   flex: 0 1 auto;
   min-width: 0;
+}
+/* a run without chips keeps no place for them (no gap either) */
+.rl-triage:empty {
+  display: none;
 }
 /* the bar and its rate move as one: a wrap never leaves the rate alone */
 .rl-pair {
@@ -279,6 +305,7 @@ const to = computed(() => ({
   align-items: center;
   gap: var(--tor-space-1-5);
   flex: none;
+  max-width: 100%;
 }
 .rl-rate {
   flex: none;
@@ -286,5 +313,25 @@ const to = computed(() => ({
 }
 .rl-rate.ok {
   color: var(--color-status-passed-text);
+}
+/* FIVE TOTALS AND THE RATE ON ONE LINE (simplify-phone-lists R4): at
+ * their usual size five totals in the thousands with the rate are wider
+ * than a phone's row (measured: 346px; a line has 314 at 360, 298 inside
+ * two groups), and the bar then wraps into a fourth line. On a row
+ * narrower than 420px (the host's list is the inline-size container) the
+ * capsules give up their side padding and the gaps close to the 4px
+ * step; a larger figure still takes the counts' own ladder
+ * (TorStatusCounts) */
+@container (width < 420px) {
+  .rl-bar :deep(.tor-status-counts) {
+    column-gap: var(--tor-space-1);
+  }
+  .rl-bar :deep(.pill) {
+    gap: 2px;
+    padding-inline: var(--tor-space-1);
+  }
+  .rl-pair {
+    gap: var(--tor-space-1);
+  }
 }
 </style>

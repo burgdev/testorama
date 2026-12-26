@@ -5,7 +5,7 @@
  * actions cluster (a toggle, a primary action, TorToolbarMore) on the
  * count line, the one-line description under the title row and its "?"
  * when the line cuts, level 2, and the count's edge forms (0 stays, 1
- * is singular). Pure fixtures.
+ * is singular), and the one-row form below 1024. Pure fixtures.
  */
 import { ref } from 'vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
@@ -42,7 +42,7 @@ const SHORT = 'Every test run of this project, newest first.'
   >
     <h2>TorPageHeader</h2>
     <p class="sec-note">
-      The page header of the List, the Board and the Settings family: one h1 at the page-title rule, the count line under it, the actions on the count line at the right (wrapping under the title below 1024), the description on one line under the title row.
+      The page header of the List, the Board and the Settings family: one h1 at the page-title rule, the count line under it, the actions on the count line at the right (wrapping under the title below 1024; `one-row` keeps them beside the title there, the count under both), the description on one line under the title row.
     </p>
 
     <h3>The List master: title, count with a breakdown, a toggle and the more menu</h3>
@@ -104,6 +104,56 @@ const SHORT = 'Every test run of this project, newest first.'
       >
         <template #description>
           {{ SHORT }}
+        </template>
+      </TorPageHeader>
+    </div>
+
+    <h3>One row below 1024 (`one-row`): actions too wide for the title's line wrap under it, still at the right</h3>
+    <div class="pane pane-wide">
+      <TorPageHeader
+        data-testid="sg-onerow-wide"
+        title="Test runs"
+        :count="{ n: 7, noun: 'test run' }"
+        one-row
+      >
+        <template #actions>
+          <button
+            type="button"
+            class="tor-btn ghost small"
+          >
+            Show hidden test runs
+          </button>
+          <button
+            type="button"
+            class="tor-btn ghost small"
+          >
+            Export the history
+          </button>
+          <button
+            type="button"
+            class="tor-btn primary small"
+          >
+            Upload results
+          </button>
+        </template>
+      </TorPageHeader>
+    </div>
+
+    <h3>One row with a title longer than the page: it ends in an ellipsis, the actions under it</h3>
+    <div class="pane pane-wide">
+      <TorPageHeader
+        data-testid="sg-onerow-long"
+        title="Nightly regression of the reporting service across every supported browser and device"
+        :count="{ n: 4000, noun: 'test run' }"
+        one-row
+      >
+        <template #actions>
+          <button
+            type="button"
+            class="tor-btn primary small"
+          >
+            Upload results
+          </button>
         </template>
       </TorPageHeader>
     </div>

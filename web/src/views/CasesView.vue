@@ -51,6 +51,7 @@ import { flakyShare, healthRank } from '@/lib/caseHealth'
 import { useViewport } from '@/lib/viewport'
 import { useVirtualList, isTailAppend } from '@/lib/virtualList'
 import { useScrollFades } from '@/composables/useScrollFades'
+import { useWheelSideways } from '@/composables/useWheelSideways'
 import { useSplitWidth } from '@/composables/useSplitWidth'
 import { PreactIsland } from '@/lib/preactIsland'
 import { TreeItemIcon } from '@allurereport/web-components/core'
@@ -880,6 +881,16 @@ function onGroupLevels(v: string) {
  * — MEASURED, as the registry's host does: at 390 and 360 the phone
  * reads "Group by: None [+]", never the word */
 const casesCompact = ref(false)
+/** the one grouping control's props: it stands in one of two places by
+ *  the tier (leading the quick row below 1024, trailing it from 1024 up) */
+const grouping = computed(() => ({
+  modelValue: tree.value ? 'package' : '',
+  groups: CASE_GROUPS,
+  maxLevels: 1,
+  compact: casesCompact.value,
+  quickChips: false,
+  testid: 'cases-grouping',
+}))
 let casesRo: ResizeObserver | undefined
 onMounted(() => {
   const node = splitEl.value
@@ -971,6 +982,7 @@ const overviewOpen = ref(false)
 const listFade = useScrollFades(listScrollEl)
 const quickRowEl = ref<HTMLElement | null>(null)
 const quickFade = useScrollFades(quickRowEl)
+useWheelSideways(quickRowEl)
 /* THE STATUS ROW IS THE GROUP (fix-report-overview §5.3): the
  * scroller is the group element — the fade composable reads the
  * group's exposed el */
@@ -1077,12 +1089,19 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
           </template>
           <template #quick>
             <!-- the quick chips and the pills share one scroller with the
-                 touch-scroll law; Clear pins at the right end -->
+                 touch-scroll law; Clear pins at the right end. Below 1024
+                 the grouping leads inside it (simplify-phone-lists R2) -->
             <div
               ref="quickRowEl"
               class="quick-scroll"
               :data-scroll="quickFade"
+              data-testid="list-quick-row"
             >
+              <TorGroupLevels
+                v-if="!wide"
+                v-bind="grouping"
+                @update:model-value="onGroupLevels"
+              />
               <TorFilterQuickChips
                 context="cases"
                 :filter="filter"
@@ -1125,14 +1144,11 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                  dimension (Test case: Package, the ceiling one level),
                  the grammar mapped onto ?view=tree — zero levels the flat
                  list, one level the package tree. The hand popover
-                 retires -->
+                 retires. From 1024 up it trails the row, here; below it
+                 leads the scroller above -->
             <TorGroupLevels
-              :model-value="tree ? 'package' : ''"
-              :groups="CASE_GROUPS"
-              :max-levels="1"
-              :compact="casesCompact"
-              :quick-chips="false"
-              testid="cases-grouping"
+              v-if="wide"
+              v-bind="grouping"
               @update:model-value="onGroupLevels"
             />
           </template>
@@ -1821,13 +1837,15 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
 /* THE FADE LAW (fix-report-overview, the owner: "Transisiton is only
  * needed when I can scroll it (only on mobile or with touch)"):
  * fine-pointer desktop WRAPS — every chip reachable, no
- * hidden-scrollbar trap, no decorative transparency; the touch
- * strip + fades live under (pointer: coarse) or the ≤640 tier, and
+ * hidden-scrollbar trap, no decorative transparency; the
+ * strip + fades live under (pointer: coarse) or below 1024, where the
+ * grouping shares the line (simplify-phone-lists R2), and
  * fade the edge that HOLDS MORE ('start' fades the RIGHT edge — the
  * old pair pointed the wrong way and dissolved the first chip). */
-/* the chips area fills the row (flex 1), so Clear and the Group by
- * control trail it at the right end; on a fine pointer it WRAPS, on a
- * coarse pointer or at 640 it scrolls sideways (THE FADE LAW below).
+/* the chips area fills the row (flex 1), so Clear (and from 1024 up the
+ * Group by control) trails it at the right end; on a fine pointer at 1024
+ * and up it WRAPS, on a coarse pointer or below 1024 it scrolls sideways
+ * (THE FADE LAW below).
  * The gap is the bar's own (the filter gap): at the default split width
  * the three pills keep their line beside the Group by control */
 .quick-scroll {
@@ -1863,13 +1881,12 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
 .quick-scroll > .tqc:empty {
   display: none;
 }
-@media (pointer: coarse), (max-width: 640px) {
+@media (pointer: coarse), (max-width: 1023px) {
   .quick-scroll {
     flex-wrap: nowrap;
     gap: 6px;
     overflow-x: auto;
     scrollbar-width: none;
-    scroll-snap-type: x proximity;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior-x: contain;
     scroll-padding-left: 4px;
@@ -1879,12 +1896,12 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
      * reach as padding (cancelled by the negative margin: no layout) */
     padding-block: 9px;
     margin-block: -9px;
+    /* and the focus ring's room at the ends */
+    padding-inline: var(--tor-space-1);
+    margin-inline: calc(var(--tor-space-1) * -1);
   }
   .quick-scroll::-webkit-scrollbar {
     display: none;
-  }
-  .quick-scroll > * {
-    scroll-snap-align: start;
   }
   .quick-scroll[data-scroll='start'] {
     mask-image: linear-gradient(to left, transparent 0, #fff 24px);
@@ -1898,6 +1915,43 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
       linear-gradient(to left, transparent 0, #fff 24px);
     mask-composite: intersect;
     -webkit-mask-composite: source-in;
+  }
+}
+/* THE SNAP IS A WIDE TOUCH SCREEN'S ALONE, as it was there. Below 1024
+ * the strip does not snap (simplify-phone-lists R2): the saved chips
+ * arrive after the first paint, the browser re-snaps to the part it had
+ * snapped, and the strip opened scrolled past its leading Group by */
+@media (pointer: coarse) and (min-width: 1024px) {
+  .quick-scroll {
+    scroll-snap-type: x proximity;
+  }
+  .quick-scroll > * {
+    scroll-snap-align: start;
+  }
+}
+/* BELOW 1024 the bar's quick row is ONE line: the scroller, then Clear
+ * pinned at its right end */
+@media (max-width: 1023px) {
+  .controls :deep(.tor-filter-bar-quick) {
+    flex-wrap: nowrap;
+  }
+  .quick-scroll > * {
+    flex: none;
+  }
+  .quick-scroll > .tqc {
+    flex-wrap: nowrap;
+  }
+}
+/* the saved chips keep their 28px look; on a touch screen below 1024 each
+ * takes a 44px band, inside the strip's own padding */
+@media (pointer: coarse) and (max-width: 1023px) {
+  .quick-scroll :deep(.tqc-chip) {
+    position: relative;
+  }
+  .quick-scroll :deep(.tqc-chip)::before {
+    content: '';
+    position: absolute;
+    inset: calc(50% - 22px) 0;
   }
 }
 .quick-sep {

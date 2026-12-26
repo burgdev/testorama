@@ -5,8 +5,15 @@
  * first-class, never forced (the Opus law). RSQL `milestone=isnull=true`
  * over the runs list; per-run manual assignment through the same
  * MilestoneCombobox the run detail carries.
+ *
+ * Below 1024 each run is the Test runs list's own row (RunListRow) with
+ * the combobox as the row's control (simplify-phone-lists R5): a table
+ * of five columns scrolled sideways on a phone and put the control off
+ * the screen. A press or a key on the control is the control's; anywhere
+ * else on the row opens the run. From 1024 up the table stays.
  */
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import type { TestRunItem } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
 import { relTime } from '@/lib/format'
@@ -15,6 +22,10 @@ import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import TorStatusChip from '@/components/ui/TorStatusChip.vue'
 import MilestoneCombobox from './MilestoneCombobox.vue'
+import RunListRow from '@/components/runs/RunListRow.vue'
+import { windowMedianMs } from '@/lib/runStability'
+import { useSpaceNav } from '@/lib/spaceNav'
+import { useViewport } from '@/lib/viewport'
 import { fetchUnassignedRuns } from './api'
 import { useErrorCopy } from '@/composables/useErrorCopy'
 
@@ -22,6 +33,10 @@ const props = defineProps<{ project: string }>()
 const emit = defineEmits<{ (e: 'assigned', run: TestRunItem): void }>()
 
 const toast = useToastStore()
+const router = useRouter()
+const { projectParams } = useSpaceNav()
+/** the tier (L8): the table from 1024 up, run rows below */
+const { wide } = useViewport()
 
 const runs = ref<TestRunItem[]>([])
 const total = ref(0)
@@ -47,6 +62,21 @@ async function load(append = false) {
 }
 
 onMounted(() => void load())
+
+/** the duration window the rows' slow chip reads */
+const median = computed(() => windowMedianMs(runs.value))
+
+function open(id: string) {
+  void router.push({ name: 'testrun-report', params: { ...projectParams(props.project), testrunId: id } })
+}
+
+/** Enter or Space on the focused ROW opens the run; a key on anything
+ *  inside it (the ref's link, the control, its picker) is not the row's */
+function onRowKeydown(e: KeyboardEvent, id: string) {
+  if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
+  e.preventDefault()
+  open(id)
+}
 
 async function onAssigned(run: TestRunItem, milestoneId: string) {
   if (!milestoneId) {
@@ -89,6 +119,35 @@ async function onAssigned(run: TestRunItem, milestoneId: string) {
       hint="Every run resolves to a milestone."
       data-testid="unassigned-empty"
     />
+    <!-- BELOW 1024: the Test runs rows, the control last on the second
+         line. milestone=null as in the table below -->
+    <ul
+      v-else-if="!wide"
+      class="rows"
+      data-testid="unassigned-rows"
+    >
+      <RunListRow
+        v-for="r in runs"
+        :key="r.id"
+        :run="r"
+        :project="project"
+        :window="median ?? undefined"
+        :data-testid="`unassigned-${r.id}`"
+        @open="open"
+        @keydown="onRowKeydown($event, r.id)"
+      >
+        <template #actions>
+          <span class="assign">
+            <MilestoneCombobox
+              :project="project"
+              :testrun-id="r.id"
+              :milestone="null"
+              @assigned="(id: string) => onAssigned(r, id)"
+            />
+          </span>
+        </template>
+      </RunListRow>
+    </ul>
     <table
       v-else
       class="tbl"
@@ -209,5 +268,31 @@ td {
 }
 .more {
   align-self: flex-start;
+}
+/* the rows' card: the Test runs list's own, and its container (the row
+ * sizes its totals by the list's width) */
+.rows {
+  container-type: inline-size;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-pane);
+  background: var(--color-bg-primary);
+  box-shadow: var(--tor-shadow-sm);
+}
+.assign {
+  display: inline-flex;
+  align-items: center;
+}
+/* THE CONTROL'S OWN ROOM on a touch screen: its 44px band (.tor-hit)
+ * lies inside its row, so a tap near its edge never reaches a neighbour */
+@media (pointer: coarse) {
+  .assign {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: flex-end;
+  }
 }
 </style>
