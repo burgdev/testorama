@@ -22,7 +22,7 @@ are under `~/.tmp-ci/resulta11y-logs/`.
 | C1 | a last-runs cell's name starts with its shown words, parted as the name has them | M1: the name is the title again; M1b: the space before "this run" removed |
 | C2 | the count toggle's name starts with "×N" | M2: the sentence alone |
 | C3 | status marks are images named by status | M3: the role removed |
-| C4 | Confirm outside the row's button, focus order, no toggle | M4: Confirm back inside the button |
+| C4 | Confirm outside the row's button, focus order, no toggle | M4: a control back inside the row's button (`mutants.sh`); the review moved Confirm itself back inside, red too |
 | C5 | the back verb's name holds its word | M5: the name is the title again |
 | C6 | the error head has no focusable descendant (a guard: green on the base) | M6: a button inside the caret |
 | C7 | the journey: axe zero serious on the real view | any of M1 to M4 on the built app |

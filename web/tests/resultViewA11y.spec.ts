@@ -9,7 +9,9 @@
  * they read roles and the DOM, never layout. Label in Name needs a layout
  * engine, so its cells assert the name itself and the journey asks axe.
  */
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 
@@ -201,5 +203,15 @@ describe('the error item\'s head stays one control (C6, a guard)', () => {
     expect(head.element.tagName).toBe('BUTTON')
     expect(head.element.querySelectorAll('button, a[href], input, [tabindex]')).toHaveLength(0)
     expect(await findings(w.element, 'nested-interactive', 'aria-hidden-focus')).toEqual([])
+  })
+})
+
+describe('pointing at Confirm is pointing at its row (C4, the hover)', () => {
+  it('the row keeps its hover fill and its words their step while the pointer is on the verb', () => {
+    const css = readFileSync(join(import.meta.dirname, '../src/components/report/ResultDefectsTab.vue'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+    const hover = '\\.rdt-sug:has\\(> \\.rdt-confirm:hover\\) > \\.rdt-row'
+    expect(css).toMatch(new RegExp(`^${hover}:not\\(\\.sel\\) \\{\\s*border-color: var\\(--color-border-subtle\\);\\s*background: var\\(--color-control-bg-hover\\);`, 'm'))
+    expect(css).toMatch(new RegExp(`^${hover} \\.rdt-line2,\\n${hover} \\.rdt-fact,\\n${hover} \\.tor-eid \\{\\s*color: var\\(--color-text-secondary\\);`, 'm'))
   })
 })

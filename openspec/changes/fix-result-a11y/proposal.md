@@ -45,8 +45,11 @@ across the view's tabs, so it is ADDED and none is modified.
 
 - `web/`: four source files. No API, server, CLI, database or docs change (no
   guide names these controls by their accessible names).
-- Not this change: the shell's and the sheet bar's landmarks, the composer's
-  hidden file input (queued), and the moderate `heading-order` findings.
+- Returned, not this change: the shell's and the sheet bar's landmarks and the
+  external page's nested `main` (moderate; UX33's cure names the last two), the
+  moderate `heading-order` findings, and the markdown editor's hidden file input
+  (critical, in UX33's table; queued as an XS micro). So the test case page still
+  reads that one critical finding.
 
 ## The small class's entry list (A20)
 

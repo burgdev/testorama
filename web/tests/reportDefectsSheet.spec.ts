@@ -416,6 +416,15 @@ describe('pin 9: the auto-pick is the wide pane\'s own (design 4)', () => {
     expect(tracked.replaces(), 'the auto-pick replaces nothing').toBe(0)
   })
 
+  it('below wide, a test open with no shown pick: the word "Tests" leads the back verb\'s name (fix-result-a11y C5)', async () => {
+    stubTiers(true, false)
+    const { w } = await mountReport(`${REPORT}#ra`, trackedHistory())
+    await settle()
+    const back = w.find('[data-testid="report-back-btn"]')
+    expect(back.text()).toBe('Tests')
+    expect(back.attributes('aria-label')).toBe('Tests: Back to the test list')
+  })
+
   it('COMPACT and NARROW: nothing is picked by default — an unbanded list, no sheet, no write', async () => {
     for (const [compact, narrow] of [[true, false], [false, true]] as const) {
       stubTiers(compact, narrow)

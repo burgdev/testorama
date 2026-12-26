@@ -4,7 +4,10 @@
 
 What draws a test SHALL read no serious and no critical axe finding: a test
 opened in the report, its external page and the test case page, on any tab, at
-1440 and 390, in both themes.
+1440 and 390, in both themes. One finding stands outside this requirement: the
+markdown editor's hidden file input has no accessible name (axe `label`,
+critical), on the test case page's comment composer and description editor; it
+is queued.
 
 A control whose accessible name is not its own text SHALL hold the words it
 shows in that name (WCAG 2.5.3, Label in Name):
@@ -68,4 +71,5 @@ These cures SHALL move no pixel.
   by axe on Results, History, Retries and Defects, and its external page and its
   test case page are read, at 1440 and 390, in both themes
 - **THEN** no serious and no critical finding stands in the test's detail, the
-  report's back verb or the test case page
+  report's back verb or the test case page, the markdown editor's hidden file
+  input excepted

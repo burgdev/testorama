@@ -652,7 +652,7 @@ async function onDismissAskDone() {
   flex-direction: column;
   gap: 1px;
   width: 100%;
-  padding: 6px 8px;
+  padding: var(--tor-space-1-5) var(--tor-space-2);
   border: 1px solid transparent;
   border-radius: var(--tor-radius-control);
   background: none;
@@ -743,15 +743,15 @@ async function onDismissAskDone() {
   white-space: nowrap;
 }
 
-/* the suggestion's Confirm, over the room its row keeps for it: 7px and 9px
- * are the row's padding plus its 1px border */
+/* the suggestion's Confirm, over the room its row keeps for it: the offsets
+ * are the row's padding (.rdt-row's two tokens) plus its 1px border */
 .rdt-sug {
   position: relative;
 }
 .rdt-confirm {
   position: absolute;
-  top: 7px;
-  right: 9px;
+  top: calc(var(--tor-space-1-5) + 1px);
+  right: calc(var(--tor-space-2) + 1px);
 }
 .rdt-confirm-room {
   visibility: hidden;
