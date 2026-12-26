@@ -297,7 +297,7 @@ func TestAnalyticsInjectionAndCSP(t *testing.T) {
 		cfg.Errors = config.Errors{DSN: "https://key@" + hostOf(t, stub) + "/2"}
 	})
 	doc, csp := getShell(t, e)
-	if !strings.Contains(doc, `<script defer src="`+stub.url+`/script.js" data-website-id="web-inject" data-auto-pageview="false"></script>`) {
+	if !strings.Contains(doc, `<script defer src="`+stub.url+`/script.js" data-website-id="web-inject" data-auto-track="false"></script>`) {
 		t.Errorf("umami script tag not injected verbatim:\n%s", doc)
 	}
 	if !strings.Contains(doc, `<meta name="testorama-errors-dsn" content="https://key@`) {
