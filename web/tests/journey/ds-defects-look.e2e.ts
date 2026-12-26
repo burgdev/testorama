@@ -38,11 +38,26 @@
  *      Status keeps the status strip in the page).
  *  P8  the tree at ?group_by=status,category: levels nest, no Unknown.
  *
+ *  SL (openspec simplify-defects-list, design "Acceptance" P1, P4, P8, P9,
+ *  P10, P12 and the evidence pair): the two-line rows of every kind, the
+ *  mixed selection's three-line bar, a refused filter's one account of
+ *  itself (in the address, typed, in a test run's Defects tab), Custom
+ *  patterns at zero and a defect without failures. Kinds, mutes and
+ *  dismissed rows are not in the seed: the cells stage them by answering
+ *  the reads. Every assertion is soft and every shot is taken before the
+ *  assertions beside it, so one build of the base and one of the tip give
+ *  the pair by the same cells:
+ *
+ *    DEFECTS_SHOTS=<dir> DEFECTS_SHOTS_SIDE=before|after DEFECTS_SHOTS_COMMIT=<sha>
+ *
  * The seed ships suggestions: the grouping `?group_by=category` renders
  * the group rows. A wrapped title at 390 and 360 is the wide case: the
  * gap is measured between lines, never between boxes.
  */
-import { expect, type Page } from '@playwright/test'
+import { createHash } from 'node:crypto'
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
+import AxeBuilder from '@axe-core/playwright'
+import { expect, type Browser, type Page, type Route } from '@playwright/test'
 import { test, appReady, assertPickerKeepsPageInside } from './helpers'
 
 const TIERS = [
@@ -756,3 +771,457 @@ test('the registry add picker at 390 on a touch screen: the page stays 390 wide 
   await assertPickerKeepsPageInside(page, 'registry-group-add', 'registry add @390')
   await context.close()
 })
+
+// ── SL (openspec simplify-defects-list): the list simplified ──────────
+
+const SHOTS = process.env.DEFECTS_SHOTS ?? ''
+const SIDE = process.env.DEFECTS_SHOTS_SIDE ?? ''
+const COMMIT = process.env.DEFECTS_SHOTS_COMMIT ?? ''
+const API = '/api/v1/projects/demo'
+/** a soft read of a fact the base does not have: never the config's 8 s */
+const SOON = { timeout: 2_000 }
+
+async function shot(page: Page, name: string): Promise<void> {
+  if (!SHOTS) return
+  mkdirSync(SHOTS, { recursive: true })
+  const file = `${SHOTS}/${name}.png`
+  await page.screenshot({ path: file, animations: 'disabled', caret: 'hide' })
+  const sha256 = createHash('sha256').update(readFileSync(file)).digest('hex')
+  appendFileSync(`${SHOTS}/manifest.jsonl`, `${JSON.stringify({ side: SIDE, commit: COMMIT, shot: `${name}.png`, sha256 })}\n`)
+  console.log(`shot ${SIDE}@${COMMIT} ${name}.png ${sha256}`)
+}
+
+type Theme = 'light' | 'dark'
+type Tier = (typeof TIERS)[number]
+const tier = (name: Tier['name']) => TIERS.find((t) => t.name === name)!
+
+async function at(browser: Browser, t: Tier, theme: Theme) {
+  // a build without the change waits out every soft read: the shots still land
+  test.setTimeout(90_000)
+  const context = await browser.newContext({
+    baseURL: process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891',
+    viewport: { width: t.width, height: t.height },
+    hasTouch: t.touch,
+    isMobile: t.touch,
+    reducedMotion: 'reduce',
+    colorScheme: theme,
+  })
+  const page = await context.newPage()
+  await page.addInitScript((v) => localStorage.setItem('testorama.theme', v), theme)
+  return { context, page }
+}
+
+/** the server's own numbers: the whole set the head and the chips read */
+async function wholeSet(page: Page) {
+  const total = async (path: string) => {
+    const res = await page.request.get(`${API}/${path}`)
+    const body = (await res.json()) as { data?: unknown[]; page?: { total?: number } }
+    return body.page?.total ?? body.data?.length ?? 0
+  }
+  const open = await total('defects?limit=1&state=open')
+  const closed = await total('defects?limit=1&state=closed')
+  const queue = await total('triage/queue?limit=1')
+  const dismissed = await total('triage/queue?limit=1&state=dismissed')
+  const mutes = await total('mutes?limit=1')
+  return { open, closed, queue, dismissed, mutes, all: open + closed + queue + dismissed + mutes }
+}
+
+interface Wire {
+  id: string
+  [k: string]: unknown
+}
+
+/** answer a list read with the server's own page, rewritten */
+async function rewrite(route: Route, edit: (rows: Wire[]) => Wire[]): Promise<void> {
+  const res = await route.fetch()
+  const body = (await res.json()) as { data?: Wire[] | null; page?: { total: number } }
+  const rows = body.data ?? []
+  const next = edit(rows)
+  if (body.page) body.page.total += next.length - rows.length
+  await route.fulfill({ response: res, json: { ...body, data: next } })
+}
+
+const readOf = (path: string, state: string | null) => (url: URL) =>
+  url.pathname === `${API}/${path}` && url.searchParams.get('state') === state && url.searchParams.get('limit') !== '1'
+
+/** every kind the registry knows, over the seed's own suggestions */
+async function stageKinds(page: Page): Promise<void> {
+  const res = await page.request.get(`${API}/defects?limit=1&state=open`)
+  const defectId = ((await res.json()) as { data: Wire[] }).data[0]!.id
+  const kinds: Record<string, unknown>[] = [
+    { kind: 'fingerprint', confidence: undefined, defectId: undefined, occurrences: 9999 },
+    { kind: 'fingerprint', confidence: 'medium', defectId, occurrences: 999 },
+    { kind: 'verify', defectId, occurrences: 9999 },
+    { kind: 'scope', defectId, occurrences: 9999 },
+    { kind: 'category', confidence: undefined, defectId: undefined, occurrences: 12 },
+  ]
+  await page.route(readOf('triage/queue', null), (route) =>
+    rewrite(route, (rows) => rows.map((r, i) => (kinds[i] ? { ...r, ...kinds[i] } : r))),
+  )
+}
+
+/** the suggestion rows' two lines, measured */
+function rowFacts(page: Page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('[data-testid="registry-list"] [role="treeitem"][data-suggestion]')].map((el) => {
+      const id = el.querySelector<HTMLElement>('.idc')!.getBoundingClientRect()
+      const facts = el.querySelector<HTMLElement>('.facts')!.getBoundingClientRect()
+      const title = el.querySelector<HTMLElement>('.dname')!.getBoundingClientRect()
+      return {
+        height: Math.round(el.getBoundingClientRect().height * 10) / 10,
+        factsOnIdLine: facts.top < id.bottom && facts.bottom > id.top,
+        titleUnder: title.top >= id.bottom - 0.5,
+        text: (el.textContent ?? '').replace(/\s+/g, ' ').trim(),
+        chip: el.querySelector('.kind')?.textContent ?? '',
+        tooltip: el.querySelector('.dopen')?.getAttribute('title') ?? '',
+      }
+    }),
+  )
+}
+
+for (const [width, theme] of [
+  ['1440', 'light'],
+  ['390', 'light'],
+  ['360', 'light'],
+  ['1440', 'dark'],
+  ['390', 'dark'],
+] as const) {
+  test(`SL P1/P2: at ${width} (${theme}) every suggestion row is two lines and says "suggestion" nowhere`, async ({ browser }) => {
+    const t = tier(width)
+    const { context, page } = await at(browser, t, theme)
+    await open(page)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await shot(page, `list-seeded-${width}-${theme}`)
+    await stageKinds(page)
+    await open(page)
+    if (width !== '360') await shot(page, `list-kinds-${width}-${theme}`)
+    const rows = await rowFacts(page)
+    expect.soft(rows.length, 'the staged suggestions render').toBeGreaterThanOrEqual(5)
+    for (const r of rows) {
+      expect.soft(r.factsOnIdLine, `${r.text}: the facts stand on the id's line`).toBe(true)
+      expect.soft(r.titleUnder, `${r.text}: the title stands under the id's line`).toBe(true)
+      if (width === '1440') expect.soft(r.height, `${r.text}: 52px, as a defect's row`).toBe(52)
+      expect.soft(r.text.replace(/AssertionError.*$/, '').toLowerCase(), `${r.text}: the word is gone`).not.toMatch(/(fingerprint|verify|scope|category) suggestion/)
+    }
+    const chips = rows.map((r) => r.chip).filter(Boolean).sort()
+    expect.soft(chips, 'the chips of the kinds that do not create on confirm; a plain and a category row wear none').toEqual(['merge candidate', 'scope', 'verify'])
+    expect.soft(rows.filter((r) => r.tooltip.includes('category suggestion')).length, 'the tooltip keeps the kind').toBe(1)
+    await context.close()
+  })
+}
+
+/** select every row: the quick row's box, or the Select mode's bar */
+async function selectAll(page: Page, t: Tier): Promise<void> {
+  if (t.width >= 1024 && !t.touch) {
+    await page.getByTestId('bulk-all').check()
+    return
+  }
+  await page.getByTestId('registry-select').click()
+  await page.getByTestId('bulk-bar').locator('label.bulk-all-label').click()
+}
+
+/** the bar's items by the line each stands on, and what a tap reaches */
+function barFacts(page: Page) {
+  return page.evaluate(() => {
+    const bar = document.querySelector<HTMLElement>('[data-testid="bulk-bar"]')!
+    const box = bar.getBoundingClientRect()
+    const items = [...bar.querySelectorAll<HTMLElement>('button, span, label')].filter(
+      (el) => el.getBoundingClientRect().width > 0 && !el.closest('label span'),
+    )
+    const lines: { mid: number; words: string[] }[] = []
+    for (const el of items) {
+      const r = el.getBoundingClientRect()
+      const mid = r.top + r.height / 2
+      const line = lines.find((l) => Math.abs(l.mid - mid) < 10)
+      const word = el.tagName === 'LABEL' ? 'All shown' : (el.textContent ?? '').trim()
+      if (line) line.words.push(word)
+      else lines.push({ mid, words: [word] })
+    }
+    const buttons = [...bar.querySelectorAll<HTMLElement>('button')].map((el) => {
+      const r = el.getBoundingClientRect()
+      const cx = r.left + r.width / 2
+      const cy = r.top + r.height / 2
+      const reach = (dx: number, dy: number) => {
+        let n = 0
+        while (n < 40 && el.contains(document.elementFromPoint(cx + dx * (n + 1), cy + dy * (n + 1)))) n++
+        return n
+      }
+      return {
+        word: (el.textContent ?? '').trim(),
+        name: el.getAttribute('aria-label') ?? (el.textContent ?? '').trim(),
+        w: reach(-1, 0) + reach(1, 0) + 1,
+        h: reach(0, -1) + reach(0, 1) + 1,
+        inside: r.left >= box.left - 0.5 && r.right <= box.right + 0.5,
+      }
+    })
+    return {
+      lines: lines.sort((a, b) => a.mid - b.mid).map((l) => l.words.join(' | ')),
+      buttons,
+      overflow: bar.scrollWidth - bar.clientWidth,
+      height: Math.round(box.height),
+    }
+  })
+}
+
+for (const [width, theme] of [
+  ['1440', 'light'],
+  ['390', 'light'],
+  ['360', 'light'],
+  ['1440', 'dark'],
+] as const) {
+  test(`SL P4: at ${width} (${theme}) a mixed selection is three lines, one group per kind`, async ({ browser }) => {
+    const t = tier(width)
+    const { context, page } = await at(browser, t, theme)
+    await open(page)
+    const set = await wholeSet(page)
+    await selectAll(page, t)
+    await expect(page.getByTestId('bulk-count')).toBeVisible()
+    await shot(page, `mixed-${width}-${theme}`)
+    const bar = await barFacts(page)
+    console.log(`measured mixed ${width}: ${JSON.stringify(bar)}`)
+    const suggestions = `${set.queue} suggestion${set.queue === 1 ? '' : 's'}`
+    const defects = `${set.open + set.closed} defect${set.open + set.closed === 1 ? '' : 's'}`
+    expect.soft(bar.lines, 'three lines: the total, then one group per kind').toEqual([
+      `${t.touch ? 'All shown | ' : ''}${set.queue + set.open + set.closed} selected${t.touch ? ' | Done' : ''} | Clear`,
+      `${suggestions} | Confirm | Dismiss`,
+      `${defects} | Keep only defects`,
+    ])
+    expect.soft(bar.buttons.map((b) => b.name), 'the verbs carry the number').toEqual(
+      expect.arrayContaining([`Confirm ${suggestions}`, `Dismiss ${suggestions}`, 'Keep only defects']),
+    )
+    expect.soft(bar.overflow, 'no overflow').toBeLessThanOrEqual(0)
+    for (const b of bar.buttons) {
+      expect.soft(b.inside, `${b.word}: inside the bar`).toBe(true)
+      if (t.touch) {
+        expect.soft(b.w, `${b.word}: a tap lands across 44px`).toBeGreaterThanOrEqual(44)
+        expect.soft(b.h, `${b.word}: a tap lands down 44px`).toBeGreaterThanOrEqual(44)
+      }
+    }
+    await axeQuiet(page, '[data-testid="bulk-bar"]', `mixed ${width} ${theme}`)
+    await context.close()
+  })
+}
+
+async function axeQuiet(page: Page, include: string, cell: string): Promise<void> {
+  const results = await new AxeBuilder({ page }).include(include).analyze()
+  console.log(`axe ${cell}: ${results.violations.length} violations, ${results.passes.length} passes`)
+  expect.soft(
+    results.violations.map((v) => `${v.impact} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),
+    `${cell}: axe`,
+  ).toEqual([])
+}
+
+const REFUSED = `?filter=${encodeURIComponent('status==nope')}`
+const NO_LIST = 'No list for this filter'
+
+/** what a refused filter leaves standing */
+async function expectRefused(page: Page, where: string): Promise<void> {
+  await expect.soft(page.getByTestId('filter-error'), `${where}: the line`).toBeVisible(SOON)
+  await expect.soft(page.getByText(NO_LIST), `${where}: the rows' place`).toBeVisible(SOON)
+  await expect.soft(page.getByText('It returns when the filter can be read.'), `${where}: when it returns`).toBeVisible(SOON)
+  await expect.soft(page.getByTestId('registry-list'), `${where}: no row`).toHaveCount(0, SOON)
+  await expect.soft(page.getByText('No defects match this filter'), `${where}: no claim about the list`).toHaveCount(0, SOON)
+  await expect.soft(page.getByText('No defects yet'), `${where}: no claim about the project`).toHaveCount(0, SOON)
+  await expect.soft(page.getByTestId('registry-clear-filters'), `${where}: no second clear`).toHaveCount(0, SOON)
+  await expect.soft(page.getByTestId('bulk-all'), `${where}: no select all`).toHaveCount(0, SOON)
+}
+
+/** the whole-set numbers under a refusal: the head, the chips, the Overview */
+async function expectCounts(page: Page, t: Tier, set: Awaited<ReturnType<typeof wholeSet>>, where: string): Promise<void> {
+  await expect.soft(page.getByTestId('tor-pane-header-count').first(), `${where}: the head`).toContainText(`${set.all} defect`, SOON)
+  const chips = page.getByTestId('registry-chips')
+  for (const [name, n] of [['total', set.all], ['open', set.open], ['queue', set.queue]] as const) {
+    await expect.soft(chips.getByTestId(`status-${name}`), `${where}: the ${name} chip`).toContainText(String(n), SOON)
+  }
+  if (t.width < 1024) await page.getByTestId('registry-overview-btn').click()
+  const overview = page.getByTestId('defects-overview').first()
+  await expect.soft(overview, `${where}: the Overview`).toBeVisible(SOON)
+  await expect.soft(overview.getByTestId('ov-open'), `${where}: open`).toContainText(String(set.open), SOON)
+  await expect.soft(overview.getByTestId('ov-queue'), `${where}: suggested`).toContainText(String(set.queue), SOON)
+  await expect.soft(overview.getByTestId('ov-oldest'), `${where}: no oldest open`).toHaveCount(0, SOON)
+  await expect.soft(overview.locator('.ov-latest, .ov-plot'), `${where}: no plot, no latest list`).toHaveCount(0, SOON)
+  if (t.width < 1024) {
+    await page.keyboard.press('Escape')
+    await expect.soft(page.getByTestId('defects-overview')).toHaveCount(0, SOON)
+  }
+}
+
+for (const [width, theme] of [
+  ['1440', 'light'],
+  ['390', 'light'],
+  ['1440', 'dark'],
+] as const) {
+  test(`SL P8: at ${width} (${theme}) a refused filter in the address has no list and no false number`, async ({ browser }) => {
+    const t = tier(width)
+    const { context, page } = await at(browser, t, theme)
+    await page.goto(`/projects/demo/defects${REFUSED}`)
+    await appReady(page)
+    await expect(page.getByTestId('filter-error')).toBeVisible()
+    await expect(page.getByTestId('registry-chips')).toBeVisible()
+    await shot(page, `refused-address-${width}-${theme}`)
+    const set = await wholeSet(page)
+    await expectRefused(page, `address ${width}`)
+    await axeQuiet(page, '[data-testid="defect-lane-empty"], [data-testid="filter-error"]', `refused ${width} ${theme}`)
+    await expectCounts(page, t, set, `address ${width}`)
+    await context.close()
+  })
+
+  test(`SL P9: at ${width} (${theme}) a refused filter typed over the list takes the rows, and stands until the next answer`, async ({ browser }) => {
+    const t = tier(width)
+    const { context, page } = await at(browser, t, theme)
+    await open(page, '?group_by=status')
+    const rows = page.locator('[data-testid="registry-list"] [role="treeitem"][data-row-id]')
+    const shown = await rows.count()
+    if (t.width < 1024) await page.getByTestId('registry-select').click()
+    if (t.width >= 1024) {
+      // an open detail beside the list: it stays, its pager without a number
+      await rows.first().locator('.dopen').click()
+      await expect(page.getByTestId('defect-pager-pos').first()).toBeVisible()
+    }
+    // the box's label is the target (the box shows over the state glyph)
+    await rows.nth(1).hover()
+    await rows.nth(1).locator('label.tor-hit').click()
+    await expect(page.getByTestId('bulk-count')).toBeVisible()
+    const field = page.locator('.rl-filterbar [data-testid="filter-input"]')
+    const typed = async (text: string) => {
+      const input = field
+      await input.focus()
+      await input.fill(text)
+      await input.press('Enter')
+    }
+    const answered = page.waitForResponse((r) => r.status() === 400)
+    await typed('status==nope')
+    await answered
+    await expect(page.getByTestId('filter-error')).toBeVisible()
+    await field.blur()
+    await shot(page, `refused-typed-${width}-${theme}`)
+    await expectRefused(page, `typed ${width}`)
+    await expect.soft(page.getByTestId('bulk-bar').getByTestId('bulk-all'), 'no select all in the bar').toHaveCount(0, SOON)
+    await expect.soft(page.locator('input[type="checkbox"]:checked'), 'nothing stays selected').toHaveCount(0, SOON)
+    await expect.soft(page.getByTestId('tor-pane-header-count').first(), 'no group scope').not.toContainText('group', SOON)
+    await page.keyboard.press('j')
+    await page.keyboard.press('x')
+    await expect.soft(page.getByText(/^[1-9]\d* selected$/), '`j` then `x` selects nothing').toHaveCount(0, SOON)
+    if (t.width >= 1024) {
+      await expect.soft(page.getByTestId('defect-right'), 'the open detail stays').toBeVisible(SOON)
+      await expect.soft(page.getByTestId('defect-pager-pos').first(), 'its pager shows no number').toHaveText('', SOON)
+    }
+
+    // the next read is held: the refusal stands until it answers
+    let release: () => void = () => {}
+    const hold = () => new Promise<void>((r) => (release = r))
+    let gate = hold()
+    await page.route(readOf('defects', 'open'), async (route) => {
+      await gate
+      await route.continue()
+    })
+    const asked = page.waitForRequest((r) => r.url().includes('alsonope'))
+    await typed('status==alsonope')
+    await asked
+    await expect.soft(page.getByText(NO_LIST), 'from one refused text to the next: R4 until the answer').toBeVisible(SOON)
+    await expect.soft(page.getByText('No defects match this filter'), 'never the filtered miss between').toHaveCount(0, SOON)
+    const second = page.waitForResponse((r) => r.status() === 400 && r.url().includes('alsonope'))
+    release()
+    await second
+    await expect(page.getByTestId('filter-error')).toBeVisible()
+    gate = hold()
+    const cleared = page.waitForRequest((r) => r.url().includes('/defects?') && !r.url().includes('filter=') && r.url().includes('limit=30'))
+    await page.getByTestId('filter-error').getByRole('button', { name: 'Clear filter' }).click()
+    await cleared
+    await expect.soft(page.getByText(NO_LIST), 'after Clear filter: R4 until the answer').toBeVisible(SOON)
+    await expect.soft(page.getByText(/No defects (match this filter|yet)/), 'never a claim between').toHaveCount(0, SOON)
+    release()
+    await expect(rows.first()).toBeVisible()
+    await expect.soft(rows, 'the rows return, grouping kept').toHaveCount(shown, SOON)
+    await expect.soft(page.getByTestId('tor-pane-header-count').first()).toContainText('group', SOON)
+    await context.close()
+  })
+}
+
+for (const width of ['1440', '390'] as const) {
+  test(`SL P10: at ${width} the report's Defects tab reads the refusal's words`, async ({ browser }) => {
+    const t = tier(width)
+    const { context, page } = await at(browser, t, 'light')
+    const runs = await page.request.get(`${API}/testruns?limit=50`)
+    const run = ((await runs.json()) as { data: { id: string; title: string }[] }).data.find((r) => r.title === 'Nightly regression #1')!
+    await page.goto(`/projects/demo/testruns/${run.id}/report#tab=defects`)
+    await appReady(page)
+    await expect(page.locator('[data-testid="registry-list"] [role="treeitem"]').first()).toBeVisible()
+    const input = page.locator('.rl-filterbar [data-testid="filter-input"]')
+    const answered = page.waitForResponse((r) => r.status() === 400)
+    await input.focus()
+    await input.fill('status==nope')
+    await input.press('Enter')
+    await answered
+    await expect(page.getByTestId('filter-error')).toBeVisible()
+    await input.blur()
+    await shot(page, `refused-report-${width}-light`)
+    await expectRefused(page, `report ${width}`)
+    await context.close()
+  })
+
+  test(`SL P12: at ${width} Custom patterns leaves the list at zero; the menu opens it and takes the focus back`, async ({ browser }) => {
+    const t = tier(width)
+    const { context, page } = await at(browser, t, 'light')
+    // the section's read starts with the page's own, never after its rows
+    let patternReads = 0
+    page.on('request', (r) => {
+      if (new URL(r.url()).pathname === `${API}/custom-patterns`) patternReads++
+    })
+    let release: () => void = () => {}
+    const gate = new Promise<void>((r) => (release = r))
+    await page.route(readOf('defects', 'open'), async (route) => {
+      await gate
+      await route.continue()
+    })
+    await page.goto('/projects/demo/defects')
+    await expect.poll(() => patternReads, { message: 'sent before the rows answered', ...SOON }).toBe(1).catch(() => {})
+    expect.soft(patternReads, 'sent before the rows answered').toBe(1)
+    release()
+    await appReady(page)
+    await expect(page.locator('[data-testid="registry-list"] [role="treeitem"]').first()).toBeVisible()
+    expect.soft(patternReads, 'and sent once').toBe(1)
+    const section = page.getByTestId('custom-patterns-section')
+    await expect.soft(section, 'nothing stands above the rows at zero').toHaveCount(0, SOON)
+    await page.getByTestId('registry-menu').click()
+    const item = page.getByRole('menuitem', { name: 'Custom patterns' })
+    const inMenu = (await item.count()) === 1
+    expect.soft(inMenu, 'the menu holds the item').toBe(true)
+    if (inMenu) await item.click()
+    else {
+      await page.keyboard.press('Escape')
+      await page.getByTestId('custom-patterns-toggle').click()
+    }
+    await expect(page.getByTestId('custom-patterns-empty')).toBeVisible()
+    await shot(page, `patterns-opened-${width}-light`)
+    await axeQuiet(page, '[data-testid="custom-patterns-section"]', `patterns ${width}`)
+    if (inMenu) {
+      const toggle = page.getByTestId('custom-patterns-toggle')
+      await expect.soft(toggle, 'the toggle holds the focus').toBeFocused(SOON)
+      await expect.soft(toggle).toHaveAttribute('aria-expanded', 'true', SOON)
+      await toggle.click()
+      await expect.soft(section, 'closed, it leaves').toHaveCount(0, SOON)
+      await expect.soft(page.getByTestId('registry-menu'), 'focus lands on the menu').toBeFocused(SOON)
+    }
+    await context.close()
+  })
+
+  test(`SL P14: at ${width} a defect without failures says it once`, async ({ browser }) => {
+    const t = tier(width)
+    const { context, page } = await at(browser, t, 'light')
+    const res = await page.request.get(`${API}/defects?limit=30&state=open`)
+    const defect = ((await res.json()) as { data: { id: string; title: string }[] }).data.find((d) => d.title.startsWith('journey-new-defect'))!
+    const timeline = page.waitForResponse((r) => r.url().includes(`/defects/${defect.id}/timeline`))
+    await page.goto(`/projects/demo/defects/${defect.id}`)
+    await appReady(page)
+    await timeline
+    await expect(page.getByTestId('overview-provenance').or(page.getByTestId('overview-failures'))).toBeVisible()
+    await expect(page.getByText(/loading the/)).toHaveCount(0)
+    await shot(page, `no-failures-${width}-light`)
+    await expect.soft(page.getByText('No failures kept for this defect yet.'), 'one line').toBeVisible(SOON)
+    // the Overview's own words: the disabled "Test runs" tab keeps its
+    // reason, which is the tab law's and not one of the three sections
+    await expect.soft(page.getByTestId('detail-tab-panel-overview').getByText(/No retained|No recent runs/), 'never three times').toHaveCount(0, SOON)
+    await context.close()
+  })
+}

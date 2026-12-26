@@ -292,7 +292,9 @@ describe('ask 1: the row (badge chip + facts line 1, title line 2)', () => {
     // fix-suggestion-lifecycle S2: queue rows mint sug_ ids; the chip is
     // prefix + last 7, the full id rides the title
     expect(line1.find('.idc').exists()).toBe(true)
-    expect(line1.find('.kind').text()).toContain('suggestion')
+    // and no kind chip beside it: a plain suggestion's confirm creates a
+    // defect (openspec simplify-defects-list, R1)
+    expect(line1.find('.kind').exists()).toBe(false)
     w.unmount()
   })
 

@@ -241,13 +241,13 @@ async function mountDefects() {
 // ── M10: the kind suffix chip + the treeitem's separated name ─────────
 
 describe('M10: rows teach their kind (the suffix chip + the separated aria name)', () => {
-  it('every SUGGESTION row renders its kind chip, always (no collision detector)', async () => {
+  it('a SUGGESTION row whose confirm does not create a defect renders its kind chip, one word (openspec simplify-defects-list, R1: no collision detector)', async () => {
     const w = await mountDefects()
     const kind = (id: string) => w.find(`[data-suggestion="${id}"] .kind`)
-    expect(kind('sug-plain').text()).toBe('fingerprint suggestion')
+    expect(kind('sug-plain').exists(), 'a plain suggestion creates a defect: no chip').toBe(false)
     expect(kind('sug-merge').text()).toBe('merge candidate')
-    expect(kind('sug-scope').text()).toBe('scope suggestion')
-    expect(kind('sug-verify').text()).toBe('verify suggestion')
+    expect(kind('sug-scope').text()).toBe('scope')
+    expect(kind('sug-verify').text()).toBe('verify')
     // the defect twin (same title prefix) carries NO chip: a defect's
     // kind IS its state glyph; a mute's is its glyph word
     expect(w.find('[data-defect="d1"] .kind').exists()).toBe(false)
@@ -273,7 +273,8 @@ describe('M10: rows teach their kind (the suffix chip + the separated aria name)
     // parts by aria-labelledby, in DOM order — the badge chip leads (it is
     // the first visible thing; the SUG- chip is the suggestion's identity
     // mark since queue rows mint sug_ ids, fix-suggestion-lifecycle S2),
-    // then the kind chip, the facts, the title. The comma form was the
+    // then the kind chip where one renders (none on this plain one), the
+    // facts, the title. The comma form was the
     // treeitem's aria-label until TorListRow's parts list outranked it (the
     // name read "Select <title> Suggested SUG-… …"): it is the OPEN VERB's
     // name now (a verb has no visible text), and the treeitem carries no
@@ -282,7 +283,6 @@ describe('M10: rows teach their kind (the suffix chip + the separated aria name)
     // the relative times are matched by shape, never typed
     expect(nameTexts(w, row)).toEqual([
       'sug-plain',
-      'fingerprint suggestion',
       expect.stringMatching(/^Suggested9×seen .+ agoassert$/),
       'expected 200, got 500',
     ])

@@ -551,10 +551,14 @@ export function rowStatus(row: UnifiedRow): string {
   return 'muted'
 }
 
-/** bulk checkboxes ride defect + queue rows only (a mute's only action
- *  is its own Demute — no bulk verb exists for it) */
+/** A SELECTION HOLDS WHAT CAN BE ACTED ON (openspec
+ *  simplify-defects-list, R3): defects and open suggestions. A mute's
+ *  only action is its own Demute and a dismissed suggestion's is Reopen
+ *  in its detail: no bulk verb takes either. Every way of selecting and
+ *  the pruning of a selection read this one rule */
 export function rowSelectable(row: UnifiedRow): boolean {
-  return row.kind !== 'mute'
+  if (row.kind === 'mute') return false
+  return !(row.kind === 'queue' && row.suggestion?.state === 'dismissed')
 }
 
 /** U2: the primary verb a queue row carries (the tier logic's label) */

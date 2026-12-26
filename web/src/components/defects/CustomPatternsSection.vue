@@ -16,7 +16,15 @@
  *
  * Self-contained by design: the lane is a render-only pane (the shell
  * owns the unified rows' data); the customs list is its own resource
- * and owns its feed — one component, no shell threading.
+ * and owns its feed. The one thing a host may hand in is that feed's
+ * FIRST read, started with the page's own (`takeFirstRead`).
+ *
+ * AT ZERO IT LEAVES THE LIST (openspec simplify-defects-list, R6): the
+ * section renders while there is a pattern, a proposal or a switch,
+ * while the patterns' read has failed, or while it is open (`shown`);
+ * otherwise it renders nothing and the lane's menu holds "Custom
+ * patterns", which opens it in place (`reveal`). Closing it when there
+ * is nothing to show emits `dismissed`: the host takes the focus.
  *
  * THE PLACEMENT RULING (the P0 fix, the reviewer's options weighed):
  * the section lives INSIDE the lane's rows scroller (.lane-scroll),
@@ -145,6 +153,21 @@ import {
 
 const props = defineProps<{
   project: string
+  /** THE HOST'S EARLY READ (openspec simplify-defects-list, R6): the
+   *  Defects page starts the section's first read with its own first
+   *  reads, and the section takes it here, once. A host that passes none
+   *  (the report's Defects tab) has the section ask on its mount */
+  takeFirstRead?: () => {
+    project: string
+    list: Promise<CustomPattern[]>
+    optins: Promise<PluginRuleOptIn[]>
+  } | null
+}>()
+
+const emit = defineEmits<{
+  /** the opened section of a project with nothing to show was closed and
+   *  left the page: the host takes the focus */
+  dismissed: []
 }>()
 
 const toast = useToastStore()
@@ -164,7 +187,7 @@ function focusIn(selector: string, reveal = true): boolean {
   const el = rootEl.value?.querySelector<HTMLElement>(selector)
   if (!el) return false
   el.focus({ preventScroll: true })
-  if (reveal) el.scrollIntoView({ block: 'nearest' })
+  if (reveal) el.scrollIntoView?.({ block: 'nearest' })
   return true
 }
 
@@ -233,6 +256,33 @@ const badgeLabel = computed(() => {
   return `${n} pattern${n === 1 ? '' : 's'}`
 })
 
+/** a failed read of the patterns says so where the count stands, never
+ *  "0 patterns" (R6) */
+const READ_FAILED = 'could not be loaded'
+/** the patterns are counted: the read answered and did not fail */
+const counted = computed(() => primed.value && !error.value)
+
+/** SHOWN WHILE THERE IS SOMETHING TO SHOW (openspec
+ *  simplify-defects-list, R6): a pattern, a proposal or a switch, a
+ *  failed read of the patterns, or the opened body. A project with none
+ *  has no section above its rows; the lane's menu holds its name */
+const shown = computed(
+  () => open.value || !!error.value || (primed.value && (rows.value.length > 0 || optins.value.length > 0)),
+)
+
+/** the menu's way in: render the section opened, the focus on its toggle */
+async function reveal() {
+  open.value = true
+  await nextTick()
+  await nextTick()
+  focusIn('[data-testid="custom-patterns-toggle"]')
+}
+
+function onToggle() {
+  open.value = !open.value
+  if (!shown.value) emit('dismissed')
+}
+
 const byline = computed(() => {
   // LIVE rows only (the UI review of record, round 5, B): a revoked
   // rule is a tombstone that matches nothing, so it is no pattern: after
@@ -247,7 +297,7 @@ const byline = computed(() => {
   return parts.join(' · ')
 })
 
-async function load() {
+async function load(handed?: ReturnType<NonNullable<typeof props.takeFirstRead>>) {
   const mySeq = ++seq
   loading.value = true
   error.value = null
@@ -256,8 +306,8 @@ async function load() {
     // both reads at once: the switches' waiting counts and the rows come
     // from the same instant (the count at the LAST read, R-R6)
     const [list, switches] = await Promise.all([
-      listCustomPatterns(props.project),
-      listPluginRuleOptIns(props.project).catch((err: unknown) => {
+      handed?.list ?? listCustomPatterns(props.project),
+      (handed?.optins ?? listPluginRuleOptIns(props.project)).catch((err: unknown) => {
         // the thrown value, whole: the status reaches the kind table
         if (mySeq === seq) optinsError.value = err
         return [] as PluginRuleOptIn[]
@@ -290,7 +340,10 @@ watch(
     void load()
   },
 )
-onMounted(() => void load())
+onMounted(() => {
+  const handed = props.takeFirstRead?.()
+  void load(handed?.project === props.project ? handed : undefined)
+})
 
 /** opening the disclosure probes the rows' job status once (a running
  *  backfill from before the reload shows with its cancel verb) */
@@ -302,6 +355,8 @@ watch(open, (on) => {
 // the list when the disclosure is open
 defineExpose({
   refresh: () => void load(),
+  shown,
+  reveal,
 })
 
 // ── the verbs ─────────────────────────────────────────────────────
@@ -717,6 +772,7 @@ function pairWords(row: CustomPattern): string {
 
 <template>
   <div
+    v-if="shown"
     ref="rootEl"
     class="cps"
     data-testid="custom-patterns-section"
@@ -726,7 +782,7 @@ function pairWords(row: CustomPattern): string {
       class="cps-toggle tor-ring-inset tor-hit"
       :aria-expanded="open"
       data-testid="custom-patterns-toggle"
-      @click="open = !open"
+      @click="onToggle"
     >
       <span
         class="cps-caret"
@@ -740,13 +796,13 @@ function pairWords(row: CustomPattern): string {
       <span
         v-if="!compact"
         class="cps-byline tor-nums"
-      >{{ byline }}</span>
+      >{{ error ? READ_FAILED : counted ? byline : '' }}</span>
       <span
-        v-else
+        v-else-if="error || counted"
         class="cps-badge tor-nums"
         data-testid="custom-patterns-badge"
-        :aria-label="badgeLabel"
-      >{{ badge }}</span>
+        :aria-label="error ? READ_FAILED : badgeLabel"
+      >{{ error ? READ_FAILED : badge }}</span>
     </button>
 
     <div
@@ -755,7 +811,7 @@ function pairWords(row: CustomPattern): string {
     >
       <!-- M17: at the compact tier the byline reads inside the body -->
       <p
-        v-if="compact"
+        v-if="compact && counted"
         class="cps-note cps-byline-in tor-nums"
         data-testid="custom-patterns-byline"
       >

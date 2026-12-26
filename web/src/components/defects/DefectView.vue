@@ -208,6 +208,11 @@ const links = ref<DefectLinkView[]>([])
 const linkTypes = ref<LinkTypeView[]>([])
 const timeline = ref<DefectTimelineTick[]>([])
 const timelineLoading = ref(false)
+/** the timeline ANSWERED for the open defect with no run (openspec
+ *  simplify-defects-list, R7): a failed read and a read that has not
+ *  answered once are not an empty one, and a later read of the same
+ *  defect keeps this until it answers */
+const timelineNone = ref(false)
 const trackerNames = ref<string[]>([])
 
 watch(
@@ -217,6 +222,7 @@ watch(
     links.value = []
     linkTypes.value = []
     timeline.value = []
+    timelineNone.value = false
     detailError.value = null
     if (!id) {
       detail.value = null
@@ -359,9 +365,15 @@ async function loadTimeline(id: string, seq: number) {
       `/api/v1/projects/${props.project}/defects/${id}/timeline`,
       { params: { runs: 30 } },
     )
-    if (seq === dseq) timeline.value = res.data ?? []
+    if (seq === dseq) {
+      timeline.value = res.data ?? []
+      timelineNone.value = !timeline.value.length
+    }
   } catch {
-    if (seq === dseq) timeline.value = []
+    if (seq === dseq) {
+      timeline.value = []
+      timelineNone.value = false
+    }
   } finally {
     if (seq === dseq) timelineLoading.value = false
   }
@@ -1808,6 +1820,7 @@ function openStandalone() {
           :resolution-policy="detail.resolutionPolicy"
           :timeline="timeline"
           :timeline-loading="timelineLoading"
+          :timeline-none="timelineNone"
           :links="links"
           :link-types="linkTypes"
           @policy-saved="() => void reloadDetail()"

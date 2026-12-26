@@ -38,8 +38,9 @@
  *       dot and renders none. It runs the live classify path.
  *
  * The bulk bar adapts to the SELECTED rows' kinds (U1): defect rows
- * keep the §1.3 defect verbs, queue rows keep Confirm/Dismiss, a mixed
- * selection honestly refuses. The lane renders, arms and emits; the
+ * keep the §1.3 defect verbs, queue rows keep Confirm/Dismiss, and a
+ * mixed selection offers both, one group per kind (openspec
+ * simplify-defects-list, R2). The lane renders, arms and emits; the
  * shell owns data + actions.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
@@ -127,8 +128,13 @@ const props = withDefaults(defineProps<{
   /** the structured filter (fix-defects-surfaces task 2): ?filter=,
    * the defects context — the shell owns the URL write */
   filter: string
-  /** the filter's server-parse 400 (inline in the bar, '' = none) */
+  /** the filter's server-parse 400 (inline in the bar, '' = none).
+   *  While it stands the lane shows NO LIST (openspec
+   *  simplify-defects-list, R4) */
   filterError: string
+  /** Custom patterns' first read, started by the host with its own (R6);
+   *  a host that passes none has the section ask on its mount */
+  takePatternsRead?: InstanceType<typeof CustomPatternsSection>['$props']['takeFirstRead']
   /** R6: the Category quick filter ('' = all) */
   cat: string
   /** R6: the Override quick filter (on = only override-matched rows) */
@@ -211,6 +217,7 @@ const props = withDefaults(defineProps<{
   // default true
   selecting: undefined,
   titled: true,
+  takePatternsRead: undefined,
 })
 
 const emit = defineEmits<{
@@ -299,10 +306,20 @@ const crumbSegments = computed<CrumbSegment[]>(() => [
  *  host's, null when nothing walks). The lane breakdown LEAVES the line:
  *  the status chips two rows below are that breakdown, and in the 360px
  *  pane the old line wrapped onto a second line that led with a dot */
+/** A REFUSED FILTER (openspec simplify-defects-list, R4): no row, no bulk
+ *  bar and nothing else that reads the rows, wherever the lane mounts (the
+ *  report's tab keeps its old rows in its feed: the lane does not show
+ *  them) */
+const refused = computed(() => !!props.filterError)
+/** is there a row a selection may hold (R3)? "All shown" is disabled
+ *  without one */
+const anySelectable = computed(() => props.rows.some(rowSelectable))
+
 const countMeta = computed<MetaLineItem[]>(() => [
   // `grouped` is declared below (the grouping model): the computed
   // reads it lazily, after the setup ran
-  grouped.value.groups.length ? `in ${pluralize(grouped.value.groups.length, 'group')}` : false,
+  // the scope reads the rows: it leaves with them under a refusal
+  !refused.value && grouped.value.groups.length ? `in ${pluralize(grouped.value.groups.length, 'group')}` : false,
   props.walk && props.walk.total > 0
     ? `loading ${props.walk.fetched.toLocaleString()} of ${props.walk.total.toLocaleString()}`
     : false,
@@ -336,6 +353,14 @@ onMounted(() => {
 })
 onBeforeUnmount(() => coarseMql?.removeEventListener?.('change', onCoarse))
 
+const patternsSection = useTemplateRef<InstanceType<typeof CustomPatternsSection>>('patternsSection')
+/** the opened, empty section closed and left: the menu's trigger takes
+ *  the focus the toggle held */
+async function focusMenu() {
+  await nextTick()
+  rootEl.value?.querySelector<HTMLElement>('[data-testid="registry-menu"]')?.focus()
+}
+
 const moreItems = computed<TorToolbarMoreItem[]>(() => [
   ...(wide.value
     ? []
@@ -359,6 +384,19 @@ const moreItems = computed<TorToolbarMoreItem[]>(() => [
           action: () => emit('toggle-help'),
         },
       ]),
+  // Custom patterns leaves the list at zero; the menu opens it (R6)
+  ...(patternsSection.value && !patternsSection.value.shown
+    ? [
+        {
+          key: 'patterns',
+          label: 'Custom patterns',
+          title: 'Patterns written by hand: none yet in this project',
+          icon: 'plus',
+          testid: 'registry-patterns',
+          action: () => void patternsSection.value?.reveal(),
+        },
+      ]
+    : []),
   ...(wide.value
     ? [
         props.view === 'list'
@@ -841,6 +879,47 @@ const mergeSurvivor = ref<string | null>(null)
 
 const busy = computed(() => props.acting === 'bulk')
 
+// --- the mixed selection (openspec simplify-defects-list, R2) -------------
+
+const suggestionCount = computed(() => pluralize(selectedSuggestions.value.length, 'suggestion'))
+const defectCount = computed(() => pluralize(selectedDefects.value.length, 'defect'))
+
+/** once a verb took the suggestions out of the selection the bar shows
+ *  the defects' verbs: the focus lands on the first of them (the pressed
+ *  button and its group are gone) */
+async function landOnDefects() {
+  await nextTick()
+  if (mixedSelection.value || !selectedDefects.value.length) return
+  rootEl.value?.querySelector<HTMLElement>('[data-testid="bulk-known"]')?.focus()
+}
+
+/** drop the suggestions from the selection; nothing is sent */
+function keepDefects() {
+  queueBulkStrip.value = ''
+  for (const r of selectedSuggestions.value) emit('toggle-row', r, false)
+  void landOnDefects()
+}
+
+/** the suggestions' verb goes out; from a mixed selection the focus then
+ *  lands on the defects that stay */
+function sendQueueBulk(action: 'confirm' | 'dismiss', until?: number) {
+  const mixed = mixedSelection.value
+  const ids = selectedSuggestions.value.map((r) => r.id)
+  if (until === undefined) emit('queue-bulk', action, ids)
+  else emit('queue-bulk', action, ids, until)
+  if (mixed) void landOnDefects()
+}
+
+/** NO DEFECT VERB WHILE THE SELECTION IS MIXED: what a defect verb had
+ *  open closes, as does every strip when a refusal takes the rows */
+function closeDefectVerbs() {
+  stripTo.value = ''
+  mergeOpen.value = false
+  catOpen.value = false
+  queueMergeStrip.value = ''
+  if (props.bulkMuteCases) emit('bulk-mute-done')
+}
+
 // --- queue bulk (the retired QueueLane's bar, same tiers) ----------------
 
 const queueSelectedCount = computed(() => selectedSuggestions.value.length)
@@ -872,7 +951,7 @@ function onQueueBulk(action: 'confirm' | 'dismiss') {
     queueBulkStrip.value = action
     return
   }
-  emit('queue-bulk', action, selectedSuggestions.value.map((r) => r.id))
+  sendQueueBulk(action)
 }
 
 function confirmQueueBulkStrip() {
@@ -880,7 +959,7 @@ function confirmQueueBulkStrip() {
   const until = queueBulkUntilMs()
   queueBulkStrip.value = ''
   if (!action || !queueSelectedCount.value) return
-  emit('queue-bulk', action, selectedSuggestions.value.map((r) => r.id), until || undefined)
+  sendQueueBulk(action, until || undefined)
 }
 
 const queueBulkCopy = computed(() => {
@@ -962,6 +1041,15 @@ const queueMergeCopy = computed(() => {
   return `Merge ${n} suggestion${n === 1 ? '' : 's'}. Each attaches its occurrence and links its case to its own candidate defect. No fingerprint is rewritten.`
 })
 
+watch(mixedSelection, (mixed) => {
+  if (mixed) closeDefectVerbs()
+})
+watch(refused, (now) => {
+  if (!now) return
+  closeDefectVerbs()
+  queueBulkStrip.value = ''
+})
+
 /** the §1.3 bulk T2 copy: "<Verb> <n> defects. <aggregate side effects>." */
 const stripCopy = computed(() => {
   const n = selectedDefects.value.length
@@ -1029,6 +1117,10 @@ function clearFilters() {
 }
 
 const emptyState = computed<{ title: string; hint: string }>(() => {
+  // a refused filter has no list: the line above says what happened and
+  // carries the verbs, so this state has none (R4)
+  if (refused.value)
+    return { title: 'No list for this filter', hint: 'It returns when the filter can be read.' }
   if (!filtered.value)
     // the host's pair, when it gave one (the report: what is true of its
     // run); else the registry's own, project-wide words (the Defects page)
@@ -1278,13 +1370,14 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
             :data-scroll="rlQuickFade"
           >
             <label
-              v-if="laneBody === 'list' && rows.length && !selectAllInBar"
+              v-if="laneBody === 'list' && rows.length && !selectAllInBar && !refused"
               class="rl-bulk tor-hit tor-hit-box"
             >
               <input
                 type="checkbox"
                 class="checkbox"
                 :checked="allShownSelected"
+                :disabled="!anySelectable"
                 aria-label="Select all shown defects"
                 data-testid="bulk-all"
                 @change="emit('toggle-all', ($event.target as HTMLInputElement).checked)"
@@ -1555,10 +1648,10 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
       </TorFilterBar>
     </div>
 
-    <!-- the bulk bar (§1.3), kind-aware: defect verbs / queue verbs /
-         a mixed selection refuses honestly -->
+    <!-- the bulk bar (§1.3), kind-aware: defect verbs / queue verbs / a
+         mixed selection by kind (openspec simplify-defects-list, R2) -->
     <div
-      v-if="selectedIds.size || selecting"
+      v-if="(selectedIds.size || selecting) && !refused"
       class="bulkbar"
       data-testid="bulk-bar"
     >
@@ -1575,6 +1668,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
           type="checkbox"
           class="checkbox"
           :checked="allShownSelected"
+          :disabled="!anySelectable"
           aria-label="Select all shown defects"
           data-testid="bulk-all"
           @change="emit('toggle-all', ($event.target as HTMLInputElement).checked)"
@@ -1585,13 +1679,10 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
         class="tor-nums"
         data-testid="bulk-count"
       >{{ selectedIds.size }} selected</span>
-      <template v-if="mixedSelection">
-        <span class="mixnote">defects and suggestions mix: bulk verbs need one kind</span>
-      </template>
       <!-- Q5: in selection mode the bar renders its verbs from ZERO
            selected too (disabled until a row is picked): the defect
            family stands in until the selection names its kind -->
-      <template v-else-if="selectedDefects.length || (selecting && !selectedRows.length)">
+      <template v-if="!mixedSelection && (selectedDefects.length || (selecting && !selectedRows.length))">
         <button
           class="btn tor-hit"
           type="button"
@@ -1663,7 +1754,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
           Mute cases…
         </button>
       </template>
-      <template v-else-if="selectedSuggestions.length">
+      <template v-else-if="!mixedSelection && selectedSuggestions.length">
         <button
           v-if="queueMergeOnly"
           class="btn tor-hit"
@@ -1711,11 +1802,63 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
       >
         Clear
       </button>
+      <!-- THE MIXED SELECTION (R2): after the total, Done and Clear (the
+           first line, in DOM order too), one group per kind, each its own
+           line. The suggestions' two verbs act on the suggestions alone,
+           by the same tiers, strips and Undo, and their names carry the
+           number; the defects have seven verbs, so theirs take one step:
+           "Keep only defects", which sends nothing -->
+      <template v-if="mixedSelection">
+        <div
+          class="bulk-group"
+          role="group"
+          :aria-label="suggestionCount"
+          data-testid="bulk-group-suggestions"
+        >
+          <span class="tor-nums">{{ suggestionCount }}</span>
+          <button
+            class="btn tor-hit"
+            type="button"
+            :disabled="acting === 'bulk'"
+            :aria-label="`Confirm ${suggestionCount}`"
+            data-testid="queue-bulk-confirm"
+            @click="onQueueBulk('confirm')"
+          >
+            Confirm
+          </button>
+          <button
+            class="btn tor-hit"
+            type="button"
+            :disabled="acting === 'bulk'"
+            :aria-label="`Dismiss ${suggestionCount}`"
+            data-testid="queue-bulk-dismiss"
+            @click="onQueueBulk('dismiss')"
+          >
+            Dismiss
+          </button>
+        </div>
+        <div
+          class="bulk-group"
+          role="group"
+          :aria-label="defectCount"
+          data-testid="bulk-group-defects"
+        >
+          <span class="tor-nums">{{ defectCount }}</span>
+          <button
+            class="btn tor-hit"
+            type="button"
+            data-testid="bulk-keep-defects"
+            @click="keepDefects"
+          >
+            Keep only defects
+          </button>
+        </div>
+      </template>
     </div>
 
     <!-- Category… (T0): immediate bulk reassignment, a row of four -->
     <div
-      v-if="catOpen && selectedIds.size && !mixedSelection && selectedDefects.length"
+      v-if="catOpen && selectedIds.size && !mixedSelection && selectedDefects.length && !refused"
       class="catrow"
       data-testid="bulk-category-row"
     >
@@ -1903,13 +2046,18 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
            toolbar clips taller bodies under the pane's overflow:hidden —
            the editor's confirm strips were unreachable; here the whole
            section scrolls with the rows) -->
-      <CustomPatternsSection :project="project" />
+      <CustomPatternsSection
+        ref="patternsSection"
+        :project="project"
+        :take-first-read="takePatternsRead"
+        @dismissed="focusMenu"
+      />
 
       <!-- THE NEW-ITEMS PILL (§8.5 row 2): sticky at the scroller's top —
            arrivals from a background refresh wait here until the user
            asks; never a row shifted under anyone -->
       <TorNewItemsPill
-        :count="pendingCount ?? 0"
+        :count="refused ? 0 : (pendingCount ?? 0)"
         noun="defects"
         testid="registry-new-items"
         @reveal="emit('reveal-pending')"
@@ -1924,13 +2072,13 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
            carries NO state of its own: this is the one empty state of
            the page (the UI review's P1-3) -->
       <TorEmptyState
-        v-if="!rows.length"
+        v-if="refused || !rows.length"
         data-testid="defect-lane-empty"
         :title="emptyState.title"
         :hint="emptyState.hint"
       >
         <template
-          v-if="filtered"
+          v-if="filtered && !refused"
           #default
         >
           <button
@@ -2178,14 +2326,14 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
            (the report's Defects tab: `pageTotals`, no `walked`) keeps
            the first-page note -->
       <p
-        v-if="rows.length && pageNote && !walked"
+        v-if="rows.length && pageNote && !walked && !refused"
         class="lane-note tor-nums"
         data-testid="registry-page-note"
       >
         showing the first page ({{ pageNote }}); refine the search to narrow within them
       </p>
       <p
-        v-if="walkFailed"
+        v-if="walkFailed && !refused"
         class="lane-note"
         data-testid="registry-walk-note"
       >
@@ -3047,9 +3195,13 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
     row-gap: var(--tor-space-3);
   }
 }
-.mixnote {
-  color: var(--color-text-secondary);
-  font-size: var(--tor-text-xs);
+/* THE MIXED SELECTION's groups (openspec simplify-defects-list, R2): one
+ * kind a line, never wrapping inside it: the count, then its verbs */
+.bulk-group {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: var(--tor-space-2);
 }
 .catrow {
   display: flex;

@@ -57,6 +57,7 @@ import {
   matchesTitleChains,
   queueConfirmNeedsStrip,
   rowSearchText,
+  rowSelectable,
   sortValueOf,
   buildUnifiedRows,
   suggestionTitle,
@@ -83,6 +84,7 @@ import { useSplitWidth } from '@/composables/useSplitWidth'
 import { useZen } from '@/composables/useZen'
 import { useLiveList } from '@/composables/useLiveList'
 import { useLiveStore } from '@/stores/live'
+import { listCustomPatterns, listPluginRuleOptIns } from '@/components/defects/customPatterns'
 import { withFlags, flagValue } from '@/lib/chromeFlags'
 import { DEFERRED_ACTION_KEY, useDeferredAction } from '@/composables/useDeferredAction'
 import { installDefectsKeys } from '@/components/defects/keymap'
@@ -335,6 +337,9 @@ const quickRows = computed(() => {
  *  Override, both URL state) and sorted by the menu (U1: the three
  *  lanes' content in ONE list ordered by the sort menu) */
 const rows = computed(() => {
+  // A REFUSED FILTER HAS NO LIST (openspec simplify-defects-list, R4):
+  // none, not hidden, so no key and no pager step reaches an old row
+  if (filterError.value) return []
   const filtered = quickRows.value.filter((r) => matchesChips(r, chips.value))
   const dir = sortDir.value === 'asc' ? 1 : -1
   const sorted = [...filtered].sort((a, b) => {
@@ -542,23 +547,29 @@ function toggleRow(row: UnifiedRow, on: boolean) {
   selectedIds.value = next
 }
 
+/** the shown rows a selection may hold (openspec
+ *  simplify-defects-list, R3): select all, its checked state and the
+ *  pruning read them, never the mutes or the dismissed suggestions */
+const selectableRows = computed(() => rows.value.filter(rowSelectable))
 const allShownSelected = computed(
-  () => rows.value.length > 0 && rows.value.every((r) => selectedIds.value.has(r.id)),
+  () => selectableRows.value.length > 0 && selectableRows.value.every((r) => selectedIds.value.has(r.id)),
 )
 
-/** a row the chips/search hide leaves the selection: the bulk bar and
- *  every bulk call act on exactly the rows the triager can see */
+/** a row the chips/search hide leaves the selection, and so does one no
+ *  bulk verb takes any more (a suggestion somebody else dismissed): the
+ *  bulk bar and every bulk call act on exactly the rows the triager can
+ *  see and act on */
 watch(rows, (shown) => {
   // while a walk stages its pages the first pages are not the settled
   // list: the selection is pruned at the landing (settle), never here
   if (!selectedIds.value.size || walking.value) return
-  const visible = new Set(shown.map((r) => r.id))
+  const visible = new Set(shown.filter(rowSelectable).map((r) => r.id))
   const kept = [...selectedIds.value].filter((id) => visible.has(id))
   if (kept.length !== selectedIds.value.size) selectedIds.value = new Set(kept)
 })
 
 function toggleAll(on: boolean) {
-  selectedIds.value = on ? new Set(rows.value.map((r) => r.id)) : new Set()
+  selectedIds.value = on ? new Set(selectableRows.value.map((r) => r.id)) : new Set()
 }
 
 // --- the batched timeline feed (S0): defect rows' sparklines + the overview --
@@ -597,14 +608,40 @@ const timelineIdKey = computed(() =>
 )
 watch(timelineIdKey, () => void loadTimelines())
 
+// --- Custom patterns' first read (openspec simplify-defects-list, R6) ----------------
+
+/** the section asks when the lane mounts, and the lane mounts once the
+ *  rows have answered: its first read starts here, with the page's own,
+ *  so a project with patterns never has its rows pushed down late. Taken
+ *  once; a later mount reads afresh */
+let patternsRead: {
+  project: string
+  list: ReturnType<typeof listCustomPatterns>
+  optins: ReturnType<typeof listPluginRuleOptIns>
+} | null = null
+function readPatterns() {
+  const p = project.value
+  const list = listCustomPatterns(p)
+  const optins = listPluginRuleOptIns(p)
+  // the section reads the outcomes; a read it never takes fails quietly
+  list.catch(() => {})
+  optins.catch(() => {})
+  patternsRead = { project: p, list, optins }
+}
+function takePatternsRead() {
+  const read = patternsRead
+  patternsRead = null
+  return read
+}
+
 // --- the fetch (the four sources, one load) -----------------------------------------
 
 /** the selection-survival filters, ONCE, on the settled list at the
  *  landing (never on the first pages: a row past page one is still
  *  coming), and the live classify with them */
 function settle(prevRows: UnifiedRow[] | null) {
-  // selection survives reloads only for rows still loaded (any kind)
-  const shown = new Set(allRows.value.map((r) => r.id))
+  // selection survives reloads only for rows still loaded and selectable
+  const shown = new Set(allRows.value.filter(rowSelectable).map((r) => r.id))
   selectedIds.value = new Set([...selectedIds.value].filter((id) => shown.has(id)))
   if (
     selectedSuggestionId.value &&
@@ -625,7 +662,7 @@ function settle(prevRows: UnifiedRow[] | null) {
   // own rows keep their live filtering untouched. The side channels
   // (?s=/?m=) keep their visibility clear — they are registry-local
   // selections, never deep-link subjects.
-  if (selectedDefectId.value && route.name !== 'defect-detail') {
+  if (selectedDefectId.value && route.name !== 'defect-detail' && !filterError.value) {
     const known = [...openRows.value, ...closedRows.value].some((d) => d.id === selectedDefectId.value)
     if (!known) selectedDefectId.value = ''
   }
@@ -658,12 +695,27 @@ async function load(live = false) {
   // pill must never hold rows the user's own action produced
   const prevRows = live && loadedOnce.value ? rows.value.slice() : null
   if (!loadedOnce.value) loading.value = true
+  // the lane is not mounted yet (the first load, a retry over the page's
+  // error): Custom patterns' read starts now, with the page's own (R6)
+  if (!loadedOnce.value || error.value) readPatterns()
   error.value = null
-  filterError.value = ''
+  // THE REFUSAL STANDS UNTIL THE NEXT READ HAS ANSWERED (R4):
+  // filterError is not cleared here
   walking.value = false
   walkFailed.value = false
+  // the filter this load asks under, and the server's refusal of it
+  const asked = filter.value
+  let refusal: ApiError | null = null
+  /** a filtered read: the filter's own 400 is its verdict, not the
+   *  page's error, and the reads that carry no filter stand (R5) */
+  const refusable = (read: Promise<Page<SignatureDefect>>) =>
+    read.catch((err: unknown) => {
+      if (!asked || !(err instanceof ApiError) || err.status !== 400) throw err
+      refusal = err
+      return { data: [], page: { limit: 0, offset: 0, total: 0 } } as Page<SignatureDefect>
+    })
   try {
-    // NO per-feed swallow: any of the sources failing surfaces as the
+    // NO other swallow: any of the sources failing surfaces as the
     // load error (TorErrorState + Retry), never as an empty list. The
     // open/closed totals ride UNSEARCHED count fetches (limit 1, no
     // q): the chip badges are whole-set numbers that never narrow
@@ -680,12 +732,12 @@ async function load(live = false) {
       api<Page<SignatureSuggestion>>(`/api/v1/projects/${project.value}/triage/queue`, {
         params: { limit: 25, state: 'dismissed' },
       }),
-      api<Page<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
+      refusable(api<Page<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
         params: { limit: 30, state: 'open', ...(search.value ? { q: search.value } : {}), ...(filter.value ? { filter: filter.value } : {}) },
-      }),
-      api<Page<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
+      })),
+      refusable(api<Page<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
         params: { limit: 60, state: 'closed', ...(search.value ? { q: search.value } : {}), ...(filter.value ? { filter: filter.value } : {}) },
-      }),
+      })),
       api<Page<Mute>>(`/api/v1/projects/${project.value}/mutes`, {
         params: { limit: 10 },
       }),
@@ -700,7 +752,12 @@ async function load(live = false) {
       }),
     ])
     if (mySeq !== loadSeq) return
-    lastInputs = inputs
+    // the read has answered: the refusal it brought, or none. A refused
+    // load is an input change to the next one: nothing is held over it
+    const refused = refusal as ApiError | null
+    lastInputs = refused ? '' : inputs
+    filterError.value = refused ? (refused.guidance ? `${refused.message} ${refused.guidance}` : refused.message) : ''
+    if (refused) selectedIds.value = new Set()
     // Go marshals a nil slice as JSON null — a feed that comes back
     // `data: null` (the owner's other instance hit exactly this on the
     // defects page: "Cannot read properties of null (reading 'map')").
@@ -743,7 +800,7 @@ async function load(live = false) {
     // AN INPUT CHANGE (and the first load) paints the first pages at
     // once; A REFRESH (the manual verb, a mutation's settle, Retry over
     // unchanged inputs) holds the RENDERED rows until the walk settles
-    if (!isRefresh) paint()
+    if (!isRefresh || refused) paint()
     if (needsWalk) {
       walking.value = true
       const defectsParams = (state: string, limit: number) => ({
@@ -772,14 +829,11 @@ async function load(live = false) {
     settle(prevRows)
   } catch (err) {
     if (mySeq !== loadSeq) return
-    // a 400 under an active filter is the FILTER's own verdict (bad
-    // field, bad vocabulary): inline in the bar, the view stays up —
-    // everything else stays the whole-view TorErrorState law
-    if (filter.value && err instanceof ApiError && err.status === 400) {
-      filterError.value = err.guidance ? `${err.message} ${err.guidance}` : err.message
-    } else {
-      error.value = err
-    }
+    // the filter's own 400 never lands here (`refusable`): it is inline
+    // in the bar and the view stays up. Everything else is the
+    // whole-view TorErrorState law
+    filterError.value = ''
+    error.value = err
   } finally {
     if (mySeq === loadSeq) {
       loadInFlight = false
@@ -929,6 +983,8 @@ const pagerTotal = computed(() => {
   return { n: rows.value.length, more: walkFailed.value ? '+' : '' }
 })
 const pagerText = computed(() => {
+  // a number that was not read is no number (R5): never "0 defects"
+  if (filterError.value) return ''
   const { n, more } = pagerTotal.value
   const total = `${n.toLocaleString()}${more}`
   return pagerIndex.value >= 0
@@ -1153,11 +1209,11 @@ function toggleCursorSelect(range: boolean) {
     const next = new Set(selectedIds.value)
     for (let i = lo; i <= hi; i++) {
       const r = rows.value[i]!
-      if (r.kind !== 'mute') next.add(r.id)
+      if (rowSelectable(r)) next.add(r.id)
     }
     selectedIds.value = next
   } else {
-    if (row.kind !== 'mute') toggleRow(row, !selectedIds.value.has(row.id))
+    if (rowSelectable(row)) toggleRow(row, !selectedIds.value.has(row.id))
     selectAnchor = row.id
   }
 }
@@ -1525,6 +1581,7 @@ watch(project, (p, old) => {
         :search="search"
         :filter="filter"
         :filter-error="filterError"
+        :take-patterns-read="takePatternsRead"
         :pending-count="liveList.pendingCount.value"
         :live-state="liveStore.conn"
         :zen="zen.active.value"
@@ -1664,6 +1721,7 @@ watch(project, (p, old) => {
           :queue-total="queueTotal"
           :mutes-total="mutesTotal"
           :timelines="timelines"
+          :refused="!!filterError"
           @open="openDefect"
           @filter="onOverviewFilter"
           @table="view = 'table'"
@@ -1691,6 +1749,7 @@ watch(project, (p, old) => {
         :queue-total="queueTotal"
         :mutes-total="mutesTotal"
         :timelines="timelines"
+        :refused="!!filterError"
         @open="onOverviewOpenDefect"
         @filter="onOverviewFilter"
         @run="(id: string) => router.push({ name: 'testrun-report', params: { ...projectParams(project), testrunId: id } })"
