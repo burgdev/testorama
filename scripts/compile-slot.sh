@@ -15,9 +15,10 @@
 #
 # THE WEB GATE (openspec improve-build-time, R3). --web is for a type
 # check or a bundle of the web app: one at a time on the machine
-# (justfile _web-build, _web-test and _check-committed-full's type
-# checks, web/justfile's build and check, the viewer-cookie recipe's
-# capture-before). A --web run needs THREE things at once, asked in
+# (justfile _web-build, _web-bundle, _web-test and
+# _check-committed-full's type checks, web/justfile's build and check,
+# the viewer-cookie recipe's capture-before). A --web run needs THREE
+# things at once, asked in
 # this order: the one web slot (testorama-web-slot.1, beside the
 # compile slots), enough memory available, and one of the two compile
 # slots. All or nothing: it gives the web slot back when the memory or

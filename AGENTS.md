@@ -59,7 +59,8 @@ run at once and every finished one is archived each beat.
 - **A9 Reviewers verify by mutation**: the lane's logged gates are
   read; focused tests and the risky mutants run on the shared caches;
   whole suites and the cold lint run once, at the quiet-window
-  committed-tree check.
+  committed-tree check. The lane's logged type check is one of the
+  gates read; a handoff without it is returned.
 - **A10 Code and UI reviews in parallel** on the same commit; one fix
   round answers both.
 - **A11 The compile slot**: the heavy gates (`testf`, lint, build, web

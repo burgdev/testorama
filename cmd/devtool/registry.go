@@ -66,7 +66,7 @@ func commands() []Command {
 			Usage: "dev build [--release] [--os GOOS]",
 			Run:   runBuild},
 		{Name: "web", Group: "web",
-			Help:  "the web gates: build | test | lint | vitest | types | e2e | journey",
+			Help:  "the web gates: build | bundle | test | lint | vitest | types | e2e | journey",
 			Usage: "dev web <gate>",
 			Run:   runWeb},
 		{Name: "docs", Group: "docs",
