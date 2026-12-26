@@ -303,9 +303,9 @@ unless marked.
 | type check, new clone with the seed | 1:34 to 4:22, 3.5 GB | 30 s or less at load under 8, 2.7 GB (17 to 20 s, 2.4 GB) |
 | the second check in that clone, nothing edited | 17 to 20 s without the stamp (this lane) | 2 s or less |
 | full check (`--force`) | 1:00 to 1:34 at load 4 to 14, 3.5 GB | the same time, 2.4 GB or less with R4 (3.5 GB, recorded, when neither version gets there) |
-| first `internal/server` test in a new clone | 1:48 | 15 s or less (6 s: the probe) |
-| the first fill, and after a Go upgrade | not applicable | 3:35, once, recorded |
-| type checks and web bundles at once, machine-wide | no limit on checks, two builds | one |
+| first `internal/server` test in a new clone | 1:48; 62 s at load 5 (lot 1, at the base) | 15 s or less (6 s: the probe). Measured: 8 s at load 9 |
+| the first fill, and after a Go upgrade | not applicable | 3:35, once, recorded. Measured: 2:31 at load 6 to 9 |
+| type checks and web bundles at once, machine-wide | no limit on checks, two builds | one (lot 1: P10; the evidence scripts' builds join in lot 2) |
 | the web bundle | as built at the base | the same files, the same sha256, the build stamp held equal and the notices' generation date left out |
 
 ## 10. The pins

@@ -207,7 +207,7 @@ The cut's order, read before every cut (the handbook's: `DEVELOPMENT.md`,
   words, ledger lines of ten (A12); micro items queue into the daily
   `fix-micro-<date>` (A13); landings ready in one quiet window ship as
   a train (A15). THE BOX: every lane caps its compiles
-  (`GOFLAGS=-p=4 GOMAXPROCS=4`), lints once at the end, and the heavy
+  (`GOFLAGS="-p=4 -trimpath" GOMAXPROCS=4`), lints once at the end, and the heavy
   whole-package runs and the battery are the master's quiet-window job
   (step 6). A PRODUCT REFACTOR IS NEVER A MICRO ITEM: A13's class is
   comment, doc, citation and config — a refactor opens as its own

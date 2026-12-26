@@ -228,11 +228,17 @@ func (e *jsEnv) realSandbox(t *testing.T) {
 // The build cache makes a warm run sub-second.
 func jsSandboxBinary(t *testing.T) string {
 	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller: no file info")
+	// go test runs in the package's directory: the root is two up
+	// (openspec improve-build-time, R2). The overlay below must name the
+	// REAL bridge file: a key that names none replaces nothing, and the
+	// binary silently embeds the built web app.
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
 	}
-	root := filepath.Dir(filepath.Dir(filepath.Dir(thisFile))) // it_detectors_test.go -> server -> internal -> root
+	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
+		t.Fatalf("repo root %q missing go.mod: %v", root, err)
+	}
 	stub := filepath.Join(t.TempDir(), "dist_none.go")
 	if err := os.WriteFile(stub, []byte("package web\n"), 0o600); err != nil {
 		t.Fatal(err)

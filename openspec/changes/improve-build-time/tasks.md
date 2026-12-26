@@ -7,6 +7,12 @@ commit. Test mechanics are the implementer's. TWO LOTS, each with its
 own gates, review and landing (the design's section 11): tasks 1 with
 the export line of 7.2 and 7.3 first, then the rest.
 
+The master's ruling of 2026-12-26 13:40 drew lot 1 wider than the
+design's section 11: tasks 4.1, 4.2 and 4.4 and the recipe and cookie
+sites of 4.3 landed with it. Lot 2 keeps the rest of 4.3 (the four
+evidence-pair scripts, `_web-types`, `dev web types`); P14 lists those
+four scripts until it moves them. Logs: `~/.tmp-ci/buildtime-impl-logs/`.
+
 ## 0. Before the implementation
 
 - [ ] 0.1 The spec review of record (AGENTS.md rule 2, A5).
@@ -14,26 +20,46 @@ the export line of 7.2 and 7.3 first, then the rest.
       change's base, each with its load: the type check with nothing
       changed, the full check, a new clone's first `internal/server`
       test. The base's bundle kept: its file list with sha256.
+      (Lot 1: the Go row only, 62 s at load 5,
+      `before-newclone-server-test.log`. The web rows are lot 2's.)
 
 ## 1. Go: the four helpers, then the flag (R2)
 
-- [ ] 1.1 The four helpers take their directory from the working
+- [x] 1.1 The four helpers take their directory from the working
       directory: `TestEveryTestEnvClosesItsServer`,
       `TestRemoteImportBatchFilesNotSetInProduction`, `moduleRoot`,
       `jsSandboxBinary`. Red first: each under `-trimpath`, in a tree
       with a web bundle. `jsSandboxBinary` does not red by itself: show
       its binary holds no web file.
-- [ ] 1.2 P9, the static pin. Mutant: one helper reverted.
-- [ ] 1.3 THE WHOLE GO SUITE ONCE WITH THE FLAG, in the quiet window the
+      Red: `red-helpers-server-base.log`, `red-helper-srv-base.log`
+      (green without the flag: `green-helper-srv-base-noflag.log`),
+      `red-helper-sandbox-base-real.log` (66.8 MB, the bundle's entry
+      asset named 7 times; 60.1 MB and 0 without the flag). Green, the
+      helper's binary at 60.1 MB and 0 both ways:
+      `green-helpers-cured-trimpath.log`, `-noflag.log`.
+- [x] 1.2 P9, the static pin. Mutant: one helper reverted.
+      `red-p9-base.log` (all four named), `green-p9.log`,
+      `mutant-p9-helper-reverted.log`.
+- [x] 1.3 THE WHOLE GO SUITE ONCE WITH THE FLAG, in the quiet window the
       master names: `just web build`, then the full suite with
       `-trimpath` in GOFLAGS; the log
       `trimpath-whole-suite.log`, its totals beside the last run without
       the flag. Task 1.4 waits for its green.
-- [ ] 1.4 `compileCapFor` adds `-trimpath`; P8; the labels in the cap
+      `trimpath-whole-suite.log` and `.json`, no race, 579 s: 78
+      packages (66 pass, 11 without tests, 1 fail), 8457 pass, 33 skip,
+      3 fail. The 3 are one HUP test under this run's `nohup`; red
+      without the flag too and green without `nohup`
+      (`hup-attribution.log`). No unflagged whole run of this tree was
+      there to set beside it. The bundle was built by the recipe's own
+      steps with the install left out (the linked `node_modules`).
+- [x] 1.4 `compileCapFor` adds `-trimpath`; P8; the labels in the cap
       tests and the help. Mutants: the early return on a caller's `-p`;
       the flag stripped by `--uncapped`.
-- [ ] 1.5 Read: the first fill, then a new clone's first
-      `internal/server` test.
+      `red-p8-base.log`, `green-p8.log`, `mutant-p8-*.log` (three: the
+      two named, and a `-trimpath=false` overridden).
+- [x] 1.5 Read: the first fill, then a new clone's first
+      `internal/server` test. 151 s, then 8 s, on a private empty
+      `GOCACHE`, load 6 to 9 (`after-newclone-server-test.log`).
 
 ## 2. The type check (R1)
 
@@ -60,17 +86,27 @@ the export line of 7.2 and 7.3 first, then the rest.
 
 ## 4. The web gate (R3)
 
-- [ ] 4.1 `scripts/compile-slot.sh --web`: the three taken together, the
+- [x] 4.1 `scripts/compile-slot.sh --web`: the three taken together, the
       memory rule, the wait line. P10, P11. The existing slot pins stay
       green unchanged.
-- [ ] 4.2 The score adjustment on every path of the script. P12.
+      `red-webgate-base.log`, `green-webgate.log`, `mutant-p10-*.log`,
+      `mutant-p11-*.log`; two real runs: `webgate-real-build.log`,
+      `webgate-real-webjustfile-check.log`.
+- [x] 4.2 The score adjustment on every path of the script. P12.
+      `mutant-p12-*.log`; 900 read on the real build.
 - [ ] 4.3 The call sites: `_web-build`, `_web-test`,
       `_check-committed-full` (with `--force`), the four evidence-pair
       scripts and the cookie recipe's `capture-before` (each through its
       own tree's slot script), `web/justfile`'s `build` and `check`, the
       new `_web-types` and `dev web types`. P14.
-- [ ] 4.4 `scripts/web-workers.sh`: the load. P13.
+      (Lot 1 did all but the four evidence-pair scripts, `_web-types`
+      and `dev web types`; `--force` stays with lot 2's type check.
+      `mutant-p14-*.log`; `capture-before.log`: the build ran under the
+      gate in a base clone, then the script refused the pair because
+      that base already carries the fix it photographs.)
+- [x] 4.4 `scripts/web-workers.sh`: the load. P13.
       `TestJustfileWebGatesCarryThePoolCap` stays green unchanged.
+      `mutant-p13-*.log`.
 
 ## 5. The seed (R1)
 
@@ -90,15 +126,19 @@ the export line of 7.2 and 7.3 first, then the rest.
       seed's two verbs, who runs them and when; what invalidates it; the
       web gate and its two variables; `dev web types`; one fill after a
       Go upgrade.
+      (Lot 1 wrote the section: the shared Go cache and the web gate.
+      The layout, the seed and `dev web types` are lot 2's.)
 - [ ] 7.2 `.agents/skills/lane-worker/SKILL.md`: the export line reads
       `GOFLAGS="-p=4 -trimpath" GOMAXPROCS=4`; the by-hand web build
       goes under `compile-slot.sh --web`; `dev web types` for the type
       check; never `--force` and never `rm -rf node_modules/.tmp` in a
       lane's script.
+      (Lot 1: the export line and the by-hand build under `--web`.)
 
 - [ ] 7.3 `.agents/skills/lane-master/SKILL.md`: the same export line;
       a lane's clone is `$TMPDIR/<name>` itself and gets `apply` at its
       creation; each landing train runs `make`.
+      (Lot 1: the export line.)
 
 ## 8. Acceptance
 

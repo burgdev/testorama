@@ -28,6 +28,8 @@ func writeMenu(w io.Writer) {
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "Compile budget: every command runs at four workers (GOMAXPROCS=4 unless set;")
 	fmt.Fprintln(w, "GOFLAGS gains -p=4 unless it holds a -p); the dry run and the dev: → line show it.")
+	fmt.Fprintln(w, "GOFLAGS gains -trimpath too, unless it holds one, under --uncapped as well:")
+	fmt.Fprintln(w, "every clone on the machine shares one set of compiled packages.")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "Commands:")
 	cmds := commands()

@@ -1556,8 +1556,9 @@ _sqlc-check:
 # "the web lanes' last gate must cap its workers"): one script,
 # scripts/web-workers.sh — TESTORAMA_WEB_WORKERS when set (a positive
 # integer; anything else exits 2 before any test runs), else half the
-# cores on a shared box, the engine's own default (the cores less one)
-# under CI. Read once per just invocation (just evaluates every assignment
+# cores on a shared box (four when its one-minute load is above 12:
+# openspec improve-build-time, R3), the engine's own default (the cores
+# less one) under CI. Read once per just invocation (just evaluates every assignment
 # when the justfile loads), so a refused value refuses EVERY recipe before its first
 # line, not the web gates alone. The Go cap binds Node by nothing:
 # this is the web gate's own. The flag rides WITHOUT a `--`: pnpm hands
@@ -2155,9 +2156,12 @@ _web-install: _web-guard-modules
 # SLOT (openspec add-compile-slot, R-C1): _web-build is the slot around
 # the steps, one take covering the pnpm build and the go build; the
 # steps live in _web-build-steps, unslotted, and run only from here.
+# THE WEB GATE (openspec improve-build-time, R3): the take is --web, so
+# one type check or web bundle runs on the machine at a time, started
+# only with the memory for it (TESTORAMA_WEB_MIN_GB).
 [group('web')]
 _web-build: _web-guard-modules
-    bash scripts/compile-slot.sh just _web-build-steps
+    bash scripts/compile-slot.sh --web just _web-build-steps
 
 # (internal) _web-build's steps, verbatim; take them through _web-build
 # (the compile slot), never directly.
@@ -2175,13 +2179,14 @@ _web-build-steps: _web-guard-modules
 # scripts/check-quarantine.sh refuses an expected-failure annotation
 # without its QUARANTINE marker, Reason and Owner, and a skip that
 # carries the marker), so a red without a disposition fails the slice
-# before any test runs.
+# before any test runs. The type check alone goes through the web gate
+# (openspec improve-build-time, R3); the suite runs outside it.
 [group('web')]
 _web-test:
     bash scripts/token-lint.sh
     bash scripts/check-vocabulary.sh
     bash scripts/check-quarantine.sh
-    cd web && pnpm run check && pnpm run test --maxWorkers={{ web_workers }} && pnpm run lint
+    cd web && bash ../scripts/compile-slot.sh --web pnpm run check && pnpm run test --maxWorkers={{ web_workers }} && pnpm run lint
 
 # Dev loop: demo server (auth=none loopback, .demo state — same one
 # `just demo-serve` starts, reused if alive) + Vite HMR on :5173
@@ -2794,7 +2799,9 @@ _check-committed-full:
       # invocation — same coverage as the old `go test ./...`, in a
       # fraction of the wall time (Tier 3's _test-full).
       just _test-full
-      (cd web && pnpm run check && pnpm run test --maxWorkers={{ web_workers }} && pnpm run lint)
+      # The type check alone goes through the web gate (openspec
+      # improve-build-time, R3); the suite runs outside it.
+      (cd web && bash ../scripts/compile-slot.sh --web pnpm run check && pnpm run test --maxWorkers={{ web_workers }} && pnpm run lint)
       bash scripts/token-lint.sh
       bash scripts/check-vocabulary.sh
       # The layout pin (openspec fix-repo-layout, R-RL7) reads the index —

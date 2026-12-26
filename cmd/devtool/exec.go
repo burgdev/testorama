@@ -224,7 +224,7 @@ func (p runRecipePlan) argv() []string { return append([]string{"just"}, p.JustA
 
 // label is the human-readable command line: the environment the plan
 // sets (NAME=value entries, the compile budget's first), then the argv
-// (openspec add-compile-slot, R-C2: `GOFLAGS=-p=4 GOMAXPROCS=4 just
+// (openspec add-compile-slot, R-C2: `'GOFLAGS=-p=4 -trimpath' GOMAXPROCS=4 just
 // testf . ./internal/db`).
 func (p runRecipePlan) label(env []string) string {
 	return fmtCommand(append(append([]string{}, env...), p.argv()...))

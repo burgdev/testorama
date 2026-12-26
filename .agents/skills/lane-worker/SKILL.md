@@ -46,7 +46,7 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
 - **THE BOX (the owner's rulings, 2026-12-03)**: run the devtool (it
   caps your compile at four workers: the same results, a quarter of
   the box; `just` direct only for what it does not wrap, and then
-  export `GOFLAGS=-p=4 GOMAXPROCS=4` yourself); `dev lint` ONCE, at the
+  export `GOFLAGS="-p=4 -trimpath" GOMAXPROCS=4` yourself); `dev lint` ONCE, at the
   very end, never mid-work; never two compile-heavy gates at once in
   your own lane (build, then typecheck, then the specs, then the
   journey); the web gates' cap is the recipe's now (`just check web`,
@@ -71,8 +71,10 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   worktree's own install then wants to purge every running lane's
   modules). Build the web by the recipe's own steps by hand with the
   install left out (`scripts/gen-web-buildinfo.sh`, `pnpm run build`,
-  `scripts/gen-embed.sh`, the go build, each under the compile slot);
-  the master's repair is the one
+  `scripts/gen-embed.sh`, the go build, each under the compile slot; the
+  `pnpm run build`, like any type check or bundle run by hand, under the
+  web gate: `bash scripts/compile-slot.sh --web`, one at a time on the
+  machine); the master's repair is the one
   line of `.modules.yaml`. Evidence: 2026-12-08, the shared
   node_modules incident at fix-label-leaf-hash-by-runs' landing.
 - **A SURFACE's NEW NAME OR BADGE FORM REACHES EVERY JOURNEY**: the

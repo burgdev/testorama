@@ -38,7 +38,6 @@ import (
 	gotoken "go/token" // the package already declares a top-level token type (it_ui_paths_golden_test.go)
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -54,11 +53,10 @@ func TestEveryTestEnvClosesItsServer(t *testing.T) {
 	if len(envCloseLawRatchet) != 0 {
 		t.Errorf("the env-close law's ratchet must be EMPTY and stay empty; it lists %d entry(ies): %v", len(envCloseLawRatchet), envCloseLawRatchet)
 	}
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller: cannot locate the package directory")
-	}
-	dir := filepath.Dir(thisFile)
+	// The package's directory is the working directory go test sets:
+	// under -trimpath the compiler's file names are no directories
+	// (openspec improve-build-time, R2).
+	const dir = "."
 	fset := gotoken.NewFileSet()
 	entries, err := os.ReadDir(dir)
 	if err != nil {

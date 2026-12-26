@@ -10,6 +10,12 @@
 
 default: check
 
+# The web gate (scripts/compile-slot.sh --web: one type check or bundle
+# on the machine at a time, two compile slots shared with Go) keeps its
+# slot files in the root justfile's TMPDIR, so a run from here and one
+# from the root take the same slot.
+slot_tmp := env_var_or_default("HOME", "/tmp") / ".tmp-ci"
+
 # Install dependencies (node_modules/, gitignored). Frozen: fails loudly
 # when pnpm-lock.yaml is out of sync with package.json — never mutates it.
 install:
@@ -24,11 +30,11 @@ dev:
 # Production build: vue-tsc type-check + vite build -> dist/ (embedded
 # into the binary by the root `just web build`).
 build:
-    pnpm run build
+    TMPDIR="{{ slot_tmp }}" bash ../scripts/compile-slot.sh --web pnpm run build
 
 # Type-check only (vue-tsc -b).
 check:
-    pnpm run check
+    TMPDIR="{{ slot_tmp }}" bash ../scripts/compile-slot.sh --web pnpm run check
 
 # Unit tests (vitest, jsdom — one shot).
 test:
