@@ -70,7 +70,9 @@ list's rows, each with its milestone control inside the page, and nothing SHALL
 scroll sideways. On a touch screen the control SHALL take a tap in an area of at
 least 44 by 44 px that lies inside its own row. A tap on the control SHALL open the
 milestone picker and SHALL NOT open the run; a tap elsewhere on the row SHALL open
-the run. Enter or Space on the focused row SHALL open the run; a key pressed on the
+the run. While a picker is open, a tap outside it
+on a row, its control apart, SHALL close the picker and do nothing else:
+neither that row nor its reference opens a run. Enter or Space on the focused row SHALL open the run; a key pressed on the
 control or in its picker SHALL NOT. The control SHALL NOT be part of the row's name. From 1024 up the table
 SHALL stay.
 
