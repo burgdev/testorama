@@ -62,7 +62,7 @@ recipe creates and destroys the resource inside the run.
 | Web unit (vitest) | `pnpm run test`, jsdom | fakes, the module graph, `tests/setup.ts` | a server, a browser | 20 s test and hook timeouts (`testTimeout`, `hookTimeout` in `web/vitest.config.ts`); a style-block pin binds selector, media and declaration by a parse of the rules, never a window of characters |
 | Journey (Playwright) | `just journey`, one seeded scratch server (`_journey-serve`) | the scratch server's seeded data, stated by the journey itself | a previous journey's remembered state, a fixed port other than the recipe's | `workers: 1`, `retries: 0`, 30 s (`workers`, `retries`, `timeout` in `web/tests/journey/playwright.config.ts`) |
 | Visual (Playwright) | `just visual`, the same scratch server (`_journey-serve`) | the frozen clock, reduced motion, UTC and en-US, committed baselines | the host's clock, locale or animations | `maxDiffPixelRatio` 0.001 (`toHaveScreenshot` in `web/tests/visual/playwright.config.ts`); baselines refreshed by hand |
-| On demand | `just audit-frontend`, `just parity-capture`, the scale family (`just scale`) | a seeded demo, a quiet main thread where the probe says so | nothing waits on them | never a gate |
+| On demand | `just audit-frontend`, `just parity-capture`, the scale family (`just scale`) | a seeded demo; for a timed cell, a box the reference reads as quiet | nothing waits on them | never a gate |
 
 An integration test boots its own world: when it needs a server, a
 database or storage, it starts them itself on an ephemeral port under
@@ -935,34 +935,78 @@ port-holder check where one has a verdict.
 
 ## The scale family's quiet precondition
 
-The 10k scroll proof of `web/tests/journey/scale.e2e.ts` runs by hand
-on a quiet box through `just scale`, never in the
-journey gate, which filters the file out (`just journey`): the
-probe refuses by design on a busy box, which is a verdict about the
-box, not a product red. The recipe runs three steps:
+A count gates; a clock is asked on a quiet box. The performance budgets
+are pinned in two places:
 
-1. The floor. `web/tests/journey/scale-floor.mjs` measures the main
-   thread's idle floor on the scratch server's own page before
-   anything is seeded or run, at 1x and at 4x. The family's bound is
-   the probe's own refusal line, 22 ms (`scrollFrameStats` in `web/tests/journey/scale.e2e.ts`).
-2. The seed. `web/tests/journey/seed-journey.sh --scale` seeds the
-   family's fixtures idempotently, with a progress line, so no timed
-   test waits on a compile; a second run finds nothing to do and says
-   so.
-3. The probe. The family alone, on the seeded scratch server. A
-   measured breach fails naming the surface and the measurement.
+- **The journey gate counts** what no box changes
+  (`web/tests/journey/web-performance.e2e.ts`): the compressed bytes of
+  script a first visit of each view asks for, the data requests before
+  its first paint, and how many rows the report's tree mounts and stands
+  for. Its fixture is one run of 600 results in a project of its own
+  (`seed-journey.sh --rows`, seeded by that file). A view over its budget
+  is **named** with its measured number and may not grow past it plus 5
+  percent.
+- **The scale family times** what does: the timed cells of
+  `web/tests/journey/scale.e2e.ts`, run by hand through `just scale`,
+  never in the journey gate (`just journey` filters the file out), and
+  the styleguide's motion probe (`web/tests/visual/perf.vis.ts`).
 
-On a busy box the recipe prints the floors and reports not measurable,
-failing nothing, exit 0. These two lines are from a run under the rig:
+### The reference
+
+A timed cell first times a fixed piece of work (a map of counted
+strings filled and sorted, then 1,500 small elements built and laid
+out, the median of five) on an empty page of the same browser at the
+same slow-down, and again after each visit
+(`web/tests/journey/reference.ts`). The page holds none of the
+product's code, so a slow product cannot pass for a slow box. Neither
+the load average nor an idle page's frame rate is asked.
+
+- The quiet box's duration is recorded in
+  `web/tests/journey/reference-record.json` by processor model, browser
+  version and slow-down. `just scale record` alone writes it: run it on
+  a quiet box with the processor's clock held (no boost, one kind of
+  core). It takes nine readings at 1, 4 and 6 times slower and
+  writes nothing when a set spreads more than 1.25 times.
+- A visit counts only with both of its readings within 1.25 times the
+  record. Its limit is multiplied by the slower reading's ratio, never
+  made tighter. A cell takes the median of three visits that count, of
+  six it may take.
+- Over the limit and spread more than 1.5 times, two more visits are
+  taken. Over the limit, the cell is judged once more from the start and
+  fails only when both judgements are over.
+- A cell that cannot be judged says why: **not measured: busy box**,
+  **unsteady**, or **no reference for this box**.
+
+A new machine or a new browser version has no record, so its cells judge
+no timing until `just scale record` ran there. Their visits still run,
+once each, with what they check on the way, and the counted checks of
+every leg run: the test is listed as run and each timed line reads
+**not measured: no reference for this box**.
+
+### Two ways to run the family
+
+`just scale` takes the reference before anything is seeded or run and,
+on a busy box, reports it and exits 0, having failed nothing. Otherwise,
+with or without a record, it seeds the family's fixtures
+(`seed-journey.sh --scale`: idempotent, with a progress line, so no timed
+test waits on a compile), runs the family's legs and then the motion
+probe. A measured breach fails naming the surface and the value; a test
+whose cells could not be judged for a busy box or unsteady visits is
+skipped.
+
+`just scale quiet-box` is the strict form, **owed by hand on a quiet box
+before a release**. It is the same run, going on past a busy reading: it
+fails on a cell over its limit, on a cell that was not
+measured for whatever reason, and on a reference more than 1.25 times
+faster than its record (the record was then taken on a busy box: record
+it again). No workflow names it.
+
+On a busy box the plain run prints two lines like these and exits 0:
 
 ```text
-scale: idle floor 17.00ms @1x, 28.02ms @4x (the family's bound: 22ms, the probe's own refusal line; loadavg 11.90 5.02 4.64 on 20 cores)
-scale: not measurable on this box now: the idle floor is above the bound, so the scroll probe could not sample an honest number. Failing nothing; run again on a quiet box.
+not measured: busy box: reference 44.9 ms at 1x, record 27.0 ms (1.66 times); load 3.22 4.37 5.86 on 20 threads
+scale: failing nothing; run again on a quiet box.
 ```
-
-Inside a test, the probe's own refusal (a box that turned busy
-mid-run) is a skip that reports the floor it measured. Only a measured
-breach is a red.
 
 ## The lint gate
 
@@ -1082,7 +1126,8 @@ battery's docs leg pays it twice.
 
 The owner's ruling of 2026-11-28, verbatim: "no nightly run (yet)".
 `just test-saturated` runs when a change lands a load-class fix, and
-by hand; `just scale` runs by hand, on a quiet box, when wanted. No
+by hand; `just scale` runs by hand when wanted, and `just scale
+quiet-box` on a quiet box before a release. No
 workflow trigger and no committed timer names either recipe, and a red
 found by a by-hand run is dispositioned like any other load-class
 red. The shapes a nightly run would take (a measured quiet

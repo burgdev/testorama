@@ -28,11 +28,14 @@
 # does not exist yet (create answers 200 instead of 201) — re-running
 # the journey recipe never duplicates.
 #
-# Usage: bash web/tests/journey/seed-journey.sh [BASE] [--scale|--testview|--runview]
+# Usage: bash web/tests/journey/seed-journey.sh [BASE] [--scale|--rows|--testview|--runview]
 #   BASE defaults to http://127.0.0.1:8891 (the journey scratch server)
 #   --scale seeds ONLY the scale family's fixtures (the recipe `just
 #   scale` calls it so; the block below says what and how) and nothing
 #   else.
+#   --rows seeds ONLY the performance fixture, in a project of its own
+#   (web-performance.e2e.ts calls it so), for the reason --testview has
+#   its own: 600 results would move the key views' baselines.
 #   --testview seeds ONLY the journey-testview fixture, in a project of
 #   its own (test-view-results-first.e2e.ts calls it so). It is NOT part
 #   of the default seed: the visual key views read the projects overview
@@ -53,11 +56,13 @@ set -euo pipefail
 
 BASE=""
 scale=0
+rows=0
 testview=0
 runview=0
 for arg in "$@"; do
   case "$arg" in
     --scale) scale=1 ;;
+    --rows) rows=1 ;;
     --testview) testview=1 ;;
     --runview) runview=1 ;;
     *) BASE="$arg" ;;
@@ -244,6 +249,56 @@ finish_run() {
 }
 
 NOW=$(date +%s000)
+
+# ── perf-rows#1: a run large enough for a row count to fail (openspec ──
+# improve-web-performance, task 5.3, ruling R14). Its own project, which
+# sorts after demo (two settings journeys take the first project of the
+# list). One finished run of 600 results under one parent suite, in three
+# suites of 220, 200 and 180, a failure every 50th: the report's tree
+# arrives with 204 rows and one load-more row (the root, the three suites
+# and the first 200 of Suite 0, opened to the first failure) and holds
+# 584 and one with every level open. Three posts, about 175 KB, under a
+# second. Idempotent: a run that exists is skipped.
+rows_seed() {
+  PROJECT=perf-rows
+  local code tmp id suite
+  code=$(curl -s -o "$SEED_TMP/resp.json" -w '%{http_code}' -X POST \
+    -H 'Content-Type: application/json' -d '{"name":"perf-rows"}' "$BASE/api/v1/projects")
+  case "$code" in
+    200|201|409) ;;
+    *) say "perf-rows: project create FAILED (status $code): $(head -c 200 "$SEED_TMP/resp.json")" >&2; exit 1 ;;
+  esac
+  if ! id=$(create_testrun "perf-rows#1" "Rows"); then
+    return 0
+  fi
+  tmp=$(mktemp -d "$SEED_TMP/fixture.XXXXXX")
+  python3 - "$tmp" "$NOW" <<'ROWS_PY'
+import json, sys
+
+out, now = sys.argv[1], int(sys.argv[2])
+for suite, size in enumerate((220, 200, 180)):
+    batch = [{
+        "uuid": f"perf-rows-{suite}-{i}", "historyId": f"perf-rows-{suite}-{i}",
+        "name": f"case {i:03d}", "fullName": f"perf.rows.Suite{suite}.case{i:03d}",
+        "status": "failed" if i % 50 == 0 else "passed", "stage": "finished",
+        "start": now + suite * 1000 + i, "stop": now + suite * 1000 + i + 5,
+        "labels": [{"name": "parentSuite", "value": "Rows"}, {"name": "suite", "value": f"Suite {suite}"}],
+    } for i in range(size)]
+    json.dump(batch, open(f"{out}/suite-{suite}.json", "w"))
+ROWS_PY
+  for suite in 0 1 2; do
+    post_results "$id" "$tmp/suite-$suite.json"
+  done
+  finish_run "$id"
+  say "perf-rows#1 seeded ($id): 600 results in three suites"
+  rm -rf "$tmp"
+}
+
+if [ "$rows" = 1 ]; then
+  rows_seed
+  say "done"
+  exit 0
+fi
 
 # ── journey-testview: the test view, results first (openspec ────────────
 # improve-test-view-results-first, task 1.1). Its own project, two runs:

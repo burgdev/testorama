@@ -2474,54 +2474,77 @@ _journey-viewer-cookie-steps:
     bash web/tests/journey/viewer-cookie-recipe.sh run
 
 # THE SCALE FAMILY (openspec add-test-strategy, task 5.6; design 7.5,
-# RULINGS R6 and R7; spec journey-battery "The scale family states its
-# precondition"): the 10k proof of web/tests/journey/scale.e2e.ts runs
-# HERE, by hand on a quiet box, and never in the journey gate (the
-# `journey` recipe filters the file out). Three steps:
-#   1. THE FLOOR: the main thread's idle floor, measured on the scratch
-#      server's own page before anything is seeded or run
-#      (web/tests/journey/scale-floor.mjs: the probe's own number, the
-#      mean rAF delta of an idle page at 1x and at 4x, the probe's three
-#      attempts). Above the family's bound (22ms, the probe's refusal
-#      line) the scroll deltas cannot be sampled honestly: the recipe
-#      reports "not measurable on this box now" with the floors and the
-#      load, and exits 0, having failed nothing (a scheduled quiet run
-#      is deferred, design 18).
+# RULINGS R6 and R7; openspec improve-web-performance, ruling R13;
+# journey-battery "The scale family states its precondition"): the timed
+# cells of web/tests/journey/scale.e2e.ts run HERE, by hand, and never in
+# the journey gate (the `journey` recipe filters the file out). Every
+# timed cell times a fixed reference workload on an empty page before and
+# after each visit; a box that reads slower than 1.25 times its record
+# (web/tests/journey/reference-record.json) says "not measured: busy box".
+# Three steps:
+#   1. THE REFERENCE, before anything is seeded or run
+#      (web/tests/journey/reference-cli.ts check). The plain run stops here
+#      on a busy box, names why with the reference, its record and the
+#      load, and exits 0, having failed nothing. A box without a record is
+#      not a busy one: the run goes on, its counted checks and visits run,
+#      and each timed reading says "not measured: no reference for this
+#      box".
 #   2. THE SEED (RULING R7): the fixtures are seeded by the recipe before
 #      the tests, idempotently and gap-aware (seed-journey.sh --scale),
 #      with a progress line; no timed test waits on a compile. A second
 #      run finds nothing to do and says so.
-#   3. THE PROBE: the family alone, on the seeded scratch server. A
-#      measured breach fails naming the surface and the measurement.
-#      The probe's own refusal inside a test (a box that turned busy
-#      mid-run) is a skip that reports the floor it measured.
+#   3. THE CELLS, on the seeded scratch server: the family's legs, then the
+#      motion probe (web/tests/visual/perf.vis.ts), in both forms. A
+#      measured breach fails naming the surface and the measurement, after
+#      a second judgement repeated it.
+# `just scale quiet-box` is the STRICT form, owed by hand on a quiet box
+# before a release (no workflow names it): it goes on past a busy reading,
+# and it fails on a cell that was not measured, for whatever reason, and on
+# a reference more than 1.25 times faster than its record. `just scale
+# record` writes this box's record and is the only writer of it: run it on a
+# quiet box; it refuses takes that spread more than 1.25 times.
 
-# The scale family by hand on a quiet box: the idle floor first, the fixtures seeded, then the 10k probe alone.
+# The scale family by hand: plain, `quiet-box` (strict) or `record` (this box's reference).
 [group('verify')]
-scale: _web-guard-modules _journey-serve
+scale mode="": _web-guard-modules _journey-serve
     #!/usr/bin/env bash
     set -euo pipefail
+    case "{{ mode }}" in
+        "" | quiet-box | record) ;;
+        *) echo "usage: just scale [quiet-box|record]" >&2; exit 2 ;;
+    esac
     (cd web && pnpm install --frozen-lockfile)
-    # 1/3 the floor. The script prints one line: <floor@1x> <floor@4x> <verdict>.
-    # A script failure (no browser, no scratch server, a project without
-    # runs) is a tooling or precondition error, not a verdict: the script
-    # says which on stderr, and it fails the recipe.
-    floors=$(cd web && TOR_JOURNEY_BASE={{ journey_base }} node tests/journey/scale-floor.mjs) \
-        || { echo "scale: the idle floor could not be measured: scale-floor.mjs's line above says why (no browser, no scratch server at {{ journey_base }}, or a project without runs)" >&2; exit 1; }
-    read -r floor1x floor4x verdict <<<"$floors"
-    echo "scale: idle floor ${floor1x}ms @1x, ${floor4x}ms @4x (the family's bound: 22ms, the probe's own refusal line; loadavg $(cut -d' ' -f1-3 /proc/loadavg) on $(nproc) cores)"
-    if [ "$verdict" != measurable ]; then
-        echo "scale: not measurable on this box now: the idle floor is above the bound, so the scroll probe could not sample an honest number. Failing nothing; run again on a quiet box."
-        exit 0
+    if [ "{{ mode }}" = record ]; then
+        cd web && exec node tests/journey/reference-cli.ts record
     fi
+    strict=0
+    if [ "{{ mode }}" = quiet-box ]; then strict=1; fi
+    # 1/3 the reference. Exit 3 is a busy box; a box without a record exits
+    # 0 and goes on. Any other failure is tooling (no browser) and fails the
+    # recipe. The strict run goes on either way: each cell then names itself.
+    rc=0
+    (cd web && node tests/journey/reference-cli.ts check) || rc=$?
+    case "$rc" in
+        0) ;;
+        3)
+            if [ "$strict" = 0 ]; then
+                echo "scale: failing nothing; run again on a quiet box."
+                exit 0
+            fi
+            ;;
+        *) echo "scale: the reference could not be taken (the line above says why)" >&2; exit "$rc" ;;
+    esac
     # 2/3 the seed (idempotent; its progress lines are its own). A failed
     # upload stops the recipe here, exit 1 naming the count and the kept
     # directories: the fixture would be short, and the family must not
     # measure a short list.
     bash web/tests/journey/seed-journey.sh {{ journey_base }} --scale
-    # 3/3 the probe: the family alone
+    # 3/3 the cells; the motion probe runs whatever the family said
     cd web
-    TOR_JOURNEY_BASE={{ journey_base }} pnpm exec playwright test -c tests/journey/playwright.config.ts scale.e2e.ts
+    status=0
+    TOR_SCALE_STRICT=$strict TOR_JOURNEY_BASE={{ journey_base }} pnpm exec playwright test -c tests/journey/playwright.config.ts scale.e2e.ts || status=1
+    TOR_SCALE_STRICT=$strict TOR_JOURNEY_BASE={{ journey_base }} pnpm exec playwright test -c tests/visual/playwright.config.ts perf.vis.ts || status=1
+    exit "$status"
 
 ### audit ### — the frontend audit sweep (openspec: add-frontend-audit)
 #
