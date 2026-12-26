@@ -24,7 +24,9 @@ A change that needs more SHALL say so as a ruling with its measured number;
 a budget is never raised to make a red cell pass. A change that brings a view
 well under its budget lowers the budget to the new number plus 5 percent.
 
-No view SHALL make more than two data requests before its first paint.
+No view SHALL make more than two data requests before its first paint. They are
+counted with every data answer and every script the document does not name
+held, so no request is counted, or missed, for when the paint came.
 
 #### Scenario: Each view is visited
 

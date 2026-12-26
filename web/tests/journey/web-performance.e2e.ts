@@ -49,8 +49,9 @@ const MOUNTED = { arrival: ARRIVAL_ROWS, open: OPEN_ROWS }
 /** what a named view may grow by: the headroom the spec gives a lowered budget */
 const NAMED_HEADROOM = 1.05
 
-/** data requests before the first paint: the projects list and the identity */
-const REQUESTS_BEFORE_PAINT = 2
+/** the data requests the spec names before the first paint, once each: the
+ *  identity and the projects list */
+const NAMED_REQUESTS = ['/api/v1/me', '/api/v1/projects']
 
 /** a number this small is no page load: the sizes were not read (a cached
  *  or opaque response), never a light view */
@@ -168,7 +169,7 @@ interface Script {
 
 /** one first visit: an empty cache (a context of its own), until the
  *  view's rows are shown and the network is quiet */
-async function firstVisit(browser: Browser, view: View): Promise<{ scripts: Script[]; beforePaint: string[] }> {
+async function firstVisit(browser: Browser, view: View): Promise<Script[]> {
   const context = await browser.newContext({ baseURL: BASE, viewport: SIZE })
   try {
     const page = await context.newPage()
@@ -178,27 +179,58 @@ async function firstVisit(browser: Browser, view: View): Promise<{ scripts: Scri
     await page.goto(view.path(world))
     await expect(page.locator(view.ready).first(), `${view.name}: its rows are shown`).toBeVisible()
     await quiet()
-    const read = await page.evaluate(() => ({
-      paint: performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null,
-      entries: (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).map((e) => ({
+    const entries = await page.evaluate(() =>
+      (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).map((e) => ({
         path: new URL(e.name).pathname,
-        by: e.initiatorType,
-        start: e.startTime,
         bytes: e.encodedBodySize,
       })),
-    }))
+    )
     expect(failures, `${view.name}: zero failed fetches`).toEqual([])
-    expect(read.paint, `${view.name}: the first paint was recorded`).not.toBeNull()
     const scripts = new Map<string, number>()
-    for (const e of read.entries) {
+    for (const e of entries) {
       if (e.path.endsWith('.js')) scripts.set(e.path, Math.max(e.bytes, scripts.get(e.path) ?? 0))
     }
-    return {
-      scripts: [...scripts].map(([path, bytes]) => ({ path, bytes })).sort((a, b) => b.bytes - a.bytes),
-      beforePaint: read.entries
-        .filter((e) => (e.by === 'fetch' || e.by === 'xmlhttprequest') && e.start < read.paint!)
-        .map((e) => e.path),
-    }
+    return [...scripts].map(([path, bytes]) => ({ path, bytes })).sort((a, b) => b.bytes - a.bytes)
+  } finally {
+    await context.close()
+  }
+}
+
+/** THE DATA REQUESTS BEFORE THE FIRST PAINT, at a moment no clock decides:
+ *  every data answer is held, and every script the document does not name
+ *  itself, so the shell paints with nothing delivered. What is asked by then
+ *  the page asks on its own. A request that waits for an answer (the nav
+ *  badges wait for the identity) or for a view's file is not counted, however
+ *  late the paint comes on this box. */
+async function askedUnanswered(browser: Browser, view: View): Promise<string[]> {
+  const context = await browser.newContext({ baseURL: BASE, viewport: SIZE })
+  try {
+    const page = await context.newPage()
+    const html = await (await page.request.get('/', { headers: { Accept: 'text/html' } })).text()
+    const shell = [...html.matchAll(/(?:src|href)="(\/[^"]+\.js)"/g)].map((m) => m[1])
+    expect(shell.length, 'the document names the shell\'s scripts').toBeGreaterThan(1)
+    const asked: string[] = []
+    let last = Date.now()
+    await page.route('**/*', async (route) => {
+      const request = route.request()
+      const path = new URL(request.url()).pathname
+      if (request.resourceType() === 'fetch' || request.resourceType() === 'xhr') {
+        asked.push(path)
+        last = Date.now()
+        return
+      }
+      if (request.resourceType() === 'script' && !shell.includes(path)) return
+      await route.continue()
+    })
+    await page.goto(view.path(world), { waitUntil: 'commit' })
+    await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length > 0, undefined, {
+      timeout: 15_000,
+    })
+    const painted = Date.now()
+    await expect
+      .poll(() => Date.now() - Math.max(last, painted) >= 1000, { message: `${view.name}: no more is asked` })
+      .toBe(true)
+    return [...asked]
   } finally {
     await context.close()
   }
@@ -210,13 +242,19 @@ test.describe('the script a first visit asks for', () => {
   for (const view of VIEWS) {
     test(`${view.name}: within its budget, two data requests before the first paint`, async ({ browser }) => {
       test.setTimeout(90_000)
-      const { scripts, beforePaint } = await firstVisit(browser, view)
+      const scripts = await firstVisit(browser, view)
+      const asked = await askedUnanswered(browser, view)
+      const unnamed = [...asked]
+      for (const name of NAMED_REQUESTS) {
+        const at = unnamed.indexOf(name)
+        if (at >= 0) unnamed.splice(at, 1)
+      }
       const measured = kb(scripts.reduce((sum, s) => sum + s.bytes, 0))
       const limit = view.named ? Math.ceil(view.named * NAMED_HEADROOM) : view.budget
       const named = view.named ? `, named at ${view.named} KB: its limit is ${limit}` : ''
       const line =
         `${view.name}: ${measured.toFixed(1)} KB of script in ${scripts.length} files, ` +
-        `budget ${view.budget} KB${named}; ${beforePaint.length} data requests before the first paint`
+        `budget ${view.budget} KB${named}; ${asked.length} data requests before the first paint`
       console.log(`perf · ${line}`)
       const largest = scripts
         .slice(0, 5)
@@ -225,9 +263,10 @@ test.describe('the script a first visit asks for', () => {
 
       expect(measured, `${view.name}: the sizes were read`).toBeGreaterThan(FLOOR_KB)
       expect.soft(measured, `${line}\nthe five largest files:\n  ${largest}`).toBeLessThanOrEqual(limit)
+      expect(asked, `${view.name}: the requests were seen`).toContain('/api/v1/me')
       expect
-        .soft(beforePaint.length, `${view.name}: data requests before the first paint: ${beforePaint.join(', ')}`)
-        .toBeLessThanOrEqual(REQUESTS_BEFORE_PAINT)
+        .soft(unnamed, `${view.name}: data requests before the first paint beyond ${NAMED_REQUESTS.join(' and ')}`)
+        .toEqual([])
     })
   }
 })

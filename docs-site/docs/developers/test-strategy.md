@@ -964,7 +964,8 @@ the load average nor an idle page's frame rate is asked.
 - The quiet box's duration is recorded in
   `web/tests/journey/reference-record.json` by processor model, browser
   version and slow-down. `just scale record` alone writes it: run it on
-  a quiet box. It takes nine readings at 1, 4 and 6 times slower and
+  a quiet box with the processor's clock held (no boost, one kind of
+  core). It takes nine readings at 1, 4 and 6 times slower and
   writes nothing when a set spreads more than 1.25 times.
 - A visit counts only with both of its readings within 1.25 times the
   record. Its limit is multiplied by the slower reading's ratio, never
