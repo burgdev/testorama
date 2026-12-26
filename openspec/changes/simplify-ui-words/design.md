@@ -180,6 +180,8 @@ The Verdict chip keeps "no case data": it is the one a phone row shows too.
 - **R9 "Every change saves at once" goes from the two General sections.** The
   save model is the page's own and is unchanged; an error still shows at the
   field.
+- **R10 A count agrees with its noun (the fold's D1).** Section 2.1's "with {n} attachments" and phone "{n} test results" read in the singular at 1 (`pluralize`).
+- **R11 The quota sentence names the live run (the fold's Q1).** It supersedes section 2.1's: "Over quota: everything deletable is pinned or protected by a keep rule, or belongs to a run still in progress."
 
 ## 4. The evidence (A18)
 

@@ -29,6 +29,7 @@ import { fetchUsage, refreshUsage, type UsageProjectCard, type UsageTrendPoint, 
 import { failText, failureKind } from '@/lib/errorText'
 import { useErrorCopy } from '@/composables/useErrorCopy'
 import { humanBytes, EMPTY_VALUE } from '@/lib/format'
+import { pluralize } from '@/lib/plural'
 import { useViewport } from '@/lib/viewport'
 import MetricSparkline from '@/components/MetricSparkline.vue'
 import TorErrorState from '@/components/ui/TorErrorState.vue'
@@ -238,7 +239,7 @@ onMounted(load)
         <div class="stat">
           <span class="tor-eyebrow">Test results</span>
           <span class="tor-nums stat-value">{{ view.result_rows.toLocaleString() }}</span>
-          <span class="stat-note">with {{ view.attachment_count.toLocaleString() }} attachments</span>
+          <span class="stat-note">with {{ pluralize(view.attachment_count, 'attachment') }}</span>
         </div>
       </section>
 
@@ -262,7 +263,7 @@ onMounted(load)
             <span
               v-if="quota.quota_unreachable"
               class="flag"
-            >Over quota: everything left is pinned or protected by a keep rule</span>
+            >Over quota: everything deletable is pinned or protected by a keep rule, or belongs to a run still in progress.</span>
           </template>
           <span
             v-else
@@ -418,7 +419,7 @@ onMounted(load)
               <span>{{ p.blob_bytes > 0 ? `${humanBytes(p.blob_bytes)} attachments` : 'no attachments' }}</span>
               <span>{{ p.pinned_blob_bytes > 0 ? `${humanBytes(p.pinned_blob_bytes)} pinned` : 'none pinned' }}</span>
               <span>{{ p.db_bytes > 0 ? `${humanBytes(p.db_bytes)} database` : 'no database size' }}</span>
-              <span>{{ p.result_rows.toLocaleString() }} test results</span>
+              <span>{{ pluralize(p.result_rows, 'test result') }}</span>
               <span :class="{ soft: p.quota?.over_soft }">{{ p.quota && p.quota.bytes ? `${humanBytes(p.quota.used)} / ${humanBytes(p.quota.bytes)}` : 'no quota' }}</span>
             </template>
           </TorListRow>
@@ -657,6 +658,12 @@ tbody tr:last-child th {
   th,
   td {
     padding-right: var(--tor-space-2);
+  }
+
+  /* the sparkline gives no width of its own: its column asks for a
+     share, or the name is cut beside free room */
+  td:has(:deep(.spark)) {
+    width: 35%;
   }
 
   td :deep(.spark) {

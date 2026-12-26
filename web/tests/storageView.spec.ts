@@ -170,7 +170,7 @@ describe('StorageView', () => {
     apiMock.mockResolvedValue({ data: view({ quota: { bytes: 100, used: 400, pct: 4, soft_pct: 0.8, over_soft: true, quota_unreachable: true } }) })
     const over = mount(StorageView)
     await flushPromises()
-    expect(over.find('.flag').text()).toBe('Over quota: everything left is pinned or protected by a keep rule')
+    expect(over.find('.flag').exists()).toBe(true)
     over.unmount()
 
     apiMock.mockResolvedValue({ data: view() })
@@ -179,6 +179,48 @@ describe('StorageView', () => {
     expect(w2.find('.bar').exists()).toBe(false)
     expect(w2.find('.quota-text').text()).toBe('No quota set')
     w2.unmount()
+  })
+
+  it('over quota with a live run\'s data left: the sentence names the run in progress (Q1: the walk never touches a live run)', async () => {
+    apiMock.mockResolvedValue({ data: view({ quota: { bytes: 100, used: 400, pct: 4, soft_pct: 0.8, over_soft: true, quota_unreachable: true } }) })
+    const w = mount(StorageView)
+    await flushPromises()
+    expect(w.find('.flag').text()).toBe(
+      'Over quota: everything deletable is pinned or protected by a keep rule, or belongs to a run still in progress.',
+    )
+    expect(w.text()).not.toContain('everything left is pinned')
+    w.unmount()
+  })
+
+  it('the figure\'s note counts its attachments in the singular at 1, in the plural at 2 (D1)', async () => {
+    for (const [n, note] of [[1, 'with 1 attachment'], [2, 'with 2 attachments']] as const) {
+      apiMock.mockResolvedValue({ data: view({ attachment_count: n }) })
+      const w = mount(StorageView)
+      await flushPromises()
+      const stat = w.findAll('.stat').find((s) => s.find('.tor-eyebrow').text() === 'Test results')!
+      expect(stat.find('.stat-note').text()).toBe(note)
+      w.unmount()
+    }
+  })
+
+  it('the phone row counts its test results in the singular at 1, in the plural at 2 (D1)', async () => {
+    // the narrow tier: the two-line rows render instead of the wide table
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: /min-width: 641px/.test(q), media: q, addEventListener: () => {}, removeEventListener: () => {} }))
+    try {
+      const counted = view()
+      counted.projects![0] = { ...counted.projects![0]!, result_rows: 1 }
+      counted.projects![1] = { ...counted.projects![1]!, result_rows: 2 }
+      apiMock.mockResolvedValue({ data: counted })
+      const w = mount(StorageView)
+      await flushPromises()
+      const spans = (id: string) => w.find(`[data-testid="storage-row-${id}"]`).findAll('span').map((s) => s.text())
+      expect(spans('pa')).toContain('1 test result')
+      expect(spans('pa')).not.toContain('1 test results')
+      expect(spans('pb')).toContain('2 test results')
+      w.unmount()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('P6: degrades a 403 into the admin-plane guidance state — the surface\'s own credential sentence stands (R3, fix-error-copy-by-kind-everywhere)', async () => {

@@ -8,6 +8,12 @@
  *
  * Mutant: the narrow pane's container rule out of `StorageView.vue` (the
  * table runs past its card and the page's main column scrolls).
+ *
+ * The second cell pins the other half of that rule: where the table has
+ * room, the trend's name stands whole. Short project ids, so that the room
+ * is free at 1280 (the pane there is still under the rule's width).
+ * Mutant: the trend column's `width` share out of the rule (the name is cut
+ * at 1280 beside free room).
  */
 import { expect, test } from './helpers'
 
@@ -53,4 +59,31 @@ test('the projects table stays in its card and nothing scrolls sideways at 1024'
     )
     .toEqual({ pastTheCard: 0, scrollers: [] })
   clean('storage at 1024')
+})
+
+test('the trend name stands whole where the table has room: 1440 and 1280', async ({ page, clean }) => {
+  const short = { ...usage, projects: ['mobile', 'demo'].map((id, i) => ({ ...usage.projects[i]!, id })) }
+  await page.route('**/api/v1/admin/usage**', (route) => route.fulfill({ json: { data: short } }))
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/storage')
+    await expect(page.locator('.table-pane tbody tr')).toHaveCount(2)
+    await page.evaluate(() => document.fonts.ready)
+    await expect
+      .poll(
+        () =>
+          page.locator('.table-pane').evaluate((pane) => {
+            const table = pane.querySelector('table')!.getBoundingClientRect()
+            return {
+              cut: [...pane.querySelectorAll<HTMLElement>('.spark-name')]
+                .filter((el) => el.scrollWidth > el.clientWidth)
+                .map((el) => `${el.textContent}: ${el.clientWidth} of ${el.scrollWidth}px`),
+              pastTheCard: Math.max(0, Math.round(table.right - pane.getBoundingClientRect().right)),
+            }
+          }),
+        { message: `at ${width}` },
+      )
+      .toEqual({ cut: [], pastTheCard: 0 })
+  }
+  clean('storage trend names')
 })
