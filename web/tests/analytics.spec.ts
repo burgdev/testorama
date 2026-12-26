@@ -102,6 +102,21 @@ describe('analytics shim (lib/analytics.ts)', () => {
     expect(plausible).toHaveBeenNthCalledWith(2, 'pageview', { u: 'settings' })
   })
 
+  it('a section outside the settings topics is never sent: the bare route name stands', async () => {
+    const { sent } = fakeUmami()
+    const { pageViewRoute } = await loadShim()
+    pageViewRoute({ name: 'settings', query: { section: 'secret-project' } })
+    expect(sent).toEqual([{ ...OWN, url: 'settings' }])
+  })
+
+  it('the sections the shim knows are the settings topics', async () => {
+    const { readFileSync } = await import('node:fs')
+    const view = readFileSync('src/views/SettingsView.vue', 'utf8')
+    const topics = view.slice(view.indexOf('const TOPICS'), view.indexOf('const MY_ACCOUNT'))
+    const { SETTINGS_SECTIONS } = await loadShim()
+    expect([...SETTINGS_SECTIONS]).toEqual([...topics.matchAll(/key: '([^']+)'/g)].map((m) => m[1]))
+  })
+
   it('unknown/missing route names degrade to "unknown", never leak paths', async () => {
     const { sent } = fakeUmami()
     const { pageViewRoute } = await loadShim()

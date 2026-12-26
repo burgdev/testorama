@@ -302,6 +302,8 @@ built bundle: no script tag, no meta tag, no beacon.
   or newer for web page views; the injected tag turns the tracker's own
   tracking off. Earlier builds let an Umami tracker older than v3.2.0
   record resolved paths, so clear that data in Umami if it matters.
+  Plausible records no page views from the web UI yet; only the events
+  forwarded from the TUI reach it.
 - **Error tracking**: a Sentry-compatible DSN (`[errors]`,
   `TESTORAMA_ERRORS_DSN`), Sentry SaaS or self-hosted GlitchTip.
   The Go backend captures boot and handler failures; the SPA

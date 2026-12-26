@@ -39,6 +39,8 @@ put the names of projects, runs and tests into the tracker's payload.
    the page's `load` event.
 4. **The docs** name the oldest supported tracker (v2.1.0) and say that data
    recorded by earlier builds holds resolved paths.
+5. **A settings page view names only a known section**: any other `?section=`
+   value stays in the browser.
 
 Item 3 goes past the defect's first description, which did not know the shim
 never reached the tracker. It is in this change because items 1 and 2 without
@@ -55,11 +57,14 @@ it turn Umami analytics off.
 
 - `analytics`: the requirement "Auto-pageview disabled, route names only
   (data-content ban)" is MODIFIED, carried whole, with the attribute named, the
-  Umami send stated and four scenarios added.
+  Umami send stated and five scenarios added.
 
 ## The small class's entry list (A20)
 
-- Ten files at most, tests and this folder counted: ten, listed in `tasks.md`.
+- Ten files at most, tests and this folder counted: eleven, listed in
+  `tasks.md`. The eleventh is `web/tests/spaceRouting.spec.ts`, whose page-view
+  cell stubs Umami and must take the function form. The change stays in the
+  class by ruling: its spec and code have had their full review.
 - No migration, route, response field, permission or storage format.
 - No new screen or control. No pixel moves: the code review alone (A18).
 - The security line does not clearly hold: nothing in auth, CSP or input

@@ -3,13 +3,18 @@
 One lane, spec and code (A20). Never commit. The evidence logs are under
 `~/.tmp-ci/umami-logs/`.
 
-## The files (ten)
+## The files (eleven)
 
 `internal/plugins/analytics/umami.go`, `internal/plugins/analytics/doc.go`,
 `internal/plugins/analytics/provider_test.go`,
 `internal/server/it_analytics_test.go`, `web/src/lib/analytics.ts`,
-`web/tests/analytics.spec.ts`, `docs-site/docs/self-hosting/monitoring.md`,
-and this folder's `proposal.md`, `tasks.md`, `specs/analytics/spec.md`.
+`web/tests/analytics.spec.ts`, `web/tests/spaceRouting.spec.ts`,
+`docs-site/docs/self-hosting/monitoring.md`, and this folder's `proposal.md`,
+`tasks.md`, `specs/analytics/spec.md`.
+
+One over the small class's ten: the eleventh is `spaceRouting.spec.ts`, whose
+page-view cell stubs Umami. The change stays in the class by ruling, its spec
+and code having had their full review.
 
 ## 1. Cells, red at the base
 

@@ -106,11 +106,17 @@ function native(): Analytics {
   }
 }
 
+/** The settings sections a page view may name: SettingsView's topics (a cell pins the two equal). */
+export const SETTINGS_SECTIONS: ReadonlySet<string> = new Set([
+  'general', 'defects', 'detectors', 'detection-policy', 'links', 'labels',
+  'filters', 'requirements', 'milestones', 'variables', 'spaces', 'virtual-projects',
+])
+
 /** Exported for tests: swap the resolved adapter. */
 export const analytics: Analytics = native()
 
 /**
- * Route tracking: the ROUTE NAME (+ the settings section when present) —
+ * Route tracking: the ROUTE NAME (+ the settings section when it is a topic) —
  * and the page-view subscription itself: main.ts hands this function to
  * `router.afterEach`, so vue-router calls it for EVERY settled navigation
  * with (to, from, failure) — its NavigationHookAfter. A page view is
@@ -134,8 +140,10 @@ export function pageViewRoute(
   if (failure !== undefined) return
   const name = typeof to.name === 'string' && to.name ? to.name : 'unknown'
   if (name === 'settings') {
-    const section = typeof to.query?.section === 'string' && to.query.section ? to.query.section : ''
-    analytics.pageView(section ? `settings:${section}` : 'settings')
+    // The query is the reader's to type: only a known section leaves.
+    const section = to.query?.section
+    const known = typeof section === 'string' && SETTINGS_SECTIONS.has(section)
+    analytics.pageView(known ? `settings:${section}` : 'settings')
     return
   }
   analytics.pageView(name)

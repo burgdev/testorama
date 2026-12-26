@@ -8,7 +8,8 @@ auto-pageview tracking: Umami's tag SHALL carry
 for it); Plausible SHALL only accept the manual
 script variant (`script.manual.js` or a manual combo: the
 auto-tracking `script.js` is refused at boot). The SPA shim SHALL
-track the ROUTE NAME (`to.name`; settings carries the section), never
+track the ROUTE NAME (`to.name`; settings carries the section when it
+is one of the settings topics, and the bare route name otherwise), never
 the resolved path, and events SHALL carry feature variants only
 (compare_mode, filter_applied, export_used, grouping_used with their
 whitelisted property keys). No user identifiers, no test data
@@ -35,9 +36,10 @@ view, plus `name` and, when the event has properties, `data`. No
 THE TRACKER ARRIVES AFTER THE BUNDLE: the server's tag runs after the
 bundle's own script, so the shim SHALL look for Umami's global at
 each send, never once at import. A send made before the page's `load`
-event while the global is absent SHALL be held and sent on `load`, in
-the order made; with the global still absent after `load` it is
-dropped.
+event while the global is absent SHALL be held and sent, in the order
+made, on `load` or just ahead of the next send made once the global
+exists, whichever comes first; with the global still absent after
+`load` it is dropped.
 
 THE OLDEST SUPPORTED TRACKER is Umami v2.1.0, the first release tag
 whose `track` takes a function. An older tracker records nothing from
@@ -72,6 +74,11 @@ receives no path and no title from the shim.
   view is made
 - **THEN** it is dropped: a tracker that appears afterwards receives
   only what is made after it
+
+#### Scenario: An unknown settings section is not sent
+- **WHEN** the SPA lands on `/settings?section=secret-project`
+- **THEN** the page view's `url` is `settings`; with the section sent
+  unchecked the cell reds
 
 #### Scenario: Plausible auto-tracking script refused
 - **WHEN** a deployment configures plausible with the default auto-tracking script URL
