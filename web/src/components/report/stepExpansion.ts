@@ -7,13 +7,17 @@
  *
  * Policy (their default, `expand_failed_only`): a step is OPENED BY
  * DEFAULT when its status is failed/broken OR ANY descendant is — so the
- * full path to a failure reveals itself. Everything else starts closed.
+ * full path to a failure reveals itself. Everything else starts closed,
+ * at every level (R7). ONE default serves the row, its activation and
+ * the stage's subtree control: a second default anywhere makes a first
+ * click that does nothing.
  *
  * The stage's SUBTREE control (the ghost IconButton beside the stage
  * header — fix-report-stage-toggle R2) cycles a TRI-STATE (their
  * getNextSubtreeToggleState):
  *   collapsed-all → first-level-only → all|none (alternating, remembered)
  *   expanded-all  → first-level-only
+ * The stage counts as collapsed while NONE of its roots is open.
  * The stage HEADER is a plain boolean over its section alone (R1) and
  * never drives the cycle: opening or closing the section writes nothing
  * here, so the store keeps the reader's place across both. The ghost
@@ -40,12 +44,13 @@ export function hasFailedContext(steps: ViewerStep[]): boolean {
   })
 }
 
-/** Awesome's hasStepContent: expandable only when it has something to show */
+/** THE ONE CONTENT TEST (R7): a step is expandable when it holds a child
+ *  step, an attachment (both ride `steps`) or an error of its own.
+ *  Parameters alone do not open a row: they read inline on it (a ruling
+ *  over the vendored report, which opens them). */
 export function hasStepContent(step: ViewerStep): boolean {
-  const children = (step.steps ?? []).filter((s) => s.type !== 'attachment')
-  const sw = step as ViewerStep & { message?: string; trace?: string }
-  const inlineError = Boolean(sw.message || sw.trace)
-  return children.length > 0 || (step.parameters?.length ?? 0) > 0 || inlineError
+  if (step.steps?.length) return true
+  return Boolean(step.statusDetails?.message || step.statusDetails?.trace)
 }
 
 /** the expand_failed_only policy: failed status OR failed subtree context */
@@ -63,6 +68,29 @@ export interface ExpandableNode {
   key: string
   openedByDefault: boolean
   isRoot: boolean
+}
+
+/** THE WAY TO A LINKED STEP (R8): the stage that holds the id, and the
+ *  rows from its root down to the step, each with its index in its own
+ *  list (stepKey's). Of two rows with one id the first in run order
+ *  wins: the stages are searched as they are given. */
+export function findStepPath<Stage extends string>(
+  stages: [Stage, ViewerStep[]][],
+  id: string,
+): { stage: Stage; path: { step: ViewerStep; index: number }[] } | null {
+  const down = (steps: ViewerStep[]): { step: ViewerStep; index: number }[] | null => {
+    for (const [index, step] of steps.entries()) {
+      if (step.stepId === id) return [{ step, index }]
+      const below = down(step.steps ?? [])
+      if (below) return [{ step, index }, ...below]
+    }
+    return null
+  }
+  for (const [stage, steps] of stages) {
+    const path = down(steps)
+    if (path) return { stage, path }
+  }
+  return null
 }
 
 /** the test-level error item's node key — Awesome's own id for the
@@ -117,17 +145,26 @@ function forResult(resultUid: string): ResultExpansion {
 export function expansionOf(resultUid: string) {
   const r = forResult(resultUid)
   return {
-    /** a node's open state: an explicit toggle wins; otherwise ROOTS
-     * default OPEN (the measured oracle default — the vendored dist
-     * renders the body as first-level-only on a fresh load: every root
-     * row open regardless of status, nested rows closed) and non-roots
-     * fall back to the expand_failed_only policy */
-    isOpen(step: ViewerStep, index: number, isRoot = false): boolean {
-      return r.open.get(stepKey(step, index)) ?? (isRoot || openedByDefault(step))
+    /** a node's open state: an explicit toggle wins, else the one
+     *  default — roots and nested rows alike */
+    isOpen(step: ViewerStep, index: number): boolean {
+      return r.open.get(stepKey(step, index)) ?? openedByDefault(step)
     },
     toggle(step: ViewerStep, index: number): void {
       const key = stepKey(step, index)
       r.open.set(key, !this.isOpen(step, index))
+    },
+    /** open a row on the way to a linked step (R8): only a row that
+     *  stands closed is written to the remembered state */
+    reveal(step: ViewerStep, index: number): void {
+      if (!this.isOpen(step, index)) r.open.set(stepKey(step, index), true)
+    },
+    /** whether none of the stage's roots is open (the subtree control's
+     *  "collapsed", and its glyph's) */
+    rootsCollapsed(steps: ViewerStep[]): boolean {
+      return collectExpandable(steps)
+        .filter((n) => n.isRoot)
+        .every((n) => !(r.open.get(n.key) ?? n.openedByDefault))
     },
     /** the test-level error item (item 12): a root node of the body
      * stage, open by default — toggled through the same store so its
@@ -162,14 +199,13 @@ export function expansionOf(resultUid: string) {
     /** their resolveNextSubtreeToggleState — the tri-state cycle */
     nextStageState(stageId: string, steps: ViewerStep[]): 'first' | 'all' | 'none' {
       const nodes = collectExpandable(steps)
-      const root = nodes.find((n) => n.isRoot)
-      if (!root || !nodes.length) return 'first'
-      // the fallback mirrors isOpen: roots default open (the oracle's
-      // first-level-only default), non-roots honor expand_failed_only
-      const isOpen = (n: ExpandableNode) => r.open.get(n.key) ?? (n.isRoot || n.openedByDefault)
-      const collapsedAll = !isOpen(root)
+      const roots = nodes.filter((n) => n.isRoot)
+      if (!roots.length) return 'first'
+      // the fallback is isOpen's: the one default
+      const isOpen = (n: ExpandableNode) => r.open.get(n.key) ?? n.openedByDefault
+      const collapsedAll = roots.every((n) => !isOpen(n))
       const firstLevelOnly =
-        isOpen(root) && nodes.filter((n) => !n.isRoot).every((n) => !isOpen(n))
+        roots.every(isOpen) && nodes.filter((n) => !n.isRoot).every((n) => !isOpen(n))
       const expandedAll = nodes.every((n) => isOpen(n))
       const onlyLeaves = nodes.every((n) => n.isRoot)
       const last = r.lastStageToggle.get(stageId) ?? null

@@ -2,7 +2,7 @@
 /**
  * StepRows (milestone 2, Awesome parity rework): the test body rendered
  * like web-awesome's TrStep/TrBodyItems — one row per step:
- *   [chevron (expandable, hover-revealed)] [TreeItemIcon] [name] [params]
+ *   [chevron (expandable)] [TreeItemIcon] [number] [name] [counts]
  * with hairline separators between siblings, 32px min-height rows, row
  * hover, and nested content indented under its parent (Awesome's
  * `padding-left: 24px` + border-top pattern). The status ICON (the
@@ -25,6 +25,12 @@
  * link) and render AttachmentChip's row form (inline open via the served
  * mount).
  *
+ * A row is expandable when it holds a child step, an attachment or an
+ * error of its own (hasStepContent); parameters alone read inline. The
+ * <summary> is the ONE control of a row: its caret is a decorative glyph,
+ * never a second focusable element inside it (their ArrowButton there was
+ * a nested-interactive and aria-hidden-focus violation).
+ *
  * Expansion (stepExpansion.ts, the awesome port): the vendored report's
  * default policy `expand_failed_only` — every step on the path to a
  * failed/broken step starts OPEN; user toggles are remembered PER RESULT
@@ -35,27 +41,28 @@ import type { ViewerStep } from '@/api/types'
 import { computed } from 'vue'
 import { allureDuration } from '@/lib/format'
 import { PreactIsland } from '@/lib/preactIsland'
-import { ArrowButton, TreeItemIcon } from '@allurereport/web-components/core'
+import { TreeItemIcon } from '@allurereport/web-components/core'
 import AttachmentChip from './AttachmentChip.vue'
 import TracebackView from './TracebackView.vue'
-import { expansionOf } from './stepExpansion'
+import { expansionOf, hasStepContent } from './stepExpansion'
 import { subtreeWindow } from './stageTiming'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorStatusCount from '@/components/ui/TorStatusCount.vue'
+import TorCopyButton from '@/components/ui/TorCopyButton.vue'
+import type { TorStatusKey } from '@/components/ui/torStatusCount.types'
 
-const props = withDefaults(
-  defineProps<{
-    steps: ViewerStep[]
-    testrunId: string
-    resultId: string
-    /** the stable identity the per-result expansion state keys on —
-     *  switching results and back KEEPS the user's place (awesome parity) */
-    resultUid: string
-    /** true at the section's top level (roots default OPEN — the oracle's
-     * first-level-only render), false in nested recursion */
-    root?: boolean
-  }>(),
-  { root: true },
-)
+const props = defineProps<{
+  steps: ViewerStep[]
+  testrunId: string
+  resultId: string
+  /** the stable identity the per-result expansion state keys on —
+   *  switching results and back KEEPS the user's place (awesome parity) */
+  resultUid: string
+  /** the step a link points at (R8), marked in its tree */
+  linked?: ViewerStep | null
+  /** the URL of a step's link; absent where the page offers none */
+  linkFor?: (stepId: string) => string
+}>()
 
 function isAttachment(s: ViewerStep): boolean {
   return s.type === 'attachment' && !!s.link
@@ -81,6 +88,26 @@ function countDescendantAttachments(step: ViewerStep): number {
     if (child.type === 'attachment') return count + 1
     return count + countDescendantAttachments(child)
   }, 0)
+}
+
+/** the non-passed statuses a row reports, in this order */
+const NOT_PASSED: TorStatusKey[] = ['failed', 'broken', 'skipped', 'unknown']
+
+/** how many steps under `step`, at any depth, did not pass, per status
+ *  (the vendored row's step info): a closed row says what it hides. An
+ *  attachment has no status and is counted by the paperclip alone. */
+function statusCounts(step: ViewerStep): { status: TorStatusKey; count: number }[] {
+  const counts = new Map<TorStatusKey, number>()
+  const walk = (steps: ViewerStep[]) => {
+    for (const child of steps) {
+      if (child.type === 'attachment') continue
+      const status = NOT_PASSED.find((s) => s === child.status) ?? (child.status === 'passed' ? undefined : 'unknown')
+      if (status) counts.set(status, (counts.get(status) ?? 0) + 1)
+      walk(child.steps ?? [])
+    }
+  }
+  walk(step.steps ?? [])
+  return NOT_PASSED.filter((s) => counts.has(s)).map((status) => ({ status, count: counts.get(status)! }))
 }
 
 /** step duration — the VENDORED formatter (format.ts allureDuration,
@@ -116,7 +143,7 @@ const expansion = computed(() => expansionOf(props.resultUid))
 
 const rows = computed(() => {
   return props.steps.map((step, i) => {
-    return { step, open: expansion.value.isOpen(step, i, props.root) }
+    return { step, open: expansion.value.isOpen(step, i) }
   })
 })
 
@@ -131,23 +158,39 @@ function toggleStep(step: ViewerStep, index: number) {
       v-for="(row, i) in rows"
       :key="row.step.stepId || `${i}-${row.step.name}`"
       class="row"
-      :class="{ 'shared-fixture': isSharedStage(row.step) }"
+      :class="{ 'shared-fixture': isSharedStage(row.step), 'offers-link': linkFor && row.step.stepId }"
       :data-shared="isSharedStage(row.step) || undefined"
+      :data-linked="(linked && row.step === linked) || undefined"
     >
+      <!-- the row's link (R8): beside the row's own control, never inside
+           it, and ahead of it in the DOM so that focus meets it before the
+           rows below -->
+      <span
+        v-if="linkFor && row.step.stepId && !isAttachment(row.step)"
+        class="step-link"
+        data-testid="step-link-copy"
+      >
+        <TorCopyButton
+          :text="linkFor(row.step.stepId)"
+          label="Copy link to this step"
+          icon-only
+        />
+      </span>
+
       <!-- attachment child: a full-width row (Awesome's TrAttachment) -->
       <AttachmentChip
         v-if="isAttachment(row.step)"
         :testrun-id="testrunId"
         :result-id="resultId"
         :link="row.step.link!"
+        :index="i + 1"
       />
 
-      <!-- step with children -->
+      <!-- step with something inside -->
       <details
-        v-else-if="row.step.steps?.length"
+        v-else-if="hasStepContent(row.step)"
         class="step"
         :open="row.open || undefined"
-        
         data-testid="step-branch"
       >
         <summary
@@ -158,9 +201,9 @@ function toggleStep(step: ViewerStep, index: number) {
             class="step-caret"
             aria-hidden="true"
           >
-            <PreactIsland
-              :comp="ArrowButton"
-              :island-props="{ isOpened: row.open, iconSize: 'xs', buttonSize: 'xs' }"
+            <TorIcon
+              :name="row.open ? 'chevron-down' : 'chevron-right'"
+              :size="12"
             />
           </span>
           <span class="step-ico-slot">
@@ -185,14 +228,19 @@ function toggleStep(step: ViewerStep, index: number) {
             class="shared-note"
             title="Fixture ran outside this test's own window, not re-run here"
           >shared</span>
-          <!-- TrStepInfo (Awesome source, exact): recursive step count
-               with ↳ icon, attachment count with 📎 icon, duration. Pinned
-               FIXED at the far right; the hover-revealed expand arrow is the
-               FIRST child here and sits absolutely to the LEFT of the
-               counts, so the numbers never jump when it fades in (user
-               round 7: [title …] [arrow on hover] [↳ N] [📎 N] [duration]). -->
+          <!-- TrStepInfo (Awesome source): what did not pass underneath,
+               the recursive step count with ↳, the attachment count with
+               📎, the duration. Pinned at the far right. -->
           <span class="step-info">
-            
+            <TorStatusCount
+              v-for="c in statusCounts(row.step)"
+              :key="c.status"
+              :status="c.status"
+              :count="c.count"
+              name="hide"
+              data-testid="step-count-status"
+              :data-status="c.status"
+            />
             <span
               v-if="countDescendantSteps(row.step)"
               class="step-info-item"
@@ -240,18 +288,22 @@ function toggleStep(step: ViewerStep, index: number) {
           variant="inline"
           :testid="`step-error-${i}`"
         />
-        <div class="step-content">
+        <div
+          v-if="row.step.steps?.length"
+          class="step-content"
+        >
           <StepRows
-            :steps="row.step.steps!"
+            :steps="row.step.steps"
             :testrun-id="testrunId"
             :result-id="resultId"
             :result-uid="resultUid"
-            :root="false"
+            :linked="linked"
+            :link-for="linkFor"
           />
         </div>
       </details>
 
-      <!-- leaf step (no children to collapse) — THE ONE LEADING COLUMN
+      <!-- leaf step (nothing inside to open) — THE ONE LEADING COLUMN
            (fix-mobile-report, the owner's alignment law): no empty
            caret slot is reserved; the status icon sits at the ARROW's
            x exactly like the tree's leaves (awesome's own leaf rows
@@ -304,6 +356,65 @@ function toggleStep(step: ViewerStep, index: number) {
 }
 .row {
   min-width: 0;
+  position: relative;
+}
+/* an attachment's row in the tree wears the step rows' columns: caret,
+ * icon, number, name (the chip's own order elsewhere puts the number
+ * first). The icon is a glyph inside a boxless island, so the glyph is
+ * the flex item */
+.row > :deep(.att > .att-row) {
+  padding-left: 8px;
+}
+.row > :deep(.att .att-main) {
+  gap: 4px;
+}
+.row > :deep(.att .att-caret) {
+  order: -2;
+  width: 20px;
+}
+.row > :deep(.att .att-icon svg) {
+  order: -1;
+  margin: 0 3px;
+}
+.row > :deep(.att .att-index) {
+  min-width: 12px;
+  width: auto;
+  text-align: center;
+  font-family: var(--tor-font-mono);
+}
+.row > :deep(.att .att-name) {
+  padding-left: 4px;
+}
+/* the linked row (R8): an accent bar and ring, no fill (its muted ink
+ * keeps the ground it is measured on) */
+.row[data-linked] > details > .step-head,
+.row[data-linked] > .step-head {
+  box-shadow: inset 3px 0 0 var(--color-accent-border), inset 0 0 0 1px var(--color-accent-border);
+}
+/* the copy control: fine pointers only (on a phone a third control on the
+ * row would break the hit floor; the link still opens there), shown on the
+ * row's hover and on keyboard focus */
+.step-link {
+  display: none;
+}
+@media (pointer: fine) {
+  .step-link {
+    display: inline-flex;
+    position: absolute;
+    top: 4px;
+    right: 6px;
+    opacity: 0;
+  }
+  .row:has(> details > .step-head:hover) > .step-link,
+  .row:has(> .step-head:hover) > .step-link,
+  .step-link:hover,
+  .step-link:focus-within {
+    opacity: 1;
+  }
+  .row.offers-link > details > .step-head,
+  .row.offers-link > .step-head {
+    padding-right: 40px;
+  }
 }
 /* THE FIXTURE FADE (fix-report-steps task 3): a shared stage's row
  * (and its whole subtree — the opacity cascades) renders dimmed; the
@@ -356,12 +467,14 @@ function toggleStep(step: ViewerStep, index: number) {
 details.step > summary.step-head::-webkit-details-marker {
   display: none;
 }
+/* a decorative glyph in a 20px box: the guide line below drops from its
+ * center */
 .step-caret {
   flex: none;
   display: inline-flex;
-}
-.step-caret :deep(.preact-island) {
-  display: inline-flex;
+  justify-content: center;
+  width: 20px;
+  color: var(--color-text-secondary);
 }
 /* their Code-size-s index: mono, muted, tight */
 .step-index {
@@ -476,8 +589,8 @@ details.step > summary.step-head::-webkit-details-marker {
  * (24 → 20 desktop, 16 at the compact tier — the owner: "decrease
  * indentation (also on desktop, more on mobile)"). */
 .step-content {
-  /* the caret column measured (summary pad 8 + ArrowButton xs icon
-   * ~12px inside padding 0 4px) ≈ 18px to the glyph's center — the
+  /* the caret column (summary pad 8 + half the 20px caret box)
+   * ≈ 18px to the glyph's center — the
    * guide line's x rides the REGISTRY token (the lint law: only
    * tokens/brand.css define --tor-*) */
   padding-left: 20px;
@@ -517,9 +630,24 @@ details.step > summary.step-head::-webkit-details-marker {
   .step-icon {
     width: 18px;
   }
+  .row > :deep(.att > .att-row) {
+    padding-left: 6px;
+  }
+  .row > :deep(.att .att-icon svg) {
+    margin: 0;
+  }
   .step-name {
     direction: rtl;
     text-align: left;
+  }
+  /* a row that counts what did not pass below has no room for both on a
+   * phone: the figures move under the name before the name is cut to
+   * less than its basis */
+  .step-head:has([data-testid='step-count-status']) {
+    flex-wrap: wrap;
+  }
+  .step-head:has([data-testid='step-count-status']) > .step-name {
+    flex: 1 1 9rem;
   }
   .end-bidi {
     unicode-bidi: plaintext;

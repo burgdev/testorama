@@ -11,6 +11,11 @@
  * twice: `--grep @pair` against a server built at the change's base, then
  * whole against the reviewed tip.
  *
+ * THE `@stepsPair` CELLS are the same pair for openspec
+ * improve-test-view-steps-attachments (part B; design §10): the step tree,
+ * the step link, an attachment opened in place, the attachment kinds and
+ * the bare attachment page. `--grep @stepsPair` shoots either side.
+ *
  * THE FIXTURE is seed-journey.sh's `--testview` block, seeded by this file
  * into a project of its own (`testview`): it is not part of the default
  * seed, so the visual key views never see it.
@@ -32,6 +37,7 @@ const PRIOR = 'journey-testview#1'
 const FAILED = 'applies the discount'
 const PASSED = 'shows the cart'
 const BARE = 'bare check'
+const FILES = 'keeps the order history'
 const REPORT = `/spaces/general/projects/${PROJECT}/testruns`
 const CASES = `/spaces/general/projects/${PROJECT}/testcases`
 const AFTER_TABS = ['results', 'metadata', 'defects', 'history', 'matrix', 'retries', 'metrics', 'attachments']
@@ -63,6 +69,7 @@ interface Seeded {
   cartRid: string
   bareRid: string
   priorRid: string
+  filesRid: string
   caseId: string
   cartCaseId: string
 }
@@ -88,6 +95,7 @@ async function seeded(page: Page): Promise<Seeded> {
     cartRid: by(PASSED).id,
     bareRid: by(BARE).id,
     priorRid: then.find((r) => r.name === FAILED)!.id,
+    filesRid: by(FILES).id,
     caseId: by(FAILED).caseId,
     cartCaseId: by(PASSED).caseId,
   }
@@ -466,17 +474,12 @@ test('the description is edited on the test case page, on Metadata (P11)', async
   clean('case edit')
 })
 
-/** what axe already reads on the build BEFORE this change, on the same two
- *  pages, and no more than that: today's step tree (a focusable caret inside
- *  a summary; this change leaves the steps as they are) and the names of the
- *  last-runs strip's cells (the strip moves here, its cells are unchanged) */
-async function standing(page: Page, rule: string, target: string): Promise<boolean> {
-  if (rule === 'label-content-name-mismatch') return target.includes('lrs-cell-')
-  if (rule !== 'aria-hidden-focus' && rule !== 'nested-interactive') return false
-  // axe shortens its selectors: read where the node stands, not how it is named
-  return page.locator(target).first().evaluate((el) =>
-    !!el.closest('[data-testid="composed-setup"], [data-testid="composed-steps"], [data-testid="composed-teardown"], .body-error'),
-  )
+/** what axe already reads on the build before part A, and no more than
+ *  that: the names of the last-runs strip's cells (the strip moved, its
+ *  cells are unchanged). The step tree's own debts (a focusable caret
+ *  inside a summary) are paid: nothing of it is excused. */
+function standing(rule: string, target: string): boolean {
+  return rule === 'label-content-name-mismatch' && target.includes('lrs-cell-')
 }
 
 for (const size of SIZES) {
@@ -492,7 +495,7 @@ for (const size of SIZES) {
         for (const v of bad) {
           const nodes: string[] = []
           for (const target of v.nodes.map((n) => n.target.join(' '))) {
-            if (!(await standing(page, v.id, target))) nodes.push(target)
+            if (!standing(v.id, target)) nodes.push(target)
           }
           if (nodes.length) read.push(`${where}: ${v.impact} ${v.id} (${nodes.join(', ')})`)
         }
@@ -602,4 +605,297 @@ test('390 touch: the tabs and the Metadata controls take a tap across 44px', asy
   for (const h of painted) expect.soft(h, 'a painted chip keeps its size').toBeLessThan(32)
   for (const off of offMiddle) expect.soft(off, 'the name and the value share a middle').toBeLessThanOrEqual(2)
   await context.close()
+})
+
+// ── openspec improve-test-view-steps-attachments (part B; design §10) ────
+
+interface DocStep {
+  stepId?: string
+  name: string
+  steps?: DocStep[]
+  link?: { id: string; name: string }
+}
+
+/** the result's document: the step ids and the attachments' hashes */
+async function documentOf(page: Page, run: string, rid: string) {
+  const doc = (await (await page.request.get(`/api/v1/projects/${PROJECT}/testruns/${run}/results/${rid}/document`)).json()) as {
+    steps: DocStep[]
+    attachments: { link: { id: string; name: string } }[]
+  }
+  const all = (steps: DocStep[]): DocStep[] => steps.flatMap((x) => [x, ...all(x.steps ?? [])])
+  return {
+    stepId: (name: string) => all(doc.steps).find((x) => x.name === name)!.stepId!,
+    hash: (name: string) => doc.attachments.find((a) => a.link.name === name)!.link.id,
+  }
+}
+
+const body = (page: Page) => page.getByTestId('composed-steps').first()
+/** a step's row by its own name, never by what it holds */
+const stepRow = (page: Page, name: string) =>
+  body(page).locator('details.step').filter({ has: page.locator(`:scope > summary > .step-name[title="${name}"]`) }).first()
+const chip = (scope: Locator, name: string) =>
+  scope.locator('.att').filter({ has: scope.page().locator(`.att-name:text-is("${name}")`) }).first()
+
+async function openStep(page: Page, name: string): Promise<void> {
+  const row = stepRow(page, name)
+  if (!(await row.evaluate((el) => (el as HTMLDetailsElement).open))) await row.locator(':scope > summary').click()
+  await expect(row).toHaveJSProperty('open', true)
+}
+
+for (const size of SIZES) {
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`@stepsPair steps-default ${size.w} ${scheme}: a passed test and the failed one on arrival`, async ({ page, clean }) => {
+      await page.setViewportSize({ width: size.w, height: size.h })
+      await theme(page, scheme)
+      const s = await seeded(page)
+      await openResult(page, s.run, s.filesRid)
+      await expect(body(page)).toBeVisible()
+      await shot(page, `steps-default-passed-${size.w}-${scheme}`)
+      await wholeShot(page, `steps-default-passed-whole-${size.w}-${scheme}`, size)
+      const passedOpen = await body(page).locator('details.step[open]').count()
+      const passedCount = await body(page).locator('.steps-head [data-testid="counter"]').textContent()
+      await openResult(page, s.run, s.rid)
+      await expect(body(page)).toBeVisible()
+      await shot(page, `steps-default-failed-${size.w}-${scheme}`)
+      await wholeShot(page, `steps-default-failed-whole-${size.w}-${scheme}`, size)
+
+      await expect(tab(page, 'results')).toHaveAttribute('aria-selected', 'true')
+      expect(passedOpen, 'a passed test arrives closed').toBe(0)
+      // five steps and two attachments of the test's own
+      expect(passedCount?.trim()).toBe('7')
+      for (const name of ['apply the discount', 'compute the total', 'compare with the price list']) {
+        await expect(stepRow(page, name), `${name} leads to the failure`).toHaveJSProperty('open', true)
+      }
+      await expect(stepRow(page, 'open the cart')).toHaveJSProperty('open', false)
+      if (size.w === 390) {
+        // the counts and the verbs take no name away from a phone
+        const cut = await body(page).locator('details.step > summary > .step-name, .att-name').filter({ visible: true }).evaluateAll((els) =>
+          els.filter((el) => ['apply the discount', 'compute the total', 'total.log', 'checkout.png', 'environment.txt'].includes(el.textContent!.trim()))
+            .map((el) => [el.textContent!.trim(), el.scrollWidth - el.clientWidth] as const),
+        )
+        expect(cut.map(([name]) => name).sort()).toEqual(['apply the discount', 'checkout.png', 'compute the total', 'environment.txt', 'total.log'])
+        expect(cut.filter(([, over]) => over > 0), 'names cut on a phone').toEqual([])
+      }
+      clean('steps default')
+    })
+
+    test(`@stepsPair attachment-kinds ${size.w} ${scheme}: the image comparison and a failed read`, async ({ page }) => {
+      await page.setViewportSize({ width: size.w, height: size.h })
+      await theme(page, scheme)
+      const s = await seeded(page)
+      const doc = await documentOf(page, s.run, s.filesRid)
+      const log = doc.hash('server.log')
+      let fail = true
+      await page.route((url) => url.pathname.endsWith(`/attachments/${log}`), async (route) => {
+        if (!fail) return route.continue()
+        await route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"unavailable","message":"storage is busy"}' })
+      })
+      const read: string[] = []
+      page.on('request', (r) => {
+        if (/\/attachments\/[0-9a-f]{16,}/.test(r.url())) read.push(r.url())
+      })
+      await openResult(page, s.run, s.filesRid)
+      await openStep(page, 'compare the receipts')
+      const readBeforeARow = read.length
+      const receipts = stepRow(page, 'compare the receipts')
+      await chip(receipts, 'receipt.imagediff').locator('.att-main').click()
+      await settle(page)
+      await chip(receipts, 'receipt.imagediff').scrollIntoViewIfNeeded()
+      await page.mouse.move(0, 0)
+      await shot(page, `attachment-kinds-imagediff-${size.w}-${scheme}`)
+      const serverLog = chip(body(page), 'server.log')
+      await serverLog.locator('.att-main').click()
+      await settle(page)
+      await serverLog.scrollIntoViewIfNeeded()
+      await page.mouse.move(0, 0)
+      await shot(page, `attachment-kinds-failed-read-${size.w}-${scheme}`)
+
+      expect(readBeforeARow, 'no attachment is read before its row is opened').toBe(0)
+      await expect(chip(receipts, 'receipt.imagediff').getByTestId('att-preview-imagediff').locator('img').first()).toBeVisible()
+      await expect(serverLog.getByRole('alert')).toContainText('storage is busy')
+      // the comparison, the refused read with its Retry and every verb
+      const axe = await new AxeBuilder({ page }).include('[data-testid="composed-result-detail"]').analyze()
+      const serious = axe.violations
+        .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+        .flatMap((v) => v.nodes.map((n) => ({ rule: v.id, target: n.target.join(' ') })))
+        .filter((n) => !standing(n.rule, n.target))
+      expect(serious, 'axe on the result with attachments open').toEqual([])
+      fail = false
+      await serverLog.getByRole('button', { name: 'Retry' }).click()
+      await expect(serverLog).toContainText('GET /orders/1001 200')
+    })
+  }
+
+  test(`@stepsPair step-link ${size.w} light: the linked step is open and marked`, async ({ page, clean }) => {
+    await page.setViewportSize({ width: size.w, height: size.h })
+    await theme(page, 'light')
+    const s = await seeded(page)
+    const doc = await documentOf(page, s.run, s.filesRid)
+    const id = doc.stepId('load the first page')
+    await openResult(page, s.run, s.filesRid, `?step=${id}`)
+    await page.mouse.move(0, 0)
+    await shot(page, `step-link-${size.w}-light`)
+
+    await expect(tab(page, 'results')).toHaveAttribute('aria-selected', 'true')
+    await expect(stepRow(page, 'open the orders')).toHaveJSProperty('open', true)
+    const linked = body(page).locator('li.row[data-linked]')
+    await expect(linked).toHaveCount(1)
+    await expect(linked).toBeInViewport()
+    await expect(linked).toContainText('load the first page')
+    await expect(stepRow(page, 'compare the receipts'), 'only the way to the step opens').toHaveJSProperty('open', false)
+    clean('step link')
+  })
+
+  test(`@stepsPair attachment-in-place ${size.w} light: fullscreen from a step, and the page after its close`, async ({ page, clean }) => {
+    await page.setViewportSize({ width: size.w, height: size.h })
+    await theme(page, 'light')
+    const s = await seeded(page)
+    await openResult(page, s.run, s.rid)
+    // open by default after this change; on the base it stands closed
+    await openStep(page, 'compare with the price list')
+    const total = chip(stepRow(page, 'compare with the price list'), 'total.log')
+    await total.scrollIntoViewIfNeeded()
+    await total.getByRole('button', { name: 'Open total.log fullscreen' }).click()
+    await expect(page).toHaveURL(/[?&]fs=att/)
+    await settle(page)
+    await shot(page, `attachment-in-place-fullscreen-${size.w}-light`)
+    await page.keyboard.press('Escape')
+    await expect(page).not.toHaveURL(/[?&]fs=att/)
+    await settle(page)
+    await page.mouse.move(0, 0)
+    await shot(page, `attachment-in-place-closed-${size.w}-light`)
+
+    await expect(tab(page, 'results')).toHaveAttribute('aria-selected', 'true')
+    await expect(total).toBeInViewport()
+    for (const name of ['apply the discount', 'compute the total', 'compare with the price list']) {
+      await expect(stepRow(page, name)).toHaveJSProperty('open', true)
+    }
+    clean('attachment in place')
+  })
+}
+
+test('a step link does not follow to another test, and the copy control gives it (P18)', async ({ page, clean, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const s = await seeded(page)
+  const doc = await documentOf(page, s.run, s.filesRid)
+  const id = doc.stepId('sign in')
+  await openResult(page, s.run, s.filesRid, '?nav=0')
+  const row = body(page).locator('li.row', { has: page.locator('.step-name[title="sign in"]') }).first()
+  const copy = row.getByRole('button', { name: 'Copy link to this step' })
+  // shown on the row's hover, and on keyboard focus
+  await expect(row.locator('.step-link')).toHaveCSS('opacity', '0')
+  await copy.focus()
+  await expect(row.locator('.step-link')).toHaveCSS('opacity', '1')
+  await copy.blur()
+  await row.locator('.step-head').hover()
+  await expect(row.locator('.step-link')).toHaveCSS('opacity', '1')
+  await copy.click()
+  const link = new URL(await page.evaluate(() => navigator.clipboard.readText()))
+  expect([link.searchParams.get('step'), link.searchParams.get('nav'), link.hash]).toEqual([id, '0', `#${s.filesRid}`])
+
+  // EVERY history write is read: a detail removes a step id its test does
+  // not carry, so the settled address alone would not tell who wrote it
+  const land = async () => {
+    await page.goto(link.pathname + link.search + link.hash)
+    await expect(body(page).locator('li.row[data-linked]')).toContainText('sign in')
+    await page.evaluate(() => {
+      const w = window as unknown as { writes: string[] }
+      w.writes = []
+      for (const key of ['pushState', 'replaceState'] as const) {
+        const write = history[key].bind(history)
+        history[key] = (state: unknown, title: string, url?: string | URL | null) => {
+          w.writes.push(String(url))
+          write(state, title, url)
+        }
+      }
+    })
+  }
+  const writes = (of: string) => page.evaluate((part) => (window as unknown as { writes: string[] }).writes.filter((u) => u.includes(part)), of)
+
+  await land()
+  await expandGroup(page, 'Checkout')
+  await expandGroup(page, 'Cart')
+  await page.locator(`[data-testid="tree-node-${PASSED}"]`).first().click()
+  await expect(page).toHaveURL(new RegExp(`#${s.cartRid}`))
+  const toTest = await writes(s.cartRid)
+  expect(toTest.length).toBeGreaterThan(0)
+  expect.soft(toTest.filter((u) => u.includes('step=')), 'the step stays with its test').toEqual([])
+  expect(new URL(page.url()).searchParams.get('nav')).toBe('0')
+
+  // another test run leaves it behind too
+  await land()
+  await page.getByTestId('run-switcher').first().click()
+  // the switcher opens narrowed to this run's ref
+  await page.getByTestId('run-switcher-scope').click()
+  await page.getByTestId(`run-switcher-opt-${s.prior}`).click()
+  await expect(page).toHaveURL(new RegExp(`/testruns/${s.prior}`))
+  const toRun = await writes(s.prior)
+  expect(toRun.length).toBeGreaterThan(0)
+  expect.soft(toRun.filter((u) => u.includes('step=')), 'the step stays with its test run').toEqual([])
+  clean('step link')
+})
+
+test('@stepsPair attachment-touch 390 light: a row keeps its name beside 44px verbs', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, baseURL: BASE })
+  const page = await context.newPage()
+  await theme(page, 'light')
+  const s = await seeded(page)
+  await openResult(page, s.run, s.filesRid)
+  for (const name of ['open the orders', 'load the first page', 'export the orders', 'compare the receipts', 'render the invoice']) await openStep(page, name)
+  await settle(page)
+  await stepRow(page, 'compare the receipts').scrollIntoViewIfNeeded()
+  await shot(page, 'attachment-touch-390-light')
+
+  const rows = await body(page).locator('.att-row').filter({ visible: true }).evaluateAll((els) =>
+    els.map((el) => {
+      const name = el.querySelector('.att-name')!
+      const verbs = [...el.querySelectorAll('.att-actions button, .att-open')].map((verb) => {
+        verb.scrollIntoView({ block: 'center', behavior: 'instant' })
+        const r = verb.getBoundingClientRect()
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+        return { w: Math.round(r.width), h: Math.round(r.height), hit: !!hit && (hit === verb || verb.contains(hit) || hit.contains(verb)) }
+      })
+      return { name: name.textContent, width: Math.round(name.getBoundingClientRect().width), over: el.scrollWidth - el.clientWidth, verbs }
+    }),
+  )
+  console.log(JSON.stringify(rows.map((r) => [r.name, r.width, r.over, r.verbs.length])))
+  expect(rows.length).toBeGreaterThanOrEqual(5)
+  for (const row of rows) {
+    expect.soft(row.width, `${row.name}: the name is readable`).toBeGreaterThanOrEqual(100)
+    expect.soft(row.over, `${row.name}: the row holds its content`).toBeLessThanOrEqual(0)
+    for (const verb of row.verbs) expect.soft(Math.min(verb.w, verb.h), `${row.name}: a verb takes a tap`).toBeGreaterThanOrEqual(44)
+    for (const verb of row.verbs) expect.soft(verb.hit, `${row.name}: nothing covers a verb`).toBe(true)
+  }
+  await context.close()
+})
+
+test('@stepsPair bare-attachment 1440 light: an image, a text and the error', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await theme(page, 'light')
+  const s = await seeded(page)
+  const files = await documentOf(page, s.run, s.filesRid)
+  const failed = await documentOf(page, s.run, s.rid)
+  const at = (hash: string) => `/testruns/${s.run}/attachments/${hash}`
+  const open = async (hash: string, name: string) => {
+    await page.goto(at(hash))
+    await expect(page.locator('.bare-att')).toBeVisible()
+    await expect(page.getByText('Loading attachment')).toHaveCount(0)
+    await settle(page)
+    await shot(page, `bare-attachment-${name}-1440-light`)
+  }
+  await open(failed.hash('checkout.png'), 'image')
+  const images = await page.locator('.bare-att img').count()
+  await open(files.hash('server.log'), 'text')
+  const text = await page.locator('.bare-att').innerText()
+  await open('0'.repeat(64), 'error')
+
+  expect(images, 'the image is shown').toBe(1)
+  expect(text).toContain('GET /orders/1001 200')
+  await expect(page.locator('.bare-att').getByRole('alert')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Retry' }), 'bytes that are not there offer no retry').toHaveCount(0)
+  // the script in the HTML document stays unrun
+  await page.goto(at(files.hash('invoice.html')))
+  const frame = page.frameLocator('.bare-att iframe')
+  await expect(frame.locator('#state')).toHaveText('static document')
 })

@@ -50,7 +50,7 @@
  * dialog, and the testorama report style render THIS component; the
  * compare page renders it inline as the embeddable surface.
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type {
@@ -71,7 +71,7 @@ import { useSpaceNav } from '@/lib/spaceNav'
 import { isSafeQueryKey } from '@/lib/chromeFlags'
 import { normalizeGroups } from '@/lib/metricCharts'
 import { PreactIsland } from '@/lib/preactIsland'
-import { Counter, Heading, IconButton, StatusLabel, Tag, TreeItemIcon, ArrowButton } from '@allurereport/web-components/core'
+import { Counter, Heading, IconButton, StatusLabel, Tag, TreeItemIcon } from '@allurereport/web-components/core'
 import { reapplyTheme } from '@/composables/useTheme'
 import MetricPlot from '@/components/MetricPlot.vue'
 import TorIcon, { torAllureId } from '@/components/ui/TorIcon.vue'
@@ -95,7 +95,8 @@ import ResultMetadata from './ResultMetadata.vue'
 import LastRunsStrip from '@/components/analytics/LastRunsStrip.vue'
 import { parseHistoryColumnKey, useHistoryPrefs } from '@/stores/historyPrefs'
 import { historyFilterHints, matchesHistory } from '@/lib/historyFilter'
-import { collectExpandable, expansionOf, hasStepContent, sharedFixturesHidden } from './stepExpansion'
+import { collectExpandable, expansionOf, findStepPath, sharedFixturesHidden } from './stepExpansion'
+import { ORIGIN_LABEL, resultAttachments, type AttachmentOrigin } from './resultAttachments'
 import { stageHasFailure, stageSpanMs } from './stageTiming'
 import { shortId } from '@/lib/entityId'
 import { ENTITY_GLYPH } from '@/lib/glyphs'
@@ -268,24 +269,32 @@ function sameTestQuery() {
     ...route.query,
     tab: activeTab.value === 'results' ? undefined : activeTab.value,
     fs: undefined,
+    step: undefined,
   }
+}
+
+/** the page's query without the named keys */
+function queryWithout(...keys: string[]): Record<string, string> {
+  const query = new Map<string, string>()
+  for (const [k, v] of Object.entries(route.query)) {
+    if (keys.includes(k) || !isSafeQueryKey(k)) continue
+    const first = Array.isArray(v) ? v[0] : v
+    if (first !== null && first !== undefined) query.set(k, String(first))
+  }
+  return Object.fromEntries(query)
 }
 
 /** open a tab, and write it to the URL: REPLACE, never push (opus M7:
  *  a tab switch is not a history entry); Results = the ABSENT param
  *  (clean report URLs); the hash (the selection) and every other query
- *  flag (the `?fs=` rung included) ride along. */
+ *  flag (the `?fs=` rung included) ride along, but for the step link:
+ *  another tab leaves it behind (R8). */
 function openTab(tab: Tab) {
   activeTab.value = tab
   if (props.sideBySide || urlTab() === tab) return
-  const query = new Map<string, string>()
-  for (const [k, v] of Object.entries(route.query)) {
-    if (k === 'tab' || !isSafeQueryKey(k)) continue
-    const first = Array.isArray(v) ? v[0] : v
-    if (first !== null && first !== undefined) query.set(k, String(first))
-  }
-  if (tab !== 'results') query.set('tab', tab)
-  void router.replace({ query: Object.fromEntries(query), hash: route.hash })
+  const query = queryWithout('tab', 'step')
+  if (tab !== 'results') query.tab = tab
+  void router.replace({ query, hash: route.hash })
 }
 
 /** the ids of this instance's tabs and panels: two details stand on
@@ -673,8 +682,8 @@ const expansion = computed(() => expansionOf(resultUid.value))
  *  this click (the drift) could never close a leaf-only stage and took
  *  four clicks on a nested one.
  *  OPENING WRITES NOTHING to the store: an untouched stage opens on
- *  isOpen's default (roots open, the failed path revealed) — the state a
- *  stage opened by the first-failure rule already shows. CLOSING WRITES
+ *  isOpen's one default (closed unless a row leads to a failure) — the
+ *  state a stage opened by the first-failure rule already shows. CLOSING WRITES
  *  NOTHING either: the v-if unmounts StepRows, the per-result store keeps
  *  every entry, and the reopen shows the reader's place. */
 
@@ -713,12 +722,11 @@ function hasNestedNode(steps: ViewerStep[]): boolean {
   return collectExpandable(steps).some((n) => !n.isRoot)
 }
 
-/** whether the stage's root rows stand collapsed (the store's own open
- *  state; a reactive read — the Maps are tracked, so the glyph re-keys
- *  at every toggle) */
+/** whether the stage counts as closed: none of its roots is open (the
+ *  store's own state; a reactive read — the Maps are tracked, so the
+ *  glyph re-keys at every toggle) */
 function stageRootsCollapsed(steps: ViewerStep[]): boolean {
-  const root = steps.find((s) => s.type !== 'attachment' && hasStepContent(s))
-  return root ? !expansion.value.isOpen(root, steps.indexOf(root), true) : true
+  return expansion.value.rootsCollapsed(steps)
 }
 
 /** the glyph names the act the ghost performs NEXT, in the oracle's
@@ -826,12 +834,10 @@ function subtreeToggleProps(stageId: StageId, steps: ViewerStep[]) {
 }
 
 const setupSteps = computed(() => doc.value?.setup ?? [])
-const testSteps = computed(() => doc.value?.steps ?? [])
+/** the one reading of the result's attachments (resultAttachments.ts) */
+const attachments = computed(() => resultAttachments(doc.value))
+const testSteps = computed(() => attachments.value.bodyRows)
 const teardownSteps = computed(() => doc.value?.teardown ?? [])
-
-function stepCount(steps: ViewerStep[]): number {
-  return steps.reduce((n, s) => n + 1 + stepCount(s.steps ?? []), 0)
-}
 
 // --- the fixture fade (fix-report-steps task 3) ---------------------------------
 
@@ -862,7 +868,10 @@ const visibleTeardownSteps = computed(() =>
 
 // --- the test-level error item (item 12, awesome parity) -----------------------
 
-/** Awesome renders the result's own error INSIDE the Test body as a
+/** A SECTION COUNTS ITS OWN ROWS (the oracle's header counter): a step's
+ *  nested steps are counted on the step's row, never twice.
+ *
+ *  Awesome renders the result's own error INSIDE the Test body as a
  *  FINAL numbered step row (their TrBodyItems appends an "error"-typed
  *  item after the steps; data-tr-focus-id `__test-error__:{resultId}`).
  *  The counter counts it too: attachment + error on the demo run reads
@@ -870,59 +879,120 @@ const visibleTeardownSteps = computed(() =>
  *  failed) under expand_failed_only), driven through the per-result
  *  expansion store so it survives result switches. */
 const hasBodyError = computed(() => failed.value && Boolean(errorMessage.value || errorTrace.value))
-const bodyCount = computed(() => stepCount(testSteps.value) + (hasBodyError.value ? 1 : 0))
-const bodyErrorIndex = computed(() => stepCount(testSteps.value) + 1)
+const bodyCount = computed(() => testSteps.value.length + (hasBodyError.value ? 1 : 0))
+const bodyErrorIndex = computed(() => testSteps.value.length + 1)
 const errorTitle = computed(() => errorMessage.value.split('\n')[0] || 'Error')
 const errorItemOpen = computed(() => expansion.value.errorItemOpen())
 function toggleErrorItem() {
   expansion.value.toggleErrorItem()
 }
 
-// --- the attachments tab: EVERY attachment of the result, one list ------------
+// --- the attachments tab: EVERY attachment of the result, once per place -------
 
-interface FlatAttachment {
-  link: ViewerAttachmentLink
-  /** where the ref lives (grouping hint in the list) */
-  origin: 'result' | 'setup' | 'steps' | 'teardown'
-}
-
-function walkAttachmentSteps(steps: ViewerStep[] | undefined, out: FlatAttachment[], origin: FlatAttachment['origin']) {
-  for (const s of steps ?? []) {
-    if (s.type === 'attachment' && s.link) out.push({ link: s.link, origin })
-    walkAttachmentSteps(s.steps, out, origin)
-  }
-}
-
-const allAttachments = computed<FlatAttachment[]>(() => {
-  const out: FlatAttachment[] = []
-  for (const a of doc.value?.attachments ?? []) out.push({ link: a.link, origin: 'result' })
-  walkAttachmentSteps(doc.value?.setup, out, 'setup')
-  walkAttachmentSteps(doc.value?.steps, out, 'steps')
-  walkAttachmentSteps(doc.value?.teardown, out, 'teardown')
-  const seen = new Set<string>()
-  return out.filter((a) => {
-    if (seen.has(a.link.id)) return false
-    seen.add(a.link.id)
-    return true
+const allAttachments = computed(() => attachments.value.placed)
+/** headed by origin when there is more than one: each row keeps the number
+ *  it has in the whole list */
+const attachmentGroups = computed(() => {
+  const groups: { origin: AttachmentOrigin; rows: { link: ViewerAttachmentLink; index: number }[] }[] = []
+  allAttachments.value.forEach(({ link, origin }, i) => {
+    if (groups.at(-1)?.origin !== origin) groups.push({ origin, rows: [] })
+    groups.at(-1)!.rows.push({ link, index: i + 1 })
   })
+  return groups
 })
 
-/** THE ATT RUNG REVEAL (fix-attachment-back): the shared preview URL
- *  (#att=<id>) must reopen the artifact on load — but the chips mount
- *  only under the Attachments tab (tabVisited-gated), so a deep link
- *  has to LAND there. When the hash names one of THIS result's
- *  attachments, activate the tab (the tab→URL write REPLACES and
- *  keeps the hash, so the rung stays put — Back pops only the rung,
- *  the tab remains beneath it). No overlay context (external /
- *  compare hosts) or a foreign id → no-op: no tab is forced for a
- *  preview that is not this detail's. */
+/** THE ATTACHMENT RUNG (R9): opening an attachment never moves the reader,
+ *  the fullscreen lies over the tab it was opened from. Only a rung with no
+ *  row under it goes to Attachments, where the artifact has one:
+ *  - ARRIVAL: the detail's document lands with the rung already in the URL
+ *    (a cold link, also when an open failed step mounts the same row): the
+ *    tab opens beneath, with the row in view;
+ *  - LATER: only when no mounted row claims it (a Forward after its step or
+ *    section was closed).
+ *  A foreign id, or a host without tabs → no-op. */
+const rootEl = ref<HTMLElement | null>(null)
+const isHeld = (att: string) => allAttachments.value.some((a) => a.link.id === att)
+const rowsOf = (att: string) =>
+  Array.from(rootEl.value?.querySelectorAll<HTMLElement>('[data-att-id]') ?? []).filter(
+    (el) => el.dataset.attId === att,
+  )
+
+watch(doc, async (landed) => {
+  const att = attRung.value
+  if (!landed || !att || !isHeld(att)) return
+  openTab('attachments')
+  await nextTick()
+  await nextTick()
+  rowsOf(att)
+    .find((el) => el.closest('[data-testid="detail-panel-attachments"]'))
+    ?.scrollIntoView?.({ block: 'center' })
+})
+
 watch(
-  () => [attRung.value, allAttachments.value] as const,
-  ([att, list]) => {
-    if (!att) return
-    if (list.some((a) => a.link.id === att) && activeTab.value !== 'attachments') {
-      openTab('attachments')
+  attRung,
+  (att) => {
+    if (!att || !isHeld(att)) return
+    if (rowsOf(att).some((el) => !el.closest('details:not([open])'))) return
+    openTab('attachments')
+  },
+  { flush: 'post' },
+)
+
+// --- the step link (R8): `?step=<stepId>` beside the selected test ----------
+
+/** offered and read in the report and on the external page; a comparison
+ *  puts two results on one URL, so it has none */
+const linkable = computed(
+  () => !props.sideBySide && (route.name === 'testrun-report' || route.name === 'report-external'),
+)
+const stepParam = computed(() => {
+  const raw = linkable.value ? route.query.step : undefined
+  return (Array.isArray(raw) ? raw[0] : raw)?.toString() ?? ''
+})
+const linkedStep = shallowRef<ViewerStep | null>(null)
+
+/** the URL a row's "Copy link to this step" carries: the page, its session
+ *  flags, the step, and on the report the selected test */
+function stepLink(stepId: string): string {
+  const query: Record<string, string> = {}
+  for (const flag of ['nav', 'show']) {
+    const v = route.query[flag]
+    if (typeof v === 'string') query[flag] = v
+  }
+  query.step = stepId
+  const hash = route.name === 'testrun-report' ? `#${props.result.id}` : ''
+  return new URL(router.resolve({ path: route.path, query, hash }).href, window.location.origin).href
+}
+
+/** the arrival: Results, the step's stage and every step above it open, the
+ *  row marked and in view. An id the result does not carry leaves the URL
+ *  by a replace. Only the rows opened reach the remembered state. */
+watch(
+  [doc, stepParam],
+  async ([landed, id]) => {
+    if (!id) linkedStep.value = null
+    if (!landed || !id) return
+    const found = findStepPath(
+      [['setup', setupSteps.value], ['body', testSteps.value], ['teardown', teardownSteps.value]],
+      id,
+    )
+    if (!found) {
+      linkedStep.value = null
+      void router.replace({ query: queryWithout('step'), hash: route.hash })
+      return
     }
+    if (found.stage === 'setup') setupTouched.value = true
+    else if (found.stage === 'body') testTouched.value = true
+    else teardownTouched.value = true
+    // a hidden shared fixture cannot be pointed at
+    if (found.path[0]!.step.shared) sharedFixturesHidden.value = false
+    for (const { step, index } of found.path.slice(0, -1)) expansion.value.reveal(step, index)
+    linkedStep.value = found.path.at(-1)!.step
+    activeTab.value = 'results'
+    if (urlTab() !== 'results') void router.replace({ query: queryWithout('tab'), hash: route.hash })
+    await nextTick()
+    await nextTick()
+    rootEl.value?.querySelector('li.row[data-linked]')?.scrollIntoView?.({ block: 'center' })
   },
   { immediate: true },
 )
@@ -1379,6 +1449,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
 
 <template>
   <div
+    ref="rootEl"
     class="detail"
     data-testid="composed-result-detail"
   >
@@ -1722,7 +1793,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                 </span>
                 <PreactIsland
                   :comp="Counter"
-                  :island-props="{ count: stepCount(setupSteps), size: 's' }"
+                  :island-props="{ count: setupSteps.length, size: 's' }"
                 />
                 <span
                   v-if="setupDuration"
@@ -1776,6 +1847,8 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                 :testrun-id="testrunId"
                 :result-id="result.id"
                 :result-uid="resultUid"
+                :linked="linkedStep"
+                :link-for="linkable ? stepLink : undefined"
               />
               <p
                 v-else
@@ -1872,6 +1945,8 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                 :testrun-id="testrunId"
                 :result-id="result.id"
                 :result-uid="resultUid"
+                :linked="linkedStep"
+                :link-for="linkable ? stepLink : undefined"
               />
               <!-- ITEM 12 (awesome parity): the result's own error renders
                  INSIDE the Test body as the FINAL numbered step row — their
@@ -1900,9 +1975,9 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                     class="body-error-caret"
                     aria-hidden="true"
                   >
-                    <PreactIsland
-                      :comp="ArrowButton"
-                      :island-props="{ isOpened: errorItemOpen, iconSize: 'xs', buttonSize: 'xs' }"
+                    <TorIcon
+                      :name="errorItemOpen ? 'chevron-down' : 'chevron-right'"
+                      :size="12"
                     />
                   </span>
                   <PreactIsland
@@ -1999,7 +2074,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                 </span>
                 <PreactIsland
                   :comp="Counter"
-                  :island-props="{ count: stepCount(teardownSteps), size: 's' }"
+                  :island-props="{ count: teardownSteps.length, size: 's' }"
                 />
                 <span
                   v-if="teardownDuration"
@@ -2048,6 +2123,8 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                 :testrun-id="testrunId"
                 :result-id="result.id"
                 :result-uid="resultUid"
+                :linked="linkedStep"
+                :link-for="linkable ? stepLink : undefined"
               />
               <p
                 v-else
@@ -2620,14 +2697,26 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             class="atts"
             data-testid="composed-attachments"
           >
-            <AttachmentChip
-              v-for="(a, i) in allAttachments"
-              :key="a.link.id"
-              :testrun-id="testrunId"
-              :result-id="result.id"
-              :link="a.link"
-              :index="i + 1"
-            />
+            <template
+              v-for="group in attachmentGroups"
+              :key="group.origin"
+            >
+              <h3
+                v-if="attachmentGroups.length > 1"
+                class="atts-origin"
+                data-testid="att-origin"
+              >
+                {{ ORIGIN_LABEL[group.origin] }}
+              </h3>
+              <AttachmentChip
+                v-for="row in group.rows"
+                :key="`${row.index}:${row.link.id}:${row.link.name}`"
+                :testrun-id="testrunId"
+                :result-id="result.id"
+                :link="row.link"
+                :index="row.index"
+              />
+            </template>
           </div>
           <p
             v-else
@@ -3401,13 +3490,14 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
 .body-error-head:hover {
   background: color-mix(in oklab, var(--color-bg-primary) 45%, transparent);
 }
+/* a decorative glyph in the step rows' 20px caret box: the row's button
+ * is its one control */
 .body-error-caret {
   flex: none;
   display: inline-flex;
-}
-.body-error-caret :deep(.preact-island),
-.body-error-caret :deep(svg) {
-  display: inline-flex;
+  justify-content: center;
+  width: 20px;
+  color: var(--color-text-secondary);
 }
 .body-error-icon {
   flex: none;
@@ -3601,6 +3691,14 @@ button.dimchip.quick.active {
 .atts > :deep(*) + :deep(*) {
   border-top: 1px solid var(--color-border-subtle);
 }
+/* the origin headings of the list */
+.atts-origin {
+  margin: 0;
+  padding: var(--tor-space-3) var(--tor-space-2) var(--tor-space-1);
+  font-size: var(--tor-text-xs);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
 
 .metrics-open {
   align-self: flex-start;
@@ -3772,5 +3870,20 @@ button.dimchip.quick.active {
   .dur-sep {
     display: none;
   }
+}
+
+/* an attachment's info and verbs left a phone no room for its name (44
+ * wide each under touch): they move to a second line before the name
+ * drops under its basis; a row with room lays out on one line */
+.detail :deep(.att-row) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  row-gap: 0;
+}
+.detail :deep(.att-main) {
+  flex: 1 1 12rem;
+}
+.detail :deep(.att-row > .att-actions) {
+  margin-left: 0;
 }
 </style>

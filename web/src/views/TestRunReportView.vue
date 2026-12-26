@@ -794,11 +794,12 @@ function writeReportHash(hash: string, mode: 'push' | 'replace') {
   // over from fix-attachment-back): selection/tab/summary interactions
   // happen with the fullscreens closed — a stale artifact flag never
   // rides a fresh selection entry. The open TAB belongs to its test
-  // too (`?tab=`, improve-test-view-results-first): a write that selects
-  // another test, or dismisses the one shown, drops it; the session
-  // flags and a write about the same test keep it
+  // too (`?tab=`, improve-test-view-results-first), and so does the
+  // step link (`?step=`): a write that selects another test, or
+  // dismisses the one shown, drops both; the session flags and a write
+  // about the same test keep them
   const otherTest = parseReportHash(hash, PANE_TAB_KEYS).rid !== parsedHash.value.rid
-  const to = { hash, query: { ...route.query, fs: undefined, ...(otherTest ? { tab: undefined } : {}) } }
+  const to = { hash, query: { ...route.query, fs: undefined, ...(otherTest ? { tab: undefined, step: undefined } : {}) } }
   return mode === 'push' ? router.push(to) : router.replace(to)
 }
 
@@ -3221,7 +3222,7 @@ function switchRun(r: SwitchRun) {
     name: 'testrun-report',
     params: { ...projectParams(project.value), testrunId: r.id },
     // another run without a test: what belonged to the test stays behind
-    query: { ...route.query, tab: undefined, fs: undefined },
+    query: { ...route.query, tab: undefined, step: undefined, fs: undefined },
   })
 }
 
