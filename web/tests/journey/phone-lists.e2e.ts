@@ -301,6 +301,21 @@ async function expectAtStart(page: Page, cell: string): Promise<void> {
   expect.soft(await scroller(page).evaluate((el) => el.scrollLeft), `${cell}: P6: the row opens at its start`).toBe(0)
 }
 
+/** a part of the row stands whole between the row's fades (24px on a side
+ *  that holds more) */
+async function expectClearOfFade(page: Page, testid: string, cell: string): Promise<void> {
+  const at = await scroller(page).evaluate((el, id) => {
+    const row = el.getBoundingClientRect()
+    const part = el.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect()
+    const fade = el.getAttribute('data-scroll') ?? 'none'
+    const left = row.left + (fade === 'end' || fade === 'middle' ? 24 : 0)
+    const right = row.right - (fade === 'start' || fade === 'middle' ? 24 : 0)
+    return { left: part.left - left, right: right - part.right }
+  }, testid)
+  expect.soft(at.left, `${cell}: ${testid} is clear of the left fade`).toBeGreaterThanOrEqual(-1)
+  expect.soft(at.right, `${cell}: ${testid} is clear of the right fade`).toBeGreaterThanOrEqual(-1)
+}
+
 /** Tab from the first control walks the row in the given order */
 async function expectTabOrder(page: Page, first: Locator, testids: string[], cell: string): Promise<void> {
   await first.focus()
@@ -719,7 +734,8 @@ test.describe('phone-lists: Test cases', () => {
         await shot(page, `cases-${state}-${size.w}-${theme}`, { top })
         if (state === 'flat' && size.w <= 390) expect.soft(top!, `${cell}: P5: the first test case`).toBeLessThanOrEqual(260)
         await expectRowOrder(page, ['cases-grouping', 'pill-failing', 'pill-flaky', 'pill-muted'], cell)
-        await expectAtStart(page, cell)
+        if (state === 'filtered') await expectClearOfFade(page, 'pill-flaky', cell)
+        else await expectAtStart(page, cell)
         if (size.w === 390) await axeZero(page, cell)
         expect(failures, `${cell}: zero failed fetches`).toEqual([])
         await close()
@@ -733,6 +749,23 @@ test.describe('phone-lists: Test cases', () => {
     expect.soft(await firstTop(page, CASE_ROW), 'P5: the first test case').toBeLessThanOrEqual(260)
     await expectTabOrder(page, page.getByTestId('cases-grouping-add'), ['cases-grouping', 'pill-failing', 'pill-flaky', 'pill-muted'], 'cases 360')
     await close()
+  })
+
+  test('a quick filter pressed, and one the keyboard reaches, stands clear of the fade (P7)', async ({ browser, request }) => {
+    for (const size of [PHONE, SMALL]) {
+      const { page, close } = await open(browser, request, size, 'light', false)
+      await go(page, CASES, CASE_ROW)
+      await page.getByTestId('pill-flaky').focus()
+      await page.keyboard.press('Tab')
+      await expect(page.getByTestId('pill-muted')).toBeFocused()
+      await page.waitForTimeout(200)
+      await expectClearOfFade(page, 'pill-muted', `cases ${size.w} Tab`)
+      await page.getByTestId('pill-flaky').tap()
+      await expect(page.getByTestId('cases-clear-filters')).toBeVisible()
+      await page.waitForTimeout(200)
+      await expectClearOfFade(page, 'pill-flaky', `cases ${size.w} pressed`)
+      await close()
+    }
   })
 
   test('Clear stays in view while the row scrolls, and the Group by picker opens whole (P10)', async ({ browser, request }) => {
@@ -765,6 +798,24 @@ test.describe('phone-lists: Test cases', () => {
     expect.soft([after.x, after.y], 'P10: Clear does not scroll with the row').toEqual([before.x, before.y])
     expect.soft(after.r, 'P10: Clear is on the page').toBeLessThanOrEqual(SMALL.w)
     expect.soft(after.x, 'P10: Clear is on the page').toBeGreaterThanOrEqual(0)
+    await close()
+  })
+
+  // R2's one line and its wheel hold up to 1023 with a mouse too, not on a
+  // touch screen alone
+  test('at 700 with a mouse the row is one line, faded, and takes the wheel (P7)', async ({ browser, request }) => {
+    const { page, close } = await open(browser, request, { w: 700, h: 500, touch: false })
+    await stageQuickFilters(page)
+    await go(page, CASES, '[data-testid="quick-chip-flt_b"]')
+    const row = scroller(page)
+    expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth), 'P7: the row overflows at 700').toBeGreaterThan(1)
+    expect.soft(await row.evaluate((el) => el.clientHeight), 'P7: one line').toBeLessThanOrEqual(60)
+    await expect.soft(row, 'P7: the fade is on the side that holds more').toHaveAttribute('data-scroll', 'start')
+    expect.soft(await row.evaluate((el) => getComputedStyle(el).maskImage), 'P7: and it paints').toContain('to left')
+    const b = await box(row)
+    await page.mouse.move(b.x + b.w / 2, b.y + b.h / 2)
+    await page.mouse.wheel(0, 40)
+    await expect.poll(() => row.evaluate((el) => el.scrollLeft), { message: 'P7: the wheel scrolls the row' }).toBeGreaterThan(0)
     await close()
   })
 
@@ -951,6 +1002,36 @@ test.describe('phone-lists: Unassigned runs', () => {
     await page.waitForTimeout(1200)
     expect(page.url(), 'P14: the address stays').not.toContain('/testruns/')
     await expect(page.getByTestId('milestone-pop'), 'P14: and the picker stands').toBeVisible()
+    await close()
+  })
+
+  // the popover closes on the press and the click goes on: the row under the
+  // finger must not take it. The clock runs, as in the cell above
+  test('a tap outside an open picker closes it and does nothing else (P14)', async ({ browser, request }) => {
+    const { page, close } = await open(browser, request, PHONE, 'light', false)
+    await go(page, UNASSIGNED, LANE_ROW)
+    const address = page.url()
+    const rows = page.locator('[data-testid="unassigned-lane"] li.tor-list-row')
+    const trigger = rows.nth(2).getByTestId('milestone-trigger')
+    const pop = page.getByTestId('milestone-pop')
+    // the row's status and its reference's link, both above the open picker
+    for (const [what, part] of [['the row', '.tor-list-row-status'], ["the row's reference", '.ref']] as const) {
+      await trigger.tap()
+      await expect(pop, `P14: ${what}: the picker opens`).toBeVisible()
+      await settle(page)
+      if (what === 'the row') await shot(page, 'unassigned-tap-outside-open-390-light')
+      await rows.nth(0).locator(part).tap()
+      // the run's route is loaded lazily: give a wrong open time to show
+      await page.waitForTimeout(1200)
+      if (what === 'the row') await shot(page, 'unassigned-tap-outside-after-390-light')
+      expect(page.url(), `P14: a tap on ${what} beside an open picker: the address stays`).toBe(address)
+      await expect(pop, `P14: ${what}: the picker is closed`).toHaveCount(0)
+      await expect(rows.nth(0), `P14: ${what}: the list still stands`).toBeVisible()
+    }
+    // with no picker open the same tap opens the run again
+    const id = (await rows.nth(0).getAttribute('data-testrun'))!
+    await rows.nth(0).locator('.tor-list-row-status').tap()
+    await expect(page, 'P14: the next tap on the row opens the run').toHaveURL(new RegExp(`/testruns/${id}/report`))
     await close()
   })
 

@@ -983,6 +983,49 @@ const listFade = useScrollFades(listScrollEl)
 const quickRowEl = ref<HTMLElement | null>(null)
 const quickFade = useScrollFades(quickRowEl)
 useWheelSideways(quickRowEl)
+/** the strip's fade width: what is revealed stands clear of it */
+const QUICK_FADE_PX = 24
+/** bring the span from `first` to `last` clear of the strip's fades. The
+ *  strip alone moves (PaneTabStrip's reveal), never the page */
+function revealInQuick(first: Element, last: Element) {
+  const strip = quickRowEl.value
+  if (wide.value || !strip || strip.scrollWidth <= strip.clientWidth) return
+  const box = strip.getBoundingClientRect()
+  const start = first.getBoundingClientRect().left - box.left - QUICK_FADE_PX
+  const end = last.getBoundingClientRect().right - box.right + QUICK_FADE_PX
+  const past = end > 0 ? Math.min(end, start) : Math.min(0, start)
+  if (past !== 0) strip.scrollBy?.({ left: past, behavior: 'instant' })
+}
+/** AN ACTIVE QUICK FILTER STAYS IN SIGHT (simplify-phone-lists R2). Below
+ *  1024 the grouping leads the strip and Clear narrows it, so the chip the
+ *  reader pressed would stand under the fade, and nothing else on the page
+ *  names it. With no filter on the strip opens at its start */
+function revealActiveQuick() {
+  const on = quickRowEl.value?.querySelectorAll('.rp-qbtn.on')
+  const first = on?.[0]
+  const last = on?.[on.length - 1]
+  if (first && last) revealInQuick(first, last)
+}
+/** a control the KEYBOARD reaches is revealed whole (the browser leaves one
+ *  that shows about 32px where it is); a press moves nothing under the
+ *  finger */
+function onQuickFocus(e: FocusEvent) {
+  const at = e.target as HTMLElement
+  if (at.matches(':focus-visible')) revealInQuick(at, at)
+}
+// Clear arriving narrows the strip and the saved chips widen it, so the
+// sizes are watched beside the filters
+let quickRo: ResizeObserver | undefined
+onMounted(() => {
+  if (typeof ResizeObserver !== 'undefined' && quickRowEl.value) {
+    quickRo = new ResizeObserver(revealActiveQuick)
+    quickRo.observe(quickRowEl.value)
+    for (const child of quickRowEl.value.children) quickRo.observe(child)
+  }
+  revealActiveQuick()
+})
+onBeforeUnmount(() => quickRo?.disconnect())
+watch(() => QUICK_FILTERS.map((f) => pillOn(f.key)).join(), revealActiveQuick, { flush: 'post' })
 /* THE STATUS ROW IS THE GROUP (fix-report-overview §5.3): the
  * scroller is the group element — the fade composable reads the
  * group's exposed el */
@@ -1096,6 +1139,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
               class="quick-scroll"
               :data-scroll="quickFade"
               data-testid="list-quick-row"
+              @focusin="onQuickFocus"
             >
               <TorGroupLevels
                 v-if="!wide"

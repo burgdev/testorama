@@ -566,9 +566,8 @@ defineExpose({ scrollEl: bodyEl })
     <!-- ── BELOW 1024 (D4, R-U6): two-line rows, never a sideways table.
          The SAME window count drives the <ul> through the second
          useVirtualList, the tier's body mounted alone.
-         The <ul> is an inline-size container so a row's second line caps
-         itself at the row's own width (RunListRow) and wraps, never
-         widens the page. -->
+         The <ul> is an inline-size container: a row sizes its totals by
+         the list's width (RunListRow). -->
     <div
       v-else
       ref="listEl"
@@ -797,10 +796,9 @@ td.walk-note {
 }
 
 /* ── BELOW 1024 (D4, R-U6): the two-line rows ──────────────────────────
- * The wrap keeps the pane's border, radius and shadow; inside, the one
- * sort control over the rows, then the <ul> (an inline-size container:
- * a row's second line caps itself at the row's width and wraps) with
- * the window's spacers above and below it (a <ul> takes only <li>). */
+ * The wrap keeps the pane's border, radius and shadow; inside, the <ul>
+ * (an inline-size container: a row sizes its totals by the list's width)
+ * with the window's spacers above and below it (a <ul> takes only <li>). */
 .rlist {
   container-type: inline-size;
   min-width: 0;

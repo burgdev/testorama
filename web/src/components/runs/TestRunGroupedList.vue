@@ -1103,8 +1103,8 @@ td.num.ok {
 
 /* ── BELOW 1024 (D4, R-U6): the two-line rows ──────────────────────────
    The pane keeps its border, radius and shadow; the <ul> is an
-   inline-size container (RunListRow's second line caps itself at the
-   row's width and wraps). The group header row reads as the table's:
+   inline-size container (RunListRow sizes its totals by the list's
+   width). The group header row reads as the table's:
    the raised surface (a band) or the pane's own (a deeper level), the
    toggle leading the group's value, the scope chip after it; an open
    group's header loses its bottom hairline to its first run. */

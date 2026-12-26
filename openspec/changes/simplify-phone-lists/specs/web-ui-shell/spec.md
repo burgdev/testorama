@@ -12,7 +12,9 @@ scroll it sideways and pass on to the page at its end. No list SHALL give Sort o
 own, and none SHALL fold them behind a button. On Test runs Sort SHALL stand in
 the row whenever no grouping is set, also while the list loads, when it is empty
 and when its filter is refused; under a grouping it SHALL NOT render. On Test
-cases Clear SHALL stay in view at the row's end. From 1024 up the rows SHALL stay
+cases Clear SHALL stay in view at the row's end. On Test cases an active quick
+filter SHALL stand clear of the row's fade, and so SHALL a control the keyboard
+reaches; with no filter on the row SHALL open at its start. From 1024 up the rows SHALL stay
 as they were. The report SHALL keep its own rows for Group by and Sort.
 
 #### Scenario: The first row on a phone

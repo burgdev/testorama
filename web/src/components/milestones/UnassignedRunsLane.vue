@@ -70,6 +70,29 @@ function open(id: string) {
   void router.push({ name: 'testrun-report', params: { ...projectParams(props.project), testrunId: id } })
 }
 
+/** A TAP BESIDE AN OPEN PICKER ONLY CLOSES IT. The popover closes on the
+ *  press and the click goes on to what lies under the finger, so the press
+ *  is read here first: this capture handler runs before the popover's
+ *  document listener, while the picker still stands. It arms one capture
+ *  listener for this press's click, which stops it before the row or its
+ *  reference's link. Armed natively and per press: a click handler standing
+ *  in the template would stamp every click first, and under a frozen clock
+ *  Vue then drops the control's own handler */
+function onRowsPointerdown(e: PointerEvent) {
+  const rows = e.currentTarget as HTMLElement
+  rows.removeEventListener('click', stopClickBesidePicker, true)
+  if (rows.querySelector('.tor-list-row-actions [aria-expanded="true"]')) {
+    rows.addEventListener('click', stopClickBesidePicker, { capture: true, once: true })
+  }
+}
+/** a row's own control keeps its click (another row's opens that row's
+ *  picker), and so does a key's click (detail 0), which no press went before */
+function stopClickBesidePicker(e: MouseEvent) {
+  if (!e.detail || (e.target as Element).closest('.tor-list-row-actions')) return
+  e.preventDefault()
+  e.stopPropagation()
+}
+
 /** Enter or Space on the focused ROW opens the run; a key on anything
  *  inside it (the ref's link, the control, its picker) is not the row's */
 function onRowKeydown(e: KeyboardEvent, id: string) {
@@ -125,6 +148,7 @@ async function onAssigned(run: TestRunItem, milestoneId: string) {
       v-else-if="!wide"
       class="rows"
       data-testid="unassigned-rows"
+      @pointerdown.capture="onRowsPointerdown"
     >
       <RunListRow
         v-for="r in runs"
