@@ -2456,23 +2456,25 @@ _journey-viewer-cookie-steps:
 # Three steps:
 #   1. THE REFERENCE, before anything is seeded or run
 #      (web/tests/journey/reference-cli.ts check). The plain run stops here
-#      on a busy box or a box without a record, names why with the
-#      reference, its record and the load, and exits 0, having failed
-#      nothing.
+#      on a busy box, names why with the reference, its record and the
+#      load, and exits 0, having failed nothing. A box without a record is
+#      not a busy one: the run goes on, its counted checks and visits run,
+#      and each timed reading says "not measured: no reference for this
+#      box".
 #   2. THE SEED (RULING R7): the fixtures are seeded by the recipe before
 #      the tests, idempotently and gap-aware (seed-journey.sh --scale),
 #      with a progress line; no timed test waits on a compile. A second
 #      run finds nothing to do and says so.
-#   3. THE CELLS, on the seeded scratch server. A measured breach fails
-#      naming the surface and the measurement, after a second judgement
-#      repeated it.
+#   3. THE CELLS, on the seeded scratch server: the family's legs, then the
+#      motion probe (web/tests/visual/perf.vis.ts), in both forms. A
+#      measured breach fails naming the surface and the measurement, after
+#      a second judgement repeated it.
 # `just scale quiet-box` is the STRICT form, owed by hand on a quiet box
-# before a release (no workflow names it): every timed cell, the motion
-# probe's (web/tests/visual/perf.vis.ts) among them, and it fails on a cell
-# that was not measured, for whatever reason, and on a reference more than
-# 1.25 times faster than its record. `just scale record` writes this box's
-# record and is the only writer of it: run it on a quiet box; it refuses
-# takes that spread more than 1.25 times.
+# before a release (no workflow names it): it goes on past a busy reading,
+# and it fails on a cell that was not measured, for whatever reason, and on
+# a reference more than 1.25 times faster than its record. `just scale
+# record` writes this box's record and is the only writer of it: run it on a
+# quiet box; it refuses takes that spread more than 1.25 times.
 
 # The scale family by hand: plain, `quiet-box` (strict) or `record` (this box's reference).
 [group('verify')]
@@ -2489,9 +2491,9 @@ scale mode="": _web-guard-modules _journey-serve
     fi
     strict=0
     if [ "{{ mode }}" = quiet-box ]; then strict=1; fi
-    # 1/3 the reference. Exit 3 is "not measured" (a busy box, or no
-    # record); any other failure is tooling (no browser) and fails the
-    # recipe. The strict run goes on: each cell then names itself.
+    # 1/3 the reference. Exit 3 is a busy box; a box without a record exits
+    # 0 and goes on. Any other failure is tooling (no browser) and fails the
+    # recipe. The strict run goes on either way: each cell then names itself.
     rc=0
     (cd web && node tests/journey/reference-cli.ts check) || rc=$?
     case "$rc" in
@@ -2509,14 +2511,11 @@ scale mode="": _web-guard-modules _journey-serve
     # directories: the fixture would be short, and the family must not
     # measure a short list.
     bash web/tests/journey/seed-journey.sh {{ journey_base }} --scale
-    # 3/3 the timed cells; the strict run takes the motion probe too, and
-    # runs it whatever the family said
+    # 3/3 the cells; the motion probe runs whatever the family said
     cd web
     status=0
     TOR_SCALE_STRICT=$strict TOR_JOURNEY_BASE={{ journey_base }} pnpm exec playwright test -c tests/journey/playwright.config.ts scale.e2e.ts || status=1
-    if [ "$strict" = 1 ]; then
-        TOR_SCALE_STRICT=1 TOR_JOURNEY_BASE={{ journey_base }} pnpm exec playwright test -c tests/visual/playwright.config.ts perf.vis.ts || status=1
-    fi
+    TOR_SCALE_STRICT=$strict TOR_JOURNEY_BASE={{ journey_base }} pnpm exec playwright test -c tests/visual/playwright.config.ts perf.vis.ts || status=1
     exit "$status"
 
 ### audit ### — the frontend audit sweep (openspec: add-frontend-audit)

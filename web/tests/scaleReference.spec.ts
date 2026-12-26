@@ -4,8 +4,9 @@
  * takes its reference and its visit as functions, so every row stages both
  * as sequences: no browser, no clock.
  */
-import { describe, expect, it } from 'vitest'
-import { judgeCell, problems, type Values } from './journey/reference'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Browser } from '@playwright/test'
+import { judgeCell, precondition, problems, skipped, takeReference, workload, type Values } from './journey/reference'
 
 const RECORD = 100
 
@@ -143,11 +144,107 @@ describe('a red is judged twice', () => {
 })
 
 describe('a box without a record', () => {
-  it('says so and judges nothing', async () => {
+  it('runs the visit once, says so and judges nothing', async () => {
     const r = await run({ record: undefined, references: [100], visits: [900] })
-    expect(r.verdict).toMatchObject({ outcome: 'not measured', reason: 'no reference for this box' })
-    expect(r.visited).toBe(0)
+    expect(r.verdict).toMatchObject({ outcome: 'not measured', reason: 'no reference for this box', values: [900] })
+    expect(r.visited, 'what a visit checks on its way is not timing').toBe(1)
     expect(problems(r, false)).toEqual([])
     expect(problems(r, true)).toEqual(['answer: not measured: no reference for this box'])
+  })
+
+  it('a visit that fails on its way fails the cell: only the timing is skipped', async () => {
+    const cell = judgeCell({
+      record: undefined,
+      limits: { answer: 200 },
+      reference: async () => 100,
+      visit: async () => {
+        throw new Error('a failed fetch')
+      },
+    })
+    await expect(cell).rejects.toThrow('a failed fetch')
+  })
+
+  it('its test is listed as run, its readings not measured; a busy box skips the test', async () => {
+    const none = await run({ record: undefined, references: [100], visits: [900] })
+    const busy = await run({ references: [130], visits: [900] })
+    const judged = await run({ references: [100], visits: [150] })
+    expect(skipped([none, none])).toBe(false)
+    expect(skipped([busy, busy])).toBe(true)
+    expect(skipped([busy, judged])).toBe(false)
+  })
+})
+
+describe('the recipe goes on or stops', () => {
+  const read = (record: Record<string, number> | undefined, readings: Record<number, number>) =>
+    precondition([1, 4], record, async (rate) => readings[rate]!)
+
+  it('a box without a record goes on: the counted checks need none', async () => {
+    const r = await read(undefined, { 1: 900, 4: 900 })
+    expect(r.busy).toBe(false)
+    expect(r.readings.map((x) => [x.rate, x.known])).toEqual([
+      [1, undefined],
+      [4, undefined],
+    ])
+  })
+
+  it('a rate without a record does not hide a busy one', async () => {
+    const r = await read({ 4: 100 }, { 1: 900, 4: 130 })
+    expect(r.busy).toBe(true)
+  })
+
+  it('stops at the first busy reading', async () => {
+    const r = await read({ 1: 100, 4: 100 }, { 1: 130, 4: 100 })
+    expect(r.busy).toBe(true)
+    expect(r.readings).toHaveLength(1)
+  })
+
+  it('a box within the factor goes on', async () => {
+    const r = await read({ 1: 100, 4: 100 }, { 1: 125, 4: 90 })
+    expect(r.busy).toBe(false)
+  })
+})
+
+describe('the reference itself', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('is always the same computation: 60,000 strings counted, 1,500 rows laid out', () => {
+    const maps: Map<string, number>[] = []
+    vi.stubGlobal(
+      'Map',
+      class extends Map<string, number> {
+        constructor() {
+          super()
+          maps.push(this)
+        }
+      },
+    )
+    const append = vi.spyOn(document.body, 'append')
+    workload()
+    const counted = maps[0]!
+    expect(counted.size).toBe(20_011)
+    // every one of the 60,000 adds its own index: their sum
+    expect([...counted.values()].reduce((a, b) => a + b, 0)).toBe((59_999 * 60_000) / 2)
+    const root = append.mock.calls[0]![0] as HTMLElement
+    expect(root.childElementCount).toBe(1500)
+    expect(root.firstElementChild!.childElementCount).toBe(3)
+  })
+
+  it('is the median of five takes, never the lowest', async () => {
+    // each reading: one run that pays the compile, then five takes; a new
+    // browser's first reading is thrown away
+    const runs = [1, 1, 1, 1, 1, 1, 999, 50, 10, 30, 90, 40]
+    let at = 0
+    const page = { setContent: async () => {}, evaluate: async () => runs[at++]! }
+    const context = {
+      newPage: async () => page,
+      newCDPSession: async () => ({ send: async () => {} }),
+      close: async () => {},
+    }
+    const browser = { newContext: async () => context } as unknown as Browser
+    expect(await takeReference(browser, 4)).toBe(40)
+    expect(at, 'both readings ran whole').toBe(12)
   })
 })

@@ -14,8 +14,8 @@ an empty cache.
 | Test case | 390 |
 | Settings | 430 |
 | Test cases | 450 |
-| Report with a test open | 545 |
-| Defects | 565 |
+| Report with a test open | 550 |
+| Defects | 566 |
 
 A view outside the table (the dashboards, a board, the milestones, the report on
 its overview) has no budget yet; the first change that measures one adds its row.

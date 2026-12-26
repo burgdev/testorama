@@ -217,7 +217,10 @@ ms on a quiet box and 1,336 on a busy one. So bytes, files, rows and requests
 are cells in the journey gate, and times live in the scale family behind its
 reference (R13). *Named surfaces*: a view over a time budget when this lands is listed
 with its number, may not get worse by more than 10 percent, and leaves the list
-when cured. Expected at the landing, the largest paint on the phone in seconds:
+when cured. A view over its script budget while lot 2 is not built is named in
+the gate too, at its measured KB, and may not pass that by more than 5 percent:
+Test case 607, Test cases 670, the report 1,042. Lot 2 removes the three names.
+Expected at the landing, the largest paint on the phone in seconds:
 
 | View | Base | Prototype of all lots | What lifts it |
 |---|---|---|---|
@@ -265,7 +268,10 @@ limit. So a red is judged a second time from the start and must repeat. A rare
 false red remains in the plain run; it is run again on a quiet box before anyone
 acts on it. *And the ratio's price*: a slowdown smaller than the ratio passes,
 so each line prints it. *The record*, by
-processor and browser version, is written by its own command alone. *Two ways to
+processor and browser version, is written by its own command alone. *The
+record's condition*: on a laptop processor the 1x reference stepped from 25 to 35
+ms and reached 95 with the box near idle, so no statistic of the takes holds
+1.25; the record is taken with the clock held, and committed. *Two ways to
 run*: `just scale` reports what it could not measure and fails nothing for it;
 `just scale quiet-box`, owed before a release, reds on it. It runs by hand: the
 owner's "no nightly run (yet)" stands.

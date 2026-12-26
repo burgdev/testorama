@@ -98,6 +98,33 @@ export async function takeReference(browser: Browser, rate: Rate): Promise<numbe
   return reading(browser, rate)
 }
 
+export interface Reading {
+  rate: Rate
+  now: number
+  /** the quiet box's duration, if this box has one */
+  known: number | undefined
+  busy: boolean
+}
+
+/** THE RECIPE'S PRECONDITION: whether the family goes on. A busy box stops
+ *  it, at the first reading that says so. A box without a record goes on:
+ *  only the timed judgements need one, and each cell says so itself. */
+export async function precondition(
+  rates: readonly Rate[],
+  record: Record<string, number> | undefined,
+  reference: (rate: Rate) => Promise<number>,
+): Promise<{ busy: boolean; readings: Reading[] }> {
+  const readings: Reading[] = []
+  for (const rate of rates) {
+    const known = record?.[String(rate)]
+    const now = await reference(rate)
+    const busy = known !== undefined && now > known * FACTOR
+    readings.push({ rate, now, known, busy })
+    if (busy) return { busy, readings }
+  }
+  return { busy: false, readings }
+}
+
 export type Values = Record<string, number>
 export type Reason = 'busy box' | 'unsteady' | 'no reference for this box'
 
@@ -215,19 +242,22 @@ async function judge(cell: Cell, record: number, references: number[]): Promise<
 
 /** A timed cell's verdicts. A red is judged a second time from the start and
  *  fails only when both judgements are over: a burst that falls inside the
- *  visits and between the references is seen by neither reference. */
+ *  visits and between the references is seen by neither reference. A box
+ *  without a record judges no timing, but takes the visit once: what a visit
+ *  checks on its way needs no record. */
 export async function judgeCell(cell: Cell): Promise<CellResult> {
   const references: number[] = []
   const record = cell.record
   if (record === undefined) {
     references.push(await cell.reference())
+    const values = await cell.visit()
     const verdicts = Object.entries(cell.limits).map(
       ([metric, limit]): Verdict => ({
         metric,
         outcome: 'not measured',
         reason: 'no reference for this box',
         limit,
-        values: [],
+        values: [values[metric]!],
       }),
     )
     return { verdicts, references, fast: false }
@@ -244,6 +274,15 @@ export async function judgeCell(cell: Cell): Promise<CellResult> {
     })
   }
   return { verdicts, references, fast: references.some((ms) => ms < record / FACTOR) }
+}
+
+/** whether a test is listed as skipped: none of its cells was measured. A
+ *  box without a record is no reason to: the test's counted checks and its
+ *  visits ran, so it is listed as run, its readings "not measured". */
+export function skipped(results: CellResult[]): boolean {
+  return results
+    .flatMap((r) => r.verdicts)
+    .every((v) => v.outcome === 'not measured' && v.reason !== 'no reference for this box')
 }
 
 /** what the quiet-box run, or the plain one, holds against a cell */

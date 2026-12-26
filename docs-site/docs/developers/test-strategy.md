@@ -977,21 +977,25 @@ the load average nor an idle page's frame rate is asked.
   **unsteady**, or **no reference for this box**.
 
 A new machine or a new browser version has no record, so its cells judge
-nothing until `just scale record` ran there.
+no timing until `just scale record` ran there. Their visits still run,
+once each, with what they check on the way, and the counted checks of
+every leg run: the test is listed as run and each timed line reads
+**not measured: no reference for this box**.
 
 ### Two ways to run the family
 
 `just scale` takes the reference before anything is seeded or run and,
-on a busy box or a box without a record, reports it and exits 0, having
-failed nothing. Otherwise it seeds the family's fixtures
+on a busy box, reports it and exits 0, having failed nothing. Otherwise,
+with or without a record, it seeds the family's fixtures
 (`seed-journey.sh --scale`: idempotent, with a progress line, so no timed
-test waits on a compile) and runs the timed cells. A measured breach
-fails naming the surface and the value; a cell that could not be judged
-is skipped.
+test waits on a compile), runs the family's legs and then the motion
+probe. A measured breach fails naming the surface and the value; a test
+whose cells could not be judged for a busy box or unsteady visits is
+skipped.
 
 `just scale quiet-box` is the strict form, **owed by hand on a quiet box
-before a release**. It measures every timed cell, the motion probe's
-among them, and fails on a cell over its limit, on a cell that was not
+before a release**. It is the same run, going on past a busy reading: it
+fails on a cell over its limit, on a cell that was not
 measured for whatever reason, and on a reference more than 1.25 times
 faster than its record (the record was then taken on a busy box: record
 it again). No workflow names it.

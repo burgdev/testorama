@@ -6,12 +6,14 @@
  *
  * A cell that could not be measured fails nothing in a plain run (the test
  * is skipped when none of its cells was measured) and fails the quiet-box
- * run (`just scale quiet-box`, TOR_SCALE_STRICT=1), naming itself.
+ * run (`just scale quiet-box`, TOR_SCALE_STRICT=1), naming itself. On a box
+ * without a record every visit still runs once and the test is not skipped:
+ * only the timed judgements need the record.
  */
 import { cpus, loadavg } from 'node:os'
 import { test, expect, type Browser, type Page } from '@playwright/test'
 import { collectFetchFailures } from './helpers'
-import { judgeCell, problems, readRecord, takeReference, type CellResult, type Rate, type Values, type Verdict } from './reference'
+import { judgeCell, problems, readRecord, skipped, takeReference, type CellResult, type Rate, type Values, type Verdict } from './reference'
 
 export const STRICT = process.env.TOR_SCALE_STRICT === '1'
 
@@ -91,11 +93,10 @@ export async function timedCell(browser: Browser, cell: TimedCell): Promise<Cell
 }
 
 /** the test's verdict over its cells: red on a cell over its limit; in the
- *  quiet-box run red on one not measured too; skipped when nothing was */
+ *  quiet-box run red on one not measured too; skipped as `skipped` says */
 export function settle(reports: CellReport[]): void {
   const found = reports.flatMap((r) => problems(r.result, STRICT).map((p) => `${r.name} · ${p}`))
   const lines = reports.flatMap((r) => r.lines).join('\n')
   expect(found, `the timed cells:\n${lines}`).toEqual([])
-  const verdicts = reports.flatMap((r) => r.result.verdicts)
-  if (verdicts.every((v) => v.outcome === 'not measured')) test.skip(true, lines)
+  if (skipped(reports.map((r) => r.result))) test.skip(true, lines)
 }

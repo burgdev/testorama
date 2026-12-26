@@ -54,7 +54,11 @@ idle page SHALL decide whether the box is quiet.
 The workload's quiet-box duration SHALL be recorded for each processor model,
 browser version and slow-down in a committed file. Only the recording command
 SHALL write it, never a test run, and it SHALL refuse takes that spread more
-than 1.25 times.
+than 1.25 times. The record and the quiet-box run SHALL be taken by hand on a
+quiet box with the processor's clock held (no boost, one kind of core, the same
+for both), and the record committed. A record SHALL name that state beside the
+processor and the browser, and a run in another state SHALL report "not
+measured: no reference for this box".
 
 A visit SHALL count only when the reference before it and the reference after it
 both ran within 1.25 times the record. A visit that does not count SHALL be
@@ -131,7 +135,11 @@ The scale family SHALL run where its precondition is stated: a recipe
 that times the reference workload ("A timed cell measures the box before
 it judges the page") before the first timed cell and, when it runs slower
 than the factor allows, reports the run as not measured with the
-reference, its record and the load instead of failing. Its fixtures
+reference, its record and the load instead of failing. A box without a record
+is not a busy one: there the recipe SHALL go on, every leg and the motion probe
+SHALL run with their counted checks judged, and each timed reading SHALL report
+"not measured: no reference for this box" and fail nothing outside the
+quiet-box run. The motion probe SHALL run in both forms of the recipe. Its fixtures
 SHALL be seeded by the recipe, idempotently, before the tests, and
 never inside a timed test.
 
@@ -146,6 +154,12 @@ record, which was then taken on a busy box and is recorded again.
 - **WHEN** the reference runs slower than the factor allows
 - **THEN** the recipe reports not measured with the reference and the
   record, and fails no test
+
+#### Scenario: The box has no record
+- **WHEN** the plain run starts on a box without a record
+- **THEN** it seeds and runs every leg and the motion probe, judges their counted
+  checks, reports each timed reading "not measured: no reference for this box"
+  and exits 0; stopping before the seed reds the harness's own cell
 
 #### Scenario: The box is quiet and the surface regresses
 - **WHEN** the reference is within the factor and a scroll exceeds its

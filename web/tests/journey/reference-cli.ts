@@ -6,16 +6,16 @@
  *   node tests/journey/reference-cli.ts record   writes this box's record
  *
  * `check` takes the reference at the slow-downs the family uses and stops at
- * the first that a cell could not be judged by: exit 0 measurable, exit 3
- * not measured (no record, or a busy box), exit 1 when nothing could be
- * measured at all (no browser). `record` takes nine readings at each of 1,
- * 4 and 6 times slower, refuses a set that spreads more than the factor and
- * then writes nothing. Run it on a quiet box.
+ * the first busy one: exit 0 the family goes on (measurable, or a box
+ * without a record, whose timed cells alone are not judged), exit 3 a busy
+ * box, exit 1 when nothing could be measured at all (no browser). `record`
+ * takes nine readings at each of 1, 4 and 6 times slower, refuses a set that
+ * spreads more than the factor and then writes nothing. Run it on a quiet box.
  */
 import { writeFileSync } from 'node:fs'
 import { cpus, loadavg } from 'node:os'
 import { chromium, type Browser } from '@playwright/test'
-import { FACTOR, RATES, median, readRecord, recordFile, takeReference, type Rate } from './reference.ts'
+import { FACTOR, RATES, median, precondition, readRecord, recordFile, takeReference, type Rate } from './reference.ts'
 
 /** the slow-downs of the cells `just scale` runs */
 const FAMILY: Rate[] = [1, 4]
@@ -26,24 +26,20 @@ const load = () => `load ${loadavg().map((n) => n.toFixed(2)).join(' ')} on ${cp
 
 async function check(browser: Browser): Promise<number> {
   const record = readRecord()[cpu]?.[browser.version()]
-  for (const rate of FAMILY) {
-    const known = record?.[String(rate)]
-    const now = await takeReference(browser, rate)
+  const { busy, readings } = await precondition(FAMILY, record, (rate) => takeReference(browser, rate))
+  for (const { rate, now, known, busy: slow } of readings) {
     if (known === undefined) {
       console.log(
         `not measured: no reference for this box (${cpu}, ${browser.version()}, ${rate}x): ` +
-          `it reads ${now.toFixed(1)} ms now; ${load()}. Record it on a quiet box: just scale record`,
+          `it reads ${now.toFixed(1)} ms now; ${load()}. The counted checks run, the timed ones are not judged. ` +
+          'Record it on a quiet box: just scale record',
       )
-      return 3
+      continue
     }
     const reading = `reference ${now.toFixed(1)} ms at ${rate}x, record ${known.toFixed(1)} ms (${(now / known).toFixed(2)} times)`
-    if (now > known * FACTOR) {
-      console.log(`not measured: busy box: ${reading}; ${load()}`)
-      return 3
-    }
-    console.log(reading)
+    console.log(slow ? `not measured: busy box: ${reading}; ${load()}` : reading)
   }
-  return 0
+  return busy ? 3 : 0
 }
 
 async function record(browser: Browser): Promise<number> {
