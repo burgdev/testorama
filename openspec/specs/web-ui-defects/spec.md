@@ -750,19 +750,22 @@ status.
 The registry and overview surfaces SHALL teach row kind, stay honest
 under polish, and keep selection neutral:
 
-- **Kind suffix chip (M10).** Every SUGGESTION row in the list
-  anatomy SHALL render its kind ("fingerprint suggestion", "merge
-  candidate", "scope suggestion", "verify suggestion") as an
-  auxiliary suffix chip at `--tor-text-min` (the registry reads the
-  app scale), ALWAYS rendered with its word at every tier
-  (never a collision-only heuristic: a title-prefix twin can sit on
-  the next page or arrive with the next reload, and suggestions are
-  exactly the rows whose kind must be known before confirming).
-  Defect and mute rows SHALL NOT carry the chip (their kind mark is
-  the state glyph and its word). The list row's treeitem accessible
+- **Kind suffix chip (M10, amended by openspec simplify-defects-list,
+  R1).** A SUGGESTION row in the list anatomy whose confirm does
+  something other than create a defect SHALL say so in an auxiliary
+  suffix chip at `--tor-text-min` (the registry reads the app scale):
+  "merge candidate", "verify" or "scope", rendered with its word at
+  every tier. A plain fingerprint suggestion and an imported Allure category
+  (both create a defect) SHALL carry NO kind chip:
+  its `SUG-` id chip, its ring and the fact "Suggested" already tell it
+  from a defect, on every row and with no collision heuristic. The word
+  "suggestion" SHALL NOT appear on a list row beside "Suggested". The
+  full kind stays in the row's tooltip, and the detail says what
+  confirming does. Defect and mute rows SHALL NOT carry the chip (their
+  kind mark is the state glyph and its word). The list row's treeitem accessible
   name IS its visible text, its parts separated, never one run-together
   string (the requirement "The registry row's name is its visible
-  text": the id chip, the kind chip, the facts, the title and the
+  text": the id chip, the kind chip where one renders, the facts, the title and the
   override or fallback chip, in that order).
 - **The overview plot (m1).** The aggregate occurrences-per-run plot
   SHALL cap each rendered bar at ~24px (the strip's width composes
@@ -820,12 +823,28 @@ under polish, and keep selection neutral:
 
 - **WHEN** a suggestion and a defect share a title prefix in flat
   mode
-- **THEN** the suggestion row shows its kind chip ("fingerprint
-  suggestion") beside the title while the defect row shows its state
-  glyph alone, and both rows' treeitem names read separated, each its
-  visible text in order ("SUG-… fingerprint suggestion Suggested · 9× ·
-  … <title>" vs "DFC-… New · 2× · … <title>": the id chips in the
-  display law's short form)
+- **THEN** the suggestion row shows its `SUG-` chip, the suggestion's
+  ring and "Suggested" while the defect row shows its `DFC-` chip, its
+  state glyph and its state word, neither carries a kind chip, and both
+  rows' treeitem names read separated, each its visible text in order
+  ("SUG-… Suggested · 9× · … <title>" vs "DFC-… New · 2× · … <title>":
+  the id chips in the display law's short form)
+
+#### Scenario: a suggestion that does not create a defect says so
+
+- **WHEN** the registry lists a merge candidate, a verify and a scope
+  suggestion
+- **THEN** their chips read "merge candidate", "verify" and "scope", and
+  no list row holds the word "suggestion"
+
+#### Scenario: a suggestion row is two lines at 1440
+
+- **WHEN** the registry renders at 1440 in its default pane with a plain
+  suggestion, a verify and a scope suggestion of any count, and a merge
+  candidate of up to 999 occurrences
+- **THEN** each row is two lines, the facts on the id chip's line and the
+  title under them, 52px as a defect's row is; restoring the
+  "fingerprint suggestion" chip reds the cell (66px, three lines)
 
 #### Scenario: selecting a row below 1024
 
@@ -1210,8 +1229,9 @@ stop matching). A selection of medium-confidence message-tier suggestions
 (merge candidates with a linked defect) SHALL get the same Merge verb: each
 row confirms as the one-click merge (attach + case link, no fingerprint
 rewrite) behind a consequence strip. Plain fingerprint misses and verify rows
-SHALL NOT offer Merge (nothing to merge into); a mixed defects-plus-suggestions
-selection SHALL refuse honestly, as before.
+SHALL NOT offer Merge (nothing to merge into). A mixed defects-plus-suggestions
+selection SHALL offer no Merge; its ways out are the requirement "A mixed
+selection offers both ways out"'s (openspec simplify-defects-list).
 
 #### Scenario: Many defects land in one survivor
 
@@ -2089,7 +2109,10 @@ search, structured filter, category or override toggle the lane's
 filtered-miss copy SHALL be its own, whatever the host passed, and
 SHALL read "No defects match this filter" with one verb, "Clear the
 filters", which clears the chips, the search, the structured filter,
-the category and the override. One hint survives under that generic
+the category and the override. While the server refuses the filter
+the lane SHALL read neither its filtered-miss copy nor the host's pair:
+the requirement "A refused filter shows no list and no false number"
+states its words (openspec simplify-defects-list). One hint survives under that generic
 title: with the chips Muted and Closed alone active, the hint SHALL read
 "A defect-driven mute lifts the moment its defect closes, so a mute can
 never be closed." The words "rows" and "registry" SHALL
@@ -2427,7 +2450,7 @@ strip SHALL NOT clip its
 chips' hit areas. The registry row's facts SHALL keep a minimum of its
 first two facts and SHALL move whole to their own right-aligned line
 when they cannot fit beside the id and kind chips, never truncating; the
-suggestion's kind chip SHALL keep its word. At the compact tier Custom
+suggestion's kind chip, where one renders, SHALL keep its word. At the compact tier Custom
 patterns' disclosure SHALL read the chevron, its name and a count badge
 at the control height reading the proposals' count when any wait and
 else the patterns' count, its byline moving inside the opened body.
@@ -2624,6 +2647,19 @@ and a focused control's scroll into view SHALL stay the browser's.
 
 ### Requirement: The Custom patterns section closes with a rule and offers its create verb when empty
 
+The Custom patterns section SHALL render while it has something to show:
+a pattern, a plugin proposal, a plugin switch, a failed read of the patterns,
+or its own opened body. A project with none of these SHALL show no section, and the
+lane's one menu SHALL then offer "Custom patterns", which renders the
+section opened and moves focus to its toggle; the item SHALL NOT render
+while the section does. While the section's first read has not answered
+it SHALL render nothing and claim no count, and on the Defects page that read
+SHALL start with the page's own first reads, never after its rows have
+answered. A failed read of the patterns SHALL render
+the section with "could not be loaded" in the place of its count, never
+"0 patterns". Closing the opened section of a project with none SHALL
+remove it and move focus to the menu's trigger (openspec simplify-defects-list).
+
 The Custom patterns disclosure SHALL close with the section rule (a
 1px `--color-border-subtle` bottom border and a margin below), and the
 registry's first row under it SHALL wear no top hairline, so exactly one
@@ -2635,6 +2671,7 @@ open the create editor as the populated section's does.
 #### Scenario: the suggestions are not the section's children
 
 - **WHEN** suggestions render under a closed Custom patterns disclosure
+  of a project with one pattern
 
 - **THEN** the section's rule stands between the disclosure and the
   first row, the first row carries no top border, and at least 8px
@@ -2642,10 +2679,27 @@ open the create editor as the populated section's does.
 
 #### Scenario: a project with no custom patterns
 
-- **WHEN** the disclosure is opened on a project with zero patterns
+- **WHEN** "Custom patterns" is chosen in the menu of a project with zero
+  patterns, proposals and switches
 
 - **THEN** the empty note renders with "New standalone pattern" under
   it, and activating the verb opens the create editor
+
+#### Scenario: nothing stands above the rows at zero
+
+- **WHEN** the registry renders for a project with zero patterns,
+  proposals and switches, at 1440 and at 390
+
+- **THEN** no Custom patterns section renders, the first row is the
+  list's first block, and the menu holds "Custom patterns"; rendering
+  the section at zero reds the cell
+
+#### Scenario: a failed read is not a zero
+
+- **WHEN** the patterns read answers 500
+
+- **THEN** the section renders, names the failure and shows no count of
+  patterns; its opened body is the error state with Retry
 
 ### Requirement: The defect header's history strip is labelled
 
@@ -2815,7 +2869,7 @@ read as a word on an enabled row).
 A registry row's treeitem SHALL be named by the row's own visible
 text, in DOM order, through `aria-labelledby` over the row's text
 parts (the list anatomy, `RegistryRow.vue` on `TorListRow`): the id
-chip, the kind chip (suggestions), the facts, the title and the
+chip, the kind chip (where one renders), the facts, the title and the
 override or fallback chip, each part that renders. The counts part
 (the sparkline) stays out of the name: it contributes no visible text,
 and the spark's own image name (`sparkAria`) stands for the spark alone,
@@ -2825,7 +2879,7 @@ glyph's word are not the row's name (a control's name is not a fact;
 the state word is the facts' first word). The row's visible text SHALL
 tokenize as the name reads: a whitespace text node SHALL separate each
 name part from the next (the rule's reader concatenates text nodes:
-without it "fingerprint suggestion" and "Suggested" glue into one
+without it "merge candidate" and "Suggested" glue into one
 word). A fact the one-line facts box clips SHALL be `aria-hidden` (out
 of the name) and a fact back inside the box SHALL lose the mark,
 measured on the box's resize and on a facts change (never by the
@@ -2845,17 +2899,18 @@ in both themes at 1440 and at 390, and the known-finding ratchet
 - **WHEN** the registry renders a suggestion row at 1440 (the default
   lane)
 - **THEN** the treeitem's name, as the accessibility tree computes it,
-  reads "SUG-… fingerprint suggestion Suggested · 1× · seen … <title>":
-  the visible parts in DOM order, token for token; it never starts
+  reads "SUG-… Suggested · 1× · seen … <title>", and a merge
+  candidate's "SUG-… merge candidate Suggested · 31× <title>": the
+  visible parts in DOM order, token for token; it never starts
   with the bulk checkbox's "Select" and never carries the open verb's
   compact name inside it
 
 #### Scenario: A clipped fact leaves the name
 
-- **WHEN** the same row renders at 390, where the facts box clips the
-  seen lead
+- **WHEN** a merge candidate's row renders at 390, where the facts box
+  clips the seen lead
 - **THEN** that fact is `aria-hidden`, the name reads "SUG-…
-  fingerprint suggestion Suggested · 1× <title>" and the rule reads
+  merge candidate Suggested · 31× <title>" and the rule reads
   zero; a lane widened until the fact fits returns it to the name, and
   a fact that was never in the box is never marked
 
@@ -3054,14 +3109,28 @@ saved rule, a changed state) SHALL leave what stands until it answers. The state
 decide neither: it is another read. When a read fails and the defect's detail
 holds no occurrence to fall back on, the section SHALL say that the occurrences
 could not be loaded. On a change of defect the previous defect's occurrences
-SHALL leave at once.
+SHALL leave at once. When every one of these reads has answered with none and
+the defect's run timeline has answered with no run, Latest failure, Occurrences
+by run and Provenance SHALL give way to one section, "Failures", with one line:
+"No failures kept for this defect yet." While any of them has not yet
+answered once for the open defect, holds something or could not be loaded, the three sections SHALL stand as they do
+(openspec simplify-defects-list).
 
 #### Scenario: The occurrences are slow
 - **WHEN** a defect with occurrences is opened, its timeline has answered and
   its first and last occurrence are held back
-- **THEN** Latest failure and Provenance show loading lines and no text says
-  "No retained"; when the reads answer, both ends are named; testing the
+- **THEN** Latest failure and Provenance show loading lines and no text in the
+  Overview says "No retained"; when the reads answer, both ends are named; testing the
   timeline's loading state instead reds the cell
+
+#### Scenario: A defect without any failure
+- **WHEN** a defect whose first and last occurrence and run timeline have all
+  answered with none is opened
+- **THEN** one line reads "No failures kept for this defect yet." and no text
+  in the Overview says "No retained" or "No recent runs" (the disabled Test runs
+  tab keeps its own reason); with one run in the timeline, or with
+  the occurrence read failed, the three sections stand; a later timeline read
+  of the same defect, held back, leaves the one line
 
 #### Scenario: Provenance answers before the timeline
 - **WHEN** the two occurrences have answered and the timeline has not
@@ -3101,4 +3170,136 @@ totals for one unfiltered list.
 - **WHEN** the Open chip is pressed while the walk runs
 - **THEN** the total ends in "+" until the walk settles, and is the number of
   open defects after it
+
+### Requirement: A mixed selection offers both ways out
+
+A selection SHALL hold only rows a bulk verb can act on: defects and open
+suggestions, by whatever way a row is selected: its checkbox, "All shown", `x`
+or Shift+`x`; a suggestion that is dismissed while selected SHALL leave the
+selection. A mute's row and a dismissed suggestion's row SHALL offer no
+checkbox, and "All shown" SHALL select, and read checked over, the selectable
+rows alone; with none shown it SHALL be disabled. No bulk request SHALL carry
+the id of another kind's row.
+
+While a selection holds defects and suggestions, the bulk bar SHALL show the
+total with Clear (and Done in Select mode) on its first line, then one labelled
+group per kind: the suggestions' count with Confirm and Dismiss, and the
+defects' count with "Keep only defects". Confirm and Dismiss SHALL act on the
+suggestions alone, by the same tiers, strips and Undo as a selection of
+suggestions, and their accessible names SHALL carry the number ("Confirm 11
+suggestions"). "Keep only defects" SHALL drop the suggestions from the
+selection and send nothing. Once the suggestions have left the selection, by any
+of the three verbs, the bar SHALL show the defects' verbs and focus SHALL land
+on the first of them. No defect verb SHALL show while the selection
+is mixed. The same bar SHALL stand wherever the lane mounts.
+
+#### Scenario: select all, then dismiss the suggestions
+
+- **WHEN** 11 suggestions and 1 defect are selected through select all and
+  Dismiss is pressed and its strip confirmed
+- **THEN** the strip names 11 suggestions, one request carries those 11 ids and
+  no defect's, and the bar then reads "1 selected" with the defect verbs
+
+#### Scenario: keep only the defects
+
+- **WHEN** "Keep only defects" is pressed on that selection
+- **THEN** no request is sent, the bar reads "1 selected" with Acknowledge
+  focused, and the suggestions' boxes are clear
+
+#### Scenario: select all over mutes and dismissed suggestions
+
+- **WHEN** the list shows 1 defect, 11 open suggestions, 1 dismissed one and 2
+  mutes and select all is pressed
+- **THEN** the bar reads "12 selected", 11 and 1; selecting every row again
+  reads 15 and reds the cell
+
+#### Scenario: a dismissed suggestion by keyboard
+
+- **WHEN** the cursor stands on a dismissed suggestion and `x` is pressed
+- **THEN** nothing is selected and no bulk bar shows; testing the row for a
+  mute alone reds the cell
+
+#### Scenario: a category for open defects beside mutes
+
+- **WHEN** the list shows open defects and mutes, all are selected and a
+  category is set
+- **THEN** the request carries the defects' ids alone
+
+#### Scenario: the bar at 1440 and on a phone
+
+- **WHEN** the mixed bar renders at 1440 in the default pane, at 390 and at 360
+- **THEN** it is three lines, nothing passes its edge, and by touch every
+  button hits at least 44px both ways
+
+### Requirement: A refused filter shows no list and no false number
+
+The lane SHALL show no list while the server refuses the registry's filter: the
+inline refusal line with its Edit filter and Clear filter (openspec
+simplify-filter-field, "The inline refusal line carries its verbs and covers
+nothing") SHALL be the page's one account of it. The lane SHALL show no row, no bulk bar and no "No defects match
+this filter"; in the rows' place it SHALL read "No list for this filter" with
+the hint "It returns when the filter can be read." and no verb of its own. This
+SHALL hold whether the filter was typed over a loaded list or stood in the
+address, and wherever the lane mounts. Whatever else reads the rows SHALL leave
+with them: select all, the head's group scope and the page note. Where the
+Select verb shows (below 1024 and on a coarse pointer) it SHALL be disabled
+while the filter is refused; a Select mode entered before the refusal SHALL
+stand, with no bar, until the filter can be read. On the Defects
+page the refusal SHALL stand until the next read has answered, so no claim about
+the list stands in between, and no key SHALL reach a row that is not shown.
+
+On the Defects page the numbers that do not depend on the filter SHALL read as
+the last load read them: the count line, the status chips' badges and the
+Overview's open, closed, suggested and mutes counts SHALL read the project's
+whole set, never 0 for a number that was not read. What does depend on the
+filter SHALL leave: the Overview's oldest open fact, its plot and its latest
+list, and the pager's number (an open detail's pager then shows none). A detail that is open SHALL stay open. When the
+filter can be read again the list SHALL return with its grouping, sorting and
+chips kept.
+
+#### Scenario: a refused filter in the address
+
+- **WHEN** Defects opens with `?filter=status==nope` on a project with 1 open
+  defect and 11 suggestions, at 1440 and at 390
+- **THEN** the refusal line stands with its two verbs, the lane reads "No list
+  for this filter", the head reads "12 defects", the chips read 12, 1 and 11,
+  and neither "No defects match this filter" nor "Clear the filters" renders
+
+#### Scenario: a refused filter typed over the list
+
+- **WHEN** `status==nope` is typed over the loaded list with a row selected
+- **THEN** no row and no bulk bar stands under the line; keeping the last rows
+  reds the cell (one defect stands there as if it matched)
+
+#### Scenario: from one refused filter to the next
+
+- **WHEN** a second refused text is applied, or Clear filter is pressed, on the
+  Defects page and the answer is held back
+- **THEN** the lane reads "No list for this filter" until the answer, and never
+  "No defects match this filter" or "No defects yet"; clearing the refusal
+  before the read answers reds the cell
+
+#### Scenario: the way back
+
+- **WHEN** Clear filter is pressed in the line
+- **THEN** the 12 rows return, under the grouping and sorting that stood
+
+#### Scenario: Select under a refusal
+
+- **WHEN** a filter is refused below 1024 or on a coarse pointer, and Select is
+  pressed
+- **THEN** the verb is disabled and takes no pressed state, and no bulk bar
+  stands; after the filter is cleared the verb is enabled and a press shows the
+  bar; leaving the verb enabled reds the cell
+
+#### Scenario: a test run's Defects tab
+
+- **WHEN** the same filter is typed in a test run's Defects tab
+- **THEN** the lane reads "No list for this filter" there too
+
+#### Scenario: a filter that is read and matches nothing
+
+- **WHEN** the filter is `status==invalid` and no defect is invalid
+- **THEN** the lane reads "No defects match this filter" with "Clear the
+  filters", as before
 
