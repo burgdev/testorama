@@ -267,6 +267,8 @@ async function download() {
   a.href = objectUrl.value
   a.download = name.value
   a.click()
+  // the answer took a failed preview's message with it: the shown preview asks again
+  if ((open.value || fullscreen.value) && !textRead.value) ensurePreviewLoaded()
 }
 
 /** Unanchored case-insensitive match for ECharts image:// symbol/icon URLs
@@ -478,8 +480,10 @@ function ensurePreviewLoaded() {
   // sandboxed render, progressive on multi-MB documents); past the inline
   // cap the text kinds are download-only
   if (['text', 'html', 'csv', 'echarts', 'markdown'].includes(kind.value) && !tooBigForInline.value && !text.value) void loadText()
-  if (kind.value === 'html' && !tooBigForInline.value && !objectUrl.value) void loadObjectUrl()
-  if ((kind.value === 'image' || kind.value === 'video') && !objectUrl.value) void loadObjectUrl()
+  // a read under way serves the preview too: a second one would drop the
+  // download that waits for the first
+  if (kind.value === 'html' && !tooBigForInline.value && !objectUrl.value && !loading.value) void loadObjectUrl()
+  if ((kind.value === 'image' || kind.value === 'video') && !objectUrl.value && !loading.value) void loadObjectUrl()
   // the comparison is its two images: no text cap on it
   if (kind.value === 'imagediff' && !textRead.value) void loadText()
 }
@@ -629,6 +633,7 @@ watch(href, () => {
   sourceMode.value = false
   seq++ // a stale in-flight loadText must not attach the old attachment's text/option to the new href
   urlSeq++ // a stale in-flight load must not attach the old attachment's blob to the new href
+  loading.value = false
   revokeObjectUrl()
 })
 
