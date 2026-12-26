@@ -10,7 +10,6 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { ResultItem, TestRunDetail } from '@/api/types'
 import RunAttention from '@/components/report/RunAttention.vue'
-import { routes } from '@/router/routes'
 
 vi.mock('@/api/client', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -19,6 +18,9 @@ vi.mock('@/api/client', async (importOriginal) => ({
 const apiMock = vi.mocked((await import('@/api/client')).api)
 
 const AT = '/spaces/general/projects/demo/testruns/run-1/report'
+/** the card reads a path, a query and a hash: the app's own table would make
+ *  the first cell load the whole report view */
+const routes = [{ path: '/:all(.*)*', component: { template: '<div />' } }]
 
 const testrun = (failed: number, broken: number, over: Partial<TestRunDetail> = {}): TestRunDetail => ({
   id: 'run-1', projectId: 'demo', lifecycle: 'finished', verdict: 'failed',
@@ -184,6 +186,52 @@ describe('it can fail alone', () => {
     w.unmount()
   })
 
+  it('a count that fell to none and rose again is read anew: Loading until it answers', async () => {
+    const live = (failed: number) => testrun(failed, 0, { lifecycle: 'live' })
+    const { w } = await mountCard(live(1))
+    await w.setProps({ testrun: live(0) })
+    apiMock.mockImplementation(() => new Promise(() => {}))
+    await w.setProps({ testrun: live(1) })
+    await flushPromises()
+    expect(w.text()).toContain('Loading the failed tests')
+    expect(w.text()).not.toContain('not listed')
+    w.unmount()
+  })
+
+  it('a Retry that answers an empty list takes focus to the line that says so', async () => {
+    apiMock.mockImplementation(async () => {
+      throw Object.assign(new Error('the store is busy'), { status: 503 })
+    })
+    const { w } = await mountCard(testrun(2, 0))
+    answer([])
+    const retry = w.find<HTMLButtonElement>('[data-testid="run-attention-retry"]')
+    retry.element.focus()
+    await retry.trigger('click')
+    await flushPromises()
+    const said = w.find('.attn-state')
+    expect(said.text()).toContain('The failed tests are not listed')
+    expect(document.activeElement).toBe(said.element)
+    w.unmount()
+  })
+
+  it('a Retry that fails again over rows still listed keeps focus on Retry', async () => {
+    const live = (failed: number) => testrun(failed, 0, { lifecycle: 'live' })
+    answer([row(1)])
+    const { w } = await mountCard(live(1))
+    apiMock.mockImplementation(async () => {
+      throw Object.assign(new Error('the store is busy'), { status: 503 })
+    })
+    await w.setProps({ testrun: live(2) })
+    await flushPromises()
+    const retry = w.find<HTMLButtonElement>('[data-testid="run-attention-retry"]')
+    retry.element.focus()
+    await retry.trigger('click')
+    await flushPromises()
+    expect(rowsOf(w)).toHaveLength(1)
+    expect(document.activeElement).toBe(w.find('[data-testid="run-attention-retry"]').element)
+    w.unmount()
+  })
+
   it('says what failed and offers Retry, which reads again', async () => {
     apiMock.mockImplementation(async () => {
       throw Object.assign(new Error('the store is busy'), { status: 503 })
@@ -215,6 +263,41 @@ describe('it can fail alone', () => {
     answer([row(1), row(2)])
     await press()
     expect(document.activeElement, 'the read answered').toBe(rowsOf(w)[0]!.element)
+    w.unmount()
+  })
+
+  it('Retry that reads an empty list takes focus to the sentence that says so', async () => {
+    apiMock.mockImplementation(async () => {
+      throw Object.assign(new Error('the store is busy'), { status: 503 })
+    })
+    const { w } = await mountCard(testrun(2, 0))
+    const retry = w.find<HTMLButtonElement>('[data-testid="run-attention-retry"]')
+    answer([])
+    retry.element.focus()
+    await retry.trigger('click')
+    await flushPromises()
+    const said = w.find('.attn-state')
+    expect(said.text()).toContain('The failed tests are not listed')
+    expect(document.activeElement).toBe(said.element)
+    w.unmount()
+  })
+
+  it('a reader who moved on while Retry read keeps their place', async () => {
+    apiMock.mockImplementation(async () => {
+      throw Object.assign(new Error('the store is busy'), { status: 503 })
+    })
+    const { w } = await mountCard(testrun(2, 0))
+    const field = document.body.appendChild(document.createElement('input'))
+    const retry = w.find<HTMLButtonElement>('[data-testid="run-attention-retry"]')
+    answer([row(1), row(2)])
+    retry.element.focus()
+    const pressed = retry.trigger('click')
+    field.focus()
+    await pressed
+    await flushPromises()
+    expect(rowsOf(w)).toHaveLength(2)
+    expect(document.activeElement).toBe(field)
+    field.remove()
     w.unmount()
   })
 })

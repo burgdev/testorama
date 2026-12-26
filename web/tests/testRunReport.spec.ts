@@ -2205,6 +2205,17 @@ describe('the run view head (openspec improve-run-view)', () => {
     await w.find('[data-testid="quick-defect"]').trigger('click')
     await flushPromises()
     expect(lists(w)[0]!.isVisible()).toBe(true)
+    // Transition is client-derived too; picking the active kind again clears it
+    const pickRegressed = async () => {
+      await w.find('[data-testid="quick-transition"]').trigger('click')
+      await flushPromises()
+      document.querySelector<HTMLElement>('[data-testid="transition-regressed"]')!.click()
+      await flushPromises()
+    }
+    await pickRegressed()
+    expect(lists(w)[0]!.isVisible()).toBe(false)
+    await pickRegressed()
+    expect(lists(w)[0]!.isVisible()).toBe(true)
     await router.push(`${at}#summary`)
     await vi.waitFor(() => expect(document.querySelector('[data-testid="detail-sheet"] .overview .ov-meta')).not.toBeNull())
     expect(document.querySelector('[data-testid="detail-sheet"] [data-testid="run-attention"]')).toBeNull()

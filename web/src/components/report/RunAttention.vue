@@ -67,11 +67,14 @@ const expanded = ref(false)
 const answered = ref(false)
 const listEl = ref<HTMLElement | null>(null)
 const retryEl = ref<HTMLButtonElement | null>(null)
+const stateEl = ref<HTMLElement | null>(null)
 let seq = 0
 
 async function load(reread: boolean) {
   const mine = ++seq
   error.value = ''
+  // this read has not come back: rows gone at a count of none are not its answer
+  answered.value = false
   try {
     const env = await api<{ data?: ResultItem[] }>(
       `/api/v1/projects/${encodeURIComponent(props.project)}/testruns/${encodeURIComponent(props.testrunId)}/results`,
@@ -102,7 +105,6 @@ watch(
     if (!sameRun) {
       tests.value = []
       expanded.value = false
-      answered.value = false
     }
     if (!id || count.value === 0) {
       seq++
@@ -148,12 +150,14 @@ function showAll() {
   void nextTick(() => listEl.value?.querySelectorAll<HTMLElement>('a')[props.rows]?.focus())
 }
 
-/** Retry leaves with its press too: focus moves to the first row it read,
- *  or to the new Retry when the read failed again */
+/** Retry leaves with its press too: focus moves to the new Retry when the read
+ *  failed again, else to the first row it read, else to the line that says
+ *  there is none. A reader who moved on during the read keeps their place */
 async function retry() {
   await load(true)
   await nextTick()
-  ;(listEl.value?.querySelector<HTMLElement>('a') ?? retryEl.value)?.focus()
+  if (document.activeElement && document.activeElement !== document.body) return
+  ;(error.value ? retryEl.value : (listEl.value?.querySelector<HTMLElement>('a') ?? stateEl.value))?.focus()
 }
 </script>
 
@@ -215,7 +219,9 @@ async function retry() {
     </ul>
     <p
       v-else-if="!error"
-      class="attn-state"
+      ref="stateEl"
+      class="attn-state tor-ring-inset"
+      tabindex="-1"
     >
       {{ answered ? 'The failed tests are not listed: their results may have been removed by retention.' : 'Loading the failed tests…' }}
     </p>
