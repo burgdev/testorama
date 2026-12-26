@@ -1142,6 +1142,17 @@ ALLURE (openspec improve-run-view): a failed run names its failed and broken tes
 first ("Needs attention"; in the Tests tab below 1024), because "what failed" is the
 question a failed run is opened with; the default sort stays run order.
 
+## Performance budgets
+
+The budgets are requirements, not tokens: the script a view's first
+visit asks for, the answer to an input, a scroll's dropped frames and
+the largest paint are stated in the `web-ui-shell` capability
+("A measured view's first load has a script budget" and the
+requirements beside it). Where each is counted or timed:
+`docs-site/docs/developers/test-strategy.md`. A change that needs more
+says so as a ruling with its measured number; a budget is never raised
+to make a red cell pass.
+
 ## Accessibility
 
 WCAG AA on text/status pairs in both schemes · full keyboard flow (arrow-key tables,

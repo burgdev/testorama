@@ -5,15 +5,16 @@
  * -results 10000`).
  *
  * WHERE IT RUNS (openspec add-test-strategy, design 7.5, RULINGS R6 and
- * R7): by hand on a quiet box, through `just scale`, never in the
- * journey gate (the `journey` recipe filters this file out). The recipe
- * measures the main thread's idle floor FIRST (scale-floor.mjs) and
- * refuses the run, failing nothing, when the floor is above the
- * family's bound; it seeds the fixtures (seed-journey.sh --scale:
+ * R7; openspec improve-web-performance, ruling R13): by hand, through
+ * `just scale`, never in the journey gate (the `journey` recipe filters
+ * this file out). The recipe times the reference workload FIRST
+ * (reference-cli.ts) and stops, failing nothing, on a box that reads
+ * slower than the factor; it seeds the fixtures (seed-journey.sh --scale:
  * idempotent, gap-aware, before any timed test, so no test waits on a
- * compiler); then it runs this file alone. A box that turns busy
- * mid-run makes the probe SKIP with the floor it measured (the quiet
- * precondition below): a verdict about the box, never a product red.
+ * compiler); then it runs this file alone. Every scroll below is a timed
+ * cell (timedCell.ts): the reference before and after each visit, "not
+ * measured" for a busy box, a red judged twice. `just scale quiet-box` is
+ * the strict form a release owes: a cell not measured fails it too.
  *
  * What the owner asked (2026-11-22, verbatim): "Load on scroll. Show
  * actual numbers in the status, like on testrun. Is it not possible to
@@ -39,10 +40,16 @@
  *      the perf ruling (the Δ≤4ms real-work budget at 1x + the <50ms
  *      mean jank ceiling at 4x; see the proposal's RULINGS — the
  *      shared dev box's throttled floor IS the 16.7ms budget, so the
- *      strict per-frame gate at 4x is unmeasurable noise there).
+ *      strict per-frame gate at 4x is unmeasurable noise there). On a
+ *      quiet box's time: the reference's ratio raises both limits.
  */
-import type { Page } from '@playwright/test'
+import type { Browser, Page } from '@playwright/test'
 import { test, expect, appReady } from './helpers'
+import { settle, timedCell, type CellReport } from './timedCell'
+
+// no trace here: a recorded trace would time every reference under the
+// recording, and the record (reference-cli.ts) is taken without one
+test.use({ trace: 'off' })
 
 const SCALE_PROJECT = 'examples-huge'
 const SCALE_TARGET = 10_000
@@ -72,23 +79,13 @@ async function awaitWalkDone(page: Page) {
   )
 }
 
-/** rAF-delta sampling during a scripted fast fling, at 4x CPU
- *  throttle. SELF-CALIBRATING: the harness's own floor (an idle page's
- *  rAF cadence at 4x on THIS box measured 16.55ms — the 16.7ms
- *  "60fps" budget is the floor itself, not headroom) is sampled on
- *  the same page right before the scroll; the gate is the scroll's
- *  DELTA over that floor — the window's real per-frame work — plus a
- *  ceiling against sustained 2-frame jank. */
-async function scrollFrameStats(
-  page: Page,
-  scrollerSel: string,
-): Promise<{
-  idleMean: number
-  mean: number
-  p95: number
-  max: number
-  frames: number
-}> {
+/** rAF-delta sampling during a scripted fast fling. The idle frames of the
+ *  same page, right before the scroll, are the ZERO of the scroll's delta:
+ *  never a verdict about the box, which is the reference's (timedCell). The
+ *  zero is their MEDIAN, taken after the page had two seconds to settle: a
+ *  page still busy with its walk read 20 to 40 ms as a mean, and a zero that
+ *  high would hide any scroll's work. */
+async function scrollFrames(page: Page, scrollerSel: string): Promise<{ idle: number; mean: number; p95: number }> {
   return page.evaluate(
     async (sel: string) => {
       const el = document.querySelector(sel) as HTMLElement | null
@@ -106,42 +103,20 @@ async function scrollFrameStats(
         raf = requestAnimationFrame(tick)
       }
       let raf = requestAnimationFrame(tick)
-      // THE FLOOR: ~1s of idle rAF on this very page (throttled) — the
-      // harness's own frame cadence, hardware and box noise included.
-      // REFUSAL TO MEASURE: when the floor itself is blown (a parallel
-      // lane's suite is stealing CPU — measured 32.5ms against the usual
-      // 16.4), the harness cannot sample frame deltas at all and every
-      // number after it lies; re-sample up to 3×, then refuse honestly
-      // with a 'box too busy' error (the caller turns it into a skip that
-      // reports the floor: a verdict about the box, never a red)
-      let idleMean = Number.POSITIVE_INFINITY
-      for (let attempt = 0; attempt < 3; attempt++) {
-        if (attempt > 0) await new Promise((r) => setTimeout(r, 2000))
-        const from = deltas.length
-        for (let i = 0; i < 60; i++) await new Promise((r) => setTimeout(r, 16))
-        const s = deltas.slice(from)
-        idleMean = s.reduce((a, c) => a + c, 0) / s.length
-        if (idleMean <= 22) break
-      }
-      if (idleMean > 22) {
-        cancelAnimationFrame(raf)
-        throw new Error(
-          `probe: box too busy to sample (idle floor ${idleMean.toFixed(2)}ms > 22ms)`,
-        )
-      }
+      const mean = (s: number[]) => s.reduce((a, c) => a + c, 0) / s.length
+      // the walk's tail settles, then ~1s of idle frames on this very page
+      await new Promise((r) => setTimeout(r, 2000))
+      const settled = deltas.length
+      for (let i = 0; i < 60; i++) await new Promise((r) => setTimeout(r, 16))
+      const resting = deltas.slice(Math.max(1, settled)).sort((a, b) => a - b)
+      const idle = resting[Math.floor(resting.length / 2)]!
       // a realistic FAST fling — ~128px per 16ms frame (≈8k px/s, a hard
       // trackpad sweep): the first probe round swept 2.4k px per step
       // (~15 viewports per frame — no human scroll), which measured
       // "how fast can we mount 60 rows", not "does scrolling feel 60fps".
-      // THE SWEEPS: a warm sweep (JIT, the heights cache, the GC spikes
-      // a cold start brings) then THREE measured — the work number is
-      // the MEDIAN sweep mean. A shared dev box disturbs individual
-      // sweeps (a parallel lane's suite steals 200ms of CPU: this exact
-      // probe measured Δ3.62 and Δ8.48 for identical code within the
-      // hour); contention can only INFLATE a sweep, so the median holds
-      // the steady-state estimate — the honest 60fps question — while
-      // still counting sustained disturbance (2 of 3 sweeps blown →
-      // the median blows too)
+      // A warm sweep (JIT, the heights cache, the GC spikes a cold start
+      // brings) then ONE measured: the cell takes the median of three
+      // visits, each a page of its own
       const sweep = async () => {
         const start = sp.scrollTop
         const end = Math.min(sp.scrollHeight - sp.clientHeight, start + 128 * 240)
@@ -154,127 +129,85 @@ async function scrollFrameStats(
         sp.scrollTop = 0
         await new Promise((r) => setTimeout(r, 200))
       }
-      const meanOf = async () => {
-        const from = deltas.length
-        await sweep()
-        const s = deltas.slice(from)
-        if (!s.length) throw new Error('probe sweep captured no frames')
-        return s.reduce((a, b) => a + b, 0) / s.length
-      }
       await sweep() // warm
-      const measuredFrom = deltas.length
-      const means = [await meanOf(), await meanOf(), await meanOf()].sort((a, b) => a - b)
+      const from = deltas.length
+      await sweep()
       cancelAnimationFrame(raf)
-      const scrollDeltas = deltas.slice(measuredFrom)
-      const sorted = [...scrollDeltas].sort((a, b) => a - b)
-      const q = (p: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))]!
+      const scrolled = deltas.slice(from)
+      if (!scrolled.length) throw new Error('probe sweep captured no frames')
+      const sorted = [...scrolled].sort((a, b) => a - b)
       return {
-        idleMean,
-        mean: means[1]!,
-        p95: q(0.95),
-        max: sorted[sorted.length - 1]!,
-        frames: scrollDeltas.length,
+        idle,
+        mean: mean(scrolled),
+        p95: sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))]!,
       }
     },
     scrollerSel,
   )
 }
 
-async function throttleCpu(page: Page, rate: number) {
-  const session = await page.context().newCDPSession(page)
-  await session.send('Emulation.setCPUThrottlingRate', { rate })
-  return () => session.detach()
+/** THE WALK settles: the count line carries the server total, then the
+ *  loading note clears (page two of the 2,000 landed). The header's count
+ *  line (TorPageHeader's, add-ui-page-anatomy A1) renders once the first
+ *  load resolves: its arrival IS the wait */
+async function openRuns(page: Page) {
+  await page.goto(`/projects/${SCALE_RUNS_PROJECT}/testruns`)
+  await appReady(page)
+  const countLine = page.locator('[data-testid="tor-page-header-count"]')
+  await expect(countLine).toContainText(`${SCALE_RUNS_TARGET.toLocaleString('en-US')} test runs`, { timeout: 120_000 })
+  await expect(countLine).not.toContainText('loading', { timeout: 120_000 })
+  await page.locator('[data-testid="testrun-table"]').waitFor()
 }
 
-interface FrameStats {
-  idleMean: number
-  mean: number
-  p95: number
-  frames: number
+async function openRunCards(page: Page) {
+  await openRuns(page)
+  await page.locator('[data-testid="runs-view-cards"]').click()
+  await page.locator('[data-testid="runs-cards"]').waitFor()
 }
 
-/** THE 60fps GATE, two-rung and honest (the control experiment, same
- *  code, one box): at 1x the window's real work measured Δ0.54ms/frame
- *  — rock-solid 60fps; the 4x numbers on THIS shared dev box swing
- *  Δ3.9→56ms for identical code (the throttled scheduler contends with
- *  the parallel lanes' suites — p95 83-167ms frames under load), so:
- *   - THE WORK BUDGET gates at 1x: Δ ≤ 4ms over the page's own idle
- *     floor (≈16.7ms cadence + 4ms headroom = still 60fps); the
- *     unthrottled delta is the render cost, isolated from noise.
- *   - THE JANK CEILING reports at 4x: the owner's throttle scenario,
- *     gated only against catastrophe (< 50ms mean — no sustained
- *     3-frame cadence) because the strict per-frame budget is
- *     unmeasurable here when the box is loaded. */
-async function assertScrollBudget(page: Page, scrollerSel: string, label: string) {
-  // one honest retry: a transient load spike fails the FIRST measurement
-  // with the explicit 'box too busy' refusal — measured gates deserve a
-  // second chance after the spike, not a lucky rerun by hand. THE QUIET
-  // PRECONDITION (R6's shape): a floor still above the bound after the
-  // retry is a verdict about the box, not about the surface, so the test
-  // SKIPS and reports the floor it measured (never a red; the recipe
-  // measured the floor first and refused the run on a busy box, and this
-  // covers a box that turned busy mid-run)
-  const stats = async () => {
-    for (let attempt = 1; ; attempt++) {
-      try {
-        return await scrollFrameStats(page, scrollerSel)
-      } catch (err) {
-        if (!String(err).includes('box too busy')) throw err
-        if (attempt >= 2) {
-          test.skip(
-            true,
-            `scale: not measurable on this box now (${label}): ${String(err).split('\n')[0]}`,
+const RUNGS = [
+  { rate: 1, metric: 'work per frame, ms over idle', limit: 4 },
+  { rate: 4, metric: 'mean frame, ms', limit: 50 },
+] as const
+
+/** THE 60fps GATE, two-rung, as two timed cells (the control experiment,
+ *  same code, one box: at 1x the window's real work measured Δ0.54ms/frame
+ *  — rock-solid 60fps; the 4x numbers on a shared dev box swing Δ3.9→56ms
+ *  for identical code), so:
+ *   - THE WORK BUDGET at 1x: Δ under 4ms over the page's own idle frames
+ *     (≈16.7ms cadence + 4ms headroom = still 60fps); the unthrottled
+ *     delta is the render cost, isolated from noise.
+ *   - THE JANK CEILING at 4x: the owner's throttle scenario, gated only
+ *     against catastrophe (under 50ms mean — no sustained 3-frame
+ *     cadence).
+ *  `open` brings a page of its own to the walked list, unthrottled; the
+ *  slow-down is set for the scroll, the thing measured. */
+async function scrollBudget(
+  browser: Browser,
+  label: string,
+  open: (page: Page) => Promise<void>,
+  scrollerSel: string,
+): Promise<CellReport[]> {
+  const reports: CellReport[] = []
+  for (const rung of RUNGS) {
+    reports.push(
+      await timedCell(browser, {
+        name: `${label} scroll at ${rung.rate}x`,
+        rate: rung.rate,
+        limits: { [rung.metric]: rung.limit },
+        visit: async (page, slow) => {
+          await open(page)
+          await slow()
+          const frames = await scrollFrames(page, scrollerSel)
+          console.log(
+            `scale probe · ${label} at ${rung.rate}x: idle ${frames.idle.toFixed(2)}ms scroll ${frames.mean.toFixed(2)}ms p95 ${frames.p95.toFixed(2)}ms`,
           )
-        }
-        await page.waitForTimeout(10_000)
-      }
-    }
+          return { [rung.metric]: rung.rate === 1 ? frames.mean - frames.idle : frames.mean }
+        },
+      }),
+    )
   }
-  const un1 = await throttleCpu(page, 1)
-  let work = (await stats()) as FrameStats
-  await un1()
-  // THE 1x RUNG'S one honest retry: uniform real work sits CLOSE to its
-  // mean (p95 ≈ floor + Δ — every frame pays the work); a contention
-  // burst leaves a BIMODAL tail — p95 far past the work level (measured:
-  // Δ16.9 with p95 83.3 on a 16.6 floor, and Δ4.65 with p95 33.4, where
-  // every quiet measurement of the same code lands Δ<0.5 with p95 ≈
-  // floor+Δ). Re-sample once after a pause; the gate still has to pass on
-  // the re-sample
-  if (work.mean - work.idleMean >= 4 && work.p95 > work.idleMean + (work.mean - work.idleMean) + 8) {
-    await page.waitForTimeout(10_000)
-    const un1b = await throttleCpu(page, 1)
-    work = (await stats()) as FrameStats
-    await un1b()
-  }
-  const throttledAt = async () => {
-    const un4 = await throttleCpu(page, 4)
-    const t = (await stats()) as FrameStats
-    await un4()
-    return t
-  }
-  let throttled = await throttledAt()
-  const workDelta = work.mean - work.idleMean
-  // THE 4x RUNG'S one honest retry: a parallel lane's sustained suite
-  // can carry the throttled scheduler through the whole sampling window
-  // (the ruling's own data: identical code 36→58ms mean across runs on
-  // this box). When the 1x WORK budget already passed — the window's
-  // real cost is proven small — one re-sample after a pause separates
-  // the box's burst from ours; the gate still has to pass on the retry
-  if (throttled.mean >= 50 && workDelta < 4) {
-    await page.waitForTimeout(10_000)
-    throttled = await throttledAt()
-  }
-  console.log(
-    `scale probe · ${label}: @1x floor ${work.idleMean.toFixed(2)}ms scroll ${work.mean.toFixed(2)}ms (Δ${workDelta.toFixed(2)}ms work, p95 ${work.p95.toFixed(2)}) · @4x floor ${throttled.idleMean.toFixed(2)}ms scroll ${throttled.mean.toFixed(2)}ms (p95 ${throttled.p95.toFixed(2)})`,
-  )
-  expect(
-    workDelta,
-    `${label}: the window's real per-frame work ≤ 4ms at 1x — got Δ${workDelta.toFixed(2)}ms`,
-  ).toBeLessThan(4)
-  expect(
-    throttled.mean,
-    `${label}: no sustained 3-frame cadence at 4x — mean ${throttled.mean.toFixed(2)}ms`,
-  ).toBeLessThan(50)
+  return reports
 }
 
 /** THE WINDOW-TRACKS-SCROLL PROOF (the opus fix round): the mounted
@@ -363,9 +296,14 @@ async function assertWindowTracksScroll(page: Page, listSel: string, rowSel: str
   )
 }
 
-test.describe.serial('the 10k scale proof (add-web-scale)', () => {
-  test('the case list: fetch-all, true totals, windowed render, 60fps @ 4x', async ({ page, clean }) => {
-    test.setTimeout(300_000)
+// Not serial: a red or an unmeasured leg never keeps the others from being
+// measured and named. The budget of a leg: its visits each walk the list
+// again, up to ten a rung when a red is judged twice.
+const LEG_MS = 30 * 60_000
+
+test.describe('the 10k scale proof (add-web-scale)', () => {
+  test('the case list: fetch-all, true totals, windowed render, 60fps @ 4x', async ({ page, browser, clean }) => {
+    test.setTimeout(LEG_MS)
     await page.goto(`/projects/${SCALE_PROJECT}/testcases`)
     await appReady(page)
     await awaitWalkDone(page)
@@ -404,11 +342,22 @@ test.describe.serial('the 10k scale proof (add-web-scale)', () => {
     await assertWindowTracksScroll(page, '[data-testid="cases-list"]', '[data-case-row]')
 
     // 60fps gate: the work budget at 1x + the jank ceiling at 4x
-    await assertScrollBudget(page, '[data-testid="cases-list"]', 'case list')
+    settle(
+      await scrollBudget(
+        browser,
+        'case list',
+        async (visit) => {
+          await visit.goto(`/projects/${SCALE_PROJECT}/testcases`)
+          await appReady(visit)
+          await awaitWalkDone(visit)
+        },
+        '[data-testid="cases-list"]',
+      ),
+    )
   })
 
-  test('the hierarchy tree windows too (the owner: "Same for hierarchy with many tests")', async ({ page, clean }) => {
-    test.setTimeout(180_000)
+  test('the hierarchy tree windows too (the owner: "Same for hierarchy with many tests")', async ({ page, browser, clean }) => {
+    test.setTimeout(LEG_MS)
     await page.goto(`/projects/${SCALE_PROJECT}/testcases?view=tree`)
     await appReady(page)
     // the tree must EXIST before waiting for the walk note's detach —
@@ -437,35 +386,24 @@ test.describe.serial('the 10k scale proof (add-web-scale)', () => {
 
     // 60fps gate over the expanded tree (the scrollport is the pane's
     // .lscroll — the same container the flat leg uses)
-    await assertScrollBudget(page, '[data-testid="cases-list"]', 'tree')
+    settle(
+      await scrollBudget(
+        browser,
+        'tree',
+        async (visit) => {
+          await visit.goto(`/projects/${SCALE_PROJECT}/testcases?view=tree`)
+          await appReady(visit)
+          await visit.locator('[data-testid="cases-tree"]').waitFor({ timeout: 120_000 })
+          await awaitWalkDone(visit)
+        },
+        '[data-testid="cases-list"]',
+      ),
+    )
   })
 
-  test('the flat runs list: fetch-all, windowed rows, 60fps @ 4x', async ({ page, clean }) => {
-    // THE BUDGET (law L3, widened 2026-11-28 from 180 s): what it proves is
-    // the probe's own protocol at its measured quiet-box pace, not the
-    // product. Per sampling (scrollFrameStats): the floor, up to three
-    // samples 2 s apart (9 s), then four sweeps of at most 240 one-frame
-    // steps: 17 s at the measured 16.7 ms cadence (1x) and about 50 s at
-    // the measured 44 to 50 ms cadence (4x on the 2k list, p95 83). Each
-    // rung's one honest retry adds a sampling and a 10 s pause: 62 s at
-    // 1x plus 110 s at 4x, 172 s, plus the walk and the window checks
-    // (under 30 s): about 200 s at the worst case. Measured on a quiet
-    // box: this leg 168 s with one 1x retry, inside its old 180 s budget
-    // by 12 s; the cards leg over 180 s, timed out inside its 4x rung.
-    // 300 s is that worst case plus half again.
-    test.setTimeout(300_000)
-    await page.goto(`/projects/${SCALE_RUNS_PROJECT}/testruns`)
-    await appReady(page)
-    // THE WALK settles: the count line carries the server total, then the
-    // loading note clears (page two of the 2,000 landed). The header's
-    // count line (TorPageHeader's, add-ui-page-anatomy A1) renders once
-    // the first load resolves: its arrival IS the wait
-    const countLine = page.locator('[data-testid="tor-page-header-count"]')
-    await expect(countLine).toContainText(
-      `${SCALE_RUNS_TARGET.toLocaleString('en-US')} test runs`,
-    )
-    await expect(countLine).not.toContainText('loading')
-    await page.locator('[data-testid="testrun-table"]').waitFor()
+  test('the flat runs list: fetch-all, windowed rows, 60fps @ 4x', async ({ page, browser, clean }) => {
+    test.setTimeout(LEG_MS)
+    await openRuns(page)
     await expect(page.locator('.more-btn, [data-testid="cards-load-more"]')).toHaveCount(0)
     clean('the 2k-run list opened + walked')
 
@@ -485,24 +423,12 @@ test.describe.serial('the 10k scale proof (add-web-scale)', () => {
     )
 
     // 60fps gate (the pane scroll rides main#main)
-    await assertScrollBudget(page, '[data-testid="testrun-table"]', 'runs table')
+    settle(await scrollBudget(browser, 'runs table', openRuns, '[data-testid="testrun-table"]'))
   })
 
-  test('the runs cards grid windows too (the same list, the grid shape)', async ({ page, clean }) => {
-    // THE BUDGET: the runs-list leg's arithmetic above (the same protocol
-    // over the grid, the heavier frames); 300 s, its worst case plus half
-    // again. At the old 180 s this leg timed out inside its 4x rung on a
-    // quiet box (2026-11-28), a red about the clock, not the surface.
-    test.setTimeout(300_000)
-    await page.goto(`/projects/${SCALE_RUNS_PROJECT}/testruns`)
-    await appReady(page)
-    const countLine = page.locator('[data-testid="tor-page-header-count"]')
-    await expect(countLine).toContainText(
-      `${SCALE_RUNS_TARGET.toLocaleString('en-US')} test runs`,
-    )
-    await expect(countLine).not.toContainText('loading')
-    await page.locator('[data-testid="runs-view-cards"]').click()
-    await page.locator('[data-testid="runs-cards"]').waitFor()
+  test('the runs cards grid windows too (the same list, the grid shape)', async ({ page, browser, clean }) => {
+    test.setTimeout(LEG_MS)
+    await openRunCards(page)
     clean('the 2k-run cards view opened')
 
     // THE WINDOW: mounted cards stay bounded — the 12px-gap drift fix's
@@ -519,6 +445,6 @@ test.describe.serial('the 10k scale proof (add-web-scale)', () => {
     )
 
     // 60fps gate (the pane scroll rides main#main)
-    await assertScrollBudget(page, '[data-testid="runs-cards"]', 'runs cards')
+    settle(await scrollBudget(browser, 'runs cards', openRunCards, '[data-testid="runs-cards"]'))
   })
 })
