@@ -12,6 +12,7 @@ import { useOverlayRoute } from '@/composables/useOverlayRoute'
 
 const overlay = useOverlayRoute()
 const opener = ref<HTMLElement | null>(null)
+const windowOpener = ref<HTMLElement | null>(null)
 
 const isOpen = computed(() => overlay.isOpen.value)
 const title = computed(() =>
@@ -28,7 +29,8 @@ const title = computed(() =>
     <p class="sec-note">
       The artifact rung: ONE artifact in the whole viewport — a traceback, an attachment, a description.
       The state is a shareable link (?fs=&lt;kind&gt;:&lt;key&gt;); Back closes it; the panel grows from
-      the opener's rect (transform only, the move curve).
+      the opener's rect (transform only, the move curve). The windowed form, which the attachment alone asks
+      for, draws it in a window over the page from 1024 up.
     </p>
 
     <h3>The fixture artifact</h3>
@@ -42,12 +44,21 @@ const title = computed(() =>
       >
         Open the fixture fullscreen
       </button>
+      <button
+        ref="windowOpener"
+        type="button"
+        class="tor-btn ghost small"
+        data-testid="sg-fs-open-window"
+        @click="overlay.openOverlay('fixture', 'window', windowOpener)"
+      >
+        Open it in a window
+      </button>
       <span class="hint">fs state: {{ overlay.overlay.value ? `${overlay.overlay.value.kind}:${overlay.overlay.value.key}` : '— none' }}</span>
     </div>
 
     <!-- L19: the url-key marker rides the tag line -->
     <!-- eslint-disable-next-line vue/max-attributes-per-line -->
-    <TorFullscreen url-key="fs" :open="isOpen" :title="title" subtitle="the styleguide fixture" @close="overlay.closeOverlay()">
+    <TorFullscreen url-key="fs" :windowed="overlay.overlay.value?.key === 'window'" :open="isOpen" :title="title" subtitle="the styleguide fixture" @close="overlay.closeOverlay()">
       <div class="fs-demo">
         <p class="hint">
           This artifact grew from the opener button's rect. Back or the × closes it; Esc closes it; focus

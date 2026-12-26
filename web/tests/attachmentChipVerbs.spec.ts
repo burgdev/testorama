@@ -18,8 +18,9 @@
  * `:title` goes (one tooltip); the row's four by source (the rendered or
  * source switch, the syntax toggle, fullscreen, download: a cell renders
  * three at once, two for a plain text file) and the fullscreen header's
- * three take the names; the three VIEWER mounts (MarkdownPreview,
- * CodeViewer twice) are no verbs and carry neither. (b) The four floor
+ * three take the names; the VIEWER mounts (MarkdownPreview, CodeViewer,
+ * the image comparison: they stand in the one view, AttachmentPreview.vue,
+ * since openspec fix-attachment-viewer-ux) are no verbs and carry neither. (b) The four floor
  * declarations move under `@media (pointer: coarse)`; `.att-mime`'s
  * `max-width: 12ch` stays on the width line.
  *
@@ -47,13 +48,20 @@ type Loc = { start: { line: number } }
 type Prop = { type: number; name: string; arg?: { content?: string }; exp?: { content?: string }; value?: { content?: string }; loc?: Loc }
 type Node = { type: number; tag?: string; props?: Prop[]; children?: Node[]; loc?: Loc; parent?: Node }
 
-const root = descriptor.template!.ast as unknown as Node
+/** the one view of a file, where the viewers mount */
+const VIEW = 'src/components/report/AttachmentPreview.vue'
+const viewDescriptor = parse(readFileSync(join(import.meta.dirname, '..', VIEW), 'utf8'), { filename: VIEW }).descriptor
+
 /** every element with its ancestors (the root first) */
-const elements: { node: Node; ancestors: Node[] }[] = []
-;(function walk(n: Node, ancestors: Node[]) {
-  if (n.type === 1) elements.push({ node: n, ancestors })
-  for (const c of n.children ?? []) walk(c, n.type === 1 ? [...ancestors, n] : ancestors)
-})(root, [])
+const elementsOf = (from: unknown) => {
+  const out: { node: Node; ancestors: Node[] }[] = []
+  ;(function walk(n: Node, ancestors: Node[]) {
+    if (n.type === 1) out.push({ node: n, ancestors })
+    for (const c of n.children ?? []) walk(c, n.type === 1 ? [...ancestors, n] : ancestors)
+  })(from as Node, [])
+  return out
+}
+const elements = elementsOf(descriptor.template!.ast)
 
 /** an element's `:name="…"` binding expression (null when the element carries no such binding) */
 const bind = (n: Node, name: string): string | null => (n.props ?? []).find((p) => p.type === 7 && p.name === 'bind' && p.arg?.content === name)?.exp?.content ?? null
@@ -120,7 +128,7 @@ interface Island {
   wrapperTitle: string | null
 }
 const islands: Island[] = []
-for (const { node, ancestors } of elements) {
+for (const { node, ancestors } of [...elements, ...elementsOf(viewDescriptor.template!.ast)]) {
   if (node.tag !== 'PreactIsland') continue
   const comp = bind(node, 'comp') ?? ''
   const props = bind(node, 'island-props')
@@ -176,9 +184,9 @@ function rulesOf(text: string): Record<string, Set<string>> {
 const outsideMedia = blanked.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, (m) => m.replace(/[^\n]/g, ' '))
 
 describe('the Attachments chip\'s island verbs are named (fix-narrow-tier-overflow, item 3; P3.1): a source read of every mount', () => {
-  it('P1 the read is not vacuous: seven IconButton mounts (the row\'s four and the fullscreen header\'s three) and five viewer mounts', () => {
+  it('P1 the read is not vacuous: seven IconButton mounts (the row\'s four and the fullscreen header\'s three) and four viewer mounts', () => {
     expect(verbs.map((v) => v.where).sort(), 'the row\'s four and the header\'s three').toEqual(['header', 'header', 'header', 'row', 'row', 'row', 'row'])
-    expect(viewers.map((v) => v.comp).sort(), 'the viewers: MarkdownPreview, CodeViewer and the image comparison, each inline and fullscreen but the markdown').toEqual(['CodeViewer', 'CodeViewer', 'ImageDiff', 'ImageDiff', 'MarkdownPreview'])
+    expect(viewers.map((v) => v.comp).sort(), 'the viewers of the one view: MarkdownPreview, the image comparison, and CodeViewer in the row and in the dialog').toEqual(['CodeViewer', 'CodeViewer', 'ImageDiff', 'MarkdownPreview'])
     expect(islands.some((i) => i.where === 'elsewhere'), 'no verb stands outside the two clusters the design names (a mount elsewhere is a fold for the master)').toBe(false)
   })
 

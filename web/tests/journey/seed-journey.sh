@@ -261,6 +261,10 @@ NOW=$(date +%s000)
 #        attached under two names (on a step and of the test's own), an
 #        image comparison, a malformed one, an HTML document with a script,
 #        a text log
+#     "reads the export files"  passed, for the attachment viewer of
+#        fix-attachment-viewer-ux: a Markdown file, a JSON on one line with a
+#        20-digit number, a TSV, an XML, an empty file and a 200-line log,
+#        held by the last of 31 steps, so that the page scrolls to it
 # Idempotent: a run that exists is skipped.
 testview_seed() {
   PROJECT=testview
@@ -460,6 +464,29 @@ open(f"{out}/invoice-attachment.html", "w").write(
     "<!doctype html>\n<meta charset=\"utf-8\">\n<h1>Invoice 1001</h1>\n<p id=\"state\">static document</p>\n"
     "<script>document.getElementById('state').textContent = 'the script ran'</script>\n")
 open(f"{out}/server-attachment.log", "w").write("10:00:01 GET /orders 200\n10:00:02 GET /orders/1001 200\n")
+exports = [
+    ("notes.md", "notes-attachment.md", "text/markdown",
+     "# Export notes\n\nThe export holds **three** files.\n\n- orders\n- totals\n- receipts\n\n```\nGET /orders 200\n```\n"),
+    ("payload.json", "payload-attachment.json", "application/json",
+     '{"order":12345678901234567890,"total":1.0,"total":81,"currency":"CHF","items":[{"sku":"A-1","qty":1},{"sku":"B-2","qty":3}],"tags":[]}\n'),
+    ("totals.tsv", "totals-attachment.tsv", "text/tab-separated-values", "order\ttotal\n1001\t81.00\n1002\t12.50\n"),
+    ("feed.xml", "feed-attachment.xml", "application/xml",
+     '<?xml version="1.0" encoding="UTF-8"?>\n<export>\n  <order id="1001" total="81.00"/>\n  <order id="1002" total="12.50"/>\n</export>\n'),
+    ("empty.txt", "empty-attachment.txt", "text/plain", ""),
+    ("long.log", "long-attachment.log", "text/plain",
+     "".join(f"10:00:00 line {i:03d} GET /orders/{1000 + i} 200\n" for i in range(1, 201))),
+]
+for _, source, _, content in exports:
+    open(f"{out}/{source}", "w").write(content)
+json.dump({
+    "uuid": "tv-export", "historyId": "journey-testview-export", "name": "reads the export files",
+    "fullName": "com.journey.testview.checkout.ExportTest.readsTheExportFiles",
+    "status": "passed", "stage": "finished", "start": now - 900, "stop": now - 700,
+    "labels": labels(("parentSuite", "Checkout"), ("suite", "Export")),
+    "steps": [step(f"prepare the export, part {i:02d}", "passed", now - 900 + i) for i in range(1, 31)]
+    + [step("read the export files", "passed", now - 800,
+            attachments=[att(name, source, ctype) for name, source, ctype, _ in exports])],
+}, open(f"{out}/tv-export-result.json", "w"))
 TESTVIEW_PY
   if id=$(create_testrun "journey-testview#1" "Journey test view, the prior run"); then
     testview_upload "$id" "$tmp/tv-prior-result.json"
@@ -468,7 +495,7 @@ TESTVIEW_PY
   if id=$(create_testrun "journey-testview#2" "Journey test view"); then
     testview_upload "$id" "$tmp/tv-try-1-result.json" "$tmp/tv-try-2-result.json" "$tmp/tv-final-result.json" \
       "$tmp/tv-container.json" "$tmp/tv-cart-result.json" "$tmp/tv-bare-result.json" \
-      "$tmp/tv-files-result.json" "$tmp"/*-attachment.*
+      "$tmp/tv-files-result.json" "$tmp/tv-export-result.json" "$tmp"/*-attachment.*
     say "journey-testview#2 seeded ($id)"
   fi
   rm -rf "$tmp"
@@ -485,6 +512,9 @@ testview_upload() { # <testrun-id> <file>...
       *.json) type="application/json" ;;
       *.png) type="image/png" ;;
       *.csv) type="text/csv" ;;
+      *.tsv) type="text/tab-separated-values" ;;
+      *.md) type="text/markdown" ;;
+      *.xml) type="application/xml" ;;
       *.html) type="text/html" ;;
       *) type="text/plain" ;;
     esac

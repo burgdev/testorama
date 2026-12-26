@@ -39,6 +39,8 @@ defineProps<{
   selectLoading: boolean
   /** the deep link resolved to nothing — the honest missing state */
   selectMissing: boolean
+  /** the full-size view of the selected result lies over this pane */
+  beneath?: boolean
 }>()
 
 const emit = defineEmits<{ (e: 'filter-tag', tag: string): void; (e: 'defects-changed'): void }>()
@@ -55,6 +57,7 @@ const emit = defineEmits<{ (e: 'filter-tag', tag: string): void; (e: 'defects-ch
         :project="project"
         :testrun-id="testrunId"
         :result="selected"
+        :beneath="beneath"
         offer-filter-tags
         @filter-tag="emit('filter-tag', $event)"
         @defects-changed="emit('defects-changed')"

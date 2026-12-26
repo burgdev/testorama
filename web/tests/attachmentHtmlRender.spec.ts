@@ -240,7 +240,7 @@ describe('honest degradation + the source toggle', () => {
     // guard) — nothing to mock, nothing loaded
     expect(apiBlobMock).not.toHaveBeenCalled()
     expect(w.find('.att-html-frame').exists()).toBe(false)
-    expect(w.find('[data-testid="att-preview-html"]').text()).toContain('too large for inline preview')
+    expect(w.find('[data-testid="att-preview-html"]').text()).toContain('too large for preview')
 
     const att = w.find('[data-testid="att-chip-html"]').element.closest('.att') as HTMLElement
     // fix-narrow-tier-overflow, item 3: the verb carries its own name (the wrapper's title is gone)

@@ -3357,9 +3357,24 @@ function onMenuKeydown(e: KeyboardEvent) {
  *  GROWS from the opener's rect (§7.5's spatial motion). Gated on a
  *  selection like its button always was: the fullscreen is the
  *  SELECTED test's full size; an empty frame for a rung that names
- *  nothing is a lie. */
+ *  nothing is a lie.
+ *
+ *  `fs` HOLDS ONE ARTIFACT (openspec fix-attachment-viewer-ux, R1): an
+ *  attachment, a traceback or a description opened inside the view takes the
+ *  key, and the view STAYS beneath it, at its place, for the close to return
+ *  to. A cold link or a reload opened no view, so none is put beneath. */
+const artifactOverFullSize = ref(false)
+watch(
+  () => overlay.overlay.value,
+  (now, before) => {
+    const fromView = before?.kind === 'result' && before.key === selected.value?.id
+    artifactOverFullSize.value = !!now && now.kind !== 'result' && (fromView || artifactOverFullSize.value)
+  },
+  { flush: 'sync' },
+)
 const fullSize = computed(
-  () => overlay.overlay.value?.kind === 'result' && overlay.overlay.value.key === selected.value?.id && !!selected.value,
+  () => !!selected.value && (artifactOverFullSize.value
+    || (overlay.overlay.value?.kind === 'result' && overlay.overlay.value.key === selected.value.id)),
 )
 function openFullSize(anchor?: Element | null) {
   if (selected.value) overlay.openOverlay('result', selected.value.id, anchor)
@@ -5610,6 +5625,7 @@ const durationText = computed(() => {
         :selected="selected"
         :select-loading="selectLoading"
         :select-missing="selectMissing"
+        :beneath="fullSize"
         @filter-tag="addTagChip"
         @defects-changed="onTestDefectsChanged"
       />
@@ -5854,6 +5870,7 @@ const durationText = computed(() => {
         :selected="selected"
         :select-loading="selectLoading"
         :select-missing="selectMissing"
+        :beneath="fullSize"
         @filter-tag="addTagChip"
         @defects-changed="onTestDefectsChanged"
       />

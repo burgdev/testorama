@@ -50,7 +50,7 @@
  * dialog, and the testorama report style render THIS component; the
  * compare page renders it inline as the embeddable surface.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type {
@@ -67,6 +67,7 @@ import { absTime, humanDuration, relTime, stripAnsi, allureDuration } from '@/li
 
 import { reportRoutePath } from '@/lib/reportUrls'
 import { parseFs } from '@/composables/useOverlayRoute'
+import { FS_BENEATH } from '@/lib/attachmentTypes'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { isSafeQueryKey } from '@/lib/chromeFlags'
 import { normalizeGroups } from '@/lib/metricCharts'
@@ -111,11 +112,11 @@ reapplyTheme()
 const router = useRouter()
 const route = useRoute()
 /** the fullscreen rungs (S6): `?fs=` is a global query grammar now —
- *  no provide/inject; the att reveal below reads the route directly */
-const attRung = computed(() => {
-  const fs = parseFs(route.query.fs)
-  return fs?.kind === 'att' ? fs.key : ''
-})
+ *  no provide/inject; the att reveal below reads the route directly. The
+ *  detail beneath the full-size view reads none of it (openspec
+ *  fix-attachment-viewer-ux, R1) */
+const fsRef = computed(() => (props.beneath ? null : parseFs(route.query.fs)))
+const attRung = computed(() => (fsRef.value?.kind === 'att' ? fsRef.value.key : ''))
 const { projectParams } = useSpaceNav()
 
 /** the session flags a compare-bound link must carry (the
@@ -173,9 +174,16 @@ const props = withDefaults(
      *  The one bare page that hosts this component as its primary
      *  heading (ReportExternalView) passes h1. */
     headingTag?: 'h1' | 'h2'
+    /** this detail lies beneath the full-size view of the same result: it
+     *  takes no part in the URL's `fs` (openspec fix-attachment-viewer-ux,
+     *  R1) — no tab moves for it, and it opens no dialog of its own */
+    beneath?: boolean
   }>(),
-  { neighbors: undefined, offerFilterTags: false, headingTag: 'h2' },
+  { neighbors: undefined, offerFilterTags: false, headingTag: 'h2', beneath: false },
 )
+provide(FS_BENEATH, computed(() => props.beneath))
+/** the key the error and description dialogs open under ('' none) */
+const fsKey = computed(() => (props.beneath ? '' : props.result.id))
 
 // --- the ONE doc fetch per selection ----------------------------------------
 
@@ -1000,7 +1008,7 @@ watch(
 /** THE DESCRIPTION RUNG: a shared `?fs=desc:<id>` naming this result
  *  lands on Metadata, where the description and its dialog live */
 watch(
-  () => parseFs(route.query.fs),
+  fsRef,
   (fs) => {
     if (fs?.kind === 'desc' && fs.key === props.result.id && activeTab.value !== 'metadata') openTab('metadata')
   },
@@ -1740,7 +1748,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             :status="doc!.status"
             :message="errorMessage"
             :trace="errorTrace"
-            :fs-key="result.id"
+            :fs-key="fsKey"
           />
 
           <!-- the three stage groups: collapsible section headers over
@@ -2009,7 +2017,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                     :trace="errorTrace || errorMessage"
                     variant="block"
                     testid="body-error-trace"
-                    :fs-key="result.id"
+                    :fs-key="fsKey"
                   />
                 </div>
               </div>

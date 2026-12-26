@@ -2540,3 +2540,84 @@ describe('the detail tab strip (P7)', () => {
     w.unmount()
   })
 })
+
+// ── openspec fix-attachment-viewer-ux (R1; P2): the detail beneath the
+// full-size view takes no part in `fs`. The pane shows the same result, so
+// two details stand on one URL. THE MUTANT M19: the detail beneath reads
+// `fs` too.
+describe('the detail beneath the full-size view stays out of `fs`', () => {
+  const dialogs = () => document.querySelectorAll('[data-testid="tor-fullscreen"]')
+  /** the pane's detail, beneath, and the full-size view's over it: one URL */
+  async function mountPair(beneathAlone = false) {
+    const { createRouter, createMemoryHistory } = await import('vue-router')
+    const { routes } = await import('@/router/routes')
+    const { createPinia } = await import('pinia')
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push('/projects/demo/testruns/l1')
+    const pinia = createPinia()
+    const make = (beneath: boolean) => mount(ComposedResultDetail, {
+      props: { project: 'demo', testrunId: 'l1', result, beneath },
+      global: { plugins: [pinia, router] },
+      attachTo: document.body,
+    })
+    const under = make(true)
+    await flushPromises()
+    const over = beneathAlone ? null : make(false)
+    await flushPromises()
+    const open = async (fs: string) => {
+      await router.push({ query: { fs } })
+      await flushPromises()
+      await flushPromises()
+    }
+    const done = () => {
+      over?.unmount()
+      under.unmount()
+    }
+    return { router, open, done }
+  }
+
+  it.each([
+    ['an attachment of a section that is closed', 'att:hash-sess'],
+    ['the description', `desc:${result.id}`],
+    ['the traceback', `trace:${result.id}`],
+  ])('%s: it writes no `tab` and opens no dialog of its own', async (_what, fs) => {
+    const { router, open, done } = await mountPair(true)
+    await open(fs)
+    expect(router.currentRoute.value.query).toEqual({ fs })
+    expect(dialogs()).toHaveLength(0)
+    done()
+  })
+
+  it('the view over it renders the attachment, though the pane\'s row stands first in the page', async () => {
+    const { router, open, done } = await mountPair()
+    await open('att:hash-log')
+    expect(router.currentRoute.value.query).toEqual({ fs: 'att:hash-log' })
+    expect(dialogs()).toHaveLength(1)
+    done()
+  })
+})
+
+// the description's dialog is mounted by the Metadata tab: a pane that stood
+// there when the full-size view opened keeps it mounted beneath, and takes
+// the same read the attachment rows take
+describe('the description beneath the full-size view reads no `fs`', () => {
+  it.each([[true, 0], [false, 1]])('beneath=%s: %i dialog(s)', async (beneath, count) => {
+    const DescriptionSection = (await import('@/components/report/DescriptionSection.vue')).default
+    const { FS_BENEATH } = await import('@/lib/attachmentTypes')
+    const { createRouter, createMemoryHistory } = await import('vue-router')
+    const { ref } = await import('vue')
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
+    })
+    await router.push('/t?fs=desc%3Ar1')
+    const w = mount(DescriptionSection, {
+      props: { description: 'one line', fsKey: 'r1' },
+      global: { plugins: [router], provide: { [FS_BENEATH as symbol]: ref(beneath) } },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    expect(document.querySelectorAll('[data-testid="tor-fullscreen"]')).toHaveLength(count)
+    w.unmount()
+  })
+})

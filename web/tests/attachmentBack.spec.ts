@@ -31,7 +31,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
-import { createRouter, createMemoryHistory, type Router } from 'vue-router'
+import { createRouter, createMemoryHistory, createWebHistory, type Router } from 'vue-router'
 
 vi.mock('@/composables/useTheme', async () => {
   const { ref } = await import('vue')
@@ -51,7 +51,7 @@ vi.spyOn(console, 'error').mockImplementation(() => {})
 
 const apiBlobMock = vi.mocked((await import('@/api/client')).apiBlob)
 const { parseReportHash, selectionReportHash, summaryReportHash, tabReportHash } = await import('@/lib/reportHash')
-const { parseFs } = await import('@/composables/useOverlayRoute')
+const { parseFs, useOverlayRoute } = await import('@/composables/useOverlayRoute')
 const AttachmentChip = (await import('@/components/report/AttachmentChip.vue')).default
 import type { ViewerAttachmentLink } from '@/api/types'
 
@@ -310,6 +310,73 @@ describe('the close paths return focus to the opener (the drawer law §2.6 — t
     await settleClose()
     expect(modalInBody()).toBeNull()
     expect(document.activeElement).toBe(opener.element)
+    w.unmount()
+  })
+})
+
+// ── openspec fix-attachment-viewer-ux (R1; P2): closing puts `fs` back as it
+// was. The entry before is this page apart from `fs`, whatever its `fs` was:
+// Back. THE MUTANT M2: closing drops `fs` although the entry before it is
+// this page with another artifact. A web history: the memory one keeps no
+// `history.state.back` to read.
+describe('closing goes back to the artifact beneath', () => {
+  const settle = () => new Promise((r) => setTimeout(r, 50))
+  async function overlayOn(path: string) {
+    window.history.replaceState(null, '', path)
+    const router = createRouter({
+      history: createWebHistory(),
+      routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
+    })
+    let overlay!: ReturnType<typeof useOverlayRoute>
+    const w = mount({ setup() { overlay = useOverlayRoute(); return () => null } }, { global: { plugins: [router] } })
+    await router.push(path)
+    return { router, overlay, w }
+  }
+
+  it.each([
+    ['the full-size result', 'fs=result%3Ar1', 'result:r1'],
+    ['nothing', '', undefined],
+  ])('an attachment opened over %s closes back to it', async (_over, fs, want) => {
+    const { router, overlay, w } = await overlayOn(`/testruns/t1/report?q=1${fs ? `&${fs}` : ''}#r1`)
+    const before = window.history.length
+    overlay.openOverlay('att', 'h9')
+    await settle()
+    expect(router.currentRoute.value.query).toEqual({ q: '1', fs: 'att:h9' })
+    await overlay.closeOverlay()
+    await settle()
+    expect(router.currentRoute.value.query.fs).toBe(want)
+    expect(router.currentRoute.value.hash).toBe('#r1')
+    // gone back, not written over: Forward reopens the attachment
+    expect(window.history.length).toBe(before + 1)
+    router.forward()
+    await settle()
+    expect(router.currentRoute.value.query.fs).toBe('att:h9')
+    w.unmount()
+  })
+
+  // a report's own address may end in a slash; the pushed one does not
+  it('an address ending in a slash is gone back to, and stands as it was', async () => {
+    const { router, overlay, w } = await overlayOn('/testruns/t1/report/#r1')
+    const before = window.history.length
+    overlay.openOverlay('att', 'h9')
+    await settle()
+    // the case this pins: the route has lost the slash the entry before keeps
+    await router.replace({ path: '/testruns/t1/report', query: router.currentRoute.value.query, hash: '#r1' })
+    await overlay.closeOverlay()
+    await settle()
+    expect(window.location.pathname + window.location.hash).toBe('/testruns/t1/report/#r1')
+    expect(window.history.length).toBe(before + 1)
+    w.unmount()
+  })
+
+  it('an entry that differs beyond `fs` is not gone back to', async () => {
+    const { router, overlay, w } = await overlayOn('/testruns/t1/report?fs=result%3Ar1')
+    overlay.openOverlay('att', 'h9')
+    await settle()
+    await router.replace({ query: { fs: 'att:h9', tab: 'attachments' } })
+    await overlay.closeOverlay()
+    await settle()
+    expect(router.currentRoute.value.query).toEqual({ tab: 'attachments' })
     w.unmount()
   })
 })

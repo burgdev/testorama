@@ -435,7 +435,7 @@ describe('U3: shape-probed application/json and plain non-chart JSON', () => {
     }
   })
 
-  it('leaves plain non-chart application/json untouched as text without calling sanitizeOption', async () => {
+  it('leaves plain non-chart application/json as text, formatted, without calling sanitizeOption', async () => {
     const plain = JSON.stringify({ name: 'fn', note: 'function x() { return 1 }' })
     apiBlobMock.mockResolvedValue(textBlob(plain))
     const w = mountChip(jsonLink({ id: 'u3-plain', name: 'plain.json' }))
@@ -445,8 +445,11 @@ describe('U3: shape-probed application/json and plain non-chart JSON', () => {
     expect(w.find('[data-testid="att-preview-text"]').exists()).toBe(true)
     expect(w.find('[data-testid="echarts-error"]').exists()).toBe(false)
     expect(w.find('[data-testid="vchart-stub"]').exists()).toBe(false)
-    const att = w.find('.att').element as HTMLElement
-    expect(att.querySelector('.att-actions button[title="Source code"]')).toBeNull()
+    // not a chart: the switch is the formatted JSON's (openspec
+    // fix-attachment-viewer-ux, R5), and it shows the file's own text
+    expect(w.find('[data-testid="att-preview-text"] code').text()).toContain('\n  "note"')
+    await clickSourceToggle(w, 'Source code')
+    expect(w.find('[data-testid="att-preview-text"] code').text()).toBe(plain)
     w.unmount()
   })
 })
