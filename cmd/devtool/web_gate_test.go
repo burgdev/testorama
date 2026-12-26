@@ -402,11 +402,9 @@ func TestEveryWebBuildAndCheckGoesThroughTheGate(t *testing.T) {
 				continue
 			}
 			// The seed script READS the installed version of vue-tsc (its
-			// key) and runs nothing on that line.
-			if strings.Contains(line, `"$(version vue-tsc)"`) {
-				continue
-			}
-			if !webCommand.MatchString(line) || strings.Contains(line, "cd docs-site") || strings.HasPrefix(trimmed, "echo ") {
+			// key): that substitution alone runs no check.
+			code := strings.ReplaceAll(line, `"$(version vue-tsc)"`, "")
+			if !webCommand.MatchString(code) || strings.Contains(line, "cd docs-site") || strings.HasPrefix(trimmed, "echo ") {
 				continue
 			}
 			where := file

@@ -166,7 +166,7 @@ cache in the clone (`web/*.tsbuildinfo`, git-ignored, never in a shared
 tree, so the script looks first: when anything a project reads changed
 after the last green check started (by its change time, which `cp -p` and
 `touch` cannot set back), or the installed dependencies differ, it makes
-`vue-tsc` compare contents and prints one line naming the file. A check
+`vue-tsc` compare contents and prints one line saying why. A check
 with nothing changed takes under a second. A false alarm costs one
 content check, never a wrong pass.
 

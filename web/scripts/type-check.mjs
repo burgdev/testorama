@@ -48,6 +48,13 @@ const args = process.argv.slice(2)
 const isForce = (arg) => arg === '--force' || arg === '-f'
 
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'))
+const require = createRequire(resolve('package.json'))
+/** A TypeScript configuration, read as vue-tsc reads it: comments and
+ *  trailing commas included. One it cannot read is vue-tsc's to report. */
+function readConfig(file) {
+  const ts = require('typescript')
+  return ts.readConfigFile(file, ts.sys.readFile).config ?? {}
+}
 const stat = (file) => statSync(file, { throwIfNoEntry: false })
 
 /** The start, in whole milliseconds, from the clock the file system dates
@@ -105,7 +112,7 @@ function changedInput(configs, caches, since) {
   }
   for (const config of configs) {
     files.add(config)
-    const { include = [], files: named = [] } = read(config)
+    const { include = [], files: named = [] } = readConfig(config)
     for (const pattern of [...include, ...named]) {
       const glob = pattern.search(/[*?]/)
       if (glob < 0) files.add(posix.normalize(pattern))
@@ -161,7 +168,7 @@ const setTimes = (caches, time) => {
 
 const start = startTime()
 const dependencies = hashInstalled()
-const configs = read('tsconfig.json').references.map(({ path }) => posix.normalize(path))
+const configs = (readConfig('tsconfig.json').references ?? []).map(({ path }) => posix.normalize(path))
 const caches = configs.map((config) => config.replace(/\.json$/, '.tsbuildinfo'))
 
 if (!args.some(isForce)) {
@@ -172,7 +179,7 @@ if (!args.some(isForce)) {
   }
 }
 
-const bin = createRequire(resolve('package.json')).resolve('vue-tsc/bin/vue-tsc.js')
+const bin = require.resolve('vue-tsc/bin/vue-tsc.js')
 const run = spawnSync(process.execPath, [bin, '-b', ...args], { stdio: 'inherit' })
 if (run.error) throw run.error
 if (run.status === 0 && args.every(isForce)) {

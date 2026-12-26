@@ -15,7 +15,9 @@ four scripts until it moves them. Logs: `~/.tmp-ci/buildtime-impl-logs/`.
 
 ## 0. Before the implementation
 
-- [ ] 0.1 The spec review of record (AGENTS.md rule 2, A5).
+- [x] 0.1 The spec review of record (AGENTS.md rule 2, A5).
+      `spec-review-improve-build-time.round1-prereview-glm54.md` and
+      `.round2-opus.md` (APPROVED-WITH-FOLDS, folded), under `_work/briefs/`.
 - [x] 0.2 The before numbers of the design's section 9 re-read at this
       change's base, each with its load: the type check with nothing
       changed, the full check, a new clone's first `internal/server`
@@ -92,19 +94,15 @@ four scripts until it moves them. Logs: `~/.tmp-ci/buildtime-impl-logs/`.
 
 ## 3. vue-tsc (R4)
 
-- [ ] 3.1 Measure 3.4.4 on our tree: a clean full check, the five
-      planted errors of the advisor's record, the peak memory beside
-      3.4.2's. 3.4.5 the same way, from 2026-12-28 09:02 UTC, only if
-      3.4.4 is above 2.4 GB.
-      3.4.4 measured: full check clean, the five errors caught, 2.60 to
-      2.62 GB (`vtsc344-force*.log`, `planted-errors-344.log`, the pins green:
-      `green-p1-p5-vtsc344.log`), above 2.4 GB. BLOCKED on the cooldown:
-      3.4.5 is measurable from 2026-12-28 09:02 UTC.
-- [ ] 3.2 The bump by the design's rule, with pnpm, the lockfile's diff
-      read. The number named in the commit's text. The master refreshes
-      the shared install at a moment it picks.
-      NOT bumped: by the design's rule 3.4.4 is not taken, and 3.4.2
-      stays until 3.4.5 is measured.
+- [x] 3.1 RE-SCOPED at lot 2's landing (2026-12-26). 3.4.4 measured: full
+      check clean, the five errors caught, 2.60 to 2.62 GB
+      (`vtsc344-force*.log`, `planted-errors-344.log`,
+      `green-p1-p5-vtsc344.log`), above the 2.4 GB bar: not taken. 3.4.5 is
+      inside the cooldown until 2026-12-28 09:02 UTC and is OWED to the
+      follow-up `upgrade-vue-tsc` (`openspec/FOLLOWUPS.md`).
+- [x] 3.2 RE-SCOPED with 3.1: no bump here, 3.4.2 stays. The bump by the
+      design's rule, the number in the commit's text and the refresh of the
+      shared install go to `upgrade-vue-tsc`.
 
 ## 4. The web gate (R3)
 
@@ -145,8 +143,21 @@ four scripts until it moves them. Logs: `~/.tmp-ci/buildtime-impl-logs/`.
 
 ## 6. The count (R5): a number, no code
 
-- [ ] 6.1 The four numbers of the design's section 7, with the script's
-      text, in the advisor's record.
+- [x] 6.1 RE-SCOPED at lot 2's landing: NOT DONE here (no code, neither
+      lot: design section 11). OWED as a ledger item: the four numbers of the
+      design's section 7 over the lane logs of 2026-12-23 to 2026-12-26,
+      with the script's text, in the advisor's record, before those logs are
+      cleared.
+      RUN at the fold round (2026-12-26, as the code review asks): builds
+      found 225, builds whose tree could be read 198 (the buildinfo stamp's
+      commit), builds that repeat a tree first built the same day 98,
+      distinct trees 95 (per day: 12-23 11/0/11, 12-24 17/2/15, 12-25
+      111/62/49, 12-26 59/34/25). Method: vite's own build output counts
+      the builds; the buildinfo stamp names each tree's commit; the logs
+      do not say whether a built tree was clean, so a repeat is a rebuilt
+      commit, clean or not. Script `build-count.sh`, log `build-count.log`
+      (under `buildtime-impl-lot2-logs/fold-review/`). The advisor's-record
+      entry stays with the master's ledger item.
 
 ## 7. Docs
 
@@ -192,12 +203,16 @@ four scripts until it moves them. Logs: `~/.tmp-ci/buildtime-impl-logs/`.
       `dev-lint.log` (one gosec finding in the new test, fixed:
       `dev-lint-devtool.log`), `openspec-validate.log`, `vocabulary.log`,
       `typos.log`, `land-check.log`.)
-- [ ] 8.4 The code review (A9, by mutation).
+- [x] 8.4 The code review (A9, by mutation).
+      `code-review-improve-build-time-lot1.sonnet.md` and
+      `code-review-improve-build-time-lot2.sonnet.md`, under `_work/briefs/`.
 
 ## 9. At the landing (the master's)
 
-- [ ] 9.1 The first `make` on the landed commit, `apply` added to the
-      way the master creates a clone, and to each running clone that has
-      no cache.
-- [ ] 9.2 The owner's answer on the proposal's optional section: BLOCKED
-      until given; it opens its own change.
+- [x] 9.1 MOVED to the ledger item of this landing (it follows the push):
+      the first `make` on the landed commit, `apply` added to the way the
+      master creates a clone, and to each running clone that has no cache.
+- [x] 9.2 BLOCKED, carried to the ledger with the proposal's wording: "may
+      reviewers, evidence pairs and journey rebuilds build the web app
+      without the type check?" The owner has not answered; it opens its own
+      change.

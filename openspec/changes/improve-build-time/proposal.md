@@ -36,8 +36,9 @@ The lanes made 171 clones and 172 web builds in four days.
   machine, started only with 6 GB available; Go keeps its two slots;
   the web suite takes four workers on a loaded box; the kernel ends a
   build before it ends Paseo.
-- **vue-tsc moves to 3.4.4 or 3.4.5** (R4) when one of them runs a full
-  check clean in 2.4 GB or less, about a third less than today.
+- **vue-tsc stays at 3.4.2 here** (R4): 3.4.4 peaks at 2.60 to 2.62 GB,
+  above the 2.4 GB bar, and 3.4.5 is inside its cooldown; the follow-up
+  `upgrade-vue-tsc` measures it from 2026-12-28 09:02 UTC.
 - **A count, no code** (R5): how many of the lanes' web builds repeat a
   tree. The number goes into the record; a later change decides on a
   shared `web/dist`.
@@ -59,7 +60,7 @@ The lanes made 171 clones and 172 web builds in four days.
 
 ## Impact
 
-- Code: the two web tsconfigs, `web/package.json` and its lockfile, a
+- Code: the two web tsconfigs, `web/package.json`, a
   type-check wrapper and a seed script (new), `scripts/compile-slot.sh`,
   `scripts/web-workers.sh`, the four evidence-pair scripts, the
   `justfile`'s web recipes, `cmd/devtool`, three test files of

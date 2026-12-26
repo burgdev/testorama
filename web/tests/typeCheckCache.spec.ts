@@ -333,6 +333,19 @@ describe('P2: the installed lockfile is judged by its content', () => {
   })
 })
 
+describe('a configuration is read as vue-tsc reads it', () => {
+  it('a comment and a trailing comma in a tsconfig', () => {
+    const dir = project()
+    green(dir)
+    for (const file of ['tsconfig.json', 'tsconfig.app.json']) {
+      const held = readFileSync(join(dir, file), 'utf8')
+      writeFileSync(join(dir, file), `// a note\n${held.replace(/}$/, ',}')}\n`)
+    }
+    green(dir)
+    expect(sourcesRead(dir)).toEqual([])
+  })
+})
+
 describe('P3: after a green check nothing is read again', () => {
   it('the second check after caches at the epoch reads no source', () => {
     const dir = project()

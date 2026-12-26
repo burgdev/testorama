@@ -73,7 +73,9 @@ between the two is older than the stamp and is never seen.
    installed `node_modules/.pnpm/lock.yaml` (through the link), a
    tsconfig. All caches, never one: an edit under `src` is the test
    project's input too, and only the epoch makes that project look. It
-   prints one line naming the first such file. Contents then decide.
+   prints one line saying why: the first such file, or, without looking
+   for one, that a cache is missing, differs in time or stands at the
+   epoch. Contents then decide.
    The installed lockfile is compared by CONTENT (pnpm 10.28.2 rewrites
    it at every install; its hash at a green check's start is recorded
    beside the caches), and a file a cache lists as read outside those
@@ -271,9 +273,11 @@ the number is recorded.
 
 3.4.5 is inside the repository's 48 hour cooldown
 (`minimumReleaseAge`) until 2026-12-28 09:02 UTC. No exclusion is
-written for it. The upgrade changes the seed's key, so it lands before
-the first `make`; the shared install it changes is every running lane's,
-so the master picks the moment.
+written for it. This change lands on 3.4.2; the follow-up
+`upgrade-vue-tsc` measures 3.4.5 from that date. A bump changes the
+seed's key, so until its landing's `make` a new clone's first check is a
+full one; the shared install it changes is every running lane's, so the
+master picks the moment.
 
 ## 7. The count (R5)
 
