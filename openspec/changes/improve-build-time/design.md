@@ -7,15 +7,19 @@ was written (logs under `~/.tmp-ci/buildtime-spec-logs/`, load 2 to 4).
 ## 1. Facts the design rests on
 
 F1. `vue-tsc -b` compares the cache file's timestamp with the
-timestamps of the project's root files, and nothing else. It opens a
-file only when that file is newer than the cache (TypeScript 5.9.3,
-`getUpToDateStatusWorker`). Three wrong passes follow:
+timestamps of the project's root files and its configuration, and
+nothing else. It opens a file only when that file is newer than the
+cache (TypeScript 5.9.3, `getUpToDateStatusWorker`). A file a root file
+imports is not a root file: the test project reads 406 files of `src`
+that it never dates. Five wrong passes follow:
 
 | How | Result |
 |---|---|
 | a seed copied with a new timestamp over a tree with an error | passed in 0.3 s (the probe) |
 | a file with a type error, given back its old timestamp (`cp -p`) | passed in 0.5 s (this lane) |
-| a dependency upgraded: its types are not root files | not looked at (read in the source, not run) |
+| a dependency upgraded: its types are not root files | passed (the spec review, on a small project) |
+| a plain edit under `src` that breaks only a spec's types | passed in 17.7 s (the spec review, this tree) |
+| an edit made while a check that rewrites the cache runs: the cache is written at the END and is the newer one | passed (the spec review, on a small project) |
 
 F2. With the cache's timestamp set to the epoch, every file counts as
 newer, and the check compares contents: the planted error of the second
@@ -53,24 +57,30 @@ by hand or by recipe, misses the guard. The wrapper is Node, not a
 shell script: `docker/Dockerfile.ui` builds on an image without bash.
 It works on the directory it is run in:
 
-1. **Guard.** It sets the caches' timestamps to the epoch when either
-   holds: a file under `src` or `tests`, or another input a tsconfig
-   names, has a change time later than a cache and a timestamp that is
-   not; or `package.json`, `pnpm-lock.yaml`, the installed
-   `node_modules/.pnpm/lock.yaml` (through the link) or a tsconfig
-   changed after a cache. It prints one line naming the first such
-   file. Contents then decide.
+1. **Guard.** It sets EVERY cache's timestamp to the epoch when either
+   holds: the caches do not all carry the same time (a red or killed
+   check, or `vue-tsc` run past the wrapper, wrote one of them); or
+   anything changed after them by its change time: a file OR A DIRECTORY
+   under `src` or `tests` (a deleted file shows only in its directory),
+   another input a tsconfig names, `package.json`, `pnpm-lock.yaml`, the
+   installed `node_modules/.pnpm/lock.yaml` (through the link), a
+   tsconfig. All caches, never one: an edit under `src` is the test
+   project's input too, and only the epoch makes that project look. It
+   prints one line naming the first such file. Contents then decide.
 2. **Check.** `vue-tsc -b` with the caller's arguments, its output and
    exit code passed through. `--force` reads no cache; the guard is
    skipped.
-3. **Stamp.** After a GREEN check, a cache still older than the check's
-   START takes the start time. It is sound: every file was just
-   compared by content, and a file edited during the check is newer
-   than the start, so the next check looks at it. A red check stamps
-   nothing.
+3. **Stamp.** After a GREEN check, every cache takes the check's START
+   time, one that check has just rewritten included. It is sound: every
+   file was just compared by content, and a file edited during the check
+   is newer than the start, so the next check looks at it. A red check
+   stamps nothing: its caches differ in time, and the next check reads
+   contents.
 
 The cost of a false alarm (a `chmod`, a clone copied with `cp -a`) is
-one content check, about 20 s. No alarm is ever a wrong pass.
+one content check, about 20 s. No alarm is ever a wrong pass. An edit
+costs the content check too, in both projects: more than the probe's
+18 s, which had left the test project unchecked (section 9).
 
 ## 3. The seed (R1)
 
@@ -163,10 +173,11 @@ things at once:
 2. 6 GB available (`MemAvailable` in `/proc/meminfo`);
 3. one of the two compile slots, as a web build takes today.
 
-**All or nothing.** Once a second it tries all three, and gives back
-whatever it got when one is missing. It never holds one while waiting
-for another, so it cannot deadlock with a Go gate, and a web build
-waiting for memory never keeps a Go test out.
+**All or nothing.** Once a second it tries all three IN THAT ORDER, and
+gives back the web slot when the memory or a compile slot is missing.
+The compile slot is asked last, so it is never taken and given back. It
+holds nothing while it waits, so it cannot deadlock with a Go gate, and
+a web build waiting for memory never keeps a Go test out.
 
 Rejected: a web build outside the two compile slots. That would allow
 three heavy gates at once, against A11, on a box the probe found short
@@ -200,8 +211,14 @@ any nested command does.
 | `_web-build` | compile slot | `--web` |
 | the type check in `_web-test` | nothing | `--web` around that step alone; the suite runs outside it |
 | the type check in `_check-committed-full` | nothing | the same, with `--force` |
-| the four evidence-pair scripts' web build | compile slot | `--web` |
+| the four evidence-pair scripts' web build, and `capture-before` of `web/tests/journey/viewer-cookie-recipe.sh` | compile slot | `--web` |
+| `build` and `check` in `web/justfile` | nothing | `--web`, with the root justfile's TMPDIR, so the slot is the same one |
 | `_web-types`, `dev web types` (new) | `vue-tsc` by hand, no slot | `--web`, no install |
+
+The evidence scripts build in the clone they are given, whose own
+`compile-slot.sh` may predate `--web` and refuse it (exit 2). They call
+the script of the tree they run from (`$RECIPE_ROOT`, or `$ROOT` in the
+cookie recipe), never the clone's.
 
 `dev web types` gives a lane with a linked `node_modules` a gated type
 check: `dev web build` refuses such a clone, so those lanes run
@@ -234,9 +251,11 @@ reads it before the race battery, and keeps that reading.
 | 3.4.4 | 2026-12-20 | not measured | stable Volar 2.4.35; the `-b` memory fix came in 3.4.3 |
 | 3.4.5 | 2026-12-26 09:02 UTC | 2.39 GB, clean | on a Volar alpha (2.5.0-alpha.3) |
 
-The rule: measure 3.4.4 first. Take 3.4.5 instead only if a run on our
-tree is as clean and at least a third under 3.4.2's peak WHERE 3.4.4 is
-not. A tie goes to 3.4.4, the one on a stable dependency.
+The rule: measure 3.4.4 first, and take it when its peak is 2.4 GB or
+less. Take 3.4.5 instead only if 3.4.4 is above that and a run of 3.4.5
+on our tree is as clean and at 2.4 GB or less. A tie goes to 3.4.4, the
+one on a stable dependency. When neither gets there, 3.4.2 stays and
+the number is recorded.
 
 3.4.5 is inside the repository's 48 hour cooldown
 (`minimumReleaseAge`) until 2026-12-28 09:02 UTC. No exclusion is
@@ -272,30 +291,31 @@ unless marked.
 | What | Before | After, to be shown |
 |---|---|---|
 | type check, warm clone, nothing changed | 3:16, 3.5 GB | 2 s or less, 0.2 GB (0.33 s, 0.15 GB: this lane) |
-| the same, one leaf component edited | 3:16 (a full check) | 30 s or less, 1.6 GB (18 s, 1.5 GB: the probe) |
+| the same, one leaf component edited | 3:16 (a full check) | 30 s or less at load under 5 with no compile beside it, 2.7 GB (20 to 22 s, 2.5 GB; 54 s beside a Go compile: the spec review) |
 | type check, new clone with the seed | 1:34 to 4:22, 3.5 GB | 30 s or less at load under 8, 2.7 GB (17 to 20 s, 2.4 GB) |
 | the second check in that clone, nothing edited | 17 to 20 s without the stamp (this lane) | 2 s or less |
 | full check (`--force`) | 1:00 to 1:34 at load 4 to 14, 3.5 GB | the same time, 2.4 GB or less with R4 |
 | first `internal/server` test in a new clone | 1:48 | 15 s or less (6 s: the probe) |
 | the first fill, and after a Go upgrade | not applicable | 3:35, once, recorded |
 | type checks and web bundles at once, machine-wide | no limit on checks, two builds | one |
-| the web bundle | as built at the base | the same files, the same sha256 |
+| the web bundle | as built at the base | the same files, the same sha256, the build stamp held equal and the notices' generation date left out |
 
 ## 10. The pins
 
 Harness: Go tests in `cmd/devtool` that run the shell scripts directly
 in a private slot directory (the shape of `compile_slot_test.go`), and
 one vitest spec, `web/tests/typeCheckCache.spec.ts`, that runs the real
-wrapper and the real vue-tsc on a two-file project in a temporary
-directory. The probes of load and memory read a file named by a
+wrapper and the real vue-tsc on a small project in a temporary
+directory: the app and test configurations, two sources, and a spec
+that imports one of them. The probes of load and memory read a file named by a
 variable the tests set.
 
 | Pin | Reds under the mutant |
 |---|---|
-| P1 a type error under its old timestamp is caught | the guard dropped; the guard reading timestamps instead of change times |
+| P1 a type error under its old timestamp is caught; so is a plain edit, and a deletion, under `src` that breaks only a spec | the guard dropped; the guard reading timestamps instead of change times; only the older-timestamp case guarded; the directories left out |
 | P2 a changed lockfile makes the next check read contents | the lockfile left out of the guard |
 | P3 the second check after an epoch cache reads no contents | the stamp dropped |
-| P4 a red check stamps nothing; an edit made during a check is seen by the next | the stamp on every exit; the stamp at the END time |
+| P4 a red check stamps nothing; an edit made during a check that rewrites the cache is seen by the next | the stamp on every exit; the stamp at the END time; the stamp only on a cache older than the start |
 | P5 both tsconfigs are incremental, and `check` and `build` go through the wrapper | either flag or either script reverted |
 | P6 `apply` leaves the epoch, keeps an existing cache, exits 0 on an unknown key | a plain copy; an overwrite; a failure on a missing seed |
 | P7 `make` refuses a dirty `web/` and writes nothing on a red check | either condition dropped |
@@ -305,7 +325,7 @@ variable the tests set.
 | P11 short memory: a `--web` run waits with the number on its line, a plain run starts; memory back, it starts | the memory test dropped; asked of every run |
 | P12 the slot's child reads 900 from its own `oom_score_adj`, a higher value kept | the write dropped; an unconditional write |
 | P13 load 12.00 gives half the cores, 12.01 gives four, the variable and CI win over both | `>=` for `>`; the load read before the variable |
-| P14 every recipe or script line that builds or checks the web app goes through `--web` | one call site back on the plain slot |
+| P14 every recipe or script line that builds or checks the web app goes through `--web`, read from both justfiles, `scripts/` and `web/tests/journey/`; an evidence script calls its own tree's slot script | one call site back on the plain slot; one back on the clone's script |
 
 ## 11. The zone
 
@@ -317,12 +337,15 @@ Every file this change may touch:
   `scripts/web-types-seed.sh`
 - `scripts/compile-slot.sh`, `scripts/web-workers.sh`
 - `scripts/declared-pair.sh`, `scripts/git-link-evidence-pair.sh`,
-  `scripts/packs-evidence-pair.sh`, `scripts/projects-repo-key-pair.sh`:
-  the slot's line and its comment only
+  `scripts/packs-evidence-pair.sh`, `scripts/projects-repo-key-pair.sh`,
+  `web/tests/journey/viewer-cookie-recipe.sh`: the slot's line and its
+  comments only
+- `web/justfile`: `build` and `check`
 - `justfile`: `_web-build`, `_web-test`, `_check-committed-full`'s web
   leg, the new `_web-types`, and the comments on `web_workers` and the
   slot
 - `cmd/devtool/`: `cap.go`, `delegates.go`, `registry.go`, `help.go`,
+  `exec.go` (the label's comment),
   their tests, `compile_slot_test.go`, `web_workers_test.go`, and new
   test files for the seed and P9
 - `internal/server/env_close_law_test.go`, `routes_remoteimport_test.go`
@@ -330,6 +353,17 @@ Every file this change may touch:
   helpers only
 - `.agents/skills/lane-worker/SKILL.md`: the export line, the by-hand
   build's lines, `dev web types`, the two things lane scripts stop doing
+- `.agents/skills/lane-master/SKILL.md`: the export line; the clone's
+  one layout with `apply` at its creation; `make` at each landing train
 - `DEVELOPMENT.md`: a new section, "The lane caches"
+
+**The size:** about 35 files outside `openspec/`, so the change lands in
+two lots, each alone and each with its own review:
+- **Lot 1, Go** (tasks 1): the four helpers, P9, `cap.go` and its tests,
+  the export line in the two skills. About a dozen files.
+- **Lot 2, the web** (tasks 2 to 5, 7): the rest. The tsconfigs, the
+  wrapper, the gate and the seed share the recipes' lines and the seed
+  needs the gate, so they do not split further.
+The change stays open until lot 2 lands; the deltas apply then.
 
 `AGENTS.md` is not in it: A9 and A11 stay true as written.

@@ -51,7 +51,7 @@ commit. Test mechanics are the implementer's.
 - [ ] 3.1 Measure 3.4.4 on our tree: a clean full check, the five
       planted errors of the advisor's record, the peak memory beside
       3.4.2's. 3.4.5 the same way, from 2026-12-28 09:02 UTC, only if
-      3.4.4 is not a third under 3.4.2.
+      3.4.4 is above 2.4 GB.
 - [ ] 3.2 The bump by the design's rule, with pnpm, the lockfile's diff
       read. The number named in the commit's text. The master refreshes
       the shared install at a moment it picks.
@@ -64,7 +64,9 @@ commit. Test mechanics are the implementer's.
 - [ ] 4.2 The score adjustment on every path of the script. P12.
 - [ ] 4.3 The call sites: `_web-build`, `_web-test`,
       `_check-committed-full` (with `--force`), the four evidence-pair
-      scripts, the new `_web-types` and `dev web types`. P14.
+      scripts and the cookie recipe's `capture-before` (each through its
+      own tree's slot script), `web/justfile`'s `build` and `check`, the
+      new `_web-types` and `dev web types`. P14.
 - [ ] 4.4 `scripts/web-workers.sh`: the load. P13.
       `TestJustfileWebGatesCarryThePoolCap` stays green unchanged.
 
@@ -92,12 +94,21 @@ commit. Test mechanics are the implementer's.
       check; never `--force` and never `rm -rf node_modules/.tmp` in a
       lane's script.
 
+- [ ] 7.3 `.agents/skills/lane-master/SKILL.md`: the same export line;
+      a lane's clone is `$TMPDIR/<name>` itself and gets `apply` at its
+      creation; each landing train runs `make`.
+
 ## 8. Acceptance
 
 - [ ] 8.1 The design's section 9 filled in: each row's after number, its
       load and its log.
-- [ ] 8.2 The bundle: the same files with the same sha256 as 0.2, built
-      with the same build stamp. `git diff --stat` over `web/src` empty.
+- [ ] 8.2 The bundle: the same files with the same sha256 as 0.2, both
+      sides built by `vite build` with one hand-written
+      `web/.buildstamp.json` (the recipe stamps the commit and the time)
+      and compared with the generation date cut from line 4 of
+      `third-party-notices.txt`, which every build writes anew. Both
+      lists and their `cmp` in `bundle-sha256.log`. `git diff --stat`
+      over `web/src` empty.
 - [ ] 8.3 The gates: the focused packages, the web suite once, `dev
       lint` once at the end, `openspec validate improve-build-time
       --strict`, the vocabulary, the typos count.

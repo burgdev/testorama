@@ -46,8 +46,8 @@ The lanes made 171 clones and 172 web builds in four days.
 
 - No product code and no pixel: `web/src` has an empty diff. The
   owner's second sentence is held by that and by one check: the bundle
-  built before and after this change is the same, file for file, so the
-  app loads and feels as it does today.
+  built before and after this change is the same, file for file (the
+  build's own dates aside), so the app loads and feels as it does today.
 - The compile slot's law (A11) stands as written: at most two heavy
   gates at once, a web build among them.
 - The whole web suite runs once per lane at its end and once at the
@@ -68,7 +68,9 @@ The lanes made 171 clones and 172 web builds in four days.
 - Specs: `ci-release` (two requirements modified, two added),
   `test-harness` (one added).
 - Docs: `DEVELOPMENT.md` gains "The lane caches"; the `lane-worker`
-  skill's command lines name the new entry points.
+  and `lane-master` skills' command lines name the new entry points.
+- Size: about 35 files outside `openspec/`, landed in two lots (the
+  design's zone map): the Go flag, then the web.
 - Reviews: the code review alone (A18), its proof the empty `web/src`
   diff.
 
@@ -89,7 +91,7 @@ task or file of this change depends on it.
 
 **What it saves:** at most 50 to 55 minutes of lane time a day at
 today's check time (up to 116 of 172 builds would skip it). With this
-change landed a check costs 0.3 to 20 s in most clones, so the saving
+change landed a check costs 0.3 s to about a minute in most clones, so the saving
 shrinks to a small part of that. **Recommendation:** land this change,
 read the lanes' logs for a few days, then decide.
 

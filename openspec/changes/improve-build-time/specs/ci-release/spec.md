@@ -144,13 +144,15 @@ check and look again only at what changed, whether it runs alone
 (`pnpm run check`) or as the first half of `pnpm run build`. The cache SHALL live in the clone,
 never in a `node_modules` that clones share.
 
-A check SHALL never pass on the strength of a timestamp alone. When an
-input changed on disk after the cache was written while carrying an
-older modification time, or when the lockfile, the installed
-dependencies or a TypeScript configuration changed after it, the check
-SHALL compare contents, and SHALL print one line naming the file. After
-a green check the cache SHALL count as fresh from the moment that check
-started; after a red one it SHALL not.
+A check SHALL never pass on the strength of a timestamp alone. When any
+input of any project changed on disk after the last green check started
+(edited, added, deleted or replaced, whatever modification time it
+carries), or when the lockfile, the installed dependencies or a
+TypeScript configuration did, the check SHALL compare contents in every
+project, the test project's imports from `src` included, and SHALL
+print one line naming the file. After a green check the cache SHALL
+count as fresh from the moment that check started, also when the check
+rewrote it; after a red or an interrupted one it SHALL not.
 
 `--force` SHALL read no cache. The landing train's committed-tree check
 SHALL use it; a lane's own checks SHALL not need it.
@@ -164,14 +166,19 @@ SHALL use it; a lane's own checks SHALL not need it.
   and carries that file's old modification time (`cp -p`)
 - **THEN** the next check compares contents and fails naming the error
 
+#### Scenario: A source edit breaks only a spec
+- **WHEN** an export under `web/src` that only a spec imports is
+  renamed or its file deleted, and no spec is edited
+- **THEN** the next check fails naming the spec
+
 #### Scenario: A dependency changed
 - **WHEN** the lockfile or the installed dependencies changed after the
   last green check and no source file did
 - **THEN** the next check compares contents and reads the new types
 
 #### Scenario: An edit lands while the check runs
-- **WHEN** a file is edited after a check has read it and before that
-  check ends green
+- **WHEN** a check that rewrites the cache is running and a file is
+  edited after the check has read it and before it ends green
 - **THEN** the next check looks at the file
 
 #### Scenario: The train's check
