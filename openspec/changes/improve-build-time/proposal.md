@@ -70,7 +70,7 @@ The lanes made 171 clones and 172 web builds in four days.
 - Docs: `DEVELOPMENT.md` gains "The lane caches"; the `lane-worker`
   and `lane-master` skills' command lines name the new entry points.
 - Size: about 35 files outside `openspec/`, landed in two lots (the
-  design's zone map): the Go flag, then the web.
+  design's zone map): the Go flag and the web gate, then the type check.
 - Reviews: the code review alone (A18), its proof the empty `web/src`
   diff.
 

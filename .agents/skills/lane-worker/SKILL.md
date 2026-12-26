@@ -70,11 +70,13 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   through the symlink rewrites the shared `.modules.yaml` (the
   worktree's own install then wants to purge every running lane's
   modules). Build the web by the recipe's own steps by hand with the
-  install left out (`scripts/gen-web-buildinfo.sh`, `pnpm run build`,
-  `scripts/gen-embed.sh`, the go build, each under the compile slot; the
-  `pnpm run build`, like any type check or bundle run by hand, under the
-  web gate: `bash scripts/compile-slot.sh --web`, one at a time on the
-  machine); the master's repair is the one
+  install left out (`scripts/gen-web-buildinfo.sh`; in `web/`, `pnpm run
+  build` and `scripts/gen-embed.sh`; the go build; each under the compile
+  slot). The `pnpm run build`, like any type check or bundle run by hand,
+  goes under the web gate, one at a time on the machine: `cd web &&
+  TMPDIR="$HOME/.tmp-ci" bash ../scripts/compile-slot.sh --web pnpm run
+  build` (without that `TMPDIR` the slot files land in another directory
+  and the gate shares nothing with the recipes'); the master's repair is the one
   line of `.modules.yaml`. Evidence: 2026-12-08, the shared
   node_modules incident at fix-label-leaf-hash-by-runs' landing.
 - **A SURFACE's NEW NAME OR BADGE FORM REACHES EVERY JOURNEY**: the

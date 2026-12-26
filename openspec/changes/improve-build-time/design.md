@@ -367,15 +367,20 @@ Every file this change may touch:
 
 **The size:** about 35 files outside `openspec/`, so the change lands in
 two lots, each alone and each with its own review:
-- **Lot 1, Go** (tasks 1, and the export line of 7.2 and 7.3): the four
-  helpers, P8, P9, `cap.go` and its tests, the export line in the two
-  skills. About a dozen files.
-- **Lot 2, the web** (tasks 2 to 5, 8.2, and the rest of 7): the other
-  files. The tsconfigs, the wrapper, the gate and the seed share the
-  recipes' lines and the seed needs the gate, so they do not split
-  further.
+- **Lot 1, Go and the web gate** (tasks 1, 4.1, 4.2, 4.4, the recipe
+  and cookie-script sites of 4.3, and of 7 the export line, the by-hand
+  build under `--web` and the gate's part of `DEVELOPMENT.md`): the four
+  helpers, `cap.go`, `compile-slot.sh`, `web-workers.sh`, both
+  justfiles' web gates, P8 to P14. 19 files outside `openspec/`.
+- **Lot 2, the web type check** (tasks 2, 3, 5, 8.2, the rest of 4.3 and
+  of 7): the other files, the four evidence-pair scripts, `_web-types`
+  and `dev web types` among them. The tsconfigs, the wrapper and the
+  seed share the recipes' lines, so they do not split further.
+The gate moved to lot 1 by the master's ruling of 2026-12-26: it protects
+the box now and does not depend on lot 2's cache.
 Each lot reads its before numbers (0.2), fills its own rows of section 9
-(lot 1 the two Go rows), and passes 8.3 and 8.4 by itself. The count
+(lot 1 the two Go rows and its part of the machine-wide row), and passes
+8.3 and 8.4 by itself. The count
 (tasks 6) belongs to neither and may run at any time.
 The change stays open until lot 2 lands; the deltas apply then.
 
