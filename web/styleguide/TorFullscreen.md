@@ -1,11 +1,11 @@
 # TorFullscreen
 
 The fullscreen primitive — the **fullscreen** rung (5) of the
-presentation ladder: immersing in ONE artifact that needs the whole
-viewport. "If you could drop it in an `<img>` or a code block, it is
-fullscreen; if it has its own navigation (a tree, a list, tabs), it is
-zen" (§7.5). Not Naive: a hand-rolled fixed overlay in its own layer
-container — the whole viewport IS the panel.
+presentation ladder: immersing in ONE artifact that needs room. "If you
+could drop it in an `<img>` or a code block, it is fullscreen; if it has
+its own navigation (a tree, a list, tabs), it is zen" (§7.5). Not Naive:
+a hand-rolled fixed overlay in its own layer container — the whole
+viewport IS the panel, except in the windowed form below.
 
 ## When to use it
 
@@ -21,10 +21,33 @@ image compare. Always through `composables/useOverlayRoute.ts` —
 | `urlKey` | `string` | `'fs'` | the query key the state lives in (§7.4's marker; L19) |
 | `title` | `string` | required | the artifact's heading (the accessible name; focus target) |
 | `subtitle` | `string` | — | context beside the title (the entity name, a meta line) |
+| `windowed` | `boolean` | `false` | draw the artifact in a window over the page from 1024 up (below) |
 
 Emits `close` (the ×, Esc, Back — the host drops `?fs=` through
 `closeOverlay()`) and `pane-keydown`. Slots: `default` (the artifact),
 `actions` (the header's cluster beside the ×).
+
+## The windowed form
+
+A host that asks (`windowed`) gets a dialog from 1024 px up: 90 % of the
+window's width by 80 % of its height, at least 320 px tall or the window's
+height, centred, over the dimmed page (`--tor-scrim`). The header gains
+**Maximize** / **Restore** before the close control; it is not in the URL
+and is forgotten on close. A click on the dimmed page closes, when the
+press began there too: a selection dragged out of the text closes nothing.
+Below 1024 the artifact fills the window, without dimming or Maximize, and
+a resize across the line changes the form alone. The growth from the
+opener ends at the window's box.
+
+**Who may ask: the attachment alone.** It is still the fullscreen rung
+(`?fs=`, the modal layer, Esc, Back, the focus return) and for reading:
+the act dialog (`TorDialog`) is never in the URL and never shows reading
+matter. Every other artifact keeps the whole window at every width;
+another one asking for the window is a ruling of its own.
+
+One scroller: `.tor-fs-body`. A windowed artifact must not centre its
+content on the scroll axis (what overflows upwards cannot be reached);
+centre it with auto margins.
 
 ## The contract
 

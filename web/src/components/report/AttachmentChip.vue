@@ -18,20 +18,19 @@
  * against @allurereport/core-api + web-commons — first cut is the plain
  * typed preview (decision recorded in tasks.md).
  */
-import { computed, onBeforeUnmount, onMounted, onUnmounted, ref, watch, type Directive } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
 import { h as ph } from 'preact'
 import { api, apiBlob } from '@/api/client'
 import type { ViewerAttachmentLink } from '@/api/types'
 import { attachmentUrl } from './resultDoc'
-import { ATTACHMENT_IMAGE_MIMES, ATTACHMENT_VIDEO_MIMES, ATTACHMENT_TEXT_EXACT, ATTACHMENT_TEXT_SUFFIXES, ATTACHMENT_ECHARTS_MIMES, looksLikeEchartsOption } from '@/lib/attachmentTypes'
+import { ATTACHMENT_IMAGE_MIMES, ATTACHMENT_VIDEO_MIMES, ATTACHMENT_TEXT_EXACT, ATTACHMENT_TEXT_SUFFIXES, ATTACHMENT_ECHARTS_MIMES, COLOURED_LANGUAGES, FS_BENEATH, FS_SHOWN, looksLikeEchartsOption, type AttachmentViewKind } from '@/lib/attachmentTypes'
 import { PreactIsland } from '@/lib/preactIsland'
+import AttachmentPreview from './AttachmentPreview.vue'
+import { formatJson } from './formatJson'
 import { useTheme } from '@/composables/useTheme'
 import { CATEGORICAL_PALETTE } from '@/styles/statusPalette'
-import { VChart, useChartTheme } from '@/lib/echartsCore'
 import { OptionUnsafeError, sanitizeOption } from '@/lib/metricCharts'
-import { IconButton, ImageDiff } from '@allurereport/web-components/core'
-import { CodeViewer } from '@allurereport/web-components/CodeViewer'
-import { MarkdownPreview } from '@allurereport/web-components'
+import { IconButton } from '@allurereport/web-components/core'
 import { humanBytes } from '@/lib/format'
 import { useOverlayRoute } from '@/composables/useOverlayRoute'
 import TorFullscreen from '@/components/ui/TorFullscreen.vue'
@@ -72,10 +71,6 @@ const tabHref = computed(() =>
     ? ''
     : `/testruns/${encodeURIComponent(props.testrunId)}/attachments/${encodeURIComponent(props.link.id)}`,
 )
-
-/** every VChart here reads the registered tor theme (§6.2): axis/legend
- *  text follows the scheme and re-pixels on flips */
-const { chartTheme } = useChartTheme()
 
 /** the theme SIGNAL (reactive — unlike a one-shot data-theme DOM read)
  * and the chip's root element (srcdoc font sizes resolve from its
@@ -162,11 +157,20 @@ let seq = 0
 
 /** rendered-view vs source for the kinds that HAVE a rendered view
  * (user round 7: the source button only exists when there's a source —
- * csv table / html preview / md render); default = the rendered view */
+ * csv table / html preview / md render, and a JSON file that reads
+ * formatted); default = the rendered view. One state for the row and the
+ * dialog */
 const RENDERED_KINDS = new Set(['csv', 'html', 'echarts', 'markdown'])
 const sourceMode = ref(false)
 
-/** CSV → rows for the table view (RFC-4180-ish: quotes, doubled quotes;
+/** a tab-separated file is split on tabs, a comma-separated one on commas */
+const separator = computed(() => {
+  const m = (props.link.contentType ?? '').trim().toLowerCase()
+  if (m === 'text/tab-separated-values') return '\t'
+  return m !== 'text/csv' && /\.tsv$/i.test(props.link.ext || name.value) ? '\t' : ','
+})
+
+/** CSV/TSV → rows for the table view (RFC-4180-ish: quotes, doubled quotes;
  * capped — a huge CSV stays download-only like text) */
 const CSV_ROW_CAP = 500
 const csvRows = computed<string[][]>(() => {
@@ -188,7 +192,7 @@ const csvRows = computed<string[][]>(() => {
       continue
     }
     if (c === '"' && field === '') inQuotes = true
-    else if (c === ',') {
+    else if (c === separator.value) {
       row.push(field)
       field = ''
     } else if (c === '\n' || (c === '\r' && src[i + 1] === '\n')) {
@@ -206,8 +210,6 @@ const csvRows = computed<string[][]>(() => {
   }
   return rows.filter((r) => !(r.length === 1 && r[0] === ''))
 })
-const csvTruncated = computed(() => kind.value === 'csv' && csvRows.value.length >= CSV_ROW_CAP)
-
 /** review F1: cap inline text previews — a huge log must not be fully
  *  downloaded into a CodeViewer; past the cap the chip is download-only. */
 const TEXT_CAP_BYTES = 512 * 1024
@@ -417,22 +419,23 @@ function applyExpanded() {
 }
 watch(() => props.expanded, applyExpanded, { immediate: true })
 
-/** does this kind have a rendered (non-code) view? drives the source
- * toggle's existence (user round 7) */
-const hasRenderedView = computed(() => RENDERED_KINDS.has(effectiveKind.value))
+/** A SWITCH THAT CHANGES NOTHING IS NOT OFFERED (openspec
+ *  fix-attachment-viewer-ux, R4): none for a file that shows no content of
+ *  its own — removed, past the cap, empty, or a read that failed */
+const switchable = computed(
+  () => kind.value !== 'missed' && !tooBigForInline.value && !empty.value && !textError.value,
+)
 
-/** syntax toggle visibility (user round 18): ONLY when prism detected
- * a language AND the kind benefits. Plain .txt → never. json → always.
- * csv/html → only in source mode. */
-const showSyntaxToggle = computed(() => {
-  if (!prismLang.value || tooBigForInline.value) return false
-  if (kind.value === 'text') return true // json, python, etc
-  if (kind.value === 'html' && sourceMode.value) return true // markup
-  if (kind.value === 'csv' && sourceMode.value) return true // csv source
-  if (effectiveKind.value === 'echarts' && sourceMode.value) return true // json source
-  if (kind.value === 'markdown' && sourceMode.value) return true // md source
-  return false
+/** the preview and source switch: the kinds with a rendered view (user round
+ *  7), and a JSON file whose formatted text is not its own */
+const hasRenderedView = computed(() => {
+  if (!switchable.value) return false
+  if (kind.value === 'csv') return !textRead.value || csvRows.value.length > 0
+  return RENDERED_KINDS.has(effectiveKind.value) || formatted.value !== null
 })
+
+/** the syntax switch (user round 18): where coloured code is on screen */
+const showSyntaxToggle = computed(() => switchable.value && !!prismLang.value)
 
 /** fullscreen preview (Awesome's expandAttachment → modal): opens the
  *  body-level overlay; materializes the same preview the inline toggle
@@ -452,8 +455,13 @@ const showSyntaxToggle = computed(() => {
  * selection); the dismissal paths (X, Esc) drop the flag so they
  * leave no history litter; a shared URL reopens the preview on load. */
 const overlay = useOverlayRoute()
+/** a row of the detail beneath the full-size view takes no part in `fs`: the
+ *  view over it shows the same result and is the one the reader opened from */
+const beneath = inject(FS_BENEATH, ref(false))
+/** the file the page has shown under `fs` (FS_SHOWN) */
+const shownAtt = inject(FS_SHOWN, ref(''))
 const fullscreen = computed(
-  () => overlay.overlay.value?.kind === 'att' && overlay.overlay.value.key === props.link.id,
+  () => !beneath.value && overlay.overlay.value?.kind === 'att' && overlay.overlay.value.key === props.link.id,
 )
 /** ONE preview per URL: when the same attachment mounts on MORE THAN
  *  ONE chip (the step's inline chip AND the Attachments panel's), the
@@ -467,7 +475,7 @@ function claimModal(): boolean {
   // hashes/ULIDs and jsdom has no CSS.escape — the first element in
   // DOM order carrying this id is the claimer
   const first = Array.from(document.querySelectorAll<HTMLElement>('[data-att-id]')).find(
-    (el) => el.dataset.attId === props.link.id,
+    (el) => el.dataset.attId === props.link.id && !el.dataset.fsBeneath,
   )
   return first === attEl.value
 }
@@ -479,7 +487,7 @@ function ensurePreviewLoaded() {
   // HTML needs both: the text (the source view) and the object URL (the
   // sandboxed render, progressive on multi-MB documents); past the inline
   // cap the text kinds are download-only
-  if (['text', 'html', 'csv', 'echarts', 'markdown'].includes(kind.value) && !tooBigForInline.value && !text.value) void loadText()
+  if (['text', 'html', 'csv', 'echarts', 'markdown'].includes(kind.value) && !tooBigForInline.value && !textRead.value) void loadText()
   // a read under way serves the preview too: a second one would drop the
   // download that waits for the first
   if (kind.value === 'html' && !tooBigForInline.value && !objectUrl.value && !loading.value) void loadObjectUrl()
@@ -519,30 +527,6 @@ const imageDiff = computed(() => {
     return null
   }
 })
-
-/** THE COMPARISON'S PICTURES ARE NAMED: the package draws them with no
- *  `alt` and takes none as a prop, so each takes the side its source
- *  shows, again whenever the reader changes the view */
-type Sides = NonNullable<typeof imageDiff.value>
-const sideWatchers = new WeakMap<HTMLElement, MutationObserver>()
-function nameSides(el: HTMLElement, sides: Sides) {
-  for (const img of el.querySelectorAll('img')) {
-    const src = img.getAttribute('src')
-    const side = src === sides.actual ? 'actual' : src === sides.expected ? 'expected' : 'difference'
-    img.alt = `${sides.name}: ${side}`
-  }
-}
-const vNamedSides: Directive<HTMLElement, Sides> = {
-  mounted(el, { value }) {
-    nameSides(el, value)
-    const watcher = new MutationObserver(() => nameSides(el, value))
-    watcher.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] })
-    sideWatchers.set(el, watcher)
-  },
-  unmounted(el) {
-    sideWatchers.get(el)?.disconnect()
-  },
-}
 
 /** THE RUNG'S SINGLE WATCHER (the fix-round review's must-fix 1):
  *  claim and effects MERGED IN ONE CALLBACK — as two watchers
@@ -590,7 +574,12 @@ onMounted(() => {
   // a deep-link mount opens the rung BEFORE the chip's element exists
   // (the watcher's immediate run sees attEl null) — settle the claim
   // now: chips mount in DOM order, so the first matching chip wins
-  if (fullscreen.value) rendersModal.value = claimModal()
+  if (!fullscreen.value) return
+  const claimed = claimModal()
+  // a row that takes an open file over (the pane swapped for the sheet) is
+  // its opener now: focused first, the close gives the focus back to it
+  if (claimed && shownAtt.value === props.link.id) expandBtn.value?.querySelector('button')?.focus()
+  rendersModal.value = claimed
 })
 onBeforeUnmount(() => {
   seq++
@@ -621,6 +610,14 @@ const highlight = ref(true)
  *  state-dependent texts are computed once: the same expression feeds both
  *  keys of both mounts (the row's and the fullscreen header's) */
 const switchLabel = computed(() => (sourceMode.value ? 'Rendered view' : 'Source code'))
+/** a formatted JSON is code already and wears the syntax switch beside this
+ *  one: its way to the file as written has a glyph of its own. The switch is
+ *  drawn through TorIcon in both mounts: the `file` glyph has no viewBox, which
+ *  the package's IconButton cannot repair */
+const switchIcon = computed(() => {
+  if (sourceMode.value) return 'report-eye'
+  return formatted.value !== null ? 'file' : 'code-square'
+})
 const syntaxLabel = computed(() => (highlight.value ? `${prismLang.value} highlighted: click for plain text` : 'Plain text: click for syntax highlighting'))
 
 watch(href, () => {
@@ -666,54 +663,129 @@ const LANG_BY_MIME: Record<string, string> = {
   'text/python': 'python', 'text/x-python': 'python',
 }
 
-/** the prism language for this attachment ('' → plain text). CodeViewer
- *  hardcodes language-text on its <pre>, but prism's getLanguage checks
- *  the <code> element's OWN class first — a vnode child carrying
- *  language-<lang> wins the highlight. */
-const prismLang = computed(() => {
-  // text AND html-in-source-mode get language detection (user round 19:
-  // html raw mode should highlight as markup)
-  if (kind.value !== 'text' && !(kind.value === 'html' && sourceMode.value) && !(effectiveKind.value === 'echarts' && sourceMode.value)) return ''
-  if (effectiveKind.value === 'echarts' && sourceMode.value) return 'json'
-  if (kind.value === 'markdown' && sourceMode.value) return 'markdown'
+/** the language the file's text is in ('' plain) */
+const language = computed(() => {
+  if (effectiveKind.value === 'echarts') return 'json'
+  if (kind.value === 'markdown') return 'markdown'
   if (kind.value === 'html') return 'markup'
-  const name = props.link.name || props.link.originalFileName || ''
+  if (kind.value !== 'text') return ''
+  const file = props.link.name || props.link.originalFileName || ''
   const ext = (props.link.ext || '').replace('.', '').toLowerCase()
-  const byName = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase()
+  const byName = /\.([a-z0-9]+)$/i.exec(file)?.[1]?.toLowerCase()
   const mime = (props.link.contentType || '').toLowerCase()
   if (byName && LANG_BY_EXT[byName]) return LANG_BY_EXT[byName]!
   if (ext && LANG_BY_EXT[ext]) return LANG_BY_EXT[ext]!
   if (mime.endsWith('+json')) return 'json'
-  if (LANG_BY_MIME[mime]) return LANG_BY_MIME[mime]!
-  return ''
+  return LANG_BY_MIME[mime] ?? ''
 })
+
+/** the language the SHOWN code is coloured in: '' where the highlighter has
+ *  none for it, or no code is on screen. CodeViewer hardcodes language-text
+ *  on its <pre>, but prism's getLanguage checks the <code> element's OWN
+ *  class first — a vnode child carrying language-<lang> wins the highlight */
+const prismLang = computed(() => {
+  if (!COLOURED_LANGUAGES.has(language.value)) return ''
+  if (kind.value === 'text' && effectiveKind.value !== 'echarts') return language.value
+  return sourceMode.value ? language.value : ''
+})
+
+/** a JSON file that is no chart, formatted by white space; null where its
+ *  own text stands (openspec fix-attachment-viewer-ux, R5) */
+const formatted = computed(() =>
+  kind.value === 'text' && effectiveKind.value !== 'echarts' && language.value === 'json' && textRead.value
+    ? formatJson(text.value)
+    : null,
+)
+
+/** the code on screen: the file's own text behind the source switch, else
+ *  the formatted one where there is one */
+const shownText = computed(() => (sourceMode.value ? text.value : formatted.value ?? text.value))
 
 /** CodeViewer island props: the code vnode carries the language class so
  *  prism (highlightAll on the component's mount) highlights it; the
- *  highlight switch falls back to plain text (Awesome's highlightCode). */
+ *  highlight switch falls back to plain text (Awesome's highlightCode).
+ *  html SOURCE renders prettyfied markup (raw when the switch is off) */
 const codeIslandProps = computed(() => ({
   children: ph(
     'code',
     { class: highlight.value && prismLang.value ? `language-${prismLang.value}` : 'language-text' },
-    text.value,
+    kind.value === 'html' && highlight.value ? prettyHtml(shownText.value) : shownText.value,
   ),
 }))
 
-/** the source-view island props, VIEW-AWARE: text kinds highlight their
- * detected language on the raw bytes; html SOURCE renders prettyfied
- * markup (raw when the highlight switch is off); csv source highlights
- * the raw csv */
-const sourceIslandProps = computed(() => {
-  if (kind.value === 'html') {
-    const body = highlight.value ? prettyHtml(text.value) : text.value
-    const lang = highlight.value ? 'markup' : 'text'
-    return { children: ph('code', { class: `language-${lang}` }, body) }
-  }
-  return codeIslandProps.value
-})
-
 /** the mime type badge (Awesome shows it beside every attachment) */
 const mime = computed(() => (props.link.contentType || '').trim())
+
+/** a file without content: the listing's size says so before any read, an
+ *  empty answer says so too */
+const empty = computed(
+  () => kind.value !== 'missed'
+    && (props.link.contentLength === 0 || (textRead.value && text.value === '' && kind.value !== 'image' && kind.value !== 'video')),
+)
+
+/** THE VIEW, once for the row and the dialog (R3): the failure, then what
+ *  the file is, then what of it has been read */
+const view = computed<AttachmentViewKind>(() => {
+  const k = kind.value
+  if (k === 'missed') return 'removed'
+  if (textError.value) return 'failed'
+  if (empty.value) return 'empty'
+  if (k === 'download') return 'none'
+  if (k === 'image' || k === 'video') return objectUrl.value && !loading.value ? k : 'loading'
+  if (k === 'imagediff') return !textRead.value ? 'loading' : imageDiff.value ? 'imagediff' : 'unreadable'
+  if (tooBigForInline.value) return 'too-big'
+  if (!sourceMode.value) {
+    if (effectiveKind.value === 'echarts') {
+      if (echartsError.value) return 'chart-refused'
+      const opt = themedEchartsOption.value
+      if (!opt) return 'loading'
+      return opt.series || opt.xAxis || opt.yAxis ? 'chart' : 'chart-empty'
+    }
+    if (k === 'html') return objectUrl.value || text.value ? 'html' : 'loading'
+    if (k === 'csv' && csvRows.value.length) return 'table'
+    if (k === 'markdown') return textRead.value ? 'markdown' : 'loading'
+  }
+  return textRead.value ? 'code' : 'loading'
+})
+
+/** the branch the kind takes: the row's testid */
+const branch = computed<'image' | 'video' | 'imagediff' | 'csv' | 'html' | 'echarts' | 'md' | 'text'>(() => {
+  const k = kind.value
+  if (k === 'image' || k === 'video' || k === 'imagediff') return k
+  if (!sourceMode.value) {
+    if (effectiveKind.value === 'echarts') return 'echarts'
+    if (k === 'csv') return 'csv'
+    if (k === 'html') return 'html'
+    if (k === 'markdown') return 'md'
+  }
+  return 'text'
+})
+
+/** what the one view takes, in the row and in the dialog */
+const viewProps = computed(() => ({
+  view: view.value,
+  branch: branch.value,
+  name: name.value,
+  sizeText: sizeText.value,
+  error: textError.value,
+  retryable: retryable.value,
+  src: objectUrl.value,
+  srcdoc: view.value === 'html' && !objectUrl.value ? htmlSrcDoc.value : '',
+  sandbox: sandboxAttr.value,
+  rows: csvRows.value,
+  cutAt: CSV_ROW_CAP,
+  chart: themedEchartsOption.value,
+  chartError: echartsError.value,
+  diff: imageDiff.value,
+  // only where code is drawn: an html file's markup is re-indented to build it
+  code: view.value === 'code' ? codeIslandProps.value : {},
+  codeKey: `code-${highlight.value}-${sourceMode.value}`,
+  markdown: text.value,
+}))
+
+function chartFailed() {
+  echartsError.value = 'Invalid chart option. Source code and download remain available.'
+}
 
 /** per-project 'allow scripts in HTML attachments' setting (attachment
  *  batch item 5): module-cached — one fetch per project, shared by every
@@ -829,6 +901,7 @@ function prettyHtml(src: string): string {
     :class="kind"
     :data-att-kind="kind"
     :data-att-id="link.id"
+    :data-fs-beneath="beneath || undefined"
   >
     <!-- the row: [main button: icon+name] [mime] [size] [actions]. The
          actions are SIBLINGS of the main button: never nested buttons.
@@ -933,10 +1006,18 @@ function prettyHtml(src: string): string {
              `:title` is gone (one tooltip). On the tip no verb had a name:
              axe's button-name fired critical on every mount -->
         <span v-if="hasRenderedView && !tooBigForInline">
-          <PreactIsland
-            :comp="IconButton"
-            :island-props="{ icon: torAllureId(sourceMode ? 'report-eye' : 'code-square'), style: 'ghost', size: 's', iconSize: 's', title: switchLabel, 'aria-label': switchLabel, onClick: () => (sourceMode = !sourceMode) }"
-          />
+          <button
+            type="button"
+            class="att-switch tor-ring-inset"
+            :title="switchLabel"
+            :aria-label="switchLabel"
+            @click="sourceMode = !sourceMode"
+          >
+            <TorIcon
+              :name="switchIcon"
+              :size="16"
+            />
+          </button>
         </span>
         <!-- syntax on/off (user round 18): ONLY when a language was
              detected (json, python, etc). Plain .txt → nothing. csv/html
@@ -1004,266 +1085,15 @@ function prettyHtml(src: string): string {
       </p>
     </div>
 
-    <!-- the inline preview (the original bug: this now works) -->
-    <div
-      v-if="open && kind === 'image'"
-      class="att-preview"
-      data-testid="att-preview-image"
-    >
-      <p
-        v-if="textError"
-        class="att-text-err"
-        role="alert"
-      >
-        Failed to load attachment: {{ textError }}
-      </p>
-      <span
-        v-else-if="loading || !objectUrl"
-        class="att-loading"
-      >loading…</span>
-      <img
-        v-else
-        :src="objectUrl"
-        :alt="name"
-      >
-    </div>
-    <div
-      v-else-if="open && kind === 'video'"
-      class="att-preview"
-      data-testid="att-preview-video"
-    >
-      <p
-        v-if="textError"
-        class="att-text-err"
-        role="alert"
-      >
-        Failed to load attachment: {{ textError }}
-      </p>
-      <span
-        v-else-if="loading || !objectUrl"
-        class="att-loading"
-      >loading…</span>
-      <video
-        v-else
-        :src="objectUrl"
-        controls
-        preload="metadata"
-      />
-    </div>
-    <div
-      v-else-if="open && kind === 'imagediff'"
-      class="att-preview"
-      data-testid="att-preview-imagediff"
-    >
-      <p
-        v-if="textError"
-        class="att-text-err"
-        role="alert"
-      >
-        Failed to load attachment: {{ textError }}
-      </p>
-      <span
-        v-else-if="!textRead"
-        class="att-loading"
-      >loading…</span>
-      <PreactIsland
-        v-else-if="imageDiff"
-        v-named-sides="imageDiff"
-        class="att-diff"
-        :comp="ImageDiff"
-        :island-props="{ diff: imageDiff }"
-      />
-      <p
-        v-else
-        class="att-text-err"
-      >
-        This image comparison cannot be shown: use the download button.
-      </p>
-    </div>
-    <div
-      v-else-if="open && kind === 'csv' && !sourceMode"
-      class="att-preview att-preview-table"
-      data-testid="att-preview-csv"
-    >
-      <p
-        v-if="textError"
-        class="att-text-err"
-        role="alert"
-      >
-        Failed to load attachment: {{ textError }}
-      </p>
-      <p
-        v-else-if="tooBigForInline"
-        class="att-text-err"
-      >
-        {{ sizeText }} is too large for inline preview: use the download button.
-      </p>
-      <table
-        v-else-if="csvRows.length"
-        class="att-table"
-      >
-        <tbody>
-          <tr
-            v-for="(r, ri) in csvRows"
-            :key="ri"
-            :class="{ head: ri === 0 }"
-          >
-            <td
-              v-for="(cell, ci) in r"
-              :key="ci"
-            >
-              {{ cell }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <p
-        v-if="csvTruncated"
-        class="att-table-cap tor-nums"
-      >
-        showing the first {{ CSV_ROW_CAP }} rows: download for the full file
-      </p>
-    </div>
-    <div
-      v-else-if="open && kind === 'html' && !sourceMode"
-      class="att-preview att-preview-html"
-      data-testid="att-preview-html"
-    >
-      <p
-        v-if="textError"
-        class="att-text-err"
-        role="alert"
-      >
-        Failed to load attachment: {{ textError }}
-      </p>
-      <p
-        v-else-if="tooBigForInline"
-        class="att-text-err"
-      >
-        {{ sizeText }} is too large for inline preview: use the download button.
-      </p>
-      <!-- sandbox with NO allow-* flags: no scripts, no same-origin, no
-           navigation: inert by construction while still rendering.
-           OBJECT-URL src (not srcdoc): progressive paint on multi-MB
-           documents; srcdoc re-serializes the entire HTML as a string
-           attribute: slow and blocking. The object URL is RE-TYPED to
-           text/html at creation (loadObjectUrl): the serving mime is
-           the inert text/plain downgrade, which an iframe renders as
-           source (owner round 2026-11-10) -->
-      <iframe
-        v-else-if="objectUrl || text"
-        :src="objectUrl || undefined"
-        :srcdoc="objectUrl ? undefined : htmlSrcDoc"
-        :sandbox="sandboxAttr"
-        :title="name"
-        class="att-html-frame"
-      />
-    </div>
-    <div
-      v-else-if="open && effectiveKind === 'echarts' && !sourceMode"
-      class="att-preview att-preview-echarts"
-      data-testid="att-preview-echarts"
-    >
-      <!-- PROPER STATES (work order): never a silent stuck loading -->
-      <p
-        v-if="echartsError"
-        class="att-text-err"
-        role="alert"
-        data-testid="echarts-error"
-      >
-        {{ echartsError }}
-      </p>
-      <p
-        v-else-if="textError"
-        class="att-text-err"
-        role="alert"
-      >
-        Failed to load attachment: {{ textError }}
-      </p>
-      <div
-        v-else-if="!themedEchartsOption"
-        class="att-echarts-loading"
-        data-testid="echarts-loading"
-      >
-        <span
-          class="tor-live-dot"
-          aria-hidden="true"
-        />
-        <span>Rendering chart…</span>
-      </div>
-      <div
-        v-else-if="!themedEchartsOption.series && !themedEchartsOption.xAxis && !themedEchartsOption.yAxis"
-        class="att-echarts-empty"
-        data-testid="echarts-empty"
-      >
-        <p>No chart data in this attachment</p>
-      </div>
-      <VChart
-        v-else
-        :option="themedEchartsOption"
-        :theme="chartTheme"
-        autoresize
-        class="att-echarts-frame"
-        @error="echartsError = 'Invalid chart option. Source code and download remain available.'"
-      />
-    </div>
-    <div
-      v-else-if="open && kind === 'markdown' && !sourceMode"
-      class="att-preview att-preview-md"
-      data-testid="att-preview-md"
-    >
-      <div
-        v-if="!text && !textError"
-        class="att-echarts-loading"
-      >
-        <span
-          class="tor-live-dot"
-          aria-hidden="true"
-        />
-        <span>Loading…</span>
-      </div>
-      <p
-        v-else-if="textError"
-        class="att-text-err"
-        role="alert"
-      >
-        {{ textError }}
-      </p>
-      <template v-else>
-        <PreactIsland
-          :comp="MarkdownPreview"
-          :island-props="{ attachment: { text: text } }"
-        />
-      </template>
-    </div>
-    <div
-      v-else-if="open && (kind === 'text' || sourceMode)"
-      class="att-preview"
-      data-testid="att-preview-text"
-    >
-      <p
-        v-if="textError"
-        class="att-text-err"
-        role="alert"
-      >
-        Failed to load attachment: {{ textError }}
-      </p>
-      <!-- review F1: past the inline cap the preview is download-only —
-           never fetch a huge log into a CodeViewer -->
-      <p
-        v-else-if="tooBigForInline"
-        class="att-text-err"
-        data-testid="att-too-big"
-      >
-        {{ sizeText }} is too large for inline preview: use the download chip.
-      </p>
-      <PreactIsland
-        v-else-if="text"
-        :key="`code-${highlight}-${sourceMode}`"
-        :comp="CodeViewer"
-        :island-props="sourceIslandProps"
-      />
-    </div>
+    <!-- the inline preview (the original bug: this now works): the one view
+         of the file, in the row's room. A file with nothing to view (removed,
+         download only) has no strip -->
+    <AttachmentPreview
+      v-if="open && kind !== 'missed' && kind !== 'download'"
+      v-bind="viewProps"
+      room="row"
+      @chart-error="chartFailed"
+    />
 
     <!-- the fullscreen preview (S6, §7.8 rung 5): a TorFullscreen
          ARTIFACT over the `?fs=att:<id>` rung — the panel, ×, Esc, the
@@ -1288,25 +1118,37 @@ function prettyHtml(src: string): string {
       </button>
     </div>
 
-    <TorFullscreen url-key="fs"
+    <TorFullscreen
+      url-key="fs"
+      windowed
       :open="fullscreen && rendersModal"
       :title="name"
-      :subtitle="sizeText"
+      :subtitle="kind === 'missed' ? undefined : sizeText"
       @close="closeFullscreen"
     >
       <!-- THE HEADER's VERBS take the names and the floor like the row's
            (fix-narrow-tier-overflow, item 3; the fold hazard 3 anticipated:
            on the tip they hit 24 by 24 at EVERY tier, 390 touch included):
-           `.att-fs-verb` is the coarse floor's handle in the style block -->
+           `.att-fs-verb` is the coarse floor's handle in the style block.
+           In the row's order: the view switch, the syntax switch, the new
+           tab, Download; Maximize and Close are the primitive's -->
       <template #actions>
         <span
-          v-if="hasRenderedView && !tooBigForInline"
+          v-if="hasRenderedView"
           class="att-fs-verb"
         >
-          <PreactIsland
-            :comp="IconButton"
-            :island-props="{ icon: torAllureId(sourceMode ? 'report-eye' : 'code-square'), style: 'ghost', size: 's', iconSize: 's', title: switchLabel, 'aria-label': switchLabel, onClick: () => (sourceMode = !sourceMode) }"
-          />
+          <button
+            type="button"
+            class="att-switch tor-ring-inset"
+            :title="switchLabel"
+            :aria-label="switchLabel"
+            @click="sourceMode = !sourceMode"
+          >
+            <TorIcon
+              :name="switchIcon"
+              :size="16"
+            />
+          </button>
         </span>
         <span
           v-if="showSyntaxToggle"
@@ -1317,7 +1159,27 @@ function prettyHtml(src: string): string {
             :island-props="{ icon: torAllureId(highlight ? 'code-square' : 'equal'), style: 'ghost', size: 's', iconSize: 's', isActive: highlight, title: syntaxLabel, 'aria-label': syntaxLabel, onClick: () => (highlight = !highlight) }"
           />
         </span>
-        <span class="att-fs-verb">
+        <!-- the row's own link to the bare page (R11 of the test view): a
+             file of the test run has none, a removed file nothing to show -->
+        <a
+          v-if="tabHref && kind !== 'missed'"
+          class="att-open tor-ring-inset"
+          :href="tabHref"
+          target="_blank"
+          rel="noopener"
+          :title="`Open ${name} in a new tab`"
+          :aria-label="`Open ${name} in a new tab`"
+          data-testid="att-fs-open-tab"
+        >
+          <TorIcon
+            name="external"
+            :size="16"
+          />
+        </a>
+        <span
+          v-if="kind !== 'missed'"
+          class="att-fs-verb"
+        >
           <PreactIsland
             :comp="IconButton"
             :island-props="{ icon: torAllureId('download'), style: 'ghost', size: 's', iconSize: 's', title: `Download ${name}`, 'aria-label': `Download ${name}`, onClick: download }"
@@ -1331,134 +1193,12 @@ function prettyHtml(src: string): string {
         class="att-modal-body"
         data-testid="att-modal"
       >
-        <div
-          v-if="textError"
-          class="att-failed"
-        >
-          <p
-            class="att-text-err"
-            role="alert"
-          >
-            Failed to load attachment: {{ textError }}
-          </p>
-          <button
-            v-if="retryable"
-            type="button"
-            class="att-retry-btn tor-ring-inset"
-            @click="retry"
-          >
-            <TorIcon
-              name="refresh"
-              :size="14"
-            />
-            Retry
-          </button>
-        </div>
-        <PreactIsland
-          v-else-if="kind === 'imagediff' && imageDiff"
-          v-named-sides="imageDiff"
-          class="att-diff"
-          :comp="ImageDiff"
-          :island-props="{ diff: imageDiff }"
+        <AttachmentPreview
+          v-bind="viewProps"
+          room="dialog"
+          @retry="retry"
+          @chart-error="chartFailed"
         />
-        <p
-          v-else-if="kind === 'imagediff' && textRead"
-          class="att-text-err"
-        >
-          This image comparison cannot be shown: use the download button.
-        </p>
-        <span
-          v-else-if="kind === 'imagediff'"
-          class="att-loading"
-        >loading…</span>
-        <img
-          v-else-if="kind === 'image' && objectUrl"
-          :src="objectUrl"
-          :alt="name"
-        >
-        <video
-          v-else-if="kind === 'video' && objectUrl"
-          :src="objectUrl"
-          controls
-          preload="metadata"
-        />
-        <p
-          v-else-if="tooBigForInline"
-          class="att-text-err"
-        >
-          {{ sizeText }} is too large for preview: use the download button.
-        </p>
-        <!-- csv: the TABLE in the dialog too (unless source mode) -->
-        <table
-          v-else-if="kind === 'csv' && !sourceMode && csvRows.length"
-          class="att-table att-modal-table"
-        >
-          <tbody>
-            <tr
-              v-for="(r, ri) in csvRows"
-              :key="ri"
-              :class="{ head: ri === 0 }"
-            >
-              <td
-                v-for="(cell, ci) in r"
-                :key="ci"
-              >
-                {{ cell }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <!-- html: the sandboxed RENDER in the dialog too (object-URL
-                 src for progressive paint) -->
-        <iframe
-          v-else-if="kind === 'html' && !sourceMode && (objectUrl || text)"
-          :src="objectUrl || undefined"
-          :srcdoc="objectUrl ? undefined : htmlSrcDoc"
-          :sandbox="sandboxAttr"
-          :title="name"
-          class="att-html-frame att-modal-html"
-        />
-        <!-- echarts: refusal alert OR live chart in the dialog too (our kind —
-                 att-modal-echarts-frame existed but no branch rendered
-                 it, so fullscreen fell through to raw JSON; found by the
-                 journey suite's ECharts attachment journey) -->
-        <p
-          v-else-if="effectiveKind === 'echarts' && !sourceMode && echartsError"
-          class="att-text-err"
-          role="alert"
-          data-testid="echarts-error"
-        >
-          {{ echartsError }}
-        </p>
-        <div
-          v-else-if="effectiveKind === 'echarts' && !sourceMode && themedEchartsOption"
-          class="att-modal-echarts"
-        >
-          <div class="att-modal-echarts-frame">
-            <VChart
-              :option="themedEchartsOption"
-              :theme="chartTheme"
-              autoresize
-              style="width: 100%; height: 100%"
-              @error="echartsError = 'Invalid chart option. Source code and download remain available.'"
-            />
-          </div>
-        </div>
-        <div
-          v-else-if="text"
-          class="att-modal-code-wrap"
-        >
-          <PreactIsland
-            :key="`modal-code-${highlight}-${sourceMode}`"
-            class="att-modal-code"
-            :comp="CodeViewer"
-            :island-props="sourceIslandProps"
-          />
-        </div>
-        <span
-          v-else
-          class="att-loading"
-        >loading…</span>
       </div>
     </TorFullscreen>
   </div>
@@ -1524,8 +1264,10 @@ function prettyHtml(src: string): string {
 .att-actions :deep(.preact-island) {
   display: inline-flex;
 }
-/* the one verb that is a link: the icon buttons' own box */
-.att-open {
+/* the verbs drawn here, the link and the view switch: the icon buttons' own
+ * box and ghost look */
+.att-open,
+.att-switch {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1534,7 +1276,14 @@ function prettyHtml(src: string): string {
   border-radius: var(--tor-radius-control);
   color: var(--color-text-secondary);
 }
-.att-open:hover {
+.att-switch {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.att-open:hover,
+.att-switch:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
@@ -1597,37 +1346,6 @@ function prettyHtml(src: string): string {
 .att-caret:not(.open) :deep(svg) {
   transform: rotate(-90deg);
 }
-/* the inline preview: flush with the row's content edge, full pane width
- * (opus #3: the inset floating block read as disconnected) */
-.att-preview {
-  /* user round 12: content starts below the title (no indent), lighter
-   * bg, tighter margin — Awesome's attachment content box */
-  border-top: 1px solid var(--color-border-subtle);
-  background: var(--color-bg-raised);
-  padding: 2px 4px;
-  overflow-x: auto;
-  max-width: 100%;
-}
-/* ONE background (user round 9: the raised slab read as a thick border):
- * the pre renders transparent ON the preview strip */
-
-.att-preview :deep(pre[class*='language-']),
-.att-preview :deep(pre[class*='language-'] code) {
-  background: transparent;
-  color: var(--color-text-primary);
-}
-.att-preview img,
-.att-preview video {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  border-radius: var(--tor-radius-control);
-}
-.att-preview :deep(pre) {
-  margin: 0;
-  max-height: 320px;
-  overflow: auto;
-}
 .att-text-err {
   margin: 0;
   color: var(--color-intent-danger-text);
@@ -1655,124 +1373,17 @@ function prettyHtml(src: string): string {
   background: var(--color-control-bg-hover);
 }
 
-/* the fullscreen overlay: body-level fixed (Teleported), outside every
- * scrolling pane (the established dialog pattern). fix-mobile-report:
- * the z MUST clear Naive's overlay stack (the drawer containers start
- * at z-index 2000 and increment per open overlay) — at 1000 the modal
- * opened INVISIBLY BEHIND the compact detail sheet, which is exactly
- * "the screenshot open (fullscreen) doesn't work on mobile" (verified
- * live: modal in DOM, elementFromPoint at its center = the drawer's
- * step row). 3000 sits above every realistic drawer/mask stack while
- * staying under nothing the app renders above it. */
-/* the fullscreen preview's content (TorFullscreen owns the panel +
- * scroll container; this styles the artifact itself: wide media, the
- * code wrap, the tables) */
+/* the dialog's content: the file, in the fullscreen's one scroller. It takes
+ * at least the space there is, so the view can centre in it; a file taller
+ * than the space grows it and the scroller reaches every line (openspec
+ * fix-attachment-viewer-ux: a centring on the scroll axis left the first
+ * 1445 px of a long log out of reach) */
 .att-modal-body {
   width: 100%;
-  min-height: 0;
-  max-height: calc(100vh - 140px);
-  overflow: auto;
-  overscroll-behavior: contain;
+  min-height: 100%;
   padding: var(--tor-space-3);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  /* the design system's scrollbar (not the raw browser bar) */
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-border-strong) transparent;
-}
-.att-modal-body::-webkit-scrollbar {
-  width: 8px;
-}
-.att-modal-body::-webkit-scrollbar-track {
-  background: transparent;
-}
-.att-modal-body::-webkit-scrollbar-thumb {
-  background: var(--color-border-strong);
-  border-radius: var(--tor-radius-control);
-}
-.att-modal-body::-webkit-scrollbar-thumb:hover {
-  background: var(--color-text-muted);
-}
-.att-modal-body img,
-.att-modal-body video {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-  border-radius: var(--tor-radius-control);
-}
-.att-modal-table {
-  align-self: stretch;
-}
-.att-modal-html {
-  flex: 1;
-  min-height: 60vh;
-}
-.att-modal-code-wrap {
-  align-self: stretch;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-.att-modal-code {
-  align-self: stretch;
-  min-width: 0;
-}
-.att-modal-code :deep(pre) {
-  margin: 0;
-  max-height: none;
-}
-.att-loading {
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-sm);
-}
-/* CSV table view (Awesome's AttachmentTable look): sticky head row,
- * zebra-free, hairline grid, mono cells */
-.att-preview-table {
-  padding: var(--tor-space-2);
-}
-.att-table {
-  border-collapse: collapse;
-  width: 100%;
-  font-family: var(--tor-font-mono);
-  font-size: var(--tor-text-xs);
-}
-.att-table td {
-  border: 1px solid var(--color-border-subtle);
-  padding: 3px 8px;
-  color: var(--color-text-primary);
-  text-align: left;
-  white-space: nowrap;
-  max-width: 320px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.att-table tr.head td {
-  background: var(--color-bg-raised);
-  font-weight: 500;
-  position: sticky;
-  top: 0;
-}
-.att-table-cap {
-  margin: 6px 0 0;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
-}
-/* HTML preview: a fixed-height sandboxed frame */
-.att-preview-html {
-  padding: var(--tor-space-2);
-}
-.att-html-frame {
-  width: 100%;
-  min-height: 240px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-control);
-  /* matches the srcdoc body paint per theme (bg-primary light / the
-   * dark literal) — a raw #fff frame flashed white in dark mode
-   * (ux-overhaul lane E, audit major #9) */
-  background: var(--color-bg-primary);
-  display: block;
 }
 
 /* scripts-blocked/enabled disclosure (attachment batch item 5) */
@@ -1784,60 +1395,6 @@ function prettyHtml(src: string): string {
 }
 .scripts-disclosure.allowed {
   color: var(--color-intent-primary-text);
-}
-
-/* echarts attachment frames — display:block is NOT optional:
- * vue-echarts v8 renders an <x-vue-echarts> custom element (inline by
- * default — height/width silently don't apply and every chart measures
- * 0×0; found by the journey suite's ECharts journey) */
-.att-echarts-frame {
-  display: block;
-  width: 100%;
-  min-height: 200px;
-  height: 300px;
-  border: 0;
-}
-.att-modal-echarts-frame {
-  /* concrete viewport height: 100% chains through the Teleport'd modal
-     measured 0 at init in real browsers (vue-echarts sized its canvas
-     0×0 and autoresize never recovered) — found by the journey suite */
-  height: 60vh;
-  min-height: 400px;
-}
-.att-modal-echarts {
-  width: 100%;
-  height: auto;
-  display: flex;
-  flex-direction: column;
-}
-
-/* markdown attachment preview */
-.att-preview-md {
-  max-height: 400px;
-  overflow-y: auto;
-  padding: var(--tor-space-2) var(--tor-space-3);
-}
-
-/* echarts + markdown loading/empty states */
-.att-echarts-loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 120px;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-sm);
-}
-.att-echarts-empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 120px;
-  color: var(--color-text-muted);
-}
-.att-echarts-empty p {
-  margin: 0;
-  font-size: var(--tor-text-sm);
 }
 
 /* ══ THE FLOOR BY THE POINTER (fix-mobile-report's compact tier, moved
@@ -1853,6 +1410,14 @@ function prettyHtml(src: string): string {
  * too — on the tip they stood 24 by 24 at every tier. A fine pointer at 640
  * and below now reads the verbs 24 by 24 and the row 32 (the width line's
  * floor gone: the pointer's law) ══ */
+/* the header's verbs stand on the link's and the buttons' middle: the
+ * island's block root gives an inline button a line box, which lifts it, and
+ * so does a wrapper around the view switch */
+.att-fs-verb,
+.att-fs-verb :deep(.preact-island) {
+  display: flex;
+}
+
 @media (pointer: coarse) {
   .att-retry-btn {
     min-height: 44px;

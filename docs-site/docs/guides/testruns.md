@@ -137,12 +137,26 @@ none.
 An attachment stands where it was taken: in its step, or at the end of
 the test body when it belongs to the test itself. A row opens its
 preview, and nothing is downloaded before that. Images, videos, text,
-CSV, HTML, Markdown, charts and image comparisons
+XML, CSV and TSV, HTML, Markdown, JSON, charts and image comparisons
 (`application/vnd.allure.image.diff`: expected, actual and difference)
-preview in place; every other kind downloads. Text past 512 KiB is a
-download. Opening one full screen lays it over the tab you are on, and
-closing it (`Esc`, the close button or the browser's Back) leaves you
-where you were; a shared full screen link opens over *Attachments*.
+preview; every other kind downloads. Text past 512 KiB is a download,
+and an empty file says that it is empty.
+
+Where a file has a second side, one switch turns to it: Markdown and HTML
+render and show their source, CSV and TSV are tables and show their text,
+a chart shows its file. JSON opens formatted; **Source code** shows the
+file as it was written. The formatting adds and removes white space only,
+so every number, string and key reads as the test wrote it (the Allure
+report shows the file as it is). A file that is not valid JSON, is
+formatted already, or would pass 2 MiB formatted shows its own text.
+
+**Open fullscreen** on a row shows the same view with more room: in a
+window 1024 px wide or wider as a dialog over the report, below that on
+the whole screen. The dialog's header has **Open in a new tab**, the
+download and **Maximize**. It opens over the tab you are on, and closing
+it (`Esc`, the close button, a click outside the dialog or the browser's
+Back) leaves you where you were, in the full-size view too; a shared link
+to it opens over *Attachments*.
 
 **Open in a new tab** shows one attachment on a page of its own: image,
 video or text, with every script in an HTML document blocked. A read

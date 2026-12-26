@@ -10,9 +10,10 @@
  * THE URL LAW (§7.4): `fs` is a session flag (`CHROME_FLAGS`); every
  * write keeps the other flags through `withFlags`. OPEN pushes (a new
  * place: Back closes it); STEP replaces (switching artifacts is a
- * selection change, not a new place); CLOSE drops the flag — Back
- * when the previous entry is this same route without `fs`, else a
- * replace (the pushed-enter case vs the deep-link landing).
+ * selection change, not a new place); CLOSE puts `fs` back as it was —
+ * Back when the previous entry is this same route apart from `fs`
+ * (whatever its `fs` was: none, or the artifact this one was opened
+ * over), else a replace that drops it (a deep-link landing).
  *
  * THE GROW ANCHOR (§7.5's motion): the fullscreen grows from the
  * source element's rect. `openOverlay(kind, key, anchor)` captures the
@@ -29,11 +30,12 @@
  * App.vue's setup and folds `fs` into the same base when both are
  * present).
  */
-import { computed } from 'vue'
+import { computed, provide, ref, watch, type Ref } from 'vue'
 import { isNavigationFailure, NavigationFailureType, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { withFlags, dropDeepLinkFlags } from '@/lib/chromeFlags'
 import { setPendingRect } from '@/components/ui/layers'
 import { isFirstEntry, claimBaseEntrySeed, __resetZenSeed } from '@/composables/useZen'
+import { FS_SHOWN } from '@/lib/attachmentTypes'
 
 /** the parsed `?fs=` value — `<kind>:<key>`; kinds are the callers'
  *  vocabulary (`trace`, `att`, `desc`, `result`, `fixture`), the key
@@ -52,6 +54,22 @@ export function parseFs(raw: unknown): FsRef | null {
   const kind = raw.slice(0, i)
   if (!/^[a-z][a-z0-9-]*$/.test(kind)) return null
   return { kind, key: raw.slice(i + 1) }
+}
+
+/** WHAT THE PAGE HAS SHOWN (openspec fix-attachment-viewer-ux, R2): a detail
+ *  writes the attachment it shows under `fs`, and the page keeps it until `fs`
+ *  names something else. A window crossing 1024 mounts the detail anew, and
+ *  that is no arrival; a cold link and a reload find nothing kept */
+export function provideShownAtt(overlay: Readonly<Ref<FsRef | null>>): void {
+  const shown = ref('')
+  watch(
+    overlay,
+    (now) => {
+      if (now?.kind !== 'att' || now.key !== shown.value) shown.value = ''
+    },
+    { flush: 'sync' },
+  )
+  provide(FS_SHOWN, shown)
 }
 
 export function useOverlayRoute() {
@@ -80,13 +98,13 @@ export function useOverlayRoute() {
     void router.replace({ query: withFlags(route, { fs: `${kind}:${key}` }), hash: route.hash })
   }
 
-  /** close: Back when the previous entry is this route without `fs`
-   *  (the pushed-open case); else replace with the flag dropped (a
-   *  deep-link landing, a step history) */
+  /** close: Back when the previous entry is this route apart from `fs`
+   *  (the pushed-open case, over nothing or over another artifact); else
+   *  replace with the flag dropped (a deep-link landing) */
   async function closeOverlay(): Promise<void> {
     if (!overlay.value) return
     const back = (window.history.state as { back?: string | null } | null)?.back
-    if (typeof back === 'string' && backNamesBaseWithoutFs(back, route)) {
+    if (typeof back === 'string' && backNamesThisRoute(back, route)) {
       router.back()
       return
     }
@@ -130,13 +148,17 @@ export function useOverlayRoute() {
   return { overlay, isOpen, openOverlay, stepOverlay, closeOverlay, targetWithoutFs }
 }
 
-/** does `back` name this route minus `fs` (the router.back() test)? */
-function backNamesBaseWithoutFs(back: string, route: { path: string; query: Record<string, unknown> }): boolean {
+/** does `back` name this route apart from `fs` (the router.back() test)? A
+ *  trailing slash is no other page: a report's address may arrive with one,
+ *  and the pushed entry has none */
+function backNamesThisRoute(back: string, route: { path: string; query: Record<string, unknown> }): boolean {
   try {
     const url = new URL(back, window.location.origin)
-    if (url.pathname !== route.path) return false
+    const page = (path: string) => path.replace(/\/$/, '')
+    if (page(url.pathname) !== page(route.path)) return false
     const base = withFlags(route, { fs: undefined })
     const baseParams = new URLSearchParams(base)
+    url.searchParams.delete('fs')
     const keys = new Set([...baseParams.keys(), ...url.searchParams.keys()])
     for (const k of keys) {
       if (baseParams.get(k) !== url.searchParams.get(k)) return false

@@ -18,8 +18,9 @@
  * `:title` goes (one tooltip); the row's four by source (the rendered or
  * source switch, the syntax toggle, fullscreen, download: a cell renders
  * three at once, two for a plain text file) and the fullscreen header's
- * three take the names; the three VIEWER mounts (MarkdownPreview,
- * CodeViewer twice) are no verbs and carry neither. (b) The four floor
+ * three take the names; the VIEWER mounts (MarkdownPreview, CodeViewer,
+ * the image comparison: they stand in the one view, AttachmentPreview.vue,
+ * since openspec fix-attachment-viewer-ux) are no verbs and carry neither. (b) The four floor
  * declarations move under `@media (pointer: coarse)`; `.att-mime`'s
  * `max-width: 12ch` stays on the width line.
  *
@@ -47,13 +48,20 @@ type Loc = { start: { line: number } }
 type Prop = { type: number; name: string; arg?: { content?: string }; exp?: { content?: string }; value?: { content?: string }; loc?: Loc }
 type Node = { type: number; tag?: string; props?: Prop[]; children?: Node[]; loc?: Loc; parent?: Node }
 
-const root = descriptor.template!.ast as unknown as Node
+/** the one view of a file, where the viewers mount */
+const VIEW = 'src/components/report/AttachmentPreview.vue'
+const viewDescriptor = parse(readFileSync(join(import.meta.dirname, '..', VIEW), 'utf8'), { filename: VIEW }).descriptor
+
 /** every element with its ancestors (the root first) */
-const elements: { node: Node; ancestors: Node[] }[] = []
-;(function walk(n: Node, ancestors: Node[]) {
-  if (n.type === 1) elements.push({ node: n, ancestors })
-  for (const c of n.children ?? []) walk(c, n.type === 1 ? [...ancestors, n] : ancestors)
-})(root, [])
+const elementsOf = (from: unknown) => {
+  const out: { node: Node; ancestors: Node[] }[] = []
+  ;(function walk(n: Node, ancestors: Node[]) {
+    if (n.type === 1) out.push({ node: n, ancestors })
+    for (const c of n.children ?? []) walk(c, n.type === 1 ? [...ancestors, n] : ancestors)
+  })(from as Node, [])
+  return out
+}
+const elements = elementsOf(descriptor.template!.ast)
 
 /** an element's `:name="…"` binding expression (null when the element carries no such binding) */
 const bind = (n: Node, name: string): string | null => (n.props ?? []).find((p) => p.type === 7 && p.name === 'bind' && p.arg?.content === name)?.exp?.content ?? null
@@ -120,7 +128,7 @@ interface Island {
   wrapperTitle: string | null
 }
 const islands: Island[] = []
-for (const { node, ancestors } of elements) {
+for (const { node, ancestors } of [...elements, ...elementsOf(viewDescriptor.template!.ast)]) {
   if (node.tag !== 'PreactIsland') continue
   const comp = bind(node, 'comp') ?? ''
   const props = bind(node, 'island-props')
@@ -138,6 +146,9 @@ for (const { node, ancestors } of elements) {
 }
 const verbs = islands.filter((i) => i.comp === 'IconButton')
 const viewers = islands.filter((i) => i.comp !== 'IconButton')
+/** the view switch is a button of our own: the package's button cannot repair a
+ *  glyph without a viewBox (openspec fix-attachment-viewer-ux) */
+const switches = elements.filter(({ node }) => node.tag === 'button' && (node.props ?? []).some((p) => p.name === 'class' && /\batt-switch\b/.test(p.value?.content ?? '')))
 
 /** the verb's name for the report: its mount's line and the icon it passes */
 const verbName = (i: Island): string => `${i.where} mount at line ${i.line}`
@@ -176,13 +187,14 @@ function rulesOf(text: string): Record<string, Set<string>> {
 const outsideMedia = blanked.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, (m) => m.replace(/[^\n]/g, ' '))
 
 describe('the Attachments chip\'s island verbs are named (fix-narrow-tier-overflow, item 3; P3.1): a source read of every mount', () => {
-  it('P1 the read is not vacuous: seven IconButton mounts (the row\'s four and the fullscreen header\'s three) and five viewer mounts', () => {
-    expect(verbs.map((v) => v.where).sort(), 'the row\'s four and the header\'s three').toEqual(['header', 'header', 'header', 'row', 'row', 'row', 'row'])
-    expect(viewers.map((v) => v.comp).sort(), 'the viewers: MarkdownPreview, CodeViewer and the image comparison, each inline and fullscreen but the markdown').toEqual(['CodeViewer', 'CodeViewer', 'ImageDiff', 'ImageDiff', 'MarkdownPreview'])
+  it('P1 the read is not vacuous: five IconButton mounts (the row\'s three and the fullscreen header\'s two), two switch buttons and four viewer mounts', () => {
+    expect(verbs.map((v) => v.where).sort(), 'the row\'s three and the header\'s two').toEqual(['header', 'header', 'row', 'row', 'row'])
+    expect(switches, 'the view switch, in the row and in the header').toHaveLength(2)
+    expect(viewers.map((v) => v.comp).sort(), 'the viewers of the one view: MarkdownPreview, the image comparison, and CodeViewer in the row and in the dialog').toEqual(['CodeViewer', 'CodeViewer', 'ImageDiff', 'MarkdownPreview'])
     expect(islands.some((i) => i.where === 'elsewhere'), 'no verb stands outside the two clusters the design names (a mount elsewhere is a fold for the master)').toBe(false)
   })
 
-  it('P3.1: every IconButton mount passes title AND aria-label in its island-props (the row\'s four and the fullscreen header\'s three); the viewer mounts carry neither; no wrapper span carries a title beside a verb', () => {
+  it('P3.1: every IconButton mount passes title AND aria-label in its island-props (the row\'s three and the fullscreen header\'s two); the viewer mounts carry neither; no wrapper span carries a title beside a verb', () => {
     for (const v of verbs) {
       expect(v.keys, `${verbName(v)} passes title (m3-a: one verb's two keys dropped)`).toContain('title')
       expect(v.keys, `${verbName(v)} passes aria-label`).toContain('aria-label')
@@ -193,6 +205,13 @@ describe('the Attachments chip\'s island verbs are named (fix-narrow-tier-overfl
     }
     const wrappers = verbs.filter((v) => v.wrapperTitle !== null)
     expect(wrappers.map(verbName), 'no wrapper span carries a title of its own beside a verb (m3-d keeps it: one tooltip, the verb\'s)').toEqual([])
+  })
+
+  it('P3.1: the two switch buttons are named by the one computed label', () => {
+    for (const { node } of switches) {
+      expect(bind(node, 'title')).toBe('switchLabel')
+      expect(bind(node, 'aria-label')).toBe('switchLabel')
+    }
   })
 
   it('P3.1 (the names): each verb\'s two keys carry ONE text expression (the accessible name is the tooltip\'s), and the texts are the ones the wrappers carried at the tip', () => {
@@ -233,9 +252,8 @@ describe('the Attachments chip\'s island verbs are named (fix-narrow-tier-overfl
       expect(label, `${verbName(v)}: the accessible name is the tooltip's text`).toBe(title)
       all.push(title)
     }
-    // the texts by source, the wrappers' own at the tip: the switch (twice), the syntax toggle (twice), fullscreen, the two downloads.
+    // the texts by source, the wrappers' own at the tip: the syntax toggle (twice), fullscreen, the two downloads.
     // The two state-dependent texts are the component's computed labels (one expression feeding both keys of both mounts)
-    expect(all.filter((t) => t === 'switchLabel'), "the switch names 'Rendered view' / 'Source code' (the row and the header): the computed label").toHaveLength(2)
     expect(all.filter((t) => t === 'syntaxLabel'), 'the syntax toggle names the highlight state (the row and the header): the computed label').toHaveLength(2)
     expect(all.filter((t) => t === '`Open ${name} fullscreen`'), 'fullscreen names the file (the row)').toHaveLength(1)
     expect(all.filter((t) => t === '`Download ${name} (${sizeText})`'), "the row's download names the file and its size").toHaveLength(1)

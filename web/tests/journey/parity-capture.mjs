@@ -163,6 +163,32 @@ if (testviewRunId) {
       settle: 2500,
     },
   )
+  // fix-attachment-viewer-ux: the attachment's dialog, ours beside
+  // Allure's, over one Markdown and one JSON file of one test
+  const exportName = 'reads the export files'
+  const exportStep = 'read the export files'
+  const exportRid = await fetch(`${base}/api/v1/projects/testview/testruns/${testviewRunId}/results?limit=50`)
+    .then((r) => r.json())
+    .then((list) => (list.data ?? []).find((r) => r.name === exportName && r.isLatest)?.id)
+  for (const [short, file] of [['md', 'notes.md'], ['json', 'payload.json']]) {
+    VIEWS.push(
+      {
+        name: `attachment-dialog-${short}`,
+        path: () => `/projects/testview/testruns/${testviewRunId}/report/#${exportRid}`,
+        dialogStep: exportStep,
+        dialogOf: file,
+      },
+      {
+        name: `awesome-attachment-dialog-${short}`,
+        path: () => `/testruns/${testviewRunId}/report/awesome/`,
+        selectNode: exportName,
+        expandSuite: 'Export',
+        dialogStep: exportStep,
+        dialogOf: file,
+        settle: 2500,
+      },
+    )
+  }
 } else {
   console.log('parity: journey-testview#2 not seeded — the results-first pair is left out')
 }
@@ -313,6 +339,19 @@ try {
           await row.click({ timeout: 8000 })
           await page.getByText('Expected', { exact: true }).first().waitFor({ state: 'visible', timeout: 8000 })
           await row.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+        }
+        if (view.dialogOf) {
+          // prove-or-fail: the dialog is on screen before the shot
+          await page.getByText(view.dialogStep, { exact: true }).first().click({ timeout: 8000 })
+          if (view.name.startsWith('awesome')) {
+            const row = page.locator('[data-testid="test-result-attachment-header"]').filter({ hasText: view.dialogOf }).first()
+            await row.getByTestId('attachment-expand-button').click({ timeout: 8000 })
+            await page.getByTestId('attachment-modal').waitFor({ state: 'visible', timeout: 8000 })
+          } else {
+            await page.getByRole('button', { name: `Open ${view.dialogOf} fullscreen` }).click({ timeout: 8000 })
+            await page.getByTestId('att-modal').waitFor({ state: 'visible', timeout: 8000 })
+          }
+          await page.waitForTimeout(800)
         }
         // report-v3 item 3: reveal the trace (the message is the toggle)
         // so the pair shows the clipped body + the "…" row, not the

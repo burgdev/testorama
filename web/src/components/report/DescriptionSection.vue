@@ -7,12 +7,13 @@
  * nothing stands below that a clamp would protect); a long one also
  * offers the fullscreen reading column.
  */
-import { computed } from 'vue'
+import { computed, inject, ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { MarkdownPreview } from '@allurereport/web-components'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import { useOverlayRoute } from '@/composables/useOverlayRoute'
 import TorFullscreen from '@/components/ui/TorFullscreen.vue'
+import { FS_BENEATH } from '@/lib/attachmentTypes'
 
 const props = defineProps<{
   description?: string
@@ -26,8 +27,11 @@ const props = defineProps<{
 /** the description rung: `?fs=desc:<key>` (Back closes it staying on
  *  the surface; the shared URL reopens the doc) */
 const overlay = useOverlayRoute()
+/** beneath the full-size view this mount reads no `fs`: the view's own
+ *  description opens the dialog, once */
+const beneath = inject(FS_BENEATH, ref(false))
 const fullscreen = computed(
-  () => !!props.fsKey && overlay.overlay.value?.kind === 'desc' && overlay.overlay.value.key === props.fsKey,
+  () => !beneath.value && !!props.fsKey && overlay.overlay.value?.kind === 'desc' && overlay.overlay.value.key === props.fsKey,
 )
 
 /** cheap long-doc heuristic: ~5+ prose lines or explicit breaks. Read

@@ -2540,3 +2540,181 @@ describe('the detail tab strip (P7)', () => {
     w.unmount()
   })
 })
+
+// ── openspec fix-attachment-viewer-ux (R1; P2): the detail beneath the
+// full-size view takes no part in `fs`. The pane shows the same result, so
+// two details stand on one URL. THE MUTANT M19: the detail beneath reads
+// `fs` too.
+describe('the detail beneath the full-size view stays out of `fs`', () => {
+  const dialogs = () => document.querySelectorAll('[data-testid="tor-fullscreen"]')
+  /** the pane's detail, beneath, and the full-size view's over it: one URL */
+  async function mountPair(beneathAlone = false) {
+    const { createRouter, createMemoryHistory } = await import('vue-router')
+    const { routes } = await import('@/router/routes')
+    const { createPinia } = await import('pinia')
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push('/projects/demo/testruns/l1')
+    const pinia = createPinia()
+    const make = (beneath: boolean) => mount(ComposedResultDetail, {
+      props: { project: 'demo', testrunId: 'l1', result, beneath },
+      global: { plugins: [pinia, router] },
+      attachTo: document.body,
+    })
+    const under = make(true)
+    await flushPromises()
+    const over = beneathAlone ? null : make(false)
+    await flushPromises()
+    const open = async (fs: string) => {
+      await router.push({ query: { fs } })
+      await flushPromises()
+      await flushPromises()
+    }
+    const done = () => {
+      over?.unmount()
+      under.unmount()
+    }
+    return { router, open, done }
+  }
+
+  it.each([
+    ['an attachment of a section that is closed', 'att:hash-sess'],
+    ['the description', `desc:${result.id}`],
+    ['the traceback', `trace:${result.id}`],
+  ])('%s: it writes no `tab` and opens no dialog of its own', async (_what, fs) => {
+    const { router, open, done } = await mountPair(true)
+    await open(fs)
+    expect(router.currentRoute.value.query).toEqual({ fs })
+    expect(dialogs()).toHaveLength(0)
+    done()
+  })
+
+  it('the view over it renders the attachment, though the pane\'s row stands first in the page', async () => {
+    const { router, open, done } = await mountPair()
+    await open('att:hash-log')
+    expect(router.currentRoute.value.query).toEqual({ fs: 'att:hash-log' })
+    expect(dialogs()).toHaveLength(1)
+    done()
+  })
+})
+
+// the description's dialog is mounted by the Metadata tab: a pane that stood
+// there when the full-size view opened keeps it mounted beneath, and takes
+// the same read the attachment rows take
+describe('the description beneath the full-size view reads no `fs`', () => {
+  it.each([[true, 0], [false, 1]])('beneath=%s: %i dialog(s)', async (beneath, count) => {
+    const DescriptionSection = (await import('@/components/report/DescriptionSection.vue')).default
+    const { FS_BENEATH } = await import('@/lib/attachmentTypes')
+    const { createRouter, createMemoryHistory } = await import('vue-router')
+    const { ref } = await import('vue')
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
+    })
+    await router.push('/t?fs=desc%3Ar1')
+    const w = mount(DescriptionSection, {
+      props: { description: 'one line', fsKey: 'r1' },
+      global: { plugins: [router], provide: { [FS_BENEATH as symbol]: ref(beneath) } },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    expect(document.querySelectorAll('[data-testid="tor-fullscreen"]')).toHaveLength(count)
+    w.unmount()
+  })
+})
+
+// a window crossing 1024 swaps the report's pane for its sheet: the detail
+// mounts anew with the `fs` the reader set, and that is no arrival. THE
+// MUTANT: the flag the page keeps is dropped
+describe('the pane and the sheet are two mounts of one page', () => {
+  const rows = (w: { element: Element }, id: string) =>
+    Array.from((w.element.parentElement ?? document.body).querySelectorAll(`[data-att-id="${id}"]`)).filter((el) => !el.closest('details:not([open])'))
+
+  /** one app, as the report is: the key stands for the branch the width picks */
+  async function page(testrunId: string, at = '') {
+    const { createRouter, createMemoryHistory } = await import('vue-router')
+    const { routes } = await import('@/router/routes')
+    const { createPinia } = await import('pinia')
+    const { provideShownAtt, useOverlayRoute } = await import('@/composables/useOverlayRoute')
+    const { defineComponent, h, ref } = await import('vue')
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push(`/projects/demo/testruns/${testrunId}${at}`)
+    // memory history reads as a tab's first entry for ever: spend the deep
+    // link's seed, which would cancel the tab write under test
+    const { claimBaseEntrySeed } = await import('@/composables/useZen')
+    claimBaseEntrySeed()
+    const branch = ref('pane')
+    const Host = defineComponent({
+      setup() {
+        provideShownAtt(useOverlayRoute().overlay)
+        return () => (branch.value ? h(ComposedResultDetail, { key: branch.value, project: 'demo', testrunId, result }) : null)
+      },
+    })
+    // a replace resolves a few tasks after the document that asked for it
+    const settle = async () => {
+      await flushPromises()
+      await new Promise((r) => setTimeout(r, 50))
+      await flushPromises()
+    }
+    const w = mount(Host, {
+      global: { plugins: [createPinia(), router] },
+      attachTo: document.body,
+    })
+    await settle()
+    const open = async (fs: string) => {
+      await router.push({ query: { fs } })
+      await settle()
+    }
+    const swap = async (to = 'sheet') => {
+      branch.value = to
+      await settle()
+    }
+    return { router, w, open, swap, settle }
+  }
+  const dialogs = () => document.querySelectorAll('[data-testid="tor-fullscreen"]')
+
+  it('opened here: the new mount leaves the tab and the URL alone', async () => {
+    const { router, w, open, swap, settle } = await page('l-swap-body')
+    await open('att:hash-log')
+    await swap()
+    expect(router.currentRoute.value.query).toEqual({ fs: 'att:hash-log' })
+    expect(dialogs()).toHaveLength(1)
+    // and the close still ends on the verb that opened it, now the new mount's
+    router.back()
+    await settle()
+    await new Promise((r) => setTimeout(r, 400))
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Open checkout-debug.log fullscreen')
+    w.unmount()
+  })
+
+  it('opened from Set up: the new mount opens that stage again, so the file keeps a row', async () => {
+    const { router, w, open, swap, settle } = await page('l-swap-setup')
+    await w.find('[data-testid="composed-setup"] .steps-head').trigger('click')
+    await w.find('[data-testid="composed-setup"] details.step > summary').trigger('click')
+    await settle()
+    expect(rows(w, 'hash-sess'), 'the reader sees the row').toHaveLength(1)
+    await open('att:hash-sess')
+    await swap()
+    expect(router.currentRoute.value.query).toEqual({ fs: 'att:hash-sess' })
+    expect(rows(w, 'hash-sess'), 'the row stands again').toHaveLength(1)
+    expect(dialogs()).toHaveLength(1)
+    w.unmount()
+  })
+
+  it('forgotten with the close: the same file named again, later, is an arrival', async () => {
+    const { router, w, open, swap, settle } = await page('l-swap-again')
+    await open('att:hash-log')
+    router.back()
+    await settle()
+    await swap('')
+    await open('att:hash-log')
+    await swap()
+    expect(router.currentRoute.value.query).toEqual({ fs: 'att:hash-log', tab: 'attachments' })
+    w.unmount()
+  })
+
+  it('a cold link still opens over Attachments', async () => {
+    const { router, w } = await page('l-swap-cold', '?fs=att%3Ahash-log')
+    expect(router.currentRoute.value.query).toEqual({ fs: 'att:hash-log', tab: 'attachments' })
+    w.unmount()
+  })
+})

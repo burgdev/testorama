@@ -304,11 +304,16 @@
   --tor-shadow-sm: none;
   --tor-shadow-md: 0 4px 12px rgba(16, 32, 31, 0.1);
   --tor-shadow-overlay: 0 12px 32px rgba(16, 32, 31, 0.18);
+  /* the cover behind a windowed fullscreen (openspec
+   * fix-attachment-viewer-ux): the sheet's two values, so the reader sees
+   * where they stand */
+  --tor-scrim: rgba(0, 0, 0, 0.3);
 }
 :root[data-theme='dark'] {
   --tor-shadow-sm: none;
   --tor-shadow-md: 0 6px 16px rgba(0, 0, 0, 0.5);
   --tor-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.6);
+  --tor-scrim: rgba(0, 0, 0, 0.55);
   --tor-live-pulse: var(--tor-spring-500);
 }
 

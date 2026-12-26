@@ -127,7 +127,7 @@ import { useRegistryBulk } from '@/composables/useRegistryBulk'
 import { useDeferredAction } from '@/composables/useDeferredAction'
 import type { RegistrySortKey } from '@/composables/useDefectsRoute'
 import { useSplitWidth } from '@/composables/useSplitWidth'
-import { useOverlayRoute } from '@/composables/useOverlayRoute'
+import { provideShownAtt, useOverlayRoute } from '@/composables/useOverlayRoute'
 import { useZen } from '@/composables/useZen'
 import { useLiveList } from '@/composables/useLiveList'
 import TorPopover from '@/components/ui/TorPopover.vue'
@@ -819,6 +819,7 @@ function writeReportHash(hash: string, mode: 'push' | 'replace') {
  *  composable's own seed — the view-level replace+push dance it
  *  replaces lived here through fix-attachment-back. */
 const overlay = useOverlayRoute()
+provideShownAtt(overlay.overlay)
 
 function selectResult(r: ResultItem, mode: 'push' | 'replace' = 'push') {
   selected.value = r
@@ -904,8 +905,11 @@ const attachmentSheetOpen = computed(
     !selectLoading.value &&
     !selectMissing.value,
 )
+/** the sheet waits for the full-size view to close: set by the window that
+ *  turned below wide under it (the watcher sits beside `fullSize`) */
+const sheetHeld = ref(false)
 const sheetOpen = computed(
-  () => !wide.value && (!!selected.value || selectLoading.value || selectMissing.value || pickSheetOpen.value || attachmentSheetOpen.value || summarySheet.value),
+  () => !wide.value && !sheetHeld.value && (!!selected.value || selectLoading.value || selectMissing.value || pickSheetOpen.value || attachmentSheetOpen.value || summarySheet.value),
 )
 
 /** the summary segment folds away when the ROUTE carries a rid AND the
@@ -3357,10 +3361,34 @@ function onMenuKeydown(e: KeyboardEvent) {
  *  GROWS from the opener's rect (§7.5's spatial motion). Gated on a
  *  selection like its button always was: the fullscreen is the
  *  SELECTED test's full size; an empty frame for a rung that names
- *  nothing is a lie. */
-const fullSize = computed(
-  () => overlay.overlay.value?.kind === 'result' && overlay.overlay.value.key === selected.value?.id && !!selected.value,
+ *  nothing is a lie.
+ *
+ *  `fs` HOLDS ONE ARTIFACT (openspec fix-attachment-viewer-ux, R1): an
+ *  attachment, a traceback or a description opened inside the view takes the
+ *  key, and the view STAYS beneath it, at its place, for the close to return
+ *  to. A cold link or a reload opened no view, so none is put beneath. */
+const artifactOverFullSize = ref(false)
+watch(
+  () => overlay.overlay.value,
+  (now, before) => {
+    const fromView = before?.kind === 'result' && before.key === selected.value?.id
+    artifactOverFullSize.value = !!now && now.kind !== 'result' && (fromView || artifactOverFullSize.value)
+  },
+  { flush: 'sync' },
 )
+const fullSize = computed(
+  () => !!selected.value && (artifactOverFullSize.value
+    || (overlay.overlay.value?.kind === 'result' && overlay.overlay.value.key === selected.value.id)),
+)
+/** A SHEET OPENED NOW WOULD LIE OVER THE FULL-SIZE VIEW, and over a file or a
+ *  traceback opened in it (openspec fix-attachment-viewer-ux, R2): the layers
+ *  stack in the order they open. So the window that turns below wide under the
+ *  view opens none until the view closes. A link that arrives below wide opens
+ *  its sheet first and the view above it, and that order needs no hold */
+watch([wide, fullSize], ([isWide, full], [wasWide]) => {
+  if (!full) sheetHeld.value = false
+  else if (wasWide && !isWide) sheetHeld.value = true
+})
 function openFullSize(anchor?: Element | null) {
   if (selected.value) overlay.openOverlay('result', selected.value.id, anchor)
 }
@@ -5610,6 +5638,7 @@ const durationText = computed(() => {
         :selected="selected"
         :select-loading="selectLoading"
         :select-missing="selectMissing"
+        :beneath="fullSize"
         @filter-tag="addTagChip"
         @defects-changed="onTestDefectsChanged"
       />
@@ -5854,6 +5883,7 @@ const durationText = computed(() => {
         :selected="selected"
         :select-loading="selectLoading"
         :select-missing="selectMissing"
+        :beneath="fullSize"
         @filter-tag="addTagChip"
         @defects-changed="onTestDefectsChanged"
       />

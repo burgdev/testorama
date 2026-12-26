@@ -371,7 +371,10 @@ describe('the image comparison (P22)', () => {
 // A row is kind | where | what failed | what is pending | the storage's next
 // answer. The reader's act: a pending read is answered; else Retry under a
 // failure (a closed row that lost its preview's failure is reopened); else
-// Download.
+// Download. The two failures have their own words: a preview's read fails with
+// SLOW, the download's with REFUSED, so a row says whose failure stands. An HTML
+// preview reads twice, so it alone can be half failed: one read failed, the
+// other still waiting.
 
 const WHERE = ['open row', 'fullscreen', 'expanded', 'run pane', 'closed row', 'closed fullscreen'] as const
 const FAILED = ['nothing', 'preview', 'download', 'both'] as const
@@ -392,7 +395,7 @@ const holds = (selector: string) => (preview: Element) => preview.querySelector(
 const KINDS: Record<string, Kind> = {
   text: { name: 'server.log', type: 'text/plain', body: 'hello', reads: ['text'], shows: says },
   code: { name: 'run.py', type: 'text/x-python', body: 'hello', reads: ['text'], shows: says },
-  // the package draws the rendered view in a frame; fullscreen shows the source
+  // the package draws the rendered view in a frame, in the row and in the dialog
   markdown: { name: 'notes.md', type: 'text/markdown', body: 'hello', reads: ['text'], shows: (preview) => says(preview) || holds('iframe[srcdoc*="hello"]')(preview) },
   csv: { name: 'rows.csv', type: 'text/csv', body: 'a,hello', reads: ['text'], shows: says },
   html: { name: 'page.html', type: 'text/html', body: '<p>hello</p>', reads: ['text', 'bytes'], shows: holds('iframe') },
@@ -424,18 +427,13 @@ function unreachable(r: Row): string {
   if ((r.failed === 'preview' || r.failed === 'both') && !reads.length) return 'no preview read to fail'
   if (r.pending === 'preview read' && !reads.includes('text')) return 'no text read'
   if (r.pending === 'byte read' && !reads.includes('bytes')) return 'no byte read'
+  if (r.where === 'closed fullscreen' && r.failed === 'download' && r.pending === 'nothing' && reads.includes('bytes')) return 'the fullscreen\'s bytes serve the download: nothing is asked'
   if (r.failed === 'nothing' || r.pending === 'nothing') return ''
   if (r.failed === 'preview' && r.pending === 'download') return ''
   if (r.failed === 'download' && r.pending === 'preview read') return ''
   if (r.failed === 'download' && r.pending === 'byte read') return 'the download\'s read takes the byte read over'
+  if (reads.length > 1 && previewRead(r)) return r.pending === 'byte read' && r.failed === 'both' ? 'the download\'s read takes the byte read over' : ''
   return 'a new read takes the failure off the screen: the row with nothing failed'
-}
-
-/** the question the spec leaves open over this row ('' when it decides) */
-function question(r: Row): string {
-  if (r.where === 'closed fullscreen' && r.failed === 'download') return 'Q1: does a download\'s failure said in the fullscreen stay under the closed row?'
-  if (!isClosed(r) && r.failed === 'download' && r.pending === 'preview read' && r.next === '404') return 'Q2: a download failed (503), then the preview read found the bytes gone: is Retry still offered?'
-  return ''
 }
 
 interface Seen {
@@ -448,7 +446,12 @@ interface Seen {
   preview?: boolean
 }
 const ANSWER = { '503': SLOW, '404': PLACEHOLDER }
-const failure = (next: '503' | '404'): Seen => ({ message: ANSWER[next].message, retry: next === '503', saved: 0, preview: false })
+const REFUSED = new ApiError(503, 'storage-slow', 'the file did not arrive within its budget (server)')
+/** what a read is answered with when the storage fails it: bytes that are gone
+ *  say the same whoever asks */
+const refusal = (next: '503' | '404', read: Read | 'download') => (next === '503' && read === 'download' ? REFUSED : ANSWER[next])
+const failure = (next: '503' | '404', read: Read | 'download' = 'text'): Seen =>
+  ({ message: refusal(next, read).message, retry: next === '503', saved: 0, preview: false })
 const quiet = (preview: boolean, saved = 0): Seen => ({ message: '', retry: false, saved, preview })
 
 function expected(r: Row): Seen {
@@ -456,14 +459,25 @@ function expected(r: Row): Seen {
   const inView = !isClosed(r) || reopens(r)
   const shown = inView && reads.length > 0
   if (previewRead(r)) {
-    // the download's failure was the reader's to hear: it stands
-    if (r.failed === 'download') return { message: SLOW.message, retry: true, saved: 0 }
+    if (r.failed === 'download' || r.failed === 'both') {
+      // the download's failure was the reader's to hear: it stands behind a
+      // closed row, and in view until a read fails after it; bytes that are
+      // gone get no Retry, whichever read learns it
+      if (!inView || r.next === 'ok') return { message: REFUSED.message, retry: true, saved: 0 }
+      return failure(r.next)
+    }
     // a preview closed before its read failed leaves nothing
-    return !inView || r.next === 'ok' ? quiet(shown) : failure(r.next)
+    if (!inView) return quiet(false)
+    // half failed (HTML): the failed read's words stand whatever the other
+    // brings, and bytes it finds gone take the Retry away
+    if (r.failed === 'preview') return failure(r.next === '404' ? '404' : '503')
+    return r.next === 'ok' ? quiet(shown) : failure(r.next)
   }
   // a shown preview's bytes serve the download: nothing is asked
   if (r.pending === 'nothing' && r.failed === 'nothing' && r.where !== 'closed row' && reads.includes('bytes')) return quiet(inView, 1)
-  if (r.next !== 'ok') return failure(r.next)
+  // Retry or reopening under a preview's failure asks for the preview; every
+  // other act waits on the download's read
+  if (r.next !== 'ok') return failure(r.next, r.failed === 'preview' && r.pending === 'nothing' ? 'text' : 'download')
   // Retry or reopening under a preview's failure asks for the preview alone
   return quiet(shown, r.failed === 'preview' && r.pending === 'nothing' ? 0 : 1)
 }
@@ -471,7 +485,6 @@ function expected(r: Row): Seen {
 const ALL: Row[] = Object.keys(KINDS).flatMap((kind) => WHERE.flatMap((where) => FAILED.flatMap((failed) =>
   PENDING.flatMap((pending) => NEXT.map((next) => ({ kind, where, failed, pending, next }))))))
 const REACHED = ALL.filter((r) => !unreachable(r))
-const DECIDED = REACHED.filter((r) => !question(r))
 
 /** the reader on one row: the state, the act, and what is then on screen */
 async function walk(r: Row) {
@@ -518,7 +531,7 @@ async function walk(r: Row) {
       if (a === 'hold') continue
       c.done = true
       if (a === 'ok') c.give(textBlob(kind.body))
-      else c.fail(ANSWER[a])
+      else c.fail(refusal(a, c.read))
       await flush()
     }
   }
@@ -548,7 +561,7 @@ async function walk(r: Row) {
   if (opens && !mountedOpen) await openIt()
   await settle((read) => {
     if (read === 'download') return 'hold'
-    if (previewFailed) return '503'
+    if (previewFailed) return read === held ? 'hold' : '503'
     // a download pressed while the shown preview loads takes its byte read over
     const takenOver = read === 'bytes' && (r.pending === 'download' || (!isClosed(r) && r.failed === 'download'))
     return read === held || takenOver ? 'hold' : 'ok'
@@ -566,7 +579,12 @@ async function walk(r: Row) {
   if (r.pending === 'nothing') {
     if (r.failed === 'nothing') await pressDownload()
     else if (reopens(r)) await openIt()
-    else await click((r.where === 'fullscreen' ? modal() : w.element).querySelector('.att-retry-btn'))
+    else {
+      // the Retry of a failed download asks for the file
+      if (downloadFailed) asking = 'download'
+      await click((r.where === 'fullscreen' ? modal() : w.element).querySelector('.att-retry-btn'))
+      asking = 'open'
+    }
   }
   await settle(() => r.next)
 
@@ -593,24 +611,69 @@ async function walk(r: Row) {
 }
 
 describe('Retry and Download, path by path', () => {
-  it.each(DECIDED.map((r) => [key(r), r] as const))('%s', async (_key, r) => {
+  it.each(REACHED.map((r) => [key(r), r] as const))('%s', async (_key, r) => {
     const want = expected(r)
     const { seen, again } = await walk(r)
+    // every kind's failure is said by the one standing line, the Markdown preview's too
+    if (seen.message) expect(seen.message.trim()).toMatch(/^Failed to load attachment: /)
     expect({ ...seen, message: seen.message.replace('Failed to load attachment:', '').trim() }).toMatchObject({ ...want })
     // a read that failed, or answered, behind a closed row: reopening shows it (R10)
     if (isClosed(r) && previewRead(r) && r.failed === 'nothing') expect(await again()).toMatchObject(quiet(true))
   })
 
-  it.skip.each(REACHED.filter(question).map((r) => [key(r), question(r)]))('%s · %s', () => {})
+  // the reader closed what said it: the question is withdrawn, a download's too
+  it.each(['the row', 'the fullscreen'])('a download failed in %s: closing it leaves nothing', async (where) => {
+    const full = where === 'the fullscreen'
+    apiBlobMock.mockResolvedValue(textBlob('hello'))
+    const w = await chipFor(log)
+    await press(w, full ? '[aria-label="Open server.log fullscreen"]' : '[data-testid="att-chip-text"]')
+    apiBlobMock.mockRejectedValue(SLOW)
+    ;(full ? document.querySelector<HTMLElement>('[aria-label="Download server.log"]')! : w.find<HTMLElement>('[aria-label^="Download server.log ("]').element).click()
+    await flushPromises()
+    expect(document.querySelector('[role="alert"]')!.textContent).toContain(SLOW.message)
+    if (full) (await import('vue-router')).useRouter().back()
+    else await press(w, '[data-testid="att-chip-text"]')
+    await flushPromises()
+    expect(document.querySelector('[role="alert"]')).toBeNull()
+    expect(retryButton(w).exists()).toBe(false)
+    w.unmount()
+  })
 
-  // spec-open histories the columns above do not tell apart
-  it.skip.each([
-    'Q1: a download failed in an open row, the row then closed: does its message stay under it?',
-    'Q3: a download failed, then the pending preview failed (503): does the one Retry ask for the file too?',
-  ])('%s', () => {})
+  // Q3: a download failed, then the pending preview failed. The later failure
+  // is the one said, and Retry asks for what the message is about: the preview.
+  // The file is asked for by Download
+  it.each(['the row', 'the fullscreen'])('a download failed in %s, then the pending preview: Retry asks the preview alone', async (where) => {
+    const full = where === 'the fullscreen'
+    const asked: { give: (b: Blob) => void; fail: (e: Error) => void }[] = []
+    apiBlobMock.mockImplementation(() => new Promise((give, fail) => { asked.push({ give, fail }) }))
+    const saves = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const w = await chipFor(log)
+    await press(w, full ? '[aria-label="Open server.log fullscreen"]' : '[data-testid="att-chip-text"]')
+    ;(full ? document.querySelector<HTMLElement>('[aria-label="Download server.log"]')! : w.find<HTMLElement>('[aria-label^="Download server.log ("]').element).click()
+    await flushPromises()
+    asked[1]!.fail(REFUSED)
+    await flushPromises()
+    asked[0]!.fail(SLOW)
+    await flushPromises()
+    const shown = () => (full ? document.querySelector('[data-testid="att-modal"]')! : w.element)
+    expect(shown().querySelector('[role="alert"]')!.textContent).toContain(SLOW.message)
+    saves.mockClear()
+    ;(shown().querySelector('.att-retry-btn') as HTMLElement).click()
+    await flushPromises()
+    expect(asked).toHaveLength(3)
+    asked[2]!.give(textBlob('hello'))
+    await flushPromises()
+    await flushPromises()
+    expect(shown().querySelector('[role="alert"]')).toBeNull()
+    expect(shown().textContent).toContain('hello')
+    expect(saves).not.toHaveBeenCalled()
+    saves.mockRestore()
+    if (full) (await import('vue-router')).useRouter().back()
+    w.unmount()
+  })
 
   it('holds every path of the round 3 record', () => {
-    expect(DECIDED.map(key)).toEqual(expect.arrayContaining([
+    expect(REACHED.map(key)).toEqual(expect.arrayContaining([
       'text | open row | preview | nothing | ok',
       'text | fullscreen | preview | nothing | ok',
       'text | closed row | download | nothing | ok',
@@ -623,6 +686,10 @@ describe('Retry and Download, path by path', () => {
       'text | closed row | nothing | preview read | 503',
       'text | open row | both | nothing | ok',
       'image | closed row | nothing | download | 503',
+      'html | open row | preview | byte read | ok',
+      'html | fullscreen | preview | preview read | 404',
+      'html | open row | both | preview read | ok',
+      'html | closed row | preview | byte read | 503',
     ]))
   })
 })

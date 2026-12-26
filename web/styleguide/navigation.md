@@ -37,13 +37,16 @@ surrounding context, must they finish or decide first?
 | 2 Inline expand | detail that belongs inside the list | `TorCollapsible` / row expand |
 | 3 Pane / sheet | scanning items (master-detail) | split pane ≥1024; `TorSheet` below |
 | 4 Dialog | acting: a form, an irreversible confirmation | `TorDialog` |
-| 5 Fullscreen | one artifact in the whole viewport | `TorFullscreen` + `useOverlayRoute` (`?fs=`) |
+| 5 Fullscreen | one artifact in the whole viewport, or a window over the page where the host asks and there is room | `TorFullscreen` + `useOverlayRoute` (`?fs=`) |
 | 6 Zen | a whole surface without app chrome | `useZen()` + the shell |
 
 Confirm in place before a dialog (the inline ask for local,
 visible consequences). No modal as a first thought: a dialog never
 shows read-only content. Fullscreen is for an artifact; zen is for a
-surface.
+surface. The attachment's window from 1024 up is the fullscreen rung
+drawn in a window, not a dialog: it is URL state and for reading, and the
+two rules on dialogs above are the act dialog's alone
+([TorFullscreen](TorFullscreen.md), the windowed form).
 
 ## The URL law
 

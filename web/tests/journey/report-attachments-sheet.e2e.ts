@@ -66,7 +66,8 @@
  * reading) reads the same: axe zero over the fullscreen panel (its TESTID
  * `tor-fullscreen`; its id is `tor-fs-<uid>`: the spec lane's probe waited
  * for `#tor-fullscreen` and read a headless click that never opened — the
- * click opens it), its three verbs named. THE MUTANTS: m3-a one verb's two
+ * click opens it), its verbs named (openspec fix-attachment-viewer-ux: from
+ * 1024 up Maximize joins them, the primitive's own, read apart). THE MUTANTS: m3-a one verb's two
  * keys dropped (axe 1); m3-b the
  * floor moved back to the width line (820 and 1024 touch); m3-c the floor
  * ungated (1440).
@@ -680,7 +681,17 @@ for (const tier of CHIP_TIERS) {
           await expect.soft(modal, `${where}: the fullscreen opens by its verb`).toBeVisible()
           await expect.soft(modal.locator('[data-testid="att-modal"]'), `${where}: the fullscreen carries the attachment's body`).toBeVisible()
           await page.waitForTimeout(400)
-          const headVerbs = modal.locator('.tor-fs-actions button:not([data-testid="tor-fullscreen-close"])')
+          // the chip's verbs: Close and, from 1024 up, Maximize are the primitive's own (openspec
+          // fix-attachment-viewer-ux: the dialog form offers Maximize, the whole screen does not)
+          const headVerbSel = '.tor-fs-actions button:not([data-testid="tor-fullscreen-close"]):not([data-testid="tor-fullscreen-max"])'
+          const headVerbs = modal.locator(headVerbSel)
+          const maximize = modal.getByTestId('tor-fullscreen-max')
+          await expect.soft(maximize, `${where}: Maximize stands where the dialog does`).toHaveCount(tier.width >= 1024 ? 1 : 0)
+          if (tier.width >= 1024) {
+            const [box] = await hitBoxes(page, '[data-testid="tor-fullscreen-max"]')
+            expect.soft(box?.name, `${where}: Maximize is named`).toBe('Maximize')
+            if (tier.touch) expect.soft(box!.hit!.every((side) => side >= 44), `${where}: Maximize hits 44 by 44 (${box!.hit})`).toBe(true)
+          }
           const headNames = await headVerbs.evaluateAll((els) => els.map((b) => ({ aria: b.getAttribute('aria-label'), title: b.getAttribute('title'), wrapper: b.parentElement?.closest('span[title]')?.getAttribute('title') ?? null })))
           console.log(`${where}: the fullscreen header's ${headNames.length} verbs: ${JSON.stringify(headNames)}`)
           // the header carries the chip's verbs MINUS fullscreen (it is the fullscreen): two for a CSV at rest, three in source mode
@@ -692,7 +703,7 @@ for (const tier of CHIP_TIERS) {
           const headFired = await buttonNameFires(page, '[data-testid="tor-fullscreen"]')
           console.log(`${where}: axe button-name over the fullscreen: ${headFired.length} fired on ${JSON.stringify(headFired.map((f) => f.split(' ')[0]))}`)
           expect.soft(headFired, `${where}: axe's button-name fires on nothing over the fullscreen`).toEqual([])
-          const headBoxes = await hitBoxes(page, '[data-testid="tor-fullscreen"] .tor-fs-actions button:not([data-testid="tor-fullscreen-close"])')
+          const headBoxes = await hitBoxes(page, `[data-testid="tor-fullscreen"] ${headVerbSel}`)
           console.log(`${where}: the fullscreen header's verbs ${JSON.stringify(headBoxes.map((b) => ({ name: b.name, hit: b.hit, painted: b.painted })))}`)
           if (tier.touch) {
             for (const b of headBoxes) {

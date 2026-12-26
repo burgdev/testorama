@@ -27,8 +27,8 @@
  * journey is the oracle in a browser; this is the fast one that names
  * the rule. A mutant (the cap restored in the SFC) turns it red.
  */
-import { describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
 import { readFileSync } from 'node:fs'
 import TorFullscreen from '@/components/ui/TorFullscreen.vue'
 
@@ -174,5 +174,161 @@ describe('TorFullscreen: the body takes the viewport\'s width (the fullscreen EC
     expect(body, 'the panel\'s body (data-testid tor-fullscreen-body) under the panel').toBeTruthy()
     expect(body?.querySelector('[data-testid="the-artifact"]'), 'the artifact is the body\'s child').toBeTruthy()
     host.unmount()
+  })
+})
+
+// ── openspec fix-attachment-viewer-ux (R2; P4, P6, P7, P15): THE WINDOWED
+// FORM, asked for by the attachment alone. From 1024 up a dialog over the
+// page; below it the whole window.
+//
+// jsdom lays nothing out: the box's size and the hit areas are the journey's;
+// here the form, its controls and the rules the sizes come from.
+//
+// THE MUTANTS: M5 the breakpoint moved to 640; M7 the maximized state kept
+// after a close; M8 the close reads the release alone, not where the press
+// began; M17 the close control left out of the coarse floor.
+
+/** a viewport of `px`: the queries of the tier law answered by width */
+function stubWidth(px: number): void {
+  vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
+    const min = /min-width:\s*(\d+)px/.exec(query)
+    const max = /max-width:\s*(\d+)px/.exec(query)
+    return {
+      matches: (!min || px >= Number(min[1])) && (!max || px <= Number(max[1])),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    } as unknown as MediaQueryList
+  })
+}
+
+describe('TorFullscreen: the windowed form', () => {
+  const panel = () => document.querySelector<HTMLElement>('[data-testid="tor-fullscreen"]')!
+  const scrim = () => document.querySelector<HTMLElement>('[data-testid="tor-fullscreen-scrim"]')
+  const max = () => document.querySelector<HTMLButtonElement>('[data-testid="tor-fullscreen-max"]')
+  const open = async (props: Record<string, unknown> = {}) => {
+    const w = mount(TorFullscreen, {
+      props: { open: true, title: 'shot.png', windowed: true, ...props },
+      slots: { default: '<p data-testid="words">words</p>' },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    return w
+  }
+  afterEach(() => {
+    vi.restoreAllMocks()
+    document.body.innerHTML = ''
+  })
+
+  it.each([1440, 1024])('at %i it is a dialog over the page, with Maximize', async (px) => {
+    stubWidth(px)
+    const w = await open()
+    expect(panel().classList).toContain('tor-fs-window')
+    expect(scrim()).not.toBeNull()
+    expect(max()?.getAttribute('aria-label')).toBe('Maximize')
+    expect(panel().getAttribute('role')).toBe('dialog')
+    expect(panel().getAttribute('aria-modal')).toBe('true')
+    w.unmount()
+  })
+
+  it.each([1023, 820, 390])('at %i it fills the window and offers no Maximize', async (px) => {
+    stubWidth(px)
+    const w = await open()
+    expect(panel().classList).not.toContain('tor-fs-window')
+    expect(scrim()).toBeNull()
+    expect(max()).toBeNull()
+    w.unmount()
+  })
+
+  it('a host that does not ask keeps the whole window at every width', async () => {
+    stubWidth(1440)
+    const w = await open({ windowed: false })
+    expect(panel().classList).not.toContain('tor-fs-window')
+    expect(scrim()).toBeNull()
+    expect(max()).toBeNull()
+    w.unmount()
+  })
+
+  it('Maximize becomes Restore, and a close forgets it', async () => {
+    stubWidth(1440)
+    const w = await open()
+    max()!.click()
+    await flushPromises()
+    expect(panel().classList).toContain('tor-fs-max')
+    expect(max()!.getAttribute('aria-label')).toBe('Restore')
+    max()!.click()
+    await flushPromises()
+    expect(panel().classList).not.toContain('tor-fs-max')
+    max()!.click()
+    await w.setProps({ open: false })
+    await new Promise((r) => setTimeout(r, 400))
+    await w.setProps({ open: true })
+    await flushPromises()
+    expect(panel().classList).not.toContain('tor-fs-max')
+    expect(max()!.getAttribute('aria-label')).toBe('Maximize')
+    w.unmount()
+  })
+
+  it('a press and release outside closes; a selection dragged from inside does not', async () => {
+    stubWidth(1440)
+    const w = await open()
+    const fire = (el: Element, type: string) => el.dispatchEvent(new MouseEvent(type, { bubbles: true }))
+    // pressed on the words, released outside
+    fire(document.querySelector('[data-testid="words"]')!, 'pointerdown')
+    fire(scrim()!, 'pointerup')
+    fire(scrim()!, 'click')
+    expect(w.emitted('close')).toBeUndefined()
+    // pressed outside, released outside
+    fire(scrim()!, 'pointerdown')
+    fire(scrim()!, 'pointerup')
+    fire(scrim()!, 'click')
+    expect(w.emitted('close')).toHaveLength(1)
+    w.unmount()
+  })
+
+  it('a second click outside, while the dialog fades, closes nothing more', async () => {
+    stubWidth(1440)
+    const w = await open()
+    const click = () => {
+      scrim()!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+      scrim()!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    }
+    click()
+    await w.setProps({ open: false })
+    click()
+    expect(w.emitted('close')).toHaveLength(1)
+    w.unmount()
+  })
+
+  it('a second press on Close, while the dialog shrinks, closes nothing more', async () => {
+    stubWidth(1440)
+    const w = await open()
+    const click = () => document.querySelector<HTMLButtonElement>('[data-testid="tor-fullscreen-close"]')!.click()
+    click()
+    await w.setProps({ open: false })
+    click()
+    expect(w.emitted('close')).toHaveLength(1)
+    w.unmount()
+  })
+
+  // the from-rect is computed for a top-left origin and cleared while the
+  // transform still runs: the origin has to outlive the inline style
+  it('the origin of the growth is the panel\'s own, not the from-rect\'s', () => {
+    expect(declarations(STYLE_BLOCK, '.tor-fs')['transform-origin']).toBe('top left')
+  })
+
+  it('a coarse pointer gets 44 px on the panel\'s own controls, Close included', () => {
+    const coarse = /@media \(pointer: coarse\)\s*\{([\s\S]*?\})\s*\}/.exec(STYLE_BLOCK)?.[1] ?? ''
+    for (const control of ['.tor-fs-windowed .tor-fs-x', '.tor-fs-windowed .tor-fs-max-btn']) {
+      expect(coarse, control).toContain(control)
+    }
+    expect(coarse).toMatch(/width:\s*44px/)
+    expect(coarse).toMatch(/height:\s*44px/)
+  })
+
+  it('the box is 90 % by 80 % of the window, never under 320 px where the window has it', () => {
+    const box = declarations(STYLE_BLOCK, '.tor-fs-window')
+    expect(box.width).toBe('90%')
+    expect(box.height).toBe('max(80%, min(320px, 100%))')
   })
 })
