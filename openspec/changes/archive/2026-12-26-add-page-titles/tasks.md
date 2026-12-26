@@ -6,8 +6,10 @@ and seen red, then the code. Focused cells run through the devtool;
 
 ## 0. The landing condition
 
-- [ ] 0.1 `fix-umami-auto-track` is on `main` before this change lands.
+- [x] 0.1 `fix-umami-auto-track` is on `main` before this change lands.
       The master checks it; the implementation may start earlier.
+      Evidence: `fix-umami-auto-track` landed in this train before this
+      change (the merge of entry 1 precedes this entry's merge).
 
 ## 1. The before side
 
