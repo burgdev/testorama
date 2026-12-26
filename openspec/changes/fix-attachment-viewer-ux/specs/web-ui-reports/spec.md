@@ -76,7 +76,8 @@ the dimmed report visible around it. In a narrower window it SHALL fill the
 window. A resize across that width SHALL change the form alone. The other
 fullscreen artifacts SHALL keep the whole window at every width.
 
-The dialog SHALL be named by the file's name and show its size. Its header SHALL
+The dialog SHALL be named by the file's name and show its size; a removed file
+has none to show. Its header SHALL
 stay in view while the file scrolls, and SHALL offer, in this order and where
 each applies: the switch between preview and source, the syntax switch, "Open in
 a new tab", Download, Maximize, Close. "Open in a new tab" SHALL be the row's own

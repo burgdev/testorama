@@ -54,6 +54,11 @@ export type AttachmentViewKind =
  *  take no part in the URL's `fs` (openspec fix-attachment-viewer-ux, R1) */
 export const FS_BENEATH: InjectionKey<Readonly<Ref<boolean>>> = Symbol('fs-beneath')
 
+/** the attachment the page has shown under `fs` ('' none). The page holds it,
+ *  so a detail mounted anew (a window crossing 1024 swaps the pane for the
+ *  sheet) does not take the file for a cold link's */
+export const FS_SHOWN: InjectionKey<Ref<string>> = Symbol('fs-shown')
+
 /** the explicit echarts content-type (the convention: adapters emit this
  *  OR just save the option JSON with a .echarts.json extension) */
 export const ATTACHMENT_ECHARTS_MIMES = new Set([

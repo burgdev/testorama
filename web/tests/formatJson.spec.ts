@@ -63,6 +63,13 @@ describe('a JSON file reads formatted', () => {
     expect(formatJson(deep)).toBeNull()
   })
 
+  it('a long gap between two values does not stall the reading', () => {
+    // a `+$` pattern read this in seconds, and 512 KiB of it in minutes
+    const t = performance.now()
+    expect(formatJson(`[1,${' '.repeat(80_000)}2]`)).toBe('[\n  1,\n  2\n]')
+    expect(performance.now() - t).toBeLessThan(1000)
+  })
+
   it('the bound counts bytes of formatted text: just under it is formatted, past it is not', () => {
     expect(FORMATTED_MAX_BYTES).toBe(2 * 1024 * 1024)
     // `[` newline, two spaces, the string with its quotes, newline, `]`

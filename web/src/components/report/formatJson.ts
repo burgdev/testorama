@@ -73,6 +73,9 @@ export function formatJson(text: string): string | null {
   }
   const out = indented(text)
   if (out === null || new TextEncoder().encode(out).length > FORMATTED_MAX_BYTES) return null
-  const own = text.replace(/\r\n?/g, '\n').replace(/[ \t\n]+$/, '')
+  // walked from the end: a `+$` pattern retries at every space of a long gap
+  let end = text.length
+  while (end > 0 && SPACE.has(text[end - 1]!)) end--
+  const own = text.slice(0, end).replace(/\r\n?/g, '\n')
   return out === own ? null : out
 }

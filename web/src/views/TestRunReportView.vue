@@ -127,7 +127,7 @@ import { useRegistryBulk } from '@/composables/useRegistryBulk'
 import { useDeferredAction } from '@/composables/useDeferredAction'
 import type { RegistrySortKey } from '@/composables/useDefectsRoute'
 import { useSplitWidth } from '@/composables/useSplitWidth'
-import { useOverlayRoute } from '@/composables/useOverlayRoute'
+import { provideShownAtt, useOverlayRoute } from '@/composables/useOverlayRoute'
 import { useZen } from '@/composables/useZen'
 import { useLiveList } from '@/composables/useLiveList'
 import TorPopover from '@/components/ui/TorPopover.vue'
@@ -819,6 +819,7 @@ function writeReportHash(hash: string, mode: 'push' | 'replace') {
  *  composable's own seed — the view-level replace+push dance it
  *  replaces lived here through fix-attachment-back. */
 const overlay = useOverlayRoute()
+provideShownAtt(overlay.overlay)
 
 function selectResult(r: ResultItem, mode: 'push' | 'replace' = 'push') {
   selected.value = r

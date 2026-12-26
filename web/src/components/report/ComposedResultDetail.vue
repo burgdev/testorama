@@ -50,7 +50,7 @@
  * dialog, and the testorama report style render THIS component; the
  * compare page renders it inline as the embeddable surface.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, useId, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type {
@@ -67,7 +67,7 @@ import { absTime, humanDuration, relTime, stripAnsi, allureDuration } from '@/li
 
 import { reportRoutePath } from '@/lib/reportUrls'
 import { parseFs } from '@/composables/useOverlayRoute'
-import { FS_BENEATH } from '@/lib/attachmentTypes'
+import { FS_BENEATH, FS_SHOWN } from '@/lib/attachmentTypes'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { isSafeQueryKey } from '@/lib/chromeFlags'
 import { normalizeGroups } from '@/lib/metricCharts'
@@ -912,9 +912,10 @@ const attachmentGroups = computed(() => {
 /** THE ATTACHMENT RUNG (R9): opening an attachment never moves the reader,
  *  the fullscreen lies over the tab it was opened from. Only a rung with no
  *  row under it goes to Attachments, where the artifact has one:
- *  - ARRIVAL: the detail's document lands with the rung already in the URL
+ *  - ARRIVAL: the detail's document lands with a rung the page has not shown
  *    (a cold link, also when an open failed step mounts the same row): the
- *    tab opens beneath, with the row in view;
+ *    tab opens beneath, with the row in view. An arrival is the page's, not
+ *    the mount's: a later mount (the pane swapped for the sheet) moves no tab;
  *  - LATER: only when no mounted row claims it (a Forward after its step or
  *    section was closed).
  *  A foreign id, or a host without tabs → no-op. */
@@ -924,23 +925,52 @@ const rowsOf = (att: string) =>
   Array.from(rootEl.value?.querySelectorAll<HTMLElement>('[data-att-id]') ?? []).filter(
     (el) => el.dataset.attId === att,
   )
+const hasRow = (att: string) => rowsOf(att).some((el) => !el.closest('details:not([open])'))
+/** the attachment the page has shown (the report holds it; alone, this mount) */
+const shownAtt = inject(FS_SHOWN, ref(''))
+
+/** the row of an attachment opened on this page, for a mount that takes it
+ *  over: the stage flags are each mount's own, so a Set up or a Tear down it
+ *  was opened from is closed again. No row at all goes to Attachments, as
+ *  LATER does */
+async function keepRow(att: string) {
+  await nextTick()
+  await nextTick()
+  if (hasRow(att)) return
+  for (const { link, origin } of allAttachments.value) {
+    if (link.id !== att) continue
+    if (origin === 'setup') setupTouched.value = true
+    if (origin === 'teardown') teardownTouched.value = true
+  }
+  await nextTick()
+  await nextTick()
+  if (!hasRow(att)) openTab('attachments')
+}
 
 watch(doc, async (landed) => {
   const att = attRung.value
   if (!landed || !att || !isHeld(att)) return
+  if (shownAtt.value === att) {
+    await keepRow(att)
+    return
+  }
   openTab('attachments')
   await nextTick()
   await nextTick()
   rowsOf(att)
     .find((el) => el.closest('[data-testid="detail-panel-attachments"]'))
     ?.scrollIntoView?.({ block: 'center' })
+  // said once the arrival's rows stand: a row that mounts to find its file
+  // shown already is taking over
+  shownAtt.value = att
 })
 
 watch(
   attRung,
   (att) => {
     if (!att || !isHeld(att)) return
-    if (rowsOf(att).some((el) => !el.closest('details:not([open])'))) return
+    shownAtt.value = att
+    if (hasRow(att)) return
     openTab('attachments')
   },
   { flush: 'post' },

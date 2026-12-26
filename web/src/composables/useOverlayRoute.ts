@@ -30,11 +30,12 @@
  * App.vue's setup and folds `fs` into the same base when both are
  * present).
  */
-import { computed } from 'vue'
+import { computed, provide, ref, watch, type Ref } from 'vue'
 import { isNavigationFailure, NavigationFailureType, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { withFlags, dropDeepLinkFlags } from '@/lib/chromeFlags'
 import { setPendingRect } from '@/components/ui/layers'
 import { isFirstEntry, claimBaseEntrySeed, __resetZenSeed } from '@/composables/useZen'
+import { FS_SHOWN } from '@/lib/attachmentTypes'
 
 /** the parsed `?fs=` value — `<kind>:<key>`; kinds are the callers'
  *  vocabulary (`trace`, `att`, `desc`, `result`, `fixture`), the key
@@ -53,6 +54,22 @@ export function parseFs(raw: unknown): FsRef | null {
   const kind = raw.slice(0, i)
   if (!/^[a-z][a-z0-9-]*$/.test(kind)) return null
   return { kind, key: raw.slice(i + 1) }
+}
+
+/** WHAT THE PAGE HAS SHOWN (openspec fix-attachment-viewer-ux, R2): a detail
+ *  writes the attachment it shows under `fs`, and the page keeps it until `fs`
+ *  names something else. A window crossing 1024 mounts the detail anew, and
+ *  that is no arrival; a cold link and a reload find nothing kept */
+export function provideShownAtt(overlay: Readonly<Ref<FsRef | null>>): void {
+  const shown = ref('')
+  watch(
+    overlay,
+    (now) => {
+      if (now?.kind !== 'att' || now.key !== shown.value) shown.value = ''
+    },
+    { flush: 'sync' },
+  )
+  provide(FS_SHOWN, shown)
 }
 
 export function useOverlayRoute() {

@@ -352,7 +352,7 @@ describe('a link to a file with nothing to preview (P16)', () => {
   it('a removed file says so and offers neither download nor new tab', async () => {
     const f: File = { name: 'gone.png', type: 'image/png', body: 'png', missed: true }
     await chip(f, { query: '?fs=att:hash9' })
-    expect(dialog()!.textContent).toContain('This file was removed from the storage.')
+    expect(dialog()!.textContent).toContain('This file was removed from storage.')
     noLoading()
     expect(header().querySelectorAll('.att-fs-verb, a')).toHaveLength(0)
     expect(verb(/^Download/)).toBeUndefined()
@@ -385,11 +385,48 @@ describe('the raw file in the browser (P5)', () => {
   })
 })
 
+describe('a rendered HTML preview builds no source', () => {
+  it('a file of unclosed comments opens without re-indenting its markup', async () => {
+    const make = URL.createObjectURL
+    const drop = URL.revokeObjectURL
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    const { w } = await chip({ name: 'p.html', type: 'text/html', body: '<!--'.repeat(40_000) })
+    const t = performance.now()
+    await openRow(w)
+    expect(rowView(w)?.querySelector('iframe')).not.toBeNull()
+    expect(performance.now() - t).toBeLessThan(2000)
+    URL.createObjectURL = make
+    URL.revokeObjectURL = drop
+  }, 30_000)
+})
+
 describe('the row keeps its info column', () => {
   it('names the MIME type and the size beside the file', async () => {
     const { w } = await chip(python)
     expect(w.find('[data-testid="att-mime"]').text()).toBe(python.type)
     expect(w.find('[data-testid="att-size"]').text()).not.toBe('')
+  })
+})
+
+describe('a read under way says so in the house words', () => {
+  it('"Loading…", with its capital', async () => {
+    const { w } = await chip(python)
+    apiBlobMock.mockReturnValue(new Promise(() => {}))
+    await openRow(w)
+    expect(rowView(w)!.textContent!.trim()).toBe('Loading…')
+  })
+})
+
+// a viewBox-less glyph handed to the package's button draws in raw units:
+// the JSON switch's page lost its right and bottom edges
+describe('the view switch is drawn whole', () => {
+  it('its svg has a viewBox, in the row and in the header', async () => {
+    const { w } = await chip(json)
+    await openDialog(w, json)
+    const row = w.element.querySelector('.att-actions [aria-label="Source code"] svg')
+    expect(row?.getAttribute('viewBox'), 'the row').toBe('0 0 24 24')
+    expect(verb('Source code')!.querySelector('svg')?.getAttribute('viewBox'), 'the header').toBe('0 0 24 24')
   })
 })
 

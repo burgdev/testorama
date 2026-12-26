@@ -6,10 +6,11 @@
  * nothing here reads a file.
  *
  * In the row it is the preview strip under the row (`att-preview`, its testid
- * by the branch the kind takes); in the dialog it is the dialog's content,
- * centred while it is smaller than the space and starting at its top once it
- * is larger (`margin: auto`, never a centring that pushes a long file's first
- * lines out of reach).
+ * by the branch the kind takes); in the dialog it is the dialog's content.
+ * Text, code, a table and Markdown start at the top; a picture, a video, a
+ * comparison and a message are centred while they are smaller than the space
+ * (`margin: auto`, never a centring that pushes a long file's first lines out
+ * of reach).
  */
 import { type Directive } from 'vue'
 import { ImageDiff } from '@allurereport/web-components/core'
@@ -118,7 +119,7 @@ const STRIP: Record<string, string> = {
       v-else-if="view === 'removed'"
       class="att-note"
     >
-      This file was removed from the storage.
+      This file was removed from storage.
     </p>
     <p
       v-else-if="view === 'empty'"
@@ -137,7 +138,7 @@ const STRIP: Record<string, string> = {
       class="att-text-err"
       :data-testid="room === 'row' ? 'att-too-big' : undefined"
     >
-      {{ sizeText }} is too large for preview: use the download button.
+      This file is too large to preview ({{ sizeText }}): use the download button.
     </p>
     <p
       v-else-if="view === 'unreadable'"
@@ -292,7 +293,7 @@ const STRIP: Record<string, string> = {
       <span
         v-else
         class="att-loading"
-      >loading…</span>
+      >Loading…</span>
     </template>
   </div>
 </template>
@@ -354,6 +355,13 @@ const STRIP: Record<string, string> = {
 /* a rendered document takes all the room there is */
 .att-view-html {
   flex: 1 0 auto;
+  margin-block: 0;
+}
+/* reading matter starts at the top, as Allure's does: the two sides of a
+ * switch then start at one place */
+.att-view-markdown,
+.att-view-code,
+.att-view-table {
   margin-block: 0;
 }
 .att-view img,

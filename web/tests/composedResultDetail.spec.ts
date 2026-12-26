@@ -2621,3 +2621,100 @@ describe('the description beneath the full-size view reads no `fs`', () => {
     w.unmount()
   })
 })
+
+// a window crossing 1024 swaps the report's pane for its sheet: the detail
+// mounts anew with the `fs` the reader set, and that is no arrival. THE
+// MUTANT: the flag the page keeps is dropped
+describe('the pane and the sheet are two mounts of one page', () => {
+  const rows = (w: { element: Element }, id: string) =>
+    Array.from((w.element.parentElement ?? document.body).querySelectorAll(`[data-att-id="${id}"]`)).filter((el) => !el.closest('details:not([open])'))
+
+  /** one app, as the report is: the key stands for the branch the width picks */
+  async function page(testrunId: string, at = '') {
+    const { createRouter, createMemoryHistory } = await import('vue-router')
+    const { routes } = await import('@/router/routes')
+    const { createPinia } = await import('pinia')
+    const { provideShownAtt, useOverlayRoute } = await import('@/composables/useOverlayRoute')
+    const { defineComponent, h, ref } = await import('vue')
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push(`/projects/demo/testruns/${testrunId}${at}`)
+    // memory history reads as a tab's first entry for ever: spend the deep
+    // link's seed, which would cancel the tab write under test
+    const { claimBaseEntrySeed } = await import('@/composables/useZen')
+    claimBaseEntrySeed()
+    const branch = ref('pane')
+    const Host = defineComponent({
+      setup() {
+        provideShownAtt(useOverlayRoute().overlay)
+        return () => (branch.value ? h(ComposedResultDetail, { key: branch.value, project: 'demo', testrunId, result }) : null)
+      },
+    })
+    // a replace resolves a few tasks after the document that asked for it
+    const settle = async () => {
+      await flushPromises()
+      await new Promise((r) => setTimeout(r, 50))
+      await flushPromises()
+    }
+    const w = mount(Host, {
+      global: { plugins: [createPinia(), router] },
+      attachTo: document.body,
+    })
+    await settle()
+    const open = async (fs: string) => {
+      await router.push({ query: { fs } })
+      await settle()
+    }
+    const swap = async (to = 'sheet') => {
+      branch.value = to
+      await settle()
+    }
+    return { router, w, open, swap, settle }
+  }
+  const dialogs = () => document.querySelectorAll('[data-testid="tor-fullscreen"]')
+
+  it('opened here: the new mount leaves the tab and the URL alone', async () => {
+    const { router, w, open, swap, settle } = await page('l-swap-body')
+    await open('att:hash-log')
+    await swap()
+    expect(router.currentRoute.value.query).toEqual({ fs: 'att:hash-log' })
+    expect(dialogs()).toHaveLength(1)
+    // and the close still ends on the verb that opened it, now the new mount's
+    router.back()
+    await settle()
+    await new Promise((r) => setTimeout(r, 400))
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Open checkout-debug.log fullscreen')
+    w.unmount()
+  })
+
+  it('opened from Set up: the new mount opens that stage again, so the file keeps a row', async () => {
+    const { router, w, open, swap, settle } = await page('l-swap-setup')
+    await w.find('[data-testid="composed-setup"] .steps-head').trigger('click')
+    await w.find('[data-testid="composed-setup"] details.step > summary').trigger('click')
+    await settle()
+    expect(rows(w, 'hash-sess'), 'the reader sees the row').toHaveLength(1)
+    await open('att:hash-sess')
+    await swap()
+    expect(router.currentRoute.value.query).toEqual({ fs: 'att:hash-sess' })
+    expect(rows(w, 'hash-sess'), 'the row stands again').toHaveLength(1)
+    expect(dialogs()).toHaveLength(1)
+    w.unmount()
+  })
+
+  it('forgotten with the close: the same file named again, later, is an arrival', async () => {
+    const { router, w, open, swap, settle } = await page('l-swap-again')
+    await open('att:hash-log')
+    router.back()
+    await settle()
+    await swap('')
+    await open('att:hash-log')
+    await swap()
+    expect(router.currentRoute.value.query).toEqual({ fs: 'att:hash-log', tab: 'attachments' })
+    w.unmount()
+  })
+
+  it('a cold link still opens over Attachments', async () => {
+    const { router, w } = await page('l-swap-cold', '?fs=att%3Ahash-log')
+    expect(router.currentRoute.value.query).toEqual({ fs: 'att:hash-log', tab: 'attachments' })
+    w.unmount()
+  })
+})

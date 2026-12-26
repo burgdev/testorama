@@ -79,7 +79,9 @@ const maximized = ref(false)
  *  from the file and released past the edge is no wish to close */
 let pressedOutside = false
 function onScrimClick(): void {
-  if (pressedOutside) emit('close')
+  // the scrim outlives the close by the shrink: a click on it then is not
+  // one more close (under the full-size view it would close that too)
+  if (pressedOutside && props.open) emit('close')
   pressedOutside = false
 }
 
@@ -336,6 +338,9 @@ const panelStyle = computed(() =>
   position: fixed;
   inset: 0;
   z-index: 1;
+  /* the growth's from-rect is computed for this origin, and its inline style
+   * goes while the transform still runs */
+  transform-origin: top left;
   display: flex;
   flex-direction: column;
   background: var(--color-bg-primary);

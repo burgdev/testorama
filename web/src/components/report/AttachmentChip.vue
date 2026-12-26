@@ -23,7 +23,7 @@ import { h as ph } from 'preact'
 import { api, apiBlob } from '@/api/client'
 import type { ViewerAttachmentLink } from '@/api/types'
 import { attachmentUrl } from './resultDoc'
-import { ATTACHMENT_IMAGE_MIMES, ATTACHMENT_VIDEO_MIMES, ATTACHMENT_TEXT_EXACT, ATTACHMENT_TEXT_SUFFIXES, ATTACHMENT_ECHARTS_MIMES, COLOURED_LANGUAGES, FS_BENEATH, looksLikeEchartsOption, type AttachmentViewKind } from '@/lib/attachmentTypes'
+import { ATTACHMENT_IMAGE_MIMES, ATTACHMENT_VIDEO_MIMES, ATTACHMENT_TEXT_EXACT, ATTACHMENT_TEXT_SUFFIXES, ATTACHMENT_ECHARTS_MIMES, COLOURED_LANGUAGES, FS_BENEATH, FS_SHOWN, looksLikeEchartsOption, type AttachmentViewKind } from '@/lib/attachmentTypes'
 import { PreactIsland } from '@/lib/preactIsland'
 import AttachmentPreview from './AttachmentPreview.vue'
 import { formatJson } from './formatJson'
@@ -458,6 +458,8 @@ const overlay = useOverlayRoute()
 /** a row of the detail beneath the full-size view takes no part in `fs`: the
  *  view over it shows the same result and is the one the reader opened from */
 const beneath = inject(FS_BENEATH, ref(false))
+/** the file the page has shown under `fs` (FS_SHOWN) */
+const shownAtt = inject(FS_SHOWN, ref(''))
 const fullscreen = computed(
   () => !beneath.value && overlay.overlay.value?.kind === 'att' && overlay.overlay.value.key === props.link.id,
 )
@@ -572,7 +574,12 @@ onMounted(() => {
   // a deep-link mount opens the rung BEFORE the chip's element exists
   // (the watcher's immediate run sees attEl null) — settle the claim
   // now: chips mount in DOM order, so the first matching chip wins
-  if (fullscreen.value) rendersModal.value = claimModal()
+  if (!fullscreen.value) return
+  const claimed = claimModal()
+  // a row that takes an open file over (the pane swapped for the sheet) is
+  // its opener now: focused first, the close gives the focus back to it
+  if (claimed && shownAtt.value === props.link.id) expandBtn.value?.querySelector('button')?.focus()
+  rendersModal.value = claimed
 })
 onBeforeUnmount(() => {
   seq++
@@ -604,7 +611,9 @@ const highlight = ref(true)
  *  keys of both mounts (the row's and the fullscreen header's) */
 const switchLabel = computed(() => (sourceMode.value ? 'Rendered view' : 'Source code'))
 /** a formatted JSON is code already and wears the syntax switch beside this
- *  one: its way to the file as written has a glyph of its own */
+ *  one: its way to the file as written has a glyph of its own. The switch is
+ *  drawn through TorIcon in both mounts: the `file` glyph has no viewBox, which
+ *  the package's IconButton cannot repair */
 const switchIcon = computed(() => {
   if (sourceMode.value) return 'report-eye'
   return formatted.value !== null ? 'file' : 'code-square'
@@ -768,7 +777,8 @@ const viewProps = computed(() => ({
   chart: themedEchartsOption.value,
   chartError: echartsError.value,
   diff: imageDiff.value,
-  code: codeIslandProps.value,
+  // only where code is drawn: an html file's markup is re-indented to build it
+  code: view.value === 'code' ? codeIslandProps.value : {},
   codeKey: `code-${highlight.value}-${sourceMode.value}`,
   markdown: text.value,
 }))
@@ -996,10 +1006,18 @@ function prettyHtml(src: string): string {
              `:title` is gone (one tooltip). On the tip no verb had a name:
              axe's button-name fired critical on every mount -->
         <span v-if="hasRenderedView && !tooBigForInline">
-          <PreactIsland
-            :comp="IconButton"
-            :island-props="{ icon: torAllureId(switchIcon), style: 'ghost', size: 's', iconSize: 's', title: switchLabel, 'aria-label': switchLabel, onClick: () => (sourceMode = !sourceMode) }"
-          />
+          <button
+            type="button"
+            class="att-switch tor-ring-inset"
+            :title="switchLabel"
+            :aria-label="switchLabel"
+            @click="sourceMode = !sourceMode"
+          >
+            <TorIcon
+              :name="switchIcon"
+              :size="16"
+            />
+          </button>
         </span>
         <!-- syntax on/off (user round 18): ONLY when a language was
              detected (json, python, etc). Plain .txt → nothing. csv/html
@@ -1119,10 +1137,18 @@ function prettyHtml(src: string): string {
           v-if="hasRenderedView"
           class="att-fs-verb"
         >
-          <PreactIsland
-            :comp="IconButton"
-            :island-props="{ icon: torAllureId(switchIcon), style: 'ghost', size: 's', iconSize: 's', title: switchLabel, 'aria-label': switchLabel, onClick: () => (sourceMode = !sourceMode) }"
-          />
+          <button
+            type="button"
+            class="att-switch tor-ring-inset"
+            :title="switchLabel"
+            :aria-label="switchLabel"
+            @click="sourceMode = !sourceMode"
+          >
+            <TorIcon
+              :name="switchIcon"
+              :size="16"
+            />
+          </button>
         </span>
         <span
           v-if="showSyntaxToggle"
@@ -1238,8 +1264,10 @@ function prettyHtml(src: string): string {
 .att-actions :deep(.preact-island) {
   display: inline-flex;
 }
-/* the one verb that is a link: the icon buttons' own box */
-.att-open {
+/* the verbs drawn here, the link and the view switch: the icon buttons' own
+ * box and ghost look */
+.att-open,
+.att-switch {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1248,7 +1276,14 @@ function prettyHtml(src: string): string {
   border-radius: var(--tor-radius-control);
   color: var(--color-text-secondary);
 }
-.att-open:hover {
+.att-switch {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.att-open:hover,
+.att-switch:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
@@ -1375,8 +1410,10 @@ function prettyHtml(src: string): string {
  * too — on the tip they stood 24 by 24 at every tier. A fine pointer at 640
  * and below now reads the verbs 24 by 24 and the row 32 (the width line's
  * floor gone: the pointer's law) ══ */
-/* the header's island verbs stand on the link's and the buttons' middle: the
- * island's block root gives an inline button a line box, which lifts it */
+/* the header's verbs stand on the link's and the buttons' middle: the
+ * island's block root gives an inline button a line box, which lifts it, and
+ * so does a wrapper around the view switch */
+.att-fs-verb,
 .att-fs-verb :deep(.preact-island) {
   display: flex;
 }

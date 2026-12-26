@@ -104,8 +104,9 @@ ALLURE'S DIALOG, element by element:
   not touched.
 - THE GROWTH ends at the dialog's own box, not the window's. Reduced motion
   keeps its fade.
-- ONE SCROLLER: the file scrolls inside the dialog, the header stands. Content
-  smaller than the space is centred, content larger starts at its top.
+- ONE SCROLLER: the file scrolls inside the dialog, the header stands. Text, code,
+  a table and Markdown start at the top, as Allure's do; a picture, a video, a
+  comparison and a message are centred while they are smaller than the space.
 - The row's verb keeps its name, "Open {name} fullscreen": the rung is the same.
 
 ## 3. One view of a file (R3, R4)

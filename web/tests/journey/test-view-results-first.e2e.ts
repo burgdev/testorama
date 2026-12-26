@@ -57,8 +57,8 @@ const sha256 = (buf: Buffer): string => createHash('sha256').update(buf).digest(
 /** one shot, two copies: the test's own output and, under TOR_TV_PAIRS,
  *  the pair's directory with the side's manifest (read back and merged: a
  *  red cell restarts the worker, and the base's cells red) */
-async function shot(page: Page, name: string): Promise<void> {
-  const bytes = await page.screenshot({ path: test.info().outputPath(`${name}.png`), animations: 'disabled' })
+async function shot(page: Page, name: string, animations: 'disabled' | 'allow' = 'disabled'): Promise<void> {
+  const bytes = await page.screenshot({ path: test.info().outputPath(`${name}.png`), animations })
   console.log(`shot ${name}.png: ${bytes.length} bytes, sha256 ${sha256(bytes)}`)
   if (!PAIRS) return
   mkdirSync(PAIRS, { recursive: true })
@@ -940,6 +940,13 @@ async function closeViewer(page: Page): Promise<void> {
 
 const boxOf = async (l: Locator) => (await l.boundingBox())!
 
+/** axe on one surface, soft: the base still gives every picture */
+async function axeOn(page: Page, include: string, where: string): Promise<void> {
+  const axe = await new AxeBuilder({ page }).include(include).analyze()
+  console.log(`axe ${where}: ${axe.violations.length} violations`)
+  expect.soft(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), `axe ${where}`).toEqual([])
+}
+
 for (const size of [{ w: 1440, h: 900 }, { w: 1024, h: 768 }]) {
   for (const scheme of ['light', 'dark'] as const) {
     test(`@viewerPair viewer-dialog ${size.w} ${scheme}: the dialog over the report, and maximized (P4 to P7)`, async ({ page, clean }) => {
@@ -1165,6 +1172,8 @@ for (const [what, key, open] of [
       await verb.click()
       await expect(page).toHaveURL(new RegExp(`fs=${key}`))
       await settle(page)
+      // the view itself, by its subtitle: a count of dialogs would take the pane's for it
+      await expect(page.getByTestId('tor-fullscreen').filter({ hasText: 'Full-size test details' }), `${way}: the full-size view stands under it`).toHaveCount(1)
       if (way === 'escape') await page.keyboard.press('Escape')
       if (way === 'close') await page.getByTestId('tor-fullscreen-close').last().click()
       if (way === 'back') await page.goBack()
@@ -1207,16 +1216,19 @@ for (const scheme of ['light', 'dark'] as const) {
     // notes.md, both sides
     await openViewer(page, 'notes.md')
     await shot(page, `viewer-kinds-markdown-${scheme}`)
+    await axeOn(page, '[data-testid="tor-fullscreen"]', `kinds markdown ${scheme}`)
     const rendered = await viewer(page).locator('iframe').count()
     await toSource().click()
     await settle(page)
     await shot(page, `viewer-kinds-markdown-source-${scheme}`)
+    await axeOn(page, '[data-testid="tor-fullscreen"]', `kinds markdown-source ${scheme}`)
     expect.soft(rendered, 'Markdown renders in the dialog').toBe(1)
     await expect.soft(viewer(page).getByTestId('att-modal')).toContainText('**three**')
     await closeViewer(page)
     // totals.tsv: two columns
     await openViewer(page, 'totals.tsv')
     await shot(page, `viewer-kinds-tsv-${scheme}`)
+    await axeOn(page, '[data-testid="tor-fullscreen"]', `kinds tsv ${scheme}`)
     expect.soft(await viewer(page).locator('tr').first().locator('th, td').count(), 'two columns for two').toBe(2)
     await closeViewer(page)
     // feed.xml is code (a download on the base)
@@ -1224,6 +1236,7 @@ for (const scheme of ['light', 'dark'] as const) {
     if (await xml.getByRole('button', { name: 'Open feed.xml fullscreen' }).count()) {
       await openViewer(page, 'feed.xml')
       await shot(page, `viewer-kinds-xml-${scheme}`)
+      await axeOn(page, '[data-testid="tor-fullscreen"]', `kinds xml ${scheme}`)
       await expect.soft(viewer(page).getByTestId('att-modal')).toContainText('<order id="1001"')
       await closeViewer(page)
     } else {
@@ -1240,11 +1253,13 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect.soft(empty).toContainText('This file is empty.')
     await openViewer(page, 'empty.txt')
     await shot(page, `viewer-kinds-empty-${scheme}`)
+    await axeOn(page, '[data-testid="tor-fullscreen"]', `kinds empty ${scheme}`)
     await expect.soft(viewer(page).getByTestId('att-modal')).toContainText('This file is empty.')
     await closeViewer(page)
     // long.log: the first line on opening, the last within reach
     await openViewer(page, 'long.log')
     await shot(page, `viewer-kinds-log-${scheme}`)
+    await axeOn(page, '[data-testid="tor-fullscreen"]', `kinds log ${scheme}`)
     const room = await boxOf(viewer(page).getByTestId('tor-fullscreen-body'))
     const lineTop = (text: string) =>
       viewer(page).getByTestId('att-modal').evaluate((root, needle) => {
@@ -1283,6 +1298,7 @@ for (const size of SIZES) {
       await settle(page)
       await file.scrollIntoViewIfNeeded()
       await shot(page, `viewer-json-row-${size.w}-${scheme}`)
+      await axeOn(page, '.att:has(.att-preview)', `json row ${size.w} ${scheme}`)
       const row = await file.locator('.att-preview').innerText()
       const toSource = file.getByRole('button', { name: 'Source code' })
       if (await toSource.count()) {
@@ -1293,6 +1309,7 @@ for (const size of SIZES) {
       }
       await openViewer(page, 'payload.json')
       await shot(page, `viewer-json-dialog-${size.w}-${scheme}`)
+      await axeOn(page, '[data-testid="tor-fullscreen"]', `json dialog ${size.w} ${scheme}`)
       const text = await viewer(page).getByTestId('att-modal').innerText()
       const dialogSource = viewer(page).getByRole('button', { name: 'Source code' })
       if (await dialogSource.count()) {
@@ -1312,3 +1329,113 @@ for (const size of SIZES) {
     })
   }
 }
+
+for (const size of SIZES) {
+  test(`reading matter starts at the top, and a switch leaves it there, at ${size.w} (R3)`, async ({ page, clean }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize({ width: size.w, height: size.h })
+    await theme(page, 'light')
+    await openExport(page)
+    // a rendered document, a code block and a table, each against its source
+    for (const name of ['notes.md', 'payload.json', 'totals.tsv']) {
+      await openViewer(page, name)
+      const content = viewer(page).getByTestId('att-modal').locator('.att-view')
+      const room = await boxOf(viewer(page).getByTestId('att-modal'))
+      const top = (await boxOf(content)).y
+      expect.soft(top - room.y, `${name}: under the header`).toBeLessThanOrEqual(16)
+      // the view switch is a button of ours among the package's: all stand level
+      const mids = await viewer(page).locator('.tor-fs-actions').locator('button, a').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2))
+      expect.soft(new Set(mids).size, `${name}: the header's controls share one middle (${mids.join(' ')})`).toBe(1)
+      await viewer(page).getByRole('button', { name: 'Source code' }).click()
+      await settle(page)
+      expect.soft((await boxOf(content)).y, `${name}: the source starts where the preview did`).toBe(top)
+      await closeViewer(page)
+    }
+    clean('the top')
+  })
+}
+
+test('@viewerPair viewer-resize 1024 light: a window that crosses 1024 with a file open keeps the reader where they were (R2)', async ({ page, clean }) => {
+  test.setTimeout(120_000)
+  await theme(page, 'light')
+  // a tablet turned, both ways: the pane becomes the sheet, and back. Each way
+  // starts afresh, so a side that moves the reader still gives every picture
+  for (const [from, to] of [[{ width: 1024, height: 768 }, { width: 768, height: 1024 }], [{ width: 768, height: 1024 }, { width: 1024, height: 768 }]]) {
+    const leg = `${from!.width}-to-${to!.width}`
+    await page.setViewportSize(from!)
+    await openExport(page)
+    const before = page.url()
+    await openViewer(page, 'long.log')
+    const opened = page.url()
+    await shot(page, `viewer-resize-${leg}-1-open`)
+    await axeOn(page, '[data-testid="tor-fullscreen"]', `resize ${leg} open`)
+    await page.setViewportSize(to!)
+    await settle(page)
+    await expect(viewer(page)).toBeVisible()
+    await shot(page, `viewer-resize-${leg}-2-turned`)
+    await axeOn(page, '[data-testid="tor-fullscreen"]', `resize ${leg} turned`)
+    expect.soft(page.url(), `${leg}: the resize changes the form alone`).toBe(opened)
+    await closeViewer(page)
+    await settle(page)
+    await page.mouse.move(0, 0)
+    await shot(page, `viewer-resize-${leg}-3-closed`)
+    await axeOn(page, '[data-testid="composed-steps"]', `resize ${leg} closed`)
+    expect.soft(page.url(), `${leg}: the URL is back`).toBe(before)
+    expect.soft(await tab(page, 'results').getAttribute('aria-selected'), `${leg}: the tab`).toBe('true')
+    await expect.soft(stepRow(page, EXPORT_STEP), `${leg}: the open step`).toHaveJSProperty('open', true)
+    await expect.soft(exportChip(body(page), 'long.log').getByRole('button', { name: 'Open long.log fullscreen' }), `${leg}: the focus is on the opener`).toBeFocused()
+  }
+  clean('resize')
+})
+
+test('@viewerPair viewer-growth 1440 light: the dialog grows from the control that opened it (R2)', async ({ page, clean }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await theme(page, 'light')
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' })
+  await openExport(page)
+  const opener = exportChip(body(page), 'long.log').getByRole('button', { name: 'Open long.log fullscreen' })
+  // the rect the growth is anchored to: the verb's wrapper
+  const from = await opener.evaluate((el) => {
+    const r = el.closest('.att-actions > span')!.getBoundingClientRect()
+    return { x: r.x, y: r.y, width: r.width, height: r.height }
+  })
+  // hold the growth as soon as it starts, then read and shoot it at set times
+  await page.evaluate(() => {
+    const hold = () => {
+      const grow = document.querySelector('[data-testid="tor-fullscreen"]')?.getAnimations()
+        .some((a) => (a as CSSTransition).transitionProperty === 'transform')
+      if (!grow) return void requestAnimationFrame(hold)
+      const held = document.getAnimations()
+      for (const a of held) a.pause()
+      ;(window as unknown as { held: Animation[] }).held = held
+    }
+    requestAnimationFrame(hold)
+  })
+  await opener.click()
+  await page.waitForFunction(() => !!(window as unknown as { held?: Animation[] }).held)
+  const frames: { x: number; y: number; width: number; height: number }[] = []
+  for (const ms of [0, 40, 80, 160]) {
+    frames.push(await page.evaluate((at) => {
+      for (const a of (window as unknown as { held: Animation[] }).held) a.currentTime = at
+      const r = document.querySelector('[data-testid="tor-fullscreen"]')!.getBoundingClientRect()
+      return { x: r.x, y: r.y, width: r.width, height: r.height }
+    }, ms))
+    console.log(`frame ${ms}ms: ${JSON.stringify(frames.at(-1))}`)
+    await shot(page, `viewer-growth-${String(ms).padStart(3, '0')}ms-1440-light`, 'allow')
+  }
+  await page.evaluate(() => {
+    for (const a of (window as unknown as { held: Animation[] }).held) a.finish()
+  })
+  await settle(page)
+  await shot(page, 'viewer-growth-rest-1440-light')
+  await axeOn(page, '[data-testid="tor-fullscreen"]', 'growth, at rest')
+  const rest = await boxOf(viewer(page))
+  console.log(`opener ${JSON.stringify(from)} rest ${JSON.stringify(rest)}`)
+  for (const key of ['x', 'y', 'width', 'height'] as const) {
+    expect.soft(Math.abs(frames[0]![key] - from[key]), `the first frame is the opener's ${key}`).toBeLessThanOrEqual(1)
+  }
+  for (const [i, f] of frames.entries()) {
+    expect.soft(f.x >= rest.x - 1 && f.x <= from.x + 1 && f.y >= rest.y - 1 && f.y <= from.y + 1, `frame ${i} lies between the opener and the dialog`).toBe(true)
+  }
+  clean('growth')
+})
