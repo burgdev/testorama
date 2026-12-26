@@ -3118,8 +3118,8 @@ const resultLinks = computed(() => (report.value?.links ?? []).slice(0, 8))
 // add-pin-to-cli-and-ui, rulings 3.3/3.5: the pin flow is the hide
 // flow's own sequence (post → toast → refetch); the reason names the
 // surface; an error renders through the house error path. The unpin
-// alone carries a confirmation (the dialog's copy names the next
-// cleanup's deletion and the way back).
+// alone carries a confirmation (the dialog's copy names what cleanup
+// can delete and the way back).
 const pinConfirm = ref(false)
 const pinBusy = ref(false)
 
@@ -3309,7 +3309,7 @@ function onMenu(key: string | number) {
   else if (key === 'fullsize' && selected.value) openFullSize()
   else if (key === 'external' && selected.value) void router.push({ path: externalHref.value })
   // pin is ONE click (granting the sweep's protection is safe and
-  // reversible); the unpin opens its confirmation — the next cleanup's
+  // reversible); the unpin opens its confirmation — a cleanup's
   // deletion is an off-screen, terminal-once-run consequence
   else if (key === 'pin') {
     if (run.value?.pinned) pinConfirm.value = true
@@ -5894,7 +5894,7 @@ const durationText = computed(() => {
     </TorDialog>
 
     <!-- the unpin confirmation (add-pin-to-cli-and-ui, ruling 3.3): the
-         next cleanup's deletion is an off-screen consequence (a
+         cleanup's deletion is an off-screen consequence (a
          server-side job) and terminal once run — the hide family's
          always-confirm grammar; the pin direction opens NO dialog -->
     <!-- eslint-disable-next-line vue/max-attributes-per-line, vue/first-attribute-linebreak --> <!-- L19: the marker rides the tag line -->
@@ -5902,8 +5902,8 @@ const durationText = computed(() => {
                data-testid="pin-confirm-dialog"
     >
       <p class="rp-confirm-copy">
-        The next cleanup deletes whatever in this run is past its keep time.
-        Choose Keep forever again before then to protect it.
+        Cleanup can delete this run's data once it is past its keep time, or sooner
+        if storage is over quota. Choose Keep forever again to protect it.
       </p>
       <template #footer>
         <button

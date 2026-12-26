@@ -267,7 +267,7 @@ describe('the report\'s Keep-forever control', () => {
     expect(pinPosts).toHaveLength(0) // nothing posted while the dialog is up
     expect(dialog!.textContent).toContain('Stop keeping this test run?')
     const copy = dialog!.querySelector('.rp-confirm-copy')!.textContent!.replace(/\s+/g, ' ').trim()
-    expect(copy).toBe('The next cleanup deletes whatever in this run is past its keep time. Choose Keep forever again before then to protect it.')
+    expect(copy).toBe("Cleanup can delete this run's data once it is past its keep time, or sooner if storage is over quota. Choose Keep forever again to protect it.")
     expect(dialog!.textContent).not.toMatch(/ladder|sweep|TTL/)
 
     // Cancel: the dialog closes, the run stays pinned, nothing posted

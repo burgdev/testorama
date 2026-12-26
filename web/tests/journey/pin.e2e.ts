@@ -139,7 +139,7 @@ for (const c of CELLS) {
       await expect(dialog).toBeVisible()
       await expect(dialog).toContainText('Stop keeping this test run?')
       await expect(dialog).toContainText(
-        'The next cleanup deletes whatever in this run is past its keep time. Choose Keep forever again before then to protect it.',
+        "Cleanup can delete this run's data once it is past its keep time, or sooner if storage is over quota. Choose Keep forever again to protect it.",
       )
 
       // Cancel leaves the run pinned

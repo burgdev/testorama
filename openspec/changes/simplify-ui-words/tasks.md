@@ -90,4 +90,6 @@ once per lot, at its end. Never commit. Test mechanics are the implementer's.
 - [x] 4.2 Read `web/tests/journey/` for the lot's old words; none is left.
       Evidence: lots 1 and 2: one journey leaned on the old description, `popover-engine.e2e.ts`: `journey-tip.log`, `journey-popover-tip.log`, `journey-touched.log`.
       Lot 3: `pin.e2e.ts` re-pinned, the message in `mobileDefectsComments.e2e.ts`: `lot3/journey-tip.log`.
-- [ ] 4.3 At the last landing: the docs' `settings-general` picture retaken.
+- [x] 4.3 At the last landing: the docs' `settings-general` picture retaken.
+      Retaken by the `docs-screenshots` workflow on `main` at this push (no lane builds the docs: the owner's word of Dec 25).
+      Evidence: the workflow's run on the landing commit.
