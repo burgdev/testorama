@@ -357,7 +357,7 @@ func TestEveryWebBuildAndCheckGoesThroughTheGate(t *testing.T) {
 		"scripts/projects-repo-key-pair.sh",
 	}
 	var sites []string
-	stepsCalls := 0
+	stepsCalls, bundleStepsCalls := 0, 0
 	for _, file := range files {
 		if file == "scripts/compile-slot.sh" {
 			continue // the gate itself
@@ -387,6 +387,12 @@ func TestEveryWebBuildAndCheckGoesThroughTheGate(t *testing.T) {
 					t.Errorf("%s:%d reaches _web-build-steps past the web gate: %q", file, i+1, trimmed)
 				}
 			}
+			if strings.HasSuffix(trimmed, `just _web-bundle-steps`) {
+				bundleStepsCalls++
+				if !strings.HasSuffix(trimmed, `scripts/compile-slot.sh --web just _web-bundle-steps`) {
+					t.Errorf("%s:%d reaches _web-bundle-steps past the web gate: %q", file, i+1, trimmed)
+				}
+			}
 			if inGatedBlock && strings.HasPrefix(trimmed, `"`) {
 				inGatedBlock = false
 			}
@@ -412,7 +418,9 @@ func TestEveryWebBuildAndCheckGoesThroughTheGate(t *testing.T) {
 				where += " " + recipe
 			}
 			sites = append(sites, where)
-			if webGated.MatchString(line) || inGatedBlock || (file == "justfile" && recipe == "_web-build-steps") {
+			// The two steps recipes are unslotted: their callers take the
+			// gate (the counts below).
+			if webGated.MatchString(line) || inGatedBlock || (file == "justfile" && (recipe == "_web-build-steps" || recipe == "_web-bundle-steps")) {
 				continue
 			}
 			t.Errorf("%s:%d builds or checks the web app outside the web gate (scripts/compile-slot.sh --web): %q", file, i+1, trimmed)
@@ -420,6 +428,7 @@ func TestEveryWebBuildAndCheckGoesThroughTheGate(t *testing.T) {
 	}
 	want := []string{
 		"justfile _web-build-steps",
+		"justfile _web-bundle-steps",
 		"justfile _web-test",
 		"justfile _check-committed-full",
 		"justfile _web-types",
@@ -439,5 +448,8 @@ func TestEveryWebBuildAndCheckGoesThroughTheGate(t *testing.T) {
 	}
 	if stepsCalls != 1 {
 		t.Errorf("_web-build-steps is run from %d places, want 1 (_web-build)", stepsCalls)
+	}
+	if bundleStepsCalls != 1 {
+		t.Errorf("_web-bundle-steps is run from %d places, want 1 (_web-bundle)", bundleStepsCalls)
 	}
 }

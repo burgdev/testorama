@@ -206,6 +206,7 @@ func TestParseCommonFlags(t *testing.T) {
 func TestWebGates(t *testing.T) {
 	for gate, want := range map[string][]string{
 		"build":   {"web", "build"},
+		"bundle":  {"_web-bundle"},
 		"test":    {"web", "test"},
 		"vitest":  {"_web-vitest"},
 		"types":   {"_web-types"},

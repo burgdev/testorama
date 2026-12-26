@@ -56,6 +56,11 @@ would a dev mistake this surface for its reference oracle?
   heals) while the settled screen is unchanged, its cell asserting
   the transient gone; replacing a wrong SETTLED screen is not that
   exemption.
+- YOUR BUILDS BUNDLE ONLY (the owner's ruling of 2026-12-26): the
+  commit you review is already checked, by its implementer's logged
+  type check. Build with `dev web bundle`; a clone that predates the
+  recipe (a before may) runs `pnpm exec vite build` under the web gate,
+  never `pnpm run build`.
 - THE BEFORE IS READ FROM THE PARENT OPERATOR: a brief names no
   before by hash; read `<landing>^` from git yourself and build the
   before there. Evidence: 2026-12-10, two briefs named a before from

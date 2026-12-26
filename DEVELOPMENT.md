@@ -142,9 +142,10 @@ finds the repository from its working directory and never through
 flag).
 
 **One web type check or bundle at a time.** They go through
-`scripts/compile-slot.sh --web`, which `just web build`, the type-check
-steps of the web gates, `dev web types`, `just --justfile web/justfile
-build|check`, the evidence-pair scripts and the seed's `make` all use.
+`scripts/compile-slot.sh --web`, which `just web build`, `dev web
+bundle`, the type-check steps of the web gates, `dev web types`, `just
+--justfile web/justfile build|check`, the evidence-pair scripts and the
+seed's `make` all use.
 Such a run waits for three things at once: the one web slot, the
 memory, and one of the two compile slots, and holds none of them while
 it waits; its one line says what is missing.
@@ -178,6 +179,24 @@ hand: a direct run skips the guard. A lane's script needs neither
 holds no cache of ours and reaches into every clone's install through the
 link. `--force` belongs to the landing's committed-tree check and to the
 seed.
+
+**Types are checked once per lane.** A commit that is checked is not
+checked again by everyone who builds it:
+
+| Who | What runs |
+| --- | --- |
+| the implementer, once before the handoff and after each fix round | `dev web types`, its log named in the handoff; a handoff without it is returned |
+| a reviewer, an evidence pair, a journey rebuild of that commit | the bundle alone: `dev web bundle` |
+| the lander, in the landing train | the full check with `--force` |
+| CI's web job | its check |
+
+`dev web bundle` (`just web bundle`) writes the build stamp, runs `pnpm
+run build:bundle` (`vite build` and nothing else), embeds the app and
+builds `bin/testorama`, through the web gate and with no install.
+`dev web build` still installs and checks. The four evidence-pair scripts
+call `pnpm exec vite build` themselves, because the before clone they
+build may predate the `build:bundle` script; in such a clone, do the same
+by hand, under the web gate. A green bundle says nothing about types.
 
 **One clone layout.** A lane's clone is `$TMPDIR/<name>` itself, its
 `web/node_modules` a link to the worktree's. A cache is only good for one

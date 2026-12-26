@@ -36,6 +36,12 @@ testorama-design.
    its `web/node_modules` linked to the worktree's, and at its creation,
    once the link is there, `bash scripts/web-types-seed.sh apply
    $TMPDIR/<name>` (its type check starts from the last landing's).
+   THE TYPE CHECK ONCE PER LANE (the owner's ruling of 2026-12-26): the
+   implementer checks before the handoff and after each fix round, its
+   log named in the handoff; a handoff without it is returned.
+   Reviewers, evidence pairs and journey rebuilds bundle only (`dev web
+   bundle`). The lander's forced check stays in the landing train (step
+   5), and CI's web job keeps its check.
 4. **Code review** (lane-code-reviewer) + the **UI review**
    (lane-ui-reviewer) for UX surfaces DISPATCHED TOGETHER on the same
    commit (A10); one zai fix round answers both; re-shoots honored;

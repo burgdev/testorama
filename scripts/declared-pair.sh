@@ -24,9 +24,13 @@
 # Per side, in order:
 #   1. the side's log opens with its commit (`git rev-parse HEAD`);
 #   2. the web build without the install (scripts/gen-web-buildinfo.sh,
-#      `pnpm run build`, web/scripts/gen-embed.sh) and the binary
+#      `pnpm exec vite build`, web/scripts/gen-embed.sh) and the binary
 #      (./cmd/testorama), one take under the web gate (the slot script of
-#      the tree this recipe runs from, --web);
+#      the tree this recipe runs from, --web).
+#      The bundle alone, NO type check: the commit is already checked
+#      (openspec fix-micro-2026-12-26-type-check-once). `vite build` by
+#      its own name, not the `build:bundle` script: a before clone may
+#      predate the script;
 #   3. THE BASELINE (both sides alike, NO projects.yaml — the file is the
 #      only difference): a scratch server serves on the port (sqlite and
 #      fs under the side's logs dir, TESTORAMA_CONFIG_DIR a scratch
@@ -173,7 +177,7 @@ step "build: web without the install + binary, under the web gate"
 TMPDIR="${TMPDIR:-$HOME/.tmp-ci}" GOFLAGS="${GOFLAGS:--p=4}" GOMAXPROCS="${GOMAXPROCS:-4}" bash "$RECIPE_ROOT/scripts/compile-slot.sh" --web bash -c "
   set -e
   bash scripts/gen-web-buildinfo.sh
-  cd web && pnpm run build && bash scripts/gen-embed.sh
+  cd web && pnpm exec vite build && bash scripts/gen-embed.sh
   cd ..
   go build -trimpath -ldflags='-s -w' -o '$BIN' ./cmd/testorama
 " 2>&1 | tee -a "$LOG"

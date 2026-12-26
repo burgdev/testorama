@@ -41,7 +41,11 @@ Never edit app code.
 Read the lane's logged gates; run focused tests and the mutants of the
 items you judge risky, on the shared build and lint caches; whole
 suites and the cold-cache lint run once, at the master's quiet-window
-committed-tree check (A9). THE REVIEWER's CASE RUNS THE TREE's BODY,
+committed-tree check (A9). THE TYPE CHECK IS THE LANE's (the owner's
+ruling of 2026-12-26): its log is one of the gates read, and a handoff
+without it is returned. Your web build of that commit bundles only
+(`dev web bundle`; a clone that predates the recipe runs `pnpm exec
+vite build` under the web gate). THE REVIEWER's CASE RUNS THE TREE's BODY,
 never the author's probe (a probe may carry the cure the tree lacks).
 THE TRAIN CHECK (A17): the full
 committed-tree check is the train's, once, on its final commit; a

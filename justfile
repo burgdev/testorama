@@ -88,18 +88,19 @@ _build-dev:
     @mkdir -p "$TMPDIR"
     go build -o bin/testorama ./cmd/testorama
 
-# Web workspace: just web [install|build|test|types|dev|seed] (default build)
+# Web workspace: just web [install|build|bundle|test|types|dev|seed] (default build)
 [group('web')]
 web what="" *rest:
     #!/usr/bin/env bash
     case "{{ what }}" in
         ""|build)  exec just _web-build ;;
+        bundle)    exec just _web-bundle ;;
         install)   exec just _web-install ;;
         test)      exec just _web-test ;;
         types)     exec just _web-types ;;
         dev)       exec just _web-dev ;;
         seed)      exec just _web-demo-seed ;;
-        *) echo "usage: just web [install|build|test|types|dev|seed]" >&2; exit 2 ;;
+        *) echo "usage: just web [install|build|bundle|test|types|dev|seed]" >&2; exit 2 ;;
     esac
 
 # Docs site: just docs [serve [port]|build|mobile-check|hit-check|screenshots|changelogs|schemas|api|cli] (default serve)
@@ -2172,6 +2173,25 @@ _web-build-steps: _web-guard-modules
     cd web && pnpm install --frozen-lockfile && pnpm run build && bash scripts/gen-embed.sh
     go build -trimpath -ldflags="-s -w" -o bin/testorama ./cmd/testorama
     @echo "web-build: UI embedded — serve it: ./bin/testorama serve (dashboard at /)"
+
+# The app WITHOUT the type check and WITHOUT an install (openspec
+# fix-micro-2026-12-26-type-check-once): the build of a commit that is
+# already checked (a reviewer's, an evidence pair's, a journey
+# rebuild's). _web-build's steps with those two left out, through the
+# web gate, so a clone whose node_modules is a link can run it. The
+# implementer's check is `just web types`.
+[group('web')]
+_web-bundle: _web-check-linked-modules
+    bash scripts/compile-slot.sh --web just _web-bundle-steps
+
+# (internal) _web-bundle's steps; take them through _web-bundle (the
+# compile slot), never directly.
+[group('web')]
+_web-bundle-steps: _web-check-linked-modules
+    bash scripts/gen-web-buildinfo.sh
+    cd web && pnpm run build:bundle && bash scripts/gen-embed.sh
+    go build -trimpath -ldflags="-s -w" -o bin/testorama ./cmd/testorama
+    @echo "web-bundle: UI embedded, no type check — serve it: ./bin/testorama serve (dashboard at /)"
 
 # The type check alone, incremental and through the web gate, with NO
 # install (openspec improve-build-time, R3): a clone whose node_modules

@@ -69,15 +69,14 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   rebuild, the full check, the release battery), and an install
   through the symlink rewrites the shared `.modules.yaml` (the
   worktree's own install then wants to purge every running lane's
-  modules). Build the web by the recipe's own steps by hand with the
-  install left out (`scripts/gen-web-buildinfo.sh`; in `web/`, `pnpm run
-  build` and `scripts/gen-embed.sh`; the go build; each under the compile
-  slot). The `pnpm run build`, like any type check or bundle run by hand,
-  goes under the web gate, one at a time on the machine: `cd web &&
+  modules). Build with `dev web bundle` (`just web bundle`: the build
+  stamp, the bundle, the embed and the binary under the web gate, with
+  no install and no type check). A type check or bundle run by hand goes
+  under that gate too, one at a time on the machine: `cd web &&
   TMPDIR="$HOME/.tmp-ci" bash ../scripts/compile-slot.sh --web pnpm run
-  build` (without that `TMPDIR` the slot files land in another directory
-  and the gate shares nothing with the recipes'); the master's repair is the one
-  line of `.modules.yaml`. Evidence: 2026-12-08, the shared
+  build:bundle` (without that `TMPDIR` the slot files land in another
+  directory and the gate shares nothing with the recipes'); the master's
+  repair is the one line of `.modules.yaml`. Evidence: 2026-12-08, the shared
   node_modules incident at fix-label-leaf-hash-by-runs' landing.
 - **THE TYPE CHECK IS `dev web types`** (incremental, under the web
   gate, no install): never `vue-tsc` by hand (it trusts file times and
@@ -116,9 +115,13 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   back the refreshed stat cache, and while it is held the master's
   commit is refused (the lock gone when read). Evidence: 2026-12-09,
   the micro spec's own commit refused twelve times across two tries.
-- **FAST checks during work** (the owner's ruling): build/vue-tsc,
-  focused tests, zone lint. Full suites run ONCE, post-final-review,
-  on the committed tree (the master's catchup) — never mid-work.
+- **FAST checks during work** (the owner's ruling): the bundle,
+  focused tests, zone lint. THE TYPE CHECK runs once before the
+  handoff and once after each fix round, its log named in the handoff;
+  a reviewer, an evidence pair or a journey rebuild of that commit
+  bundles only (`dev web bundle`). Full suites run ONCE,
+  post-final-review, on the committed tree (the master's catchup) —
+  never mid-work.
 - **THE WEB GATES AT EVERY LANDING**: a landing that touches `web/`
   runs `bash scripts/token-lint.sh` and the LAW specs by file
   (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
