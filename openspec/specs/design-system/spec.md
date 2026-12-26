@@ -56,10 +56,9 @@ archetype, the primitives named in their order, the member table).
 A Workspace's page h1 SHALL be a `TorPaneHeader` level 1 (the left
 pane's title in the report, Cases and Defects; the header leading the
 split in the compare modes). In the list-selection Workspaces (Cases,
-Defects) the right pane's title SHALL be a `TorPaneHeader` level 2
+Defects) and in the report's overview the right pane's title SHALL be a `TorPaneHeader` level 2
 that is never larger than the h1 and never repeats the h1's title or
-count. The kept parity sites are named and SHALL NOT be swapped: the
-report's overview title (`RunOverviewView.vue`'s `.ov-title`) and the
+count. One kept parity site is named and SHALL NOT be swapped: the
 compare modes' pair header (`report/compare/PairHeader.vue`, the pair's
 own anatomy).
 
@@ -82,9 +81,8 @@ own anatomy).
 
 - **WHEN** the report renders (bare or under the shell)
 - **THEN** the left pane's run title is the page h1, and the overview's
-  own title is a kept parity site: not swapped by lane E and never a
-  law finding; its parity is lane E's to check against the awesome
-  pair and to write up (design 9's ruling, task 4.E)
+  own title is a level-2 header reading "Overview": neither the run's
+  title nor its verdict renders a second time in the right pane
 
 ### Requirement: The Workspace right pane is a sheet below 1024, never a stack
 
@@ -1127,13 +1125,10 @@ the measured source of the id's room (52 px freed at every width
 against the 30 px missing at 1440 and the 6 at 390); the type size and
 the id's form SHALL NOT be the source.
 
-The head's height SHALL equal its height before this change on every
-gate cell of the report (the parity run `ci-nightly#1`: 145 px at 1440,
-125 at 820, 140 at 390), and the page below the head SHALL not move:
-outside the masked regions (the pane head, the filter bar, the id's
-box, the pill's word) the before and after are pixel-equal at the
-visual suite's threshold. A run whose sub row is on one line before
-this change SHALL be on one line after: the milestone control's name in
+The id SHALL add no height: the head of the parity run `ci-nightly#1`
+SHALL be no taller than 125 px at 1440 and 1024, 110 at 820 and 132 at
+390 (openspec improve-run-view: the fact line on one line). The id SHALL
+NOT push the sub row onto a second line: the milestone control's name in
 its compact form SHALL yield width, ellipsized, its full name in the
 control's title, before the row wraps. Only a row whose name cannot
 yield enough (a non-explicit finish reason or the hidden tag beside a
@@ -1146,13 +1141,13 @@ short name) MAY carry the id, whole, on the row's second line.
 - **THEN** the sub row reads the "failed" chip, the milestone control
   and `RUN-` plus the last seven characters of the run id on one line,
   with no "finished" word; the id's `title` is the full run id; and
-  the head is 145 px tall
+  the head is at most 125 px tall
 
 #### Scenario: The parity run's sub row at 390
 
 - **WHEN** the same report renders at 390
 - **THEN** the sub row holds the same three items on one line and the
-  head is 140 px tall
+  head is at most 132 px tall
 
 #### Scenario: The id never breaks
 
@@ -1170,18 +1165,14 @@ short name) MAY carry the id, whole, on the row's second line.
 
 #### Scenario: The head does not grow
 
-- **WHEN** the gate's report cells (the sweep's 36 and the parity
-  run's) are shot before and after this change, both themes, at 1440,
+- **WHEN** the parity run's report renders in both themes at 1440, 1024,
   820 and 390
-- **THEN** the head's height is equal on every cell and, outside the
-  four masked regions, the cells are pixel-equal at
-  `maxDiffPixelRatio` 0.001
+- **THEN** the head is no taller than 125, 125, 110 and 132 px
 
 #### Scenario: A medium milestone name does not cost a line
 
 - **WHEN** a finished run with a manual milestone whose name renders
-  about 100 px at 1440 (about 130 px at 390), one line before this
-  change, renders its report
+  about 100 px at 1440 (about 130 px at 390) renders its report
 - **THEN** the sub row holds the chip, the control with its name
   ellipsized and its full name in the title, and the id on one line,
   and the head's height equals its height before this change
@@ -1198,8 +1189,8 @@ short name) MAY carry the id, whole, on the row's second line.
 `TestRunReportView.vue` SHALL leave `ANATOMY_EXEMPT` and be listed in
 `MIGRATED_VIEWS` (with no row files) in the same commit that puts it
 on the anatomy: its pane head on `TorPaneHeader` level 1 in two rows
-(the top row: the crumb row and the Overview verb in `nav`; the live
-dot, the fullscreen control and the more menu in `actions`; the title
+(the top row: the back verb and, where it renders, the Overview verb in
+`nav`; the live dot where it renders, the fullscreen control and the more menu in `actions`; the title
 row: the run's h1, followed by the sub row and the fact line as the
 one block the scroll fold returns), its filter bar on `TorFilterBar`,
 and the verdict pill and the defect chips reading their status word
@@ -1219,12 +1210,12 @@ primitives lack SHALL each name zone P as their removal owner.
 - **WHEN** the report is moved back into `ANATOMY_EXEMPT`
 - **THEN** the gate fails: `MIGRATED_VIEWS` shrank against its base
 
-#### Scenario: The overview title is kept
+#### Scenario: The overview carries no second title
 
-- **WHEN** the report's overview pane renders the run's name as its
-  title beside the verdict pill
-- **THEN** it renders as before this change (OUR addition, recorded
-  as a ruling: the vendored report carries one title)
+- **WHEN** the report's overview pane renders
+- **THEN** it holds neither the run's name nor a verdict pill (openspec
+  improve-run-view: the vendored report carries one title, and so does
+  ours)
 
 ### Requirement: A filled primary button never wears the inset ring
 
@@ -4465,4 +4456,18 @@ site.
 - **THEN** the field's border reads the focus ring colour and the input's
   outline style reads none; under forced colours the input shows a system
   outline; with the class dropped from the input two rings paint
+
+### Requirement: A pane head's actions are never the part that is cut
+
+From 1024 up, a level-1 `TorPaneHeader`'s `actions` cluster SHALL keep its
+full width and SHALL end inside the header's own box, whatever `nav`
+holds. When the top row has too little room, the `nav` side SHALL be the
+one that gives way. Below 1024 the wrapping row is unchanged.
+
+#### Scenario: A nav too long for the row
+
+- **WHEN** a level-1 header in a 340 px pane holds a `nav` wider than the
+  room its actions leave
+- **THEN** the last control in `actions` ends inside the header's box and
+  takes a click at its centre
 

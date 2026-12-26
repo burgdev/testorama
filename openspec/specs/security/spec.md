@@ -141,7 +141,8 @@ CSP is byte-equal to the shipped go and nginx policies (both carrying
 `script-src 'self'`, with inline execution actually blocked).
 
 The href-sink regression SHALL mount BOTH report href-sink surfaces —
-the header external-report control (`report.url`) AND the lazily-mounted
+the report menu's External report entry (`report.url`, read with the
+menu open) AND the lazily-mounted
 Meta tab links section (`report.links`) — asserting that hostile schemes
 render as inert non-anchor elements while a legitimate `https:` control
 link renders as a visible anchor, so neither an unvisited tab nor an
@@ -172,7 +173,7 @@ refusing any traversal outside `web/node_modules` with `403`.
 
 #### Scenario: Report href-sink surfaces are both mounted and non-vacuous
 - **WHEN** the href-sink regression opens the seeded testrun report under `CSP=go`, `CSP=nginx` and `CSP=none` with its Meta tab active
-- **THEN** `report.url` (`javascript:`) renders as a visible non-anchor inert chip, `report.links` renders `payload-link` (`javascript:`) and `data-link` (`data:`) as inert text and `ok-link` (`https://example.test/report`) as a visible anchor, zero anchors anywhere carry `javascript:`, `data:` or `vbscript:` hrefs, and clicking any slipped payload anchor opens zero popups and fires zero beacons
+- **THEN** `report.url` (`javascript:`) renders in the open menu as a visible, disabled, non-anchor entry, `report.links` renders `payload-link` (`javascript:`) and `data-link` (`data:`) as inert text and `ok-link` (`https://example.test/report`) as a visible anchor, zero anchors anywhere carry `javascript:`, `data:` or `vbscript:` hrefs, and clicking any slipped payload anchor opens zero popups and fires zero beacons
 - **AND** bypassing `safeHref` reds the cell with hostile anchors bound and popups opened on click
 
 #### Scenario: Stored widget tooltip options prove both sanitizer legs on canvas richText
