@@ -685,8 +685,8 @@ pinned runs before scanning attachments.
 #### Scenario: The access grace renders as a rung
 - **WHEN** the usage view renders the retention ladder for any scope
 - **THEN** the access-grace rung serializes snake_case (access_grace_days) and renders
-  its day number ("14d access grace"; 0 renders as the off value), never an
-  empty-number rung
+  its day number ("14d after the last view"; 0 renders as the off value, "no extra
+  time after a view"), never an empty-number rung
 
 ### Requirement: Database pages return after retention purges
 The SQLite database SHALL run with auto_vacuum=INCREMENTAL (fresh databases from
