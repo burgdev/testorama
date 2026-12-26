@@ -5,7 +5,7 @@
  * flow (one click: the POST with the reason naming the surface, the
  * toast naming the exemption, the refetch, the sub-row tag, the label
  * flip), the unpin flow (the confirmation dialog whose copy names the
- * resumed ladder; Cancel leaves it pinned), the permission's two
+ * deletion and the way back; Cancel leaves it pinned), the permission's two
  * states (the item for a writer profile, absent for a viewer — hidden,
  * never disabled; the tag is data and shows for both), and the live
  * event refresh (testrun.pinned/unpinned refresh the open view).
@@ -13,6 +13,10 @@
  * Mutants this cell reds: M3 the label ignores the run's pinned; M4
  * the item renders ungated; M6 the unpin is one click with no dialog;
  * M8 the consumer ignores the events.
+ *
+ * The words (openspec simplify-ui-words, design 2.6) are pinned whole.
+ * Its mutants: the dialog without the deletion, and the quota half
+ * dropped from the tag's tooltip.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
@@ -56,6 +60,8 @@ const { useLiveStore } = await import('@/stores/live')
 const { useAuthStore } = await import('@/stores/auth')
 
 const TESTRUN = 'l1'
+/** the tag's tooltip: the same sentence the runs list's chip carries */
+const PIN_TITLE = 'Kept forever: cleanup skips this run. Its files still count toward the quota.'
 const PROJECT = 'demo'
 
 /** mutable: the server's own state — the pin POST flips it, the refetch
@@ -219,7 +225,7 @@ describe('the report\'s Keep-forever control', () => {
     expect(menuItem('pin')!.textContent).toContain('Stop keeping forever')
     expect(pinTag()).not.toBeNull() // M5's report-side: the sub-row tag
     expect(pinTag()!.textContent).toContain('pinned')
-    expect(pinTag()!.getAttribute('title')).toContain('exempt from the retention sweep')
+    expect(pinTag()!.getAttribute('title')).toBe(PIN_TITLE)
     wp.unmount()
   })
 
@@ -233,8 +239,9 @@ describe('the report\'s Keep-forever control', () => {
       expect(pinPosts[0]!.body.reason).toBe('pinned from the report')
     })
     await waitForFact('the toast names the exemption', () => {
-      expect(toastsOf(w).map((t) => t.text)).toContain('Run pinned: exempt from the retention sweep')
+      expect(toastsOf(w).map((t) => t.text)).toContain('Kept forever: cleanup will skip this run')
     })
+    expect(toastsOf(w).map((t) => t.text)).not.toContain('Run pinned: exempt from the retention sweep')
     // the refetch re-read the run: the tag shows, the label flipped
     await waitForFact('the refetch landed the tag on the sub row', () => {
       expect(pinTag()).not.toBeNull()
@@ -247,7 +254,7 @@ describe('the report\'s Keep-forever control', () => {
     w.unmount()
   })
 
-  it('unpin confirms: the dialog names the resumed ladder, Cancel leaves it pinned, the confirm posts and clears the tag', async () => {
+  it('unpin confirms: the dialog names the deletion and the way back, Cancel leaves it pinned, the confirm posts and clears the tag', async () => {
     runState = { ...runState, pinned: true }
     const { w } = await mountReport(writerProfile)
     await openMenu(w)
@@ -259,7 +266,9 @@ describe('the report\'s Keep-forever control', () => {
     expect(dialog).not.toBeNull()
     expect(pinPosts).toHaveLength(0) // nothing posted while the dialog is up
     expect(dialog!.textContent).toContain('Stop keeping this test run?')
-    expect(dialog!.textContent).toContain('retention ladder resumes')
+    const copy = dialog!.querySelector('.rp-confirm-copy')!.textContent!.replace(/\s+/g, ' ').trim()
+    expect(copy).toBe('The next cleanup deletes whatever in this run is past its keep time. Choose Keep forever again before then to protect it.')
+    expect(dialog!.textContent).not.toMatch(/ladder|sweep|TTL/)
 
     // Cancel: the dialog closes, the run stays pinned, nothing posted
     ;(document.querySelector('[data-testid="pin-cancel"]') as HTMLElement).click()
@@ -285,9 +294,10 @@ describe('the report\'s Keep-forever control', () => {
       expect(pinPosts[0]!.url).toContain(`/testruns/${TESTRUN}/unpin`)
       expect(pinPosts[0]!.body.reason).toBe('unpinned from the report')
     })
-    await waitForFact('the toast names the resumed ladder', () => {
-      expect(toastsOf(w).map((t) => t.text)).toContain('Run unpinned: the retention ladder resumes at the next sweep')
+    await waitForFact('the toast names the next cleanup', () => {
+      expect(toastsOf(w).map((t) => t.text)).toContain('No longer kept forever: the next cleanup includes this run')
     })
+    expect(toastsOf(w).map((t) => t.text)).not.toContain('Run unpinned: the retention ladder resumes at the next sweep')
     await waitForFact('the tag left the sub row', () => {
       expect(pinTag()).toBeNull()
     })

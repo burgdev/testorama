@@ -218,6 +218,21 @@ describe('CaseMembersPanel', () => {
     expect(w.find('[data-testid="assign-me"]').exists()).toBe(false)
   })
 
+  it('names the add-member field User id, and asks for one in the same words', async () => {
+    armLive()
+    routeApi(/\/testcases\/c1\/members$/, envelope([]))
+    const w = mount(CaseMembersPanel, {
+      props: { project: 'p1', caseId: 'c1', canWrite: true, myUserId: 'u-2' },
+    })
+    await flushPromises()
+    const field = w.find('[data-testid="member-add-form"] input[type="text"]')
+    expect(field.attributes('placeholder')).toBe('User id')
+    expect(field.attributes('aria-label')).toBe('User id')
+    await w.find('[data-testid="member-add-form"]').trigger('submit')
+    await flushPromises()
+    expect(toastsOf(w).map((t) => t.text)).toEqual(['Enter a user id'])
+  })
+
   it('surfaces the 409 guidance verbatim on an owner race', async () => {
     armLive()
     routeApi(/\/testcases\/c1\/members$/, envelope([]))
@@ -313,6 +328,31 @@ describe('CaseCommentsPanel', () => {
     )
     expect(w.find('[data-comment="k9"]').exists()).toBe(true)
     expect(w.find('[data-comment="k9"] [data-testid="tor-markdown"]').exists()).toBe(true)
+  })
+
+  it('names the composer\'s controls in sentence case: Comment, Posting… while the post is out, Attach (0/5)', async () => {
+    armLive()
+    routeApi(/\/comments/, envelope([]))
+    const w = mount(CaseCommentsPanel, {
+      props: { project: 'p1', caseId: 'c1', canWrite: true, canModerate: false, myActor: 'user:u-1' },
+    })
+    await flushPromises()
+    const post = w.find('[data-testid="comment-post"]')
+    expect(post.text()).toBe('Comment')
+    const attach = w.find('[data-testid="comment-composer-attach"]')
+    expect(attach.text()).toBe('Attach (0/5)')
+    expect(attach.attributes('title')).toBe('Attach up to 5 files, 4 MiB each')
+
+    // hold the POST open: the busy word is read while the request is out
+    let land!: (v: unknown) => void
+    routeApi(/\/comments$/, new Promise((resolve) => (land = resolve)), 201, 'POST')
+    await w.find('[data-testid="comment-composer-input"]').setValue('see this')
+    await post.trigger('click')
+    await flushPromises()
+    expect(post.text()).toBe('Posting…')
+    land({ data: comment('k9', 'see this') })
+    await flushPromises()
+    expect(post.text()).toBe('Comment')
   })
 
   it('marks attachments missing honestly (never fabricated bytes)', async () => {

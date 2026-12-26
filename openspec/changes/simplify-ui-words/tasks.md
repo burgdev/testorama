@@ -63,17 +63,22 @@ once per lot, at its end. Never commit. Test mechanics are the implementer's.
 
 ## 3. Lot 3: Keep forever and the test case (after improve-run-view)
 
-- [ ] 3.1 `testRunReportPin.spec.ts`, `runsPinnedBadge.spec.ts`, `pin.e2e.ts`: the
+- [x] 3.1 `testRunReportPin.spec.ts`, `runsPinnedBadge.spec.ts`, `pin.e2e.ts`: the
       two toasts, the dialog, the tooltip in both places, one text. Mutants: the
       dialog without the deletion; the quota half dropped from the tooltip.
-- [ ] 3.2 `TestRunReportView.vue`, `RunTriage.vue`.
-- [ ] 3.3 `caseCollab.spec.ts`: "User id" as placeholder and name, the toast,
+      Evidence: red `lot3/unit-red-at-base.log`, `lot3/journey-red-at-base.log`; green `lot3/unit-green.log`, `lot3/journey-tip.log`; mutants `lot3/mutants/m1-*.log`, `m2a-*.log`, `m2b-*.log`.
+- [x] 3.2 `TestRunReportView.vue`, `RunTriage.vue`.
+      Evidence: `lot3/unit-green.log`, `lot3/journey-tip.log`.
+- [x] 3.3 `caseCollab.spec.ts`: "User id" as placeholder and name, the toast,
       "Comment", "Posting…", "Attach (0/5)"; the message in
       `mobileDefectsComments.e2e.ts` that quotes the old word.
-- [ ] 3.4 `CaseMembersPanel.vue`, `CaseCommentsPanel.vue`,
+      Evidence: red `lot3/unit-red-at-base.log`, green `lot3/unit-green.log`, `lot3/journey-tip.log`.
+- [x] 3.4 `CaseMembersPanel.vue`, `CaseCommentsPanel.vue`,
       `TorMarkdownEditor.vue`.
-- [ ] 3.5 The evidence: all cheap, the toast and the dialog shot inside their
+      Evidence: `lot3/unit-green.log`, `lot3/journey-near.log`.
+- [x] 3.5 The evidence: all cheap, the toast and the dialog shot inside their
       moment.
+      Evidence: `_work/shots/simplify-ui-words/lot3/{before,after}.json` (recipe beside them; `lot3/capture-before.log`, `lot3/capture-after.log`).
 
 ## 4. Each lot's gates
 
@@ -81,6 +86,8 @@ once per lot, at its end. Never commit. Test mechanics are the implementer's.
       `designSystemLaw`, `reportTypeFloor`), `scripts/check-vocabulary.sh`,
       typecheck, `dev lint` once.
       Evidence: lots 1 and 2: `token-lint.log`, `focused-specs2.log`, `vocabulary.log`, `typecheck2.log`, `dev-lint.log`, `land-check.log`.
+      Lot 3: `lot3/token-lint.log`, `lot3/specs-and-laws.log`, `lot3/vocabulary.log`, `lot3/typecheck.log`, `lot3/dev-lint.log`.
 - [x] 4.2 Read `web/tests/journey/` for the lot's old words; none is left.
       Evidence: lots 1 and 2: one journey leaned on the old description, `popover-engine.e2e.ts`: `journey-tip.log`, `journey-popover-tip.log`, `journey-touched.log`.
+      Lot 3: `pin.e2e.ts` re-pinned, the message in `mobileDefectsComments.e2e.ts`: `lot3/journey-tip.log`.
 - [ ] 4.3 At the last landing: the docs' `settings-general` picture retaken.

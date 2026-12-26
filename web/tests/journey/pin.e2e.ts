@@ -5,8 +5,8 @@
  * run's own page (the ⋮ menu, beside the Hide item — the pin's sibling),
  * the pin direction is one click (safe and reversible — granting the
  * sweep's protection needs no confirmation), and the unpin direction
- * ALWAYS confirms (the resumed ladder is an off-screen consequence —
- * the hide family's grammar). The state shows twice: the report's
+ * ALWAYS confirms (the next cleanup's deletion is an off-screen
+ * consequence — the hide family's grammar). The state shows twice: the report's
  * sub-row tag and the runs list's pinned chip (the triage exceptions
  * family); both are data, ungated.
  *
@@ -25,6 +25,8 @@
 import { test, expect, appReady } from './helpers'
 
 const TARGET_REF = 'journey-pin#1'
+/** the one tooltip of the report's tag and the list's chip */
+const PIN_TITLE = 'Kept forever: cleanup skips this run. Its files still count toward the quota.'
 
 /** setup/teardown (not journey): the gate must start and end from the
  *  same state every run — if a previously FAILED run left the target
@@ -106,13 +108,10 @@ for (const c of CELLS) {
       // sub row gains the tag
       await keep.click()
       await expect(page.getByTestId('pin-confirm-dialog')).toHaveCount(0)
-      const toast = page.getByTestId('toast').filter({ hasText: 'Run pinned: exempt from the retention sweep' })
+      const toast = page.getByTestId('toast').filter({ hasText: 'Kept forever: cleanup will skip this run' })
       await expect(toast).toBeVisible()
       await expect(page.getByTestId('rp-pinned-tag')).toBeVisible()
-      await expect(page.getByTestId('rp-pinned-tag')).toHaveAttribute(
-        'title',
-        'pinned: exempt from the retention sweep and quota tiers; pinned bytes still count toward quota',
-      )
+      await expect(page.getByTestId('rp-pinned-tag')).toHaveAttribute('title', PIN_TITLE)
       // SHOT BEFORE THE ASSERTION: the tagged report sub row
       await page.screenshot({ path: shot('tag'), fullPage: true })
       clean('run pinned from the report (one click, the toast, the tag)')
@@ -125,10 +124,7 @@ for (const c of CELLS) {
       await page.screenshot({ path: shot('badge'), fullPage: true })
       const badge = page.getByTestId(`run-pinned-${id}`)
       await expect(badge).toBeVisible()
-      await expect(badge).toHaveAttribute(
-        'title',
-        'pinned: exempt from the retention sweep and quota tiers; pinned bytes still count toward quota',
-      )
+      await expect(badge).toHaveAttribute('title', PIN_TITLE)
       clean('the runs list row carries the badge')
 
       // the report again: the label flipped with the state
@@ -136,14 +132,15 @@ for (const c of CELLS) {
       await expect(page.getByTestId('testrun-report')).toBeVisible()
       await expect(page.getByTestId('rp-pinned-tag')).toBeVisible()
 
-      // the unpin ALWAYS confirms: the dialog names the resumed ladder
+      // the unpin ALWAYS confirms: the dialog names the deletion
       await page.getByTestId('report-menu').click()
       await page.getByRole('menuitem', { name: 'Stop keeping forever' }).click()
       const dialog = page.getByTestId('pin-confirm-dialog')
       await expect(dialog).toBeVisible()
       await expect(dialog).toContainText('Stop keeping this test run?')
-      await expect(dialog).toContainText('retention ladder resumes at the next sweep')
-      await expect(dialog).toContainText('Pinning again before that sweep restores the protection')
+      await expect(dialog).toContainText(
+        'The next cleanup deletes whatever in this run is past its keep time. Choose Keep forever again before then to protect it.',
+      )
 
       // Cancel leaves the run pinned
       await page.getByTestId('pin-cancel').click()
@@ -151,12 +148,12 @@ for (const c of CELLS) {
       await expect(page.getByTestId('rp-pinned-tag')).toBeVisible()
       clean('the unpin dialog opened and Cancel left it pinned')
 
-      // confirm: the unpin posts, the toast names the ladder, the tag
-      // and the badge leave
+      // confirm: the unpin posts, the toast names the next cleanup, the
+      // tag and the badge leave
       await page.getByTestId('report-menu').click()
       await page.getByRole('menuitem', { name: 'Stop keeping forever' }).click()
       await page.getByTestId('pin-confirm').click()
-      await expect(page.getByTestId('toast').filter({ hasText: 'Run unpinned: the retention ladder resumes at the next sweep' })).toBeVisible()
+      await expect(page.getByTestId('toast').filter({ hasText: 'No longer kept forever: the next cleanup includes this run' })).toBeVisible()
       await expect(page.getByTestId('rp-pinned-tag')).toHaveCount(0)
       clean('run unpinned with confirmation')
 

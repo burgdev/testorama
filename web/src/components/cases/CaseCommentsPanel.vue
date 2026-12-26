@@ -348,7 +348,7 @@ onBeforeUnmount(() => {
           data-testid="comment-post"
           @click="postRoot"
         >
-          {{ posting ? 'posting…' : 'comment' }}
+          {{ posting ? 'Posting…' : 'Comment' }}
         </button>
       </template>
     </TorMarkdownEditor>

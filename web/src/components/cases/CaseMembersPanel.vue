@@ -127,7 +127,7 @@ const addRole = ref<CaseMemberRole>('reviewer')
 async function addMember() {
   const id = addId.value.trim()
   if (!id) {
-    toast.error('Enter a user id (the users settings page lists them)')
+    toast.error('Enter a user id')
     return
   }
   await putMember(id, addRole.value, `${id} is now ${roleLabel(addRole.value)}`)
@@ -276,8 +276,8 @@ onBeforeUnmount(() => {
         v-model="addId"
         type="text"
         class="minput tor-mono"
-        placeholder="user id"
-        aria-label="user id"
+        placeholder="User id"
+        aria-label="User id"
       >
       <NSelect
         class="mrole"

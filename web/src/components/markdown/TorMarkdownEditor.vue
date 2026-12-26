@@ -467,7 +467,7 @@ function onKeydown(e: KeyboardEvent) {
           class="tme-attach"
           type="button"
           :disabled="files.length >= MAX_FILES"
-          :title="`attach up to ${MAX_FILES} files, 4 MiB each`"
+          :title="`Attach up to ${MAX_FILES} files, 4 MiB each`"
           :data-testid="`${testid}-attach`"
           @click="fileInput?.click()"
         >
@@ -475,7 +475,7 @@ function onKeydown(e: KeyboardEvent) {
             name="image"
             :size="12"
           />
-          attach ({{ files.length }}/{{ MAX_FILES }})
+          Attach ({{ files.length }}/{{ MAX_FILES }})
         </button>
         <input
           ref="fileInput"
@@ -656,7 +656,7 @@ function onKeydown(e: KeyboardEvent) {
   color: var(--color-intent-danger-text);
 }
 /* the footer (§3): two clusters, labels nowrap — a cluster wraps WHOLE,
- * so "attach (0/5)" and the hint never break mid-label */
+ * so "Attach (0/5)" and the hint never break mid-label */
 .tme-row {
   display: flex;
   flex-wrap: wrap;

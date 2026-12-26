@@ -3118,8 +3118,8 @@ const resultLinks = computed(() => (report.value?.links ?? []).slice(0, 8))
 // add-pin-to-cli-and-ui, rulings 3.3/3.5: the pin flow is the hide
 // flow's own sequence (post → toast → refetch); the reason names the
 // surface; an error renders through the house error path. The unpin
-// alone carries a confirmation (the dialog's copy names the resumed
-// ladder and the re-pin escape).
+// alone carries a confirmation (the dialog's copy names the next
+// cleanup's deletion and the way back).
 const pinConfirm = ref(false)
 const pinBusy = ref(false)
 
@@ -3132,7 +3132,7 @@ async function doPin() {
       method: 'POST',
       body: { reason: 'pinned from the report' },
     })
-    toast.success('Run pinned: exempt from the retention sweep')
+    toast.success('Kept forever: cleanup will skip this run')
     await fetchRun(true)
   } catch (err) {
     toast.error((err as Error).message || 'the action failed')
@@ -3141,7 +3141,7 @@ async function doPin() {
   }
 }
 
-/** unpin: the dialog's confirm — the ladder resumes at the next sweep */
+/** unpin: the dialog's confirm — the next cleanup includes the run */
 async function confirmUnpin() {
   if (!run.value || pinBusy.value) return
   pinBusy.value = true
@@ -3151,7 +3151,7 @@ async function confirmUnpin() {
       body: { reason: 'unpinned from the report' },
     })
     pinConfirm.value = false
-    toast.success('Run unpinned: the retention ladder resumes at the next sweep')
+    toast.success('No longer kept forever: the next cleanup includes this run')
     await fetchRun(true)
   } catch (err) {
     toast.error((err as Error).message || 'the action failed')
@@ -3309,8 +3309,8 @@ function onMenu(key: string | number) {
   else if (key === 'fullsize' && selected.value) openFullSize()
   else if (key === 'external' && selected.value) void router.push({ path: externalHref.value })
   // pin is ONE click (granting the sweep's protection is safe and
-  // reversible); the unpin opens its confirmation — the resumed
-  // ladder is an off-screen, terminal-once-run consequence
+  // reversible); the unpin opens its confirmation — the next cleanup's
+  // deletion is an off-screen, terminal-once-run consequence
   else if (key === 'pin') {
     if (run.value?.pinned) pinConfirm.value = true
     else void doPin()
@@ -4147,7 +4147,7 @@ const durationText = computed(() => {
               v-if="run?.pinned"
               class="rp-pinned-tag"
               data-testid="rp-pinned-tag"
-              title="pinned: exempt from the retention sweep and quota tiers; pinned bytes still count toward quota"
+              title="Kept forever: cleanup skips this run. Its files still count toward the quota."
             ><TorIcon
                name="pin"
                :size="12"
@@ -5894,7 +5894,7 @@ const durationText = computed(() => {
     </TorDialog>
 
     <!-- the unpin confirmation (add-pin-to-cli-and-ui, ruling 3.3): the
-         resumed ladder is an off-screen consequence (the next sweep, a
+         next cleanup's deletion is an off-screen consequence (a
          server-side job) and terminal once run — the hide family's
          always-confirm grammar; the pin direction opens NO dialog -->
     <!-- eslint-disable-next-line vue/max-attributes-per-line, vue/first-attribute-linebreak --> <!-- L19: the marker rides the tag line -->
@@ -5902,8 +5902,8 @@ const durationText = computed(() => {
                data-testid="pin-confirm-dialog"
     >
       <p class="rp-confirm-copy">
-        The retention ladder resumes at the next sweep; a layer past its TTL goes then.
-        Pinning again before that sweep restores the protection.
+        The next cleanup deletes whatever in this run is past its keep time.
+        Choose Keep forever again before then to protect it.
       </p>
       <template #footer>
         <button

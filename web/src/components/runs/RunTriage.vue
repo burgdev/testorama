@@ -59,9 +59,9 @@ function hiddenTitle(l: TestRunItem): string {
 }
 
 /** the whole sentence behind the pinned chip (ruling 4.1): the
- *  exemption and the quota law, the ladder's own words */
+ *  exemption and the quota law, the report tag's own sentence */
 const PINNED_TITLE =
-  'pinned: exempt from the retention sweep and quota tiers; pinned bytes still count toward quota'
+  'Kept forever: cleanup skips this run. Its files still count toward the quota.'
 </script>
 
 <template>
