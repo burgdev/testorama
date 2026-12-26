@@ -36,8 +36,8 @@ The lanes made 171 clones and 172 web builds in four days.
   machine, started only with 6 GB available; Go keeps its two slots;
   the web suite takes four workers on a loaded box; the kernel ends a
   build before it ends Paseo.
-- **vue-tsc moves to 3.4.4 or 3.4.5** (R4), for a third less memory in
-  a full check.
+- **vue-tsc moves to 3.4.4 or 3.4.5** (R4) when one of them runs a full
+  check clean in 2.4 GB or less, about a third less than today.
 - **A count, no code** (R5): how many of the lanes' web builds repeat a
   tree. The number goes into the record; a later change decides on a
   shared `web/dist`.

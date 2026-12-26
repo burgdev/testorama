@@ -3,7 +3,9 @@
 The design names the pins (P1 to P14) and the zone. Each pin is written
 first and reds on the base or under its mutant; the evidence line names
 the log. ONE type check or web build at a time. Implementers never
-commit. Test mechanics are the implementer's.
+commit. Test mechanics are the implementer's. TWO LOTS, each with its
+own gates, review and landing (the design's section 11): tasks 1 with
+the export line of 7.2 and 7.3 first, then the rest.
 
 ## 0. Before the implementation
 

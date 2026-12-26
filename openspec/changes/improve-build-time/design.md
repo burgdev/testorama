@@ -21,10 +21,13 @@ that it never dates. Five wrong passes follow:
 | a plain edit under `src` that breaks only a spec's types | passed in 17.7 s (the spec review, this tree) |
 | an edit made while a check that rewrites the cache runs: the cache is written at the END and is the newer one | passed (the spec review, on a small project) |
 
-F2. With the cache's timestamp set to the epoch, every file counts as
-newer, and the check compares contents: the planted error of the second
-row was caught in 35 s (this lane), the seeded clone's in 27 s (the
-probe).
+F2. With the cache's timestamp set to the epoch, the project's tsconfig
+counts as newer too, and that is what makes the check build the whole
+program and compare every file's contents, imports included. A cache
+only older than the root files is not enough: they match by content and
+the project counts as up to date (the second review, on a small
+project). At the epoch the planted error of the second row was caught in
+35 s (this lane), the seeded clone's in 27 s (the probe).
 
 F3. A green check that finds nothing changed does NOT rewrite the cache
 file, so its timestamp stays at the epoch and the next check pays
@@ -55,13 +58,17 @@ the shared `node_modules`.
 `build` becomes that followed by `vite build`, so no entry point,
 by hand or by recipe, misses the guard. The wrapper is Node, not a
 shell script: `docker/Dockerfile.ui` builds on an image without bash.
-It works on the directory it is run in:
+It works on the directory it is run in. The check's START is read
+first, before the guard looks at any file: read after it, an edit made
+between the two is older than the stamp and is never seen.
 
 1. **Guard.** It sets EVERY cache's timestamp to the epoch when either
-   holds: the caches do not all carry the same time (a red or killed
-   check, or `vue-tsc` run past the wrapper, wrote one of them); or
+   holds: the caches do not all carry the same time, or one is there
+   and another is missing (a red or killed check, or `vue-tsc` run past
+   the wrapper, wrote only some of them); or
    anything changed after them by its change time: a file OR A DIRECTORY
-   under `src` or `tests` (a deleted file shows only in its directory),
+   under `src`, `tests` or `scripts` (a deleted file shows only in its
+   directory; a spec may import from `scripts`),
    another input a tsconfig names, `package.json`, `pnpm-lock.yaml`, the
    installed `node_modules/.pnpm/lock.yaml` (through the link), a
    tsconfig. All caches, never one: an edit under `src` is the test
@@ -75,7 +82,8 @@ It works on the directory it is run in:
    file was just compared by content, and a file edited during the check
    is newer than the start, so the next check looks at it. A red check
    stamps nothing: its caches differ in time, and the next check reads
-   contents.
+   contents. Nor does a run given any argument but `--force`: `--dry`
+   exits 0 and has checked nothing.
 
 The cost of a false alarm (a `chmod`, a clone copied with `cp -a`) is
 one content check, about 20 s. No alarm is ever a wrong pass. An edit
@@ -294,7 +302,7 @@ unless marked.
 | the same, one leaf component edited | 3:16 (a full check) | 30 s or less at load under 5 with no compile beside it, 2.7 GB (20 to 22 s, 2.5 GB; 54 s beside a Go compile: the spec review) |
 | type check, new clone with the seed | 1:34 to 4:22, 3.5 GB | 30 s or less at load under 8, 2.7 GB (17 to 20 s, 2.4 GB) |
 | the second check in that clone, nothing edited | 17 to 20 s without the stamp (this lane) | 2 s or less |
-| full check (`--force`) | 1:00 to 1:34 at load 4 to 14, 3.5 GB | the same time, 2.4 GB or less with R4 |
+| full check (`--force`) | 1:00 to 1:34 at load 4 to 14, 3.5 GB | the same time, 2.4 GB or less with R4 (3.5 GB, recorded, when neither version gets there) |
 | first `internal/server` test in a new clone | 1:48 | 15 s or less (6 s: the probe) |
 | the first fill, and after a Go upgrade | not applicable | 3:35, once, recorded |
 | type checks and web bundles at once, machine-wide | no limit on checks, two builds | one |
@@ -312,10 +320,10 @@ variable the tests set.
 
 | Pin | Reds under the mutant |
 |---|---|
-| P1 a type error under its old timestamp is caught; so is a plain edit, and a deletion, under `src` that breaks only a spec | the guard dropped; the guard reading timestamps instead of change times; only the older-timestamp case guarded; the directories left out |
+| P1 a type error under its old timestamp is caught; so is a plain edit, and a deletion, under `src` or `scripts` that breaks only a spec | the guard dropped; the guard reading timestamps instead of change times; only the older-timestamp case guarded; the directories left out; `scripts` left out |
 | P2 a changed lockfile makes the next check read contents | the lockfile left out of the guard |
 | P3 the second check after an epoch cache reads no contents | the stamp dropped |
-| P4 a red check stamps nothing; an edit made during a check that rewrites the cache is seen by the next | the stamp on every exit; the stamp at the END time; the stamp only on a cache older than the start |
+| P4 a red check and a `--dry` run stamp nothing; an edit made during a check that rewrites the cache, or between its guard and its `vue-tsc`, is seen by the next; so is one made during a first check killed after one cache | the stamp on every exit; the stamp at the END time; the stamp only on a cache older than the start; the START read after the guard; a missing cache not counted; `--dry` stamped |
 | P5 both tsconfigs are incremental, and `check` and `build` go through the wrapper | either flag or either script reverted |
 | P6 `apply` leaves the epoch, keeps an existing cache, exits 0 on an unknown key | a plain copy; an overwrite; a failure on a missing seed |
 | P7 `make` refuses a dirty `web/` and writes nothing on a red check | either condition dropped |
@@ -359,11 +367,16 @@ Every file this change may touch:
 
 **The size:** about 35 files outside `openspec/`, so the change lands in
 two lots, each alone and each with its own review:
-- **Lot 1, Go** (tasks 1): the four helpers, P9, `cap.go` and its tests,
-  the export line in the two skills. About a dozen files.
-- **Lot 2, the web** (tasks 2 to 5, 7): the rest. The tsconfigs, the
-  wrapper, the gate and the seed share the recipes' lines and the seed
-  needs the gate, so they do not split further.
+- **Lot 1, Go** (tasks 1, and the export line of 7.2 and 7.3): the four
+  helpers, P8, P9, `cap.go` and its tests, the export line in the two
+  skills. About a dozen files.
+- **Lot 2, the web** (tasks 2 to 5, 8.2, and the rest of 7): the other
+  files. The tsconfigs, the wrapper, the gate and the seed share the
+  recipes' lines and the seed needs the gate, so they do not split
+  further.
+Each lot reads its before numbers (0.2), fills its own rows of section 9
+(lot 1 the two Go rows), and passes 8.3 and 8.4 by itself. The count
+(tasks 6) belongs to neither and may run at any time.
 The change stays open until lot 2 lands; the deltas apply then.
 
 `AGENTS.md` is not in it: A9 and A11 stay true as written.

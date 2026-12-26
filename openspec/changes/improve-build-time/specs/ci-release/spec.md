@@ -151,8 +151,9 @@ carries), or when the lockfile, the installed dependencies or a
 TypeScript configuration did, the check SHALL compare contents in every
 project, the test project's imports from `src` included, and SHALL
 print one line naming the file. After a green check the cache SHALL
-count as fresh from the moment that check started, also when the check
-rewrote it; after a red or an interrupted one it SHALL not.
+count as fresh from the moment that check started, before it looked at
+any file, also when the check rewrote it; after a red or an interrupted
+one, or a run that checked nothing (`--dry`), it SHALL not.
 
 `--force` SHALL read no cache. The landing train's committed-tree check
 SHALL use it; a lane's own checks SHALL not need it.
@@ -180,6 +181,11 @@ SHALL use it; a lane's own checks SHALL not need it.
 - **WHEN** a check that rewrites the cache is running and a file is
   edited after the check has read it and before it ends green
 - **THEN** the next check looks at the file
+
+#### Scenario: A check is killed half way
+- **WHEN** a clone's first check is killed after it wrote one project's
+  cache and before the others, and a file was edited while it ran
+- **THEN** the next check compares contents in every project
 
 #### Scenario: The train's check
 - **WHEN** `just check committed-full` reaches its web leg
