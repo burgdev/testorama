@@ -26,33 +26,47 @@ func TestCompileCapFor(t *testing.T) {
 		wantUns  []string
 	}{
 		{name: "nothing set: both", env: nil,
-			wantSet: []string{"GOFLAGS=-p=4", "GOMAXPROCS=4"}},
+			wantSet: []string{"GOFLAGS=-p=4 -trimpath", "GOMAXPROCS=4"}},
 		{name: "GOMAXPROCS set: kept, -p still added", env: []string{"PATH=/bin", "GOMAXPROCS=8"},
-			wantSet: []string{"GOFLAGS=-p=4"}},
+			wantSet: []string{"GOFLAGS=-p=4 -trimpath"}},
 		{name: "GOMAXPROCS empty is unset", env: []string{"GOMAXPROCS="},
-			wantSet: []string{"GOFLAGS=-p=4", "GOMAXPROCS=4"}},
+			wantSet: []string{"GOFLAGS=-p=4 -trimpath", "GOMAXPROCS=4"}},
+		{name: "a lane's own -p: kept, -trimpath added beside it", env: []string{"GOFLAGS=-p=4"},
+			wantSet: []string{"GOFLAGS=-p=4 -trimpath", "GOMAXPROCS=4"}},
 		{name: "GOFLAGS holds -p: kept, GOMAXPROCS still set", env: []string{"GOFLAGS=-p=8"},
-			wantSet: []string{"GOMAXPROCS=4"}},
+			wantSet: []string{"GOFLAGS=-p=8 -trimpath", "GOMAXPROCS=4"}},
 		{name: "GOFLAGS holds --p: kept", env: []string{"GOFLAGS=--p=8 -mod=mod"},
-			wantSet: []string{"GOMAXPROCS=4"}},
-		{name: "GOFLAGS other flags: kept, -p=4 appended", env: []string{"GOFLAGS=-mod=mod"},
-			wantSet: []string{"GOFLAGS=-mod=mod -p=4", "GOMAXPROCS=4"}},
+			wantSet: []string{"GOFLAGS=--p=8 -mod=mod -trimpath", "GOMAXPROCS=4"}},
+		{name: "GOFLAGS other flags: kept, both appended", env: []string{"GOFLAGS=-mod=mod"},
+			wantSet: []string{"GOFLAGS=-mod=mod -p=4 -trimpath", "GOMAXPROCS=4"}},
 		{name: "-pkgdir is not -p", env: []string{"GOFLAGS=-pkgdir=/x"},
-			wantSet: []string{"GOFLAGS=-pkgdir=/x -p=4", "GOMAXPROCS=4"}},
-		{name: "both set: nothing to set", env: []string{"GOMAXPROCS=8", "GOFLAGS=-p=8"},
+			wantSet: []string{"GOFLAGS=-pkgdir=/x -p=4 -trimpath", "GOMAXPROCS=4"}},
+		{name: "-trimpath already there: once", env: []string{"GOFLAGS=-trimpath"},
+			wantSet: []string{"GOFLAGS=-trimpath -p=4", "GOMAXPROCS=4"}},
+		{name: "--trimpath is the same flag", env: []string{"GOFLAGS=--trimpath -p=4"},
+			wantSet: []string{"GOMAXPROCS=4"}},
+		{name: "-trimpath=false is the caller's word", env: []string{"GOFLAGS=-trimpath=false"},
+			wantSet: []string{"GOFLAGS=-trimpath=false -p=4", "GOMAXPROCS=4"}},
+		{name: "-trimpath=false beside -p", env: []string{"GOFLAGS=-p=8 --trimpath=false"},
+			wantSet: []string{"GOMAXPROCS=4"}},
+		{name: "all set: nothing to set", env: []string{"GOMAXPROCS=8", "GOFLAGS=-p=8 -trimpath"},
 			wantSet: nil},
-		{name: "uncapped, nothing set: GOMAXPROCS removed", env: nil, uncapped: true,
-			wantUns: []string{"GOMAXPROCS"}},
+		{name: "uncapped, nothing set: GOMAXPROCS removed, -trimpath kept", env: nil, uncapped: true,
+			wantSet: []string{"GOFLAGS=-trimpath"}, wantUns: []string{"GOMAXPROCS"}},
 		{name: "uncapped: the caller's GOMAXPROCS removed, -p stripped, the rest kept", env: []string{"GOMAXPROCS=4", "GOFLAGS=-p=4 -mod=mod"}, uncapped: true,
-			wantSet: []string{"GOFLAGS=-mod=mod"}, wantUns: []string{"GOMAXPROCS"}},
-		{name: "uncapped: GOFLAGS holding only -p is removed", env: []string{"GOFLAGS=-p=4"}, uncapped: true,
-			wantUns: []string{"GOMAXPROCS", "GOFLAGS"}},
+			wantSet: []string{"GOFLAGS=-mod=mod -trimpath"}, wantUns: []string{"GOMAXPROCS"}},
+		{name: "uncapped: GOFLAGS holding only -p keeps -trimpath alone", env: []string{"GOFLAGS=-p=4"}, uncapped: true,
+			wantSet: []string{"GOFLAGS=-trimpath"}, wantUns: []string{"GOMAXPROCS"}},
 		{name: "uncapped: --p stripped too, twice", env: []string{"GOFLAGS=--p=4 -x -p=2"}, uncapped: true,
-			wantSet: []string{"GOFLAGS=-x"}, wantUns: []string{"GOMAXPROCS"}},
-		{name: "uncapped: GOFLAGS without -p is left alone", env: []string{"GOFLAGS=-mod=mod"}, uncapped: true,
+			wantSet: []string{"GOFLAGS=-x -trimpath"}, wantUns: []string{"GOMAXPROCS"}},
+		{name: "uncapped: GOFLAGS without -p gains -trimpath", env: []string{"GOFLAGS=-mod=mod"}, uncapped: true,
+			wantSet: []string{"GOFLAGS=-mod=mod -trimpath"}, wantUns: []string{"GOMAXPROCS"}},
+		{name: "uncapped: the caller's -trimpath=false stands", env: []string{"GOFLAGS=-trimpath=false"}, uncapped: true,
 			wantUns: []string{"GOMAXPROCS"}},
+		{name: "uncapped: -p stripped from a GOFLAGS that holds -trimpath", env: []string{"GOFLAGS=-p=4 -trimpath"}, uncapped: true,
+			wantSet: []string{"GOFLAGS=-trimpath"}, wantUns: []string{"GOMAXPROCS"}},
 		{name: "the last entry of a name is the caller's", env: []string{"GOMAXPROCS=8", "GOMAXPROCS=6"},
-			wantSet: []string{"GOFLAGS=-p=4"}},
+			wantSet: []string{"GOFLAGS=-p=4 -trimpath"}},
 	}
 	for _, c := range cases {
 		got := compileCapFor(c.env, c.uncapped)
@@ -141,35 +155,36 @@ func TestCompileCapInTheChild(t *testing.T) {
 		}
 		return res.Tail[0]
 	}
-	if got, want := tail(commonOpts{}), "gomaxprocs=4 goflags=-p=4"; got != want {
+	if got, want := tail(commonOpts{}), "gomaxprocs=4 goflags=-p=4 -trimpath"; got != want {
 		t.Errorf("capped: %s, want %s", got, want)
 	}
-	if got, want := tail(commonOpts{Uncapped: true}), "gomaxprocs=unset goflags=unset"; got != want {
+	if got, want := tail(commonOpts{Uncapped: true}), "gomaxprocs=unset goflags=-trimpath"; got != want {
 		t.Errorf("uncapped: %s, want %s", got, want)
 	}
 	// Overridable: a GOMAXPROCS the caller set stays.
 	t.Setenv("GOMAXPROCS", "6")
-	if got, want := tail(commonOpts{}), "gomaxprocs=6 goflags=-p=4"; got != want {
+	if got, want := tail(commonOpts{}), "gomaxprocs=6 goflags=-p=4 -trimpath"; got != want {
 		t.Errorf("caller's GOMAXPROCS: %s, want %s", got, want)
 	}
 }
 
 // TestDelegateLabelPinsTheEnv is the scenario "The cap is visible":
 // `dev test . ./internal/db --dry-run` prints
-// `GOFLAGS=-p=4 GOMAXPROCS=4 just testf . ./internal/db`; with
-// --uncapped, no GOMAXPROCS and no -p; the plan's own env (a cross
-// build's GOOS) shows after the cap's.
+// `'GOFLAGS=-p=4 -trimpath' GOMAXPROCS=4 just testf . ./internal/db`;
+// with --uncapped, no GOMAXPROCS and no -p, -trimpath kept (openspec
+// improve-build-time, R2); the plan's own env (a cross build's GOOS)
+// shows after the cap's.
 func TestDelegateLabelPinsTheEnv(t *testing.T) {
 	plan, err := planTest([]string{".", "./internal/db"}, &commonOpts{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	capped := compileCapFor(nil, false)
-	if got, want := plan.label(capped.Set), "GOFLAGS=-p=4 GOMAXPROCS=4 just testf . ./internal/db"; got != want {
+	if got, want := plan.label(capped.Set), "'GOFLAGS=-p=4 -trimpath' GOMAXPROCS=4 just testf . ./internal/db"; got != want {
 		t.Errorf("capped label:\n  got  %s\n  want %s", got, want)
 	}
 	uncapped := compileCapFor([]string{"GOMAXPROCS=4", "GOFLAGS=-p=4"}, true)
-	if got, want := plan.label(uncapped.Set), "just testf . ./internal/db"; got != want {
+	if got, want := plan.label(uncapped.Set), "GOFLAGS=-trimpath just testf . ./internal/db"; got != want {
 		t.Errorf("uncapped label:\n  got  %s\n  want %s", got, want)
 	}
 	b, err := planBuild([]string{"--os", "windows"}, &commonOpts{})
@@ -177,7 +192,7 @@ func TestDelegateLabelPinsTheEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got, want := b.label(compileCapFor(nil, false).apply(execOpts{Env: b.Env}).Env),
-		"GOFLAGS=-p=4 GOMAXPROCS=4 GOOS=windows just build"; got != want {
+		"'GOFLAGS=-p=4 -trimpath' GOMAXPROCS=4 GOOS=windows just build"; got != want {
 		t.Errorf("cross build label:\n  got  %s\n  want %s", got, want)
 	}
 	// A GOFLAGS with a space is quoted, so the line stays one command.
@@ -238,20 +253,25 @@ func TestDryRunThroughMain(t *testing.T) {
 		return string(out)
 	}
 	if got, want := run(base, "test", ".", "./internal/db", "--dry-run"),
-		"dev: dry run — would execute:\n  GOFLAGS=-p=4 GOMAXPROCS=4 just testf . ./internal/db\n"; got != want {
+		"dev: dry run — would execute:\n  'GOFLAGS=-p=4 -trimpath' GOMAXPROCS=4 just testf . ./internal/db\n"; got != want {
 		t.Errorf("dry run:\n  got  %q\n  want %q", got, want)
 	}
 	if got, want := run(base, "test", ".", "./internal/db", "--dry-run", "--uncapped"),
-		"dev: dry run — would execute:\n  just testf . ./internal/db\n"; got != want {
+		"dev: dry run — would execute:\n  GOFLAGS=-trimpath just testf . ./internal/db\n"; got != want {
 		t.Errorf("uncapped dry run:\n  got  %q\n  want %q", got, want)
 	}
-	// The caller's own caps are the uncapped run's to remove too.
+	// The caller's own caps are kept by a capped run, -trimpath beside
+	// them, and are the uncapped run's to remove.
 	if got, want := run(append(slices.Clone(base), "GOMAXPROCS=8", "GOFLAGS=-p=8"), "lint", "--dry-run"),
-		"dev: dry run — would execute:\n  just lint\n"; got != want {
+		"dev: dry run — would execute:\n  'GOFLAGS=-p=8 -trimpath' just lint\n"; got != want {
+		t.Errorf("capped with the caller's caps:\n  got  %q\n  want %q", got, want)
+	}
+	if got, want := run(append(slices.Clone(base), "GOMAXPROCS=8", "GOFLAGS=-p=8"), "lint", "--dry-run", "--uncapped"),
+		"dev: dry run — would execute:\n  GOFLAGS=-trimpath just lint\n"; got != want {
 		t.Errorf("uncapped with the caller's caps:\n  got  %q\n  want %q", got, want)
 	}
 	if got, want := run(append(slices.Clone(base), "GOMAXPROCS=8"), "lint", "--dry-run"),
-		"dev: dry run — would execute:\n  GOFLAGS=-p=4 just lint\n"; got != want {
+		"dev: dry run — would execute:\n  'GOFLAGS=-p=4 -trimpath' just lint\n"; got != want {
 		t.Errorf("capped with the caller's GOMAXPROCS:\n  got  %q\n  want %q", got, want)
 	}
 	// The wrappers: --dry-run names the recipe (R-C3).
@@ -259,13 +279,13 @@ func TestDryRunThroughMain(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"lint", "--dry-run"}, "GOFLAGS=-p=4 GOMAXPROCS=4 just lint"},
-		{[]string{"sqlc", "--dry-run"}, "GOFLAGS=-p=4 GOMAXPROCS=4 just sqlc"},
-		{[]string{"sqlc", "diff", "--dry-run"}, "GOFLAGS=-p=4 GOMAXPROCS=4 just _sqlc-check"},
-		{[]string{"visual", "--dry-run"}, "GOFLAGS=-p=4 GOMAXPROCS=4 just visual"},
-		{[]string{"visual", "update", "--dry-run"}, "GOFLAGS=-p=4 GOMAXPROCS=4 just visual update"},
-		{[]string{"audit-sheets", "--dry-run"}, "GOFLAGS=-p=4 GOMAXPROCS=4 just audit-sheets"},
-		{[]string{"audit-sheets", "p-after", "light", "1440,390", "--dry-run"}, "GOFLAGS=-p=4 GOMAXPROCS=4 just audit-sheets p-after light 1440,390"},
+		{[]string{"lint", "--dry-run"}, "'GOFLAGS=-p=4 -trimpath' GOMAXPROCS=4 just lint"},
+		{[]string{"sqlc", "--dry-run"}, "'GOFLAGS=-p=4 -trimpath' GOMAXPROCS=4 just sqlc"},
+		{[]string{"sqlc", "diff", "--dry-run"}, "'GOFLAGS=-p=4 -trimpath' GOMAXPROCS=4 just _sqlc-check"},
+		{[]string{"visual", "--dry-run"}, "'GOFLAGS=-p=4 -trimpath' GOMAXPROCS=4 just visual"},
+		{[]string{"visual", "update", "--dry-run"}, "'GOFLAGS=-p=4 -trimpath' GOMAXPROCS=4 just visual update"},
+		{[]string{"audit-sheets", "--dry-run"}, "'GOFLAGS=-p=4 -trimpath' GOMAXPROCS=4 just audit-sheets"},
+		{[]string{"audit-sheets", "p-after", "light", "1440,390", "--dry-run"}, "'GOFLAGS=-p=4 -trimpath' GOMAXPROCS=4 just audit-sheets p-after light 1440,390"},
 	} {
 		if got, want := run(base, c.args...), "dev: dry run — would execute:\n  "+c.want+"\n"; got != want {
 			t.Errorf("%v: dry run:\n  got  %q\n  want %q", c.args, got, want)

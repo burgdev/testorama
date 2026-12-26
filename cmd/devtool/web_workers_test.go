@@ -28,7 +28,11 @@ const webWorkersScript = "../../scripts/web-workers.sh"
 
 // TestWebWorkersScript pins the script's rule: the knob when set (base
 // ten; refused otherwise, exit 2, naming the variable), half the cores
-// by default, the cores less one under CI.
+// by default, four on a loaded box (openspec improve-build-time, P13),
+// the cores less one under CI. The load it reads is a file the test
+// writes (TESTORAMA_LOADAVG_FILE), so the box's own load decides
+// nothing here. P13's NAMED MUTANTS: >= for >; the load read before
+// the variable.
 func TestWebWorkersScript(t *testing.T) {
 	if _, err := os.Stat(webWorkersScript); err != nil {
 		t.Fatalf("the script is gone: %v", err)
@@ -41,10 +45,21 @@ func TestWebWorkersScript(t *testing.T) {
 	if ci < 1 {
 		ci = 1
 	}
+	loaded := min(4, half)
+	dir := t.TempDir()
+	loadFile := func(oneMinute string) string {
+		t.Helper()
+		f := filepath.Join(dir, "loadavg-"+oneMinute)
+		if err := os.WriteFile(f, []byte(oneMinute+" 3.10 2.90 2/1234 4321\n"), 0o600); err != nil { //nolint:gosec // G703: the pin's own file under t.TempDir(), named by its own cases
+			t.Fatal(err)
+		}
+		return "TESTORAMA_LOADAVG_FILE=" + f
+	}
+	idle := loadFile("0.50")
 	run := func(env ...string) (string, int, string) {
 		t.Helper()
 		cmd := exec.Command("bash", webWorkersScript)
-		cmd.Env = append(os.Environ(), "TESTORAMA_WEB_WORKERS=", "CI=") // both unset unless a case sets them
+		cmd.Env = append(os.Environ(), "TESTORAMA_WEB_WORKERS=", "CI=", idle) // both unset and the box idle unless a case sets them
 		for _, kv := range env {
 			name := strings.SplitN(kv, "=", 2)[0]
 			for i, e := range cmd.Env {
@@ -87,6 +102,13 @@ func TestWebWorkersScript(t *testing.T) {
 	pass("the knob is read base ten (08 is eight)", 8, "TESTORAMA_WEB_WORKERS=08")
 	pass("under CI, unset: the cores less one (vitest's run-mode default)", ci, "CI=true")
 	pass("under CI, the knob still wins", 2, "CI=true", "TESTORAMA_WEB_WORKERS=2")
+	pass("a load of 12.00 is not above 12: half the cores", half, loadFile("12.00"))
+	pass("a load of 12.01: four, or half the cores if fewer", loaded, loadFile("12.01"))
+	pass("a load of 15: four, or half the cores if fewer", loaded, loadFile("15.73"))
+	pass("a load written without decimals", loaded, loadFile("13"))
+	pass("the knob wins over a loaded box", 8, loadFile("15.00"), "TESTORAMA_WEB_WORKERS=8")
+	pass("CI keeps its width on a loaded runner", ci, loadFile("15.00"), "CI=true")
+	pass("a machine that does not report its load counts as unloaded", half, "TESTORAMA_LOADAVG_FILE="+filepath.Join(dir, "absent"))
 	refuse("zero", "0")
 	refuse("negative", "-1")
 	refuse("a word", "abc")

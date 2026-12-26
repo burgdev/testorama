@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -95,11 +94,9 @@ func TestRemoteImportBatchFilesDefaultZeroAndNegativeUse256(t *testing.T) {
 // importfmt.DefaultStreamBatchFiles (256).
 func TestRemoteImportBatchFilesNotSetInProduction(t *testing.T) {
 	t.Parallel()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller: cannot locate internal/server")
-	}
-	repoRoot := filepath.Clean(filepath.Join(filepath.Dir(thisFile), "..", ".."))
+	// go test runs in the package's directory: the root is two up
+	// (openspec improve-build-time, R2).
+	repoRoot := filepath.Join("..", "..")
 	assertRemoteImportBatchFilesNotSetInProduction(t, repoRoot)
 }
 

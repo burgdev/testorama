@@ -25,7 +25,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -44,17 +43,19 @@ const srvTags = "srv nostyle"
 // embed bridge (web/distembed_gen.go) with an empty package: the srv
 // flavor must not embed the web UI even on machines that ran
 // `just web build` (the proposal's "no dist embed (nil distFS)").
-// moduleRoot is the repo root from this test file's own path: go
-// test runs test binaries (and their exec.Command children) with the
-// CWD set to the PACKAGE dir, so every cross-package path below must
-// be anchored here, never relative.
+// moduleRoot is the repo root, ABSOLUTE, from the working directory:
+// go test runs test binaries (and their exec.Command children) with
+// the CWD set to the PACKAGE dir, two below the root, so every
+// cross-package path below must be anchored here, never relative.
+// Never from the compiler's file names: under -trimpath they are module
+// paths and name no directory (openspec improve-build-time, R2).
 func moduleRoot(t *testing.T) string {
 	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller: no file info")
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
 	}
-	return filepath.Dir(filepath.Dir(filepath.Dir(thisFile))) // srv_test.go -> testorama-srv -> cmd -> root
+	return root
 }
 
 func overlayJSON(t *testing.T) string {

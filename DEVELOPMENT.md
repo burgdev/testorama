@@ -124,6 +124,40 @@ First journey run on a machine: `cd web && pnpm exec playwright install
 chromium` once. `just journey-clean` stops the scratch server and wipes
 state.
 
+### The lane caches
+
+Many clones of this repository are built on one machine. Two rules keep
+them from repeating each other's work and from crowding each other out.
+
+**One set of compiled Go packages.** The devtool adds `-trimpath` to
+every command's `GOFLAGS`, so Go's cache key no longer holds the clone's
+directory and a new clone reuses what another has compiled. Calling
+`just` directly, export it yourself: `GOFLAGS="-p=4 -trimpath"`. A
+`GOFLAGS` that already says `-trimpath=false` is left as it is. The
+cache fills once, and once more after each Go upgrade. Under the flag
+the compiler records module paths instead of directories, so a test
+finds the repository from its working directory and never through
+`runtime.Caller` (a static test refuses it, since CI runs without the
+flag).
+
+**One web type check or bundle at a time.** They go through
+`scripts/compile-slot.sh --web`, which `just web build`, the type-check
+steps of the web gates and `just --justfile web/justfile build|check`
+already use (the evidence-pair scripts still take the plain compile
+slot). Such a run waits for three things at once: the one web slot, the
+memory, and one of the two compile slots, and holds none of them while
+it waits; its one line says what is missing.
+
+| Variable | What it does |
+| --- | --- |
+| `TESTORAMA_WEB_MIN_GB` | the memory a web run needs to start, in whole GB (default 6, or half the machine's memory when that is less; `0` turns the rule off; not asked under CI) |
+| `TESTORAMA_COMPILE_SLOTS=0` | turns the whole gate off, slots and memory (the quiet window) |
+| `TESTORAMA_WEB_WORKERS` | the web suite's worker count; unset, it is half the cores, or four when the one-minute load is above 12 |
+
+What runs through the slot script also asks the kernel to end it first
+when memory runs out (`oom_score_adj` 900), before the session that
+started it.
+
 ### Database dialect floor
 
 SQLite is the default and zero-config backend. The optional Postgres

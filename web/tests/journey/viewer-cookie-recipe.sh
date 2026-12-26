@@ -47,12 +47,12 @@
 #     VIEWER_COOKIE_BEFORE_PORT=9263 \
 #     bash web/tests/journey/viewer-cookie-recipe.sh capture-before <base clone>
 #   bash web/tests/journey/viewer-cookie-recipe.sh capture-manifest
-# The build step (run once, under the compile slot, install left out —
-#   the shared-install law):
+# The build step (run once, under the web gate, scripts/compile-slot.sh
+#   --web; install left out — the shared-install law):
 #   bash scripts/gen-web-buildinfo.sh && cd web && pnpm run build \
 #     && bash scripts/gen-embed.sh && cd .. \
 #     && go build -o .journey-viewer/testorama ./cmd/testorama
-# The BEFORE side's build (in the base clone, under the compile slot):
+# The BEFORE side's build (in the base clone, under the web gate):
 #   the recipe runs it itself (capture-before builds the clone it is
 #   given: web without the install + ./cmd/testorama).
 set -euo pipefail
@@ -377,9 +377,11 @@ capture-before)
   stop_recorded "$CAPTURE_LOG/before-state/serve.pid" "the before server"
   mkdir -p "$CAPTURE_LOG/before-state"
   # the build IN the clone (the git-link-evidence-pair precedent): the
-  # web build without the install + the binary, ONE take under the
-  # compile slot
-  ( cd "$CLONE" && bash scripts/compile-slot.sh bash -c "
+  # web build without the install + the binary, ONE take under the web
+  # gate (openspec improve-build-time, R3). The slot script is THIS
+  # tree's ($ROOT), not the clone's, whose own may predate --web and
+  # refuse it; the slot files live in the justfile's TMPDIR.
+  ( cd "$CLONE" && TMPDIR="${TMPDIR:-$HOME/.tmp-ci}" bash "$ROOT/scripts/compile-slot.sh" --web bash -c "
     set -e
     bash scripts/gen-web-buildinfo.sh
     cd web && pnpm run build && bash scripts/gen-embed.sh

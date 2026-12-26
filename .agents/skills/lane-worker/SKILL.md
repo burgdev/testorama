@@ -46,7 +46,7 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
 - **THE BOX (the owner's rulings, 2026-12-03)**: run the devtool (it
   caps your compile at four workers: the same results, a quarter of
   the box; `just` direct only for what it does not wrap, and then
-  export `GOFLAGS=-p=4 GOMAXPROCS=4` yourself); `dev lint` ONCE, at the
+  export `GOFLAGS="-p=4 -trimpath" GOMAXPROCS=4` yourself); `dev lint` ONCE, at the
   very end, never mid-work; never two compile-heavy gates at once in
   your own lane (build, then typecheck, then the specs, then the
   journey); the web gates' cap is the recipe's now (`just check web`,
@@ -70,9 +70,13 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   through the symlink rewrites the shared `.modules.yaml` (the
   worktree's own install then wants to purge every running lane's
   modules). Build the web by the recipe's own steps by hand with the
-  install left out (`scripts/gen-web-buildinfo.sh`, `pnpm run build`,
-  `scripts/gen-embed.sh`, the go build, each under the compile slot);
-  the master's repair is the one
+  install left out (`scripts/gen-web-buildinfo.sh`; in `web/`, `pnpm run
+  build` and `scripts/gen-embed.sh`; the go build; each under the compile
+  slot). The `pnpm run build`, like any type check or bundle run by hand,
+  goes under the web gate, one at a time on the machine: `cd web &&
+  TMPDIR="$HOME/.tmp-ci" bash ../scripts/compile-slot.sh --web pnpm run
+  build` (without that `TMPDIR` the slot files land in another directory
+  and the gate shares nothing with the recipes'); the master's repair is the one
   line of `.modules.yaml`. Evidence: 2026-12-08, the shared
   node_modules incident at fix-label-leaf-hash-by-runs' landing.
 - **A SURFACE's NEW NAME OR BADGE FORM REACHES EVERY JOURNEY**: the
