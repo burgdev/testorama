@@ -2849,6 +2849,30 @@ one, or a run that checked nothing (`--dry`), it SHALL not.
 `--force` SHALL read no cache. The landing train's committed-tree check
 SHALL use it; a lane's own checks SHALL not need it.
 
+The type check SHALL run once per lane (the lane law). The implementer
+SHALL check the types once before the handoff and once after each fix
+round, through `dev web types` or `pnpm run check`, the log named in
+the handoff. The lane's logged type check is one of the gates read; a
+handoff without it SHALL be returned. A reviewer's build, an evidence
+pair and a journey rebuild of that commit SHALL bundle only: their
+commit is already checked. The lander SHALL run the full check, with
+`--force`, in the landing train, and CI's web job SHALL keep its check.
+
+The web app SHALL have a bundle-only build that runs no type check:
+`pnpm run build:bundle` is `vite build` and nothing else, and `pnpm run
+build` SHALL stay the type check followed by that bundle. `dev web
+bundle` (`just web bundle`) SHALL write the build stamp, bundle, embed
+the app and build the binary through the web gate, with no install and
+no type check, so it works in a clone whose `node_modules` is a link;
+`dev web build` SHALL keep its install and its check. The five
+evidence-pair builds (`declared-pair.sh`, `git-link-evidence-pair.sh`,
+`packs-evidence-pair.sh` and `projects-repo-key-pair.sh` under
+`scripts/`, and `web/tests/journey/viewer-cookie-recipe.sh
+capture-before`) SHALL bundle only, calling `vite build` itself, since
+the before clone they build may predate the bundle script. The hand
+build of the tip that the viewer-cookie recipe's header names SHALL
+bundle only too.
+
 #### Scenario: Nothing changed
 - **WHEN** a lane runs the type check twice with no edit between
 - **THEN** the second run reads no source file's contents and is green
@@ -2881,6 +2905,30 @@ SHALL use it; a lane's own checks SHALL not need it.
 #### Scenario: The train's check
 - **WHEN** `just check committed-full` reaches its web leg
 - **THEN** the type check runs with `--force`
+
+#### Scenario: A bundle runs no check
+- **WHEN** a type error stands under `web/src` and `dev web bundle` runs
+- **THEN** it succeeds, and `pnpm run check` on the same tree fails
+  naming the error (`TestTheBundleScriptRunsNoTypeCheck`,
+  `TestWebGates`)
+
+#### Scenario: A rebuild in a clone with a linked install
+- **WHEN** `dev web bundle` runs in a clone whose `node_modules` is a
+  link
+- **THEN** it takes the web gate, installs nothing, checks no types and
+  leaves a binary that serves the app
+  (`TestTheBundleRecipeInstallsAndChecksNothing`,
+  `TestEveryWebBuildAndCheckGoesThroughTheGate`)
+
+#### Scenario: An evidence pair's side
+- **WHEN** one of the five evidence-pair builds builds a side, a base
+  that predates the bundle script included
+- **THEN** it bundles with `vite build` and runs no type check
+  (`TestTheEvidencePairScriptsBundleOnly`)
+
+#### Scenario: A handoff with no type check
+- **WHEN** a lane hands off and names no log of a type check
+- **THEN** the handoff is returned
 
 ### Requirement: A new clone starts from a seeded type check
 
