@@ -561,8 +561,8 @@ watch(
   (shown) => {
     rendersModal.value = shown && claimModal()
     if (shown) ensurePreviewLoaded()
-    // a preview's failure closes with it, like the row's: what stays
-    // under a closed row is a failed download's, and Retry downloads
+    // the failure it shows closes with it, like the row's, a download's
+    // too: a closed row says only a download that failed while closed
     else if (!open.value) textError.value = ''
   },
   { immediate: true },
