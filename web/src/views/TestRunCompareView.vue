@@ -187,7 +187,12 @@ async function loadCompare() {
   } catch (err) {
     if (my !== pairSeq) return
     const e = err as { status?: number; code?: string; message?: string; guidance?: string }
-    if (e.code === 'no-eligible-base' || e.code === 'base-equals-current') {
+    if (e.code === 'no-eligible-base') {
+      // openspec improve-run-view: the run's menu leads here, so the
+      // reader gets plain words, never the API's setting keys and query
+      // parameters. The CODE decides the sentence, never its text
+      loadGuidance.value = 'No earlier finished run on this branch to compare with. Pick a base run.'
+    } else if (e.code === 'base-equals-current') {
       loadGuidance.value = e.guidance || e.message || 'Pick a base run explicitly.'
     } else {
       loadError.value = err

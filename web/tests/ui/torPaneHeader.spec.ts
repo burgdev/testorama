@@ -192,7 +192,8 @@ describe('TorPaneHeader: the count line and the source pins', () => {
     const medias = [...CSS.matchAll(/@media\s*\([^)]*\)/g)].map((m) => m[0])
     // (the regex reads a query's first feature: the third is the coarse
     // top room's `(max-width: 1023px) and (pointer: coarse)`)
-    expect(medias).toEqual(['@media (max-width: 640px)', '@media (max-width: 1023px)', '@media (max-width: 1023px)'])
+    // (and, from 1024 up, the actions rule: openspec improve-run-view R2)
+    expect(medias).toEqual(['@media (max-width: 640px)', '@media (min-width: 1024px)', '@media (max-width: 1023px)', '@media (max-width: 1023px)'])
     expect(CSS).toContain('@media (max-width: 1023px) and (pointer: coarse)')
     expect(CSS).not.toMatch(/(?:^|\s)(?:outline|box-shadow)\s*:/)
     expect(CSS).not.toMatch(/font-size:\s*\d/)

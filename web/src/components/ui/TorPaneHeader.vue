@@ -310,6 +310,15 @@ const xl = computed(() => props.size === 'xl' && props.level === 1)
     gap: var(--tor-space-1);
   }
 }
+/* THE ACTIONS ARE NEVER THE PART THAT IS CUT (openspec improve-run-view
+ * R2): from 1024 up a level-1 head's actions cluster keeps its full width
+ * and ends inside the header's box. When the top row has too little room
+ * the nav gives way, never the menu */
+@media (min-width: 1024px) {
+  .tor-pane-header:not(.tor-pane-header-l2) .tor-pane-header-actions {
+    flex: none;
+  }
+}
 /* BELOW 1024, ONE WRAPPING ROW at level 1 (openspec
  * unify-defects-runs-anatomy, Q3): the header is a wrapping flex row;
  * the two wrappers turn to display: contents so the h1, the top row and

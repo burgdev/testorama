@@ -283,10 +283,12 @@ describe('ONE SHELL (M4) — the h1 law', () => {
     })
     const w = mount(RunOverviewView, { props: { project: 'demo', testrunId: 'r1', testrun: RUN as unknown as TestRunDetail, embedded: true }, attachTo: document.body })
     await flushPromises()
-    const title = w.find('.ov-title')
+    // openspec improve-run-view: the pane is headed "Overview"; the run's
+    // title and verdict stand in the left pane alone
+    const title = w.find('.ov-head h2')
     expect(title.exists()).toBe(true)
-    expect(title.element.tagName).toBe('H2')
-    expect(title.text()).toBe('Nightly #141')
+    expect(title.text()).toBe('Overview')
+    expect(w.text()).not.toContain('Nightly #141')
     expect(w.find('h1').exists()).toBe(false)
     w.unmount()
   })

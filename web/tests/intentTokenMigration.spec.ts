@@ -240,11 +240,6 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
     '.err-title-failed': 'error-panel title by failure status',
     '.err-title-broken': 'error-panel title by failure status',
   },
-  'src/components/report/RunOverviewView.vue': {
-    '.ov-verdict.passed': 'review-verified .ov-verdict: run verdict pill',
-    '.ov-verdict.failed': 'review-verified .ov-verdict: run verdict pill',
-    '.ov-verdict.broken': 'review-verified .ov-verdict: run verdict pill',
-  },
   'src/components/report/compare/AttachmentPairView.vue': {
     '.pair-teaser-line.add .pair-teaser-glyph':
       'diff add/del data marks (lane-E decision, E-review passed; report read-only zone)',

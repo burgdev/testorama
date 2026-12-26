@@ -104,6 +104,7 @@ import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
 import AttachmentChip from '@/components/report/AttachmentChip.vue'
 import MetadataSection from '@/components/report/MetadataSection.vue'
 import ResultsTreeSidebar from '@/components/report/ResultsTreeSidebar.vue'
+import RunAttention from '@/components/report/RunAttention.vue'
 import DefectView from '@/components/defects/DefectView.vue'
 import RegistryLane from '@/components/defects/RegistryLane.vue'
 import {
@@ -975,6 +976,9 @@ function onOverviewButton() {
     if (!summarySheet.value) writeReportHash(summaryReportHash(true, parsedHash.value), 'push')
     return
   }
+  // from 1024 this press removes the verb (overviewVerb): focus goes to
+  // the back verb, which stays, never to the body
+  backBtnEl.value?.focus()
   clearSelection()
   // the URL's pick of EITHER kind is replaced away (one segment) and the
   // wide auto-pick's image clears with it; the attachments image follows
@@ -1029,6 +1033,15 @@ const backLabel = computed(() => {
   if (attachmentShown.value) return 'Attachments'
   return 'Test runs'
 })
+/** THE WAY TO THE OVERVIEW STANDS ONCE (openspec improve-run-view R4).
+ *  From 1024 up the verb renders only while the right pane shows something
+ *  else and the back verb does not already lead there: a picked defect or
+ *  attachment, or a test opened over one ("Test runs" reads over the
+ *  overview itself). Below 1024 it is the one way to the sheet */
+const overviewVerb = computed(
+  () => !wide.value || (backLabel.value !== 'Overview' && backLabel.value !== 'Test runs'),
+)
+const backBtnEl = ref<HTMLButtonElement | null>(null)
 const backTitle = computed(() => {
   switch (backLabel.value) {
     case 'Overview': return 'Back to the run overview'
@@ -1708,6 +1721,11 @@ function onHierarchyChoice(v: string) {
 
 const flatMode = computed(
   () => searchActive.value || transition.value !== '' || defectOnly.value || flatChoice.value === 'flat',
+)
+/** any filter, search or quick filter narrows the tests (the flat VIEW
+ *  alone narrows nothing) */
+const filtering = computed(
+  () => searchActive.value || filterChains.value.length > 0 || transition.value !== '' || defectOnly.value,
 )
 
 const flatNodes = computed(() =>
@@ -3215,19 +3233,22 @@ function switchRun(r: SwitchRun) {
  *  focus return. The items are buttons, so Tab/Enter come free; the
  *  roving handler below adds the WAI-ARIA menu arrows. */
 interface MenuItem {
-  key: 'awesome' | 'reporturl' | 'fullsize' | 'external' | 'pin' | 'hide'
+  key: 'compare' | 'awesome' | 'reporturl' | 'fullsize' | 'external' | 'pin' | 'hide'
   label: string
   disabled?: boolean
   danger?: boolean
 }
 const menuItems = computed<MenuItem[]>(() => [
+  // THE COMPARE DOOR (openspec improve-run-view R8): first, on every run;
+  // the one entry about reading results
+  { key: 'compare', label: 'Compare with previous run' },
   { key: 'awesome', label: 'Open in Allure' },
-  // B0-19 (R3): at compact the headrow's External report chip yields
-  // its room (back · Overview · ⋮ is all 390 fits) — the chip's target
-  // (the executor's own report) moves into the menu; the Full size
-  // item reduces away (§2.4: the sheet is already full)
-  ...(compact.value && report.value?.mode === 'embedded'
-    ? [{ key: 'reporturl' as const, label: 'External report', disabled: !safeHref(report.value?.url) }]
+  // THE EXECUTOR'S OWN REPORT (improve-run-view R1): a menu entry at
+  // every width, never a head link (the head has room for the way back,
+  // zen and this menu, and the menu must never be the part that is lost).
+  // An address the safe-href helper refuses stays visible and disabled
+  ...(report.value?.mode === 'embedded' && report.value.url
+    ? [{ key: 'reporturl' as const, label: 'External report', disabled: !safeHref(report.value.url) }]
     : []),
   ...(compact.value ? [] : [{ key: 'fullsize' as const, label: 'Full size', disabled: !selected.value }]),
   { key: 'external', label: 'Open external', disabled: !selected.value },
@@ -3279,12 +3300,11 @@ function openMenu(from: 'first' | 'last') {
 function onMenu(key: string | number) {
   menuOpen.value = false
   // focus return is the layer stack's (the trigger was the opener)
-  if (key === 'awesome') window.open(awesomeHref.value, '_blank', 'noopener')
+  if (key === 'compare') openCompare()
+  else if (key === 'awesome') window.open(awesomeHref.value, '_blank', 'noopener')
   else if (key === 'reporturl') {
-    // B0-19: the compact menu carries the chip's target (the
-    // executor's own report) once the chip yields its room
     const href = safeHref(report.value?.url)
-    if (href) window.open(href, '_blank', 'noopener')
+    if (href) window.open(href, '_blank', 'noopener,noreferrer')
   }
   else if (key === 'fullsize' && selected.value) openFullSize()
   else if (key === 'external' && selected.value) void router.push({ path: externalHref.value })
@@ -3296,6 +3316,17 @@ function onMenu(key: string | number) {
     else void doPin()
   }
   else if (key === 'hide') hideConfirm.value = true
+}
+
+/** the run compare page of this run, WITHOUT a base: the server's default
+ *  base applies (a base chosen here would be a second truth). One history
+ *  entry; the session flags ride, the open test's tab stays behind */
+function openCompare() {
+  void router.push({
+    name: 'testrun-compare',
+    params: { ...projectParams(project.value), testrunId: testrunId.value },
+    query: withFlags(route, { base: undefined, tab: undefined }, { name: 'testrun-compare' }),
+  })
 }
 
 /** WAI-ARIA menu keys: ↑/↓ roam the items, Home/End jump, Escape closes
@@ -3360,6 +3391,13 @@ interface TreeSidebarSeam {
   pickGroup: (v: string) => void
 }
 const treeRef = ref<TreeSidebarSeam | null>(null)
+/** NO DOT ON A RUN THAT IS OVER (openspec improve-run-view R5): the
+ *  pulsing dot with "live" is how the lists mark a run in progress. A lost
+ *  connection shows on every run (a pin or a hide by another principal
+ *  would not arrive); the stream itself is followed as before */
+const showLiveDot = computed(
+  () => run.value?.lifecycle === 'live' || live.conn === 'reconnecting' || live.conn === 'polling',
+)
 /** THE NEW-ITEMS LAW (§8.5 row 2) on the report's own list surface:
  *  arrivals from a background true-up land only at the top of a
  *  newest-first order with the pointer clear — anything else waits in
@@ -3947,6 +3985,7 @@ const durationText = computed(() => {
                    closes, and the bottom level goes DETERMINISTICALLY to
                    the project's runs list (the ui-shell back law). -->
               <button
+                ref="backBtnEl"
                 type="button"
                 class="tor-pane-header-verb tor-hit"
                 data-testid="report-back-btn"
@@ -3961,6 +4000,7 @@ const durationText = computed(() => {
                 <span>{{ backLabel }}</span>
               </button>
               <button
+                v-if="overviewVerb"
                 type="button"
                 class="tor-pane-header-verb tor-hit"
                 data-testid="report-overview-btn"
@@ -3973,37 +4013,6 @@ const durationText = computed(() => {
           </template>
           <template #actions>
             <div class="rp-head-actions">
-              <!-- fix-link-mode-default: the executor's self-hosted report
-                   rides as a quiet chip in the action cluster — embedded
-                   mode wins when results exist; the url stays one click
-                   away (never a takeover; that is link mode's card) -->
-              <a
-                v-if="report?.mode === 'embedded' && safeHref(report?.url)"
-                class="rp-extchip"
-                data-testid="report-external-chip"
-                :href="safeHref(report?.url)"
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Open the report the executor published (external)"
-              >
-                <TorIcon
-                  name="external"
-                  :size="12"
-                />
-                <span>External report</span>
-              </a>
-              <span
-                v-else-if="report?.mode === 'embedded' && report?.url"
-                class="rp-extchip inert"
-                data-testid="report-external-chip"
-                title="non-http link not made clickable"
-              >
-                <TorIcon
-                  name="external"
-                  :size="12"
-                />
-                <span>External report</span>
-              </span>
               <!-- ITEM 2: the view's own toggle renders ONLY when the shell
                    is absent (?nav=0) — with the shell on, the topbar's
                    ThemeToggle is the one control, never a duplicate -->
@@ -4011,8 +4020,10 @@ const durationText = computed(() => {
               <!-- THE ONE LIVE DOT (S6, §8.5): the connection state of the
                    report's own SSE consumer — the run's lifecycle badge
                    beside it says WHAT is live; this says whether updates
-                   flow (idle renders nothing) -->
+                   flow (idle renders nothing). On a run that is over it
+                   shows only when the connection is lost (showLiveDot) -->
               <TorLiveDot
+                v-if="showLiveDot"
                 :state="live.conn"
                 testid="report-live-dot"
               />
@@ -4191,7 +4202,7 @@ const durationText = computed(() => {
                 buildOrder ? { key: 'build' } : '',
                 commitLink && safeHref(commitLink.url) ? { key: 'commit' } : '',
                 run.externalRef && run.title && run.externalRef !== run.title ? String(run.externalRef) : '',
-                `${runTimeFact(run).word} ${absTime(runTimeFact(run).at)} (${relTime(runTimeFact(run).at)})`,
+                { key: 'time' },
                 durationText ? `ran ${durationText}` : '',
               ]"
             >
@@ -4210,6 +4221,11 @@ const durationText = computed(() => {
                   :title="`build.order ${buildOrder} (the CI run number, captured by testo watch)`"
                 >build {{ buildOrder }}</span>
               </template>
+                <span
+                  v-else-if="item.key === 'time'"
+                  data-testid="run-time-fact"
+                  :title="absTime(runTimeFact(run).at)"
+                >{{ runTimeFact(run).word }} {{ relTime(runTimeFact(run).at) }}</span>
               <a
                 v-else-if="item.key === 'commit'"
                 class="tor-mono rp-ref rp-commit"
@@ -4274,6 +4290,21 @@ const durationText = computed(() => {
           aria-labelledby="pane-tab-tests"
           @scroll.passive="onTestsPaneScroll"
         >
+          <!-- WHAT FAILED, ABOVE THE TESTS (openspec improve-run-view R7):
+               below 1024 the overview is a sheet, so the failed tests stand
+               first here, inside the tab's own scroll; any filter, search
+               or quick filter takes the room back. From 1024 up the pane's
+               overview holds the card -->
+          <RunAttention
+            v-if="!wide && hasFailures"
+            v-show="!filtering"
+            class="rp-attention"
+            :project="project"
+            :testrun-id="testrunId"
+            :testrun="run"
+            :rows="3"
+            :heading-level="2"
+          />
           <!-- the STICKY filter cluster (awesome pins its search+filters
              above the tree; ours does exactly that) -->
           <div class="rp-controls">
@@ -6119,29 +6150,6 @@ const durationText = computed(() => {
     min-width: 44px;
   }
 }
-/* fix-link-mode-default: the executor's self-hosted report chip —
-   same control language as rp-back; a quiet secondary action */
-.rp-extchip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 28px;
-  padding: 2px 10px 2px 6px;
-  border: 1px solid transparent;
-  border-radius: var(--tor-radius-control);
-  background: transparent;
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  font-weight: 500;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.rp-extchip:hover,
-.rp-extchip:active {
-  background: var(--color-control-bg-hover);
-  color: var(--color-text-primary);
-}
 /* the zen toggle's on state (the compact-bar toggle family) */
 .rp-iconbtn.on {
   background: var(--color-accent-bg-subtle);
@@ -6415,6 +6423,12 @@ const durationText = computed(() => {
 .rp-tests .rp-browser {
   flex: 1;
   min-height: 120px;
+}
+/* "Needs attention" above the filter cluster (below 1024): inside the
+   tab's scroll, so it scrolls away and the cluster then sticks */
+.rp-attention {
+  flex: none;
+  margin: var(--tor-space-2) var(--tor-space-2) 0;
 }
 /* the other tabs' bodies: padded sections, their own height rhythm */
 .rp-tabbody {
@@ -7651,10 +7665,6 @@ const durationText = computed(() => {
    * block below (THE FADE LAW) */
   .rp-statusrow {
     scroll-padding-right: 24px;
-  }
-  .rp-extchip {
-    min-height: 32px;
-    padding: 2px 8px;
   }
   /* THE PRIMITIVE'S COMPACT TIER, INTERIM for zone P (ui/TorPaneHeader
      and ui/TorFilterBar): the primitive took Cases' compact diet (a

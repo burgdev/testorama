@@ -192,11 +192,13 @@ describe('the report default is the OVERVIEW (item 2.1)', () => {
     w.unmount()
   })
 
-  it('the (Overview) button is the explicit destination (closes a selection too)', async () => {
+  it('the back verb reading "Overview" is the way from an open test (no second verb beside it)', async () => {
     const { w, router } = await mountReport(`${`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`}#ra`)
     await settle()
     expect(w.find('.rp-detail-body').exists()).toBe(true)
-    await w.find('[data-testid="report-overview-btn"]').trigger('click')
+    expect(w.find('[data-testid="report-overview-btn"]').exists()).toBe(false)
+    expect(w.find('[data-testid="report-back-btn"]').text()).toContain('Overview')
+    await w.find('[data-testid="report-back-btn"]').trigger('click')
     await settle()
     expect(router.currentRoute.value.hash).toBe('')
     expect(w.find('[data-testid="report-overview-pane"]').exists()).toBe(true)

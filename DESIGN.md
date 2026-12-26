@@ -1114,7 +1114,10 @@ design-system law L24 fails the first new reference with the site named).
 on hover/drag/focus. Bounds law: min 240px list / 280px content pane, list pane capped
 560px. Source: the `--tor-split-*` block in `web/src/styles/brand.css`. Also (report
 UX law): the report's default pane is the OVERVIEW (awesome parity); the bare
-run-detail route is retired (redirects to the report).
+run-detail route is retired (redirects to the report). RECORDED DIFFERENCE FROM
+ALLURE (openspec improve-run-view): a failed run names its failed and broken tests
+first ("Needs attention"; in the Tests tab below 1024), because "what failed" is the
+question a failed run is opened with; the default sort stays run order.
 
 ## Accessibility
 

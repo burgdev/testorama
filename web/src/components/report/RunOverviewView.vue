@@ -12,6 +12,13 @@
  *   - the dashboards verdict-trend aggregate (the chart helper is reused),
  *     the one read this view makes, again for each run id
  *   - properties split into environment (declared env.*) vs executor
+ *
+ * THE RUN IS NAMED ONCE (openspec improve-run-view R3): the report's left
+ * head holds the run's title and verdict; this pane leads with the heading
+ * "Overview" and the run's start and duration. In the report's run-summary
+ * sheet, whose own bar reads "Overview", the meta line stands alone. First
+ * in the grid, the card that names what failed (RunAttention, R6); the
+ * sheet does not repeat it (the Tests tab holds it below 1024, R7).
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -25,6 +32,8 @@ import { useSpaceNav } from '@/lib/spaceNav'
 import { useViewport } from '@/lib/viewport'
 import { ENTITY_GLYPH } from '@/lib/glyphs'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
+import RunAttention from '@/components/report/RunAttention.vue'
 import TorStatusCounts from '@/components/ui/TorStatusCounts.vue'
 import StatusDonut from '@/components/report/StatusDonut.vue'
 
@@ -37,7 +46,7 @@ const router = useRouter()
 const { projectParams } = useSpaceNav()
 const { resolved } = useTheme()
 const { chartTheme } = useChartTheme()
-const { compact } = useViewport()
+const { compact, wide } = useViewport()
 
 const props = defineProps<{
   project: string
@@ -54,6 +63,15 @@ const props = defineProps<{
 /** the host's run, and only when it is the one this address names: a
  *  switch never shows the previous run's facts under the new id */
 const run = computed(() => (props.testrun?.id === props.testrunId ? props.testrun : null))
+
+/** below 1024 the report shows this view in its run-summary sheet */
+const inSheet = computed(() => !!props.embedded && !wide.value)
+/** the tiers are read on mount (lib/viewport): the card waits for them, so
+ *  the sheet never reads the list it does not show */
+const tiersRead = ref(false)
+onMounted(() => {
+  tiersRead.value = true
+})
 
 // trend data (the dashboards aggregate)
 const trendPoints = ref<TrendPoint[]>([])
@@ -243,26 +261,40 @@ const metaTitle = computed(() => {
            this view lives UNDER the app shell, whose topbar already
            carries the Projects › project › run trail. A second in-pane
            trail said the same thing twice. -->
-      <!-- the header: title + verdict + meta + the actions slot (the
-           host page's run-management buttons: hide/unhide/delete live
-           here on the overview, NOT in the report) -->
+      <!-- the header: the heading, the run's start and duration, and the
+           actions slot (the host page's run-management buttons). In the
+           sheet the bar already says "Overview" -->
       <header class="ov-head">
-        <h2 class="ov-title">
-          {{ run.title || run.externalRef || testrunId }}
-        </h2>
-        <span
-          class="ov-verdict"
-          :class="run.verdict"
-        >{{ run.verdict === 'no-results' ? 'no results' : (run.verdict || 'unknown') }}</span>
-        <span
+        <TorPaneHeader
+          v-if="!inSheet"
+          :level="2"
+          title="Overview"
+          inset="none"
+        />
+        <p
           class="ov-meta tor-nums"
+          data-testid="overview-meta"
           :title="metaTitle"
-        >{{ metaText }}</span>
+        >
+          {{ metaText }}
+        </p>
         <slot name="actions" />
       </header>
 
       <!-- the card grid -->
       <div class="ov-grid">
+        <!-- what failed, first and across the grid; it reads and fails on
+             its own -->
+        <RunAttention
+          v-if="tiersRead && !inSheet"
+          class="ov-attention"
+          :project="project"
+          :testrun-id="testrunId"
+          :testrun="run"
+          :rows="5"
+          :heading-level="3"
+        />
+
         <!-- LEFT: the run totals (fix-run-totals-design →
              fix-report-overview §2b): the STACKED card — heading,
              the 144px donut centered, then the STAT number row
@@ -271,7 +303,7 @@ const metaTitle = computed(() => {
              the donut is retired from the overview — the row
              replaces it) — then the triage chips -->
         <div class="ov-card ov-summary">
-          <h2>Run totals</h2>
+          <h3>Run totals</h3>
           <!-- the SHARED donut (fix-case-view-parity P0-2, the
                overview ruling 2c): Allure's own ring at 144 — the
                center figure is the oracle's floor rule
@@ -343,7 +375,7 @@ const metaTitle = computed(() => {
           ref="trendEl"
           class="ov-card ov-trend"
         >
-          <h2>Trend</h2>
+          <h3>Trend</h3>
           <!-- KEYED BY THE TIER: ECharts merges a new option into the
                old one, so a legend already drawn would outlive the
                option that dropped it (a window narrowed across 640 with
@@ -394,7 +426,7 @@ const metaTitle = computed(() => {
           v-if="envProps.length"
           class="ov-card ov-env"
         >
-          <h2>Environment</h2>
+          <h3>Environment</h3>
           <dl class="props">
             <div
               v-for="[k, v] in displayedEnvProps"
@@ -422,7 +454,7 @@ const metaTitle = computed(() => {
           v-if="executorProps.length"
           class="ov-card ov-exec"
         >
-          <h2>Executor</h2>
+          <h3>Executor</h3>
           <dl class="props">
             <div
               v-for="[k, v] in executorProps.slice(0, 8)"
@@ -468,46 +500,18 @@ const metaTitle = computed(() => {
 .state.bad { color: var(--color-intent-danger-text); }
 
 /* header (no in-pane breadcrumbs: the app shell's topbar owns the
- * trail — ux-overhaul P2, the duplicate-trail fix) */
+ * trail — ux-overhaul P2, the duplicate-trail fix). The heading is
+ * TorPaneHeader's (level 2); the meta line wears its count line's rule */
 .ov-head {
   display: flex;
-  align-items: baseline;
-  gap: var(--tor-space-3);
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
 }
-.ov-title {
+.ov-meta {
   margin: 0;
-  font-size: var(--tor-text-xl);
-  font-weight: 600;
-  /* the S6 fix round: the headline's tight tracking rides the token
-   * (the raw -0.01em was the last L13 violator in-zone) */
-  letter-spacing: var(--tor-tracking-tight);
+  color: var(--color-text-secondary);
+  font-size: var(--tor-text-sm);
 }
-.ov-verdict {
-  padding: 2px 10px;
-  border-radius: var(--tor-radius-pill);
-  font-size: var(--tor-text-xs);
-  font-weight: 600;
-}
-/* the verdict pill wears the FILLED grammar (fix-status-styles, owner
- * round 2026-11-11; the ink law fix-b2-tokens B2-01): opaque status
- * fill + the per-status on-bg ink, both themes — the awesome anatomy;
- * the numeral takes whichever ink clears 4.5 on that fill (gated by
- * web/tests/statusContrast.spec.ts). */
-.ov-verdict.passed { background: var(--color-status-passed-bg); color: var(--color-status-passed-on-bg); }
-.ov-verdict.failed { background: var(--color-status-failed-bg); color: var(--color-status-failed-on-bg); }
-.ov-verdict.broken { background: var(--color-status-broken-bg); color: var(--color-status-broken-on-bg); }
-.ov-verdict.unstable { background: var(--tor-status-unstable-bg-subtle); color: var(--tor-status-unstable-text); }
-/* no-results (fix-honest-verdicts, audit C1): neutral — no tinted fill,
- * muted text; the word is the palette's lowercase "no results", like
- * every verdict word since fix-report-anatomy retired the capitalize */
-.ov-verdict.no-results {
-  text-transform: none;
-  color: var(--color-text-muted);
-  background: none;
-  border: 1px solid var(--color-border-default);
-}
-.ov-meta { color: var(--color-text-muted); font-size: var(--tor-text-sm); }
 
 /* card grid */
 .ov-grid {
@@ -522,7 +526,12 @@ const metaTitle = computed(() => {
   background: var(--color-bg-primary);
   padding: var(--tor-space-4) var(--tor-space-5);
 }
-.ov-card h2 {
+.ov-attention {
+  grid-column: 1 / -1;
+  /* the sibling cards' inset, so the three headings share one line */
+  padding: var(--tor-space-4) var(--tor-space-5);
+}
+.ov-card h3 {
   margin: 0 0 var(--tor-space-3);
   font-size: var(--tor-text-base);
   font-weight: 600;
@@ -539,7 +548,7 @@ const metaTitle = computed(() => {
   flex-direction: column;
   align-items: center;
 }
-.ov-summary h2 {
+.ov-summary h3 {
   align-self: flex-start;
 }
 .ov-totals {

@@ -115,8 +115,8 @@ function watchRuntimeErrors(page: Page): RuntimeErrors {
 }
 
 /** open the report view and visit the Meta tab so BOTH report href-sink
- *  surfaces (header report.url chip + lazily-mounted Meta report.links) are
- *  mounted before assertions run. */
+ *  surfaces (the run menu's report.url entry + lazily-mounted Meta
+ *  report.links) are mounted before assertions run. */
 async function openReportMetaTab(
   page: Page,
   mode: 'go' | 'nginx' | 'none',
@@ -126,7 +126,12 @@ async function openReportMetaTab(
   // First module-graph compile through serve-src.mjs (~5,000 modules) can take
   // up to ~90 s on cold CI runners; later cells ride the warm cache.
   try {
-    await expect(page.locator('[data-testid="report-external-chip"]')).toBeVisible({ timeout: 90_000 })
+    // the menu carries "External report" only once the report's status is
+    // read: the wait is for the entry itself, so the sink is really there
+    await page.locator('[data-testid="report-menu"]').click({ timeout: 90_000 })
+    await expect(page.locator('[data-testid="menu-reporturl"]')).toBeVisible({ timeout: 90_000 })
+    await page.keyboard.press('Escape')
+    await expect(page.locator('[data-testid="menu-reporturl"]')).toHaveCount(0)
   } catch (err) {
     throw new Error(
       `${String(err)}\nconsoleErrors=${JSON.stringify(errors.consoleErrors)}\npageErrors=${JSON.stringify(errors.pageErrors)}`,
@@ -446,15 +451,21 @@ for (const mode of ['go', 'nginx', 'none'] as const) {
     const beacons = await watchBeacons(page, modePort(mode))
     await openReportMetaTab(page, mode, errors)
 
-    // Surface 1 (report.url): header external-report chip MUST be mounted as
-    // an inert non-anchor element (proving safeHref rejected report.url rather
-    // than hiding the control).
-    const extChip = await page.locator('[data-testid="report-external-chip"]').evaluate((el) => ({
+    // Surface 1 (report.url): the run menu's "External report" entry MUST be
+    // mounted, disabled and no anchor (proving safeHref rejected report.url
+    // rather than hiding the control).
+    await page.locator('[data-testid="report-menu"]').click()
+    const entry = page.locator('[data-testid="menu-reporturl"]')
+    await expect(entry).toBeVisible()
+    const extEntry = await entry.evaluate((el) => ({
       tag: el.tagName,
       href: el.getAttribute('href'),
+      disabled: el.hasAttribute('disabled'),
     }))
-    expect.soft(extChip.tag, 'report.url javascript: payload must render as non-anchor').not.toBe('A')
-    expect.soft(extChip.href, 'inert external-report chip must carry no href').toBeNull()
+    expect.soft(extEntry.tag, 'report.url javascript: payload must render as non-anchor').not.toBe('A')
+    expect.soft(extEntry.href, 'the external-report entry must carry no href').toBeNull()
+    expect.soft(extEntry.disabled, 'the entry for an unsafe address is disabled').toBe(true)
+    await page.keyboard.press('Escape')
 
     // Surface 2 (report.links on the Meta tab): payload-link and data-link
     // render as inert non-anchor text while the legitimate https: control link

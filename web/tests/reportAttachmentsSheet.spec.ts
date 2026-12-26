@@ -821,16 +821,29 @@ describe('THE KIND RULE: every reader judges the kind (each Defects reader again
     expect(w.find('[data-testid="run-defects-body"] [data-row-id="dfc_1"]').attributes('aria-selected')).toBe('true')
   })
 
-  it('dismissPick drops the URL\'s pick of EITHER kind: the Overview verb at wide over an unshown attachments pick replaces it away (one segment)', async () => {
+  it('over a shown attachments pick at wide the Overview verb stands; its press closes the pick and focuses the back verb (openspec improve-run-view)', async () => {
+    const from = mark()
+    const { w, router } = await mountReport(`${REPORT}#tab=attachments&pick=ga3`)
+    await waitEnvelope(from)
+    const verb = w.find('[data-testid="report-overview-btn"]')
+    expect(verb.exists(), 'it skips a level: back reads "Attachments"').toBe(true)
+    await verb.trigger('click')
+    await settle()
+    expect(router.currentRoute.value.hash).toBe('#tab=attachments')
+    expect(w.find('[data-testid="report-overview-btn"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(w.find('[data-testid="report-back-btn"]').element)
+    w.unmount()
+  })
+
+  it('an unshown attachments pick at wide leaves the overview standing: no Overview verb beside it (openspec improve-run-view)', async () => {
     const tracked = trackedHistory()
     const from = mark()
     const { w, router } = await mountReport(`${REPORT}#tab=meta&pick=ga3`)
     await waitEnvelope(from)
-    const len0 = tracked.len()
-    await w.find('[data-testid="report-overview-btn"]').trigger('click')
-    await settle()
-    expect(router.currentRoute.value.hash).toBe('#tab=meta')
-    expect(tracked.len(), 'a replace').toBe(len0)
+    expect(w.find('[data-testid="report-overview-pane"]').exists()).toBe(true)
+    expect(w.find('[data-testid="report-overview-btn"]').exists()).toBe(false)
+    expect(router.currentRoute.value.hash, 'the pick stands for its own tab').toBe('#tab=meta&pick=ga3')
+    expect(tracked.replaces()).toBe(0)
   })
 
   it('over an UNSHOWN attachments pick below wide the Overview verb PUSHES the run-summary sheet and the pick is dropped with it; Back returns to the tab with the pick standing', async () => {

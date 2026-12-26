@@ -27,7 +27,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { createPinia, setActivePinia } from 'pinia'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
 import { waitForFact } from './helpers/stableFact'
 import { usePrefsStore } from '@/stores/prefs'
 
@@ -69,6 +69,8 @@ vi.mock('@/lib/dashboardCharts', () => ({ verdictTrendOption: () => ({}) }))
 vi.spyOn(console, 'error').mockImplementation(() => {})
 
 import type { ResultItem, RunGlobalsSection, TestRunDetail, TreeNode, TreeResult } from '@/api/types'
+import { useLiveStore } from '@/stores/live'
+import { absTime, relTime } from '@/lib/format'
 const apiMock = vi.mocked((await import('@/api/client')).api)
 
 const { createRouter, createMemoryHistory } = await import('vue-router')
@@ -224,13 +226,24 @@ function mockApi() {
   })
 }
 
-async function mountReport(path = `/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`) {
+/** the viewport tiers as lib/viewport.ts reads them (two media queries) */
+function stubTiers(compact: boolean, narrow: boolean) {
+  const mql = (matches: boolean) => ({ matches, addEventListener: () => {}, removeEventListener: () => {} })
+  const c = mql(compact)
+  const n = mql(narrow)
+  vi.stubGlobal('matchMedia', (query: string) => (query.includes('max-width: 640px)') ? c : n))
+}
+
+/** `pinia` is for a test that poses a store's state: every store action makes
+ *  its own pinia the active one, so a late action of an earlier test's view
+ *  can part the component's store from the test's unless the app carries it */
+async function mountReport(path = `/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`, pinia?: Pinia) {
   const router = createRouter({ history: createMemoryHistory(), routes })
   // the view's hash semantics read the ROUTE (review fix 1) — pushing
   // the full path (hash included) is all the harness needs now
   await router.push(path)
   const View = (await import('@/views/TestRunReportView.vue')).default
-  const w = mount(View, { global: { plugins: [router] }, attachTo: document.body })
+  const w = mount(View, { global: { plugins: pinia ? [pinia, router] : [router] }, attachTo: document.body })
   await flushPromises()
   await new Promise((r) => setTimeout(r, 0))
   await flushPromises()
@@ -243,6 +256,7 @@ beforeEach(() => {
   mockApi()
 })
 afterEach(() => {
+  vi.unstubAllGlobals()
   document.body.innerHTML = ''
   // fix-report-tab-hash: the tab is URL state now (one router per
   // mount) — the clear() only keeps the RETIRED session key from
@@ -336,22 +350,23 @@ describe('the URL law', () => {
     expect(appVue).toMatch(/\.content\.uncapped\s*\{[^}]*max-width:\s*none/s)
   })
 
-  it('item 2 shell coupling: default suppresses the view ThemeToggle; the back/Overview pair is SELECTION chrome and stays in bare too', async () => {
+  it('item 2 shell coupling: default suppresses the view ThemeToggle; the back verb is SELECTION chrome and stays in bare too', async () => {
     // DEFAULT (shell present): the topbar carries the one theme toggle
     // — the view's own ThemeToggle is SUPPRESSED, never a duplicate
     const { w } = await mountReport()
     expect(w.find('[data-testid="report-back-btn"]').exists()).toBe(true)
-    expect(w.find('[data-testid="report-overview-btn"]').exists()).toBe(true)
+    // nothing selected from 1024: the overview stands, no verb leads to it
+    expect(w.find('[data-testid="report-overview-btn"]').exists()).toBe(false)
     expect(w.findComponent({ name: 'ThemeToggle' }).exists()).toBe(false)
     w.unmount()
 
     // ?nav=0 (bare): no shell — the view renders its own ThemeToggle,
-    // and the back/Overview pair STAYS (report-ux-refinements item 2:
-    // they close a selection / target the overview pane — report
-    // controls, no longer navigation to the retired detail route)
+    // and the back verb STAYS (report-ux-refinements item 2: it closes a
+    // selection — a report control, no longer navigation to the retired
+    // detail route)
     const bare = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report?nav=0`)
     expect(bare.w.find('[data-testid="report-back-btn"]').exists()).toBe(true)
-    expect(bare.w.find('[data-testid="report-overview-btn"]').exists()).toBe(true)
+    expect(bare.w.find('[data-testid="report-overview-btn"]').exists()).toBe(false)
     expect(bare.w.findComponent({ name: 'ThemeToggle' }).exists()).toBe(true)
     bare.w.unmount()
   })
@@ -772,11 +787,22 @@ describe('the report head commit chip (add-project-git-link, W5/W6/W7)', () => {
 })
 
 describe('the left panel contract', () => {
-  it('left-only header: Overview button + 3-dot menu; the run title + verdict render in the LEFT panel', async () => {
+  it('left-only header: back verb + 3-dot menu; the run title renders once, in the LEFT panel', async () => {
     const { w } = await mountReport()
-    expect(w.find('[data-testid="report-overview-btn"]').exists()).toBe(true)
+    expect(w.find('[data-testid="report-back-btn"]').exists()).toBe(true)
     expect(w.find('[data-testid="report-menu"]').exists()).toBe(true)
     expect(w.find('.rp-left .tor-pane-header-title').text()).toContain('Demo suite')
+    // the right pane is headed "Overview" (level 2): never the title again,
+    // never a second verdict (openspec improve-run-view R3)
+    const right = w.find('[data-testid="report-overview-pane"]')
+    // the overview is a lazy chunk: cold, it lands after the first flush
+    await vi.waitFor(() => expect(right.find('.ov-card h3').exists()).toBe(true))
+    expect(right.find('h2').text()).toBe('Overview')
+    expect(w.findAll('h2').filter((h) => h.text() === 'Overview')).toHaveLength(1)
+    expect(right.find('.ov-title, .ov-verdict').exists()).toBe(false)
+    expect(right.text()).not.toContain('Demo suite')
+    expect(right.findAll('.ov-card h3').length).toBeGreaterThan(0)
+    expect(right.findAll('.ov-card h2').length).toBe(0)
     w.unmount()
   })
 
@@ -793,7 +819,8 @@ describe('the left panel contract', () => {
     // the ⋮ menu rides TorPopover (TestRunReportView.vue the 3-DOT MENU, S6): its
     // panel TELEPORTS to the layer root on <body>, outside the wrapper
     const items = [...document.querySelectorAll('.rp-menu-item')]
-    expect(items.length).toBe(4) // awesome / fullsize / external / hide
+    expect(items.length).toBe(5) // compare / awesome / fullsize / external / hide
+    expect(items[0]!.textContent!.trim()).toBe('Compare with previous run')
     expect(items.every((i) => i.getAttribute('role') === 'menuitem')).toBe(true)
     expect(document.querySelector('[role="menu"][aria-label="Report actions"]')).not.toBeNull()
     // no selection → the selection-dependent items disable
@@ -1720,10 +1747,11 @@ describe('tree initial expansion (task 4.1)', () => {
   })
 })
 
-describe('the external-report chip (fix-link-mode-default)', () => {
+describe('the executor’s report is a menu entry (openspec improve-run-view R1)', () => {
   // fix-link-mode-default: embedded mode WINS when results exist; the
-  // executor's self-hosted url rides as a quiet chip in the header —
-  // never a takeover (that is link mode's card)
+  // executor's self-hosted url is offered beside it — never a takeover
+  // (that is link mode's card). Since improve-run-view it is an entry of
+  // the run's menu at every width: a head link could cut the menu off
 
   /** re-mock JUST the report-status response, delegate the rest */
   function withStatus(status: Record<string, unknown>) {
@@ -1737,29 +1765,61 @@ describe('the external-report chip (fix-link-mode-default)', () => {
     })
   }
 
-  it('embedded mode + executor url → the chip renders (href, rel, new tab)', async () => {
+  async function openMenu(w: Awaited<ReturnType<typeof mountReport>>['w']) {
+    await w.find('[data-testid="report-menu"]').trigger('click')
+    await flushPromises()
+  }
+  const entry = () => document.querySelector<HTMLElement>('[data-testid="menu-reporturl"]')
+  const WIDTHS = [
+    ['wide', false, false],
+    ['narrow', false, true],
+    ['compact', true, false],
+  ] as const
+
+  it.each(WIDTHS)('embedded mode + executor url at %s → an entry, no head link; it opens the url in a new tab', async (_name, compact, narrow) => {
+    stubTiers(compact, narrow)
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null)
     withStatus({ url: 'https://ci.example.com/job/42/allure/' })
     const { w } = await mountReport()
-    const chip = w.find('[data-testid="report-external-chip"]')
-    expect(chip.exists()).toBe(true)
-    expect(chip.attributes('href')).toBe('https://ci.example.com/job/42/allure/')
-    expect(chip.attributes('rel')).toBe('noopener noreferrer')
-    expect(chip.attributes('target')).toBe('_blank')
-    expect(chip.text()).toContain('External report')
+    expect(w.find('[data-testid="report-external-chip"]').exists()).toBe(false)
+    expect(w.findAll('a').some((l) => l.attributes('href') === 'https://ci.example.com/job/42/allure/')).toBe(false)
+    await openMenu(w)
+    expect(entry()!.textContent!.trim()).toBe('External report')
+    entry()!.click()
+    await flushPromises()
+    expect(open).toHaveBeenCalledWith('https://ci.example.com/job/42/allure/', '_blank', 'noopener,noreferrer')
+    open.mockRestore()
     w.unmount()
   })
 
-  it('embedded mode WITHOUT a url → no chip', async () => {
+  it('embedded mode WITHOUT a url → no entry', async () => {
     // the default mock's report-status has no url — nothing to link
     const { w } = await mountReport()
-    expect(w.find('[data-testid="report-external-chip"]').exists()).toBe(false)
+    await openMenu(w)
+    expect(document.querySelector('[data-testid="menu-compare"]')).not.toBeNull()
+    expect(entry()).toBeNull()
     w.unmount()
   })
 
-  it('artifact mode with a url → no chip (the artifact url is the internal viewer)', async () => {
+  it('artifact mode with a url → no entry (the artifact url is the internal viewer)', async () => {
     withStatus({ mode: 'artifact', url: `/testruns/${TESTRUN}/report/` })
     const { w } = await mountReport()
-    expect(w.find('[data-testid="report-external-chip"]').exists()).toBe(false)
+    await openMenu(w)
+    expect(entry()).toBeNull()
+    w.unmount()
+  })
+
+  it.each(['javascript:alert(1)', 'data:text/html,<script>alert(1)</script>'])('an unsafe address (%s) is a DISABLED entry and binds no anchor', async (hostile) => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null)
+    withStatus({ url: hostile })
+    const { w } = await mountReport()
+    await openMenu(w)
+    expect(entry()!.hasAttribute('disabled')).toBe(true)
+    entry()!.click()
+    await flushPromises()
+    expect(open).not.toHaveBeenCalled()
+    expect([...document.querySelectorAll('a')].some((a) => a.getAttribute('href') === hostile)).toBe(false)
+    open.mockRestore()
     w.unmount()
   })
 })
@@ -1768,8 +1828,8 @@ describe('the external-report chip (fix-link-mode-default)', () => {
 // and report.links are INGESTOR-CONTROLLED opaque strings (synthesize.go
 // applies only TrimSpace) — the three href sinks in this view get the
 // same isHttpUrl guard ComposedResultDetail applies to the data class.
-// Non-http(s) schemes render INERT (a span, never an anchor): a
-// javascript:/data: URL must never bind to href.
+// Non-http(s) schemes render INERT (a span, never an anchor, or a
+// disabled menu entry): a javascript:/data: URL must never bind to href.
 describe('href scheme guard (run-5 rider, isHttpUrl parity)', () => {
   function withStatus(status: Record<string, unknown>) {
     const base = apiMock.getMockImplementation()!
@@ -1781,29 +1841,6 @@ describe('href scheme guard (run-5 rider, isHttpUrl parity)', () => {
       return base(typeof url === 'string' ? url : url.toString(), opts)
     })
   }
-
-  it('javascript:/data: report.url → the embedded chip renders INERT (a span, never an anchor)', async () => {
-    for (const hostile of ['javascript:alert(1)', 'data:text/html,<script>alert(1)</script>']) {
-      withStatus({ url: hostile })
-      const { w } = await mountReport()
-      const chip = w.find('[data-testid="report-external-chip"]')
-      expect(chip.exists()).toBe(true)
-      expect(chip.element.tagName).toBe('SPAN') // inert — never an <a>
-      expect(chip.attributes('href')).toBeUndefined()
-      expect(chip.attributes('title')).toBe('non-http link not made clickable')
-      expect(chip.text()).toContain('External report')
-      w.unmount()
-    }
-  })
-
-  it('https report.url → the chip stays a real anchor (the guard never bites legit links)', async () => {
-    withStatus({ url: 'https://ci.example.com/job/42/allure/' })
-    const { w } = await mountReport()
-    const chip = w.find('[data-testid="report-external-chip"]')
-    expect(chip.element.tagName).toBe('A')
-    expect(chip.attributes('href')).toBe('https://ci.example.com/job/42/allure/')
-    w.unmount()
-  })
 
   it('link-mode card: a javascript: url renders the open-link INERT; https stays an anchor', async () => {
     withStatus({ mode: 'link', url: 'javascript:throw 1' })
@@ -2033,5 +2070,156 @@ describe('the report\'s quiet .rp-dim words step on their filled rows (fix-l21-m
     const group = raw.match(/^((?:\.rp-(?:pop-item|global-row|dt-row)(?::hover|:focus-visible|\.active|\.sel) \.rp-dim\n?,\n)+\.rp-dt-row\.sel \.rp-dim \{)/m)
     expect(group, 'the grouped rule').not.toBeNull()
     expect(group![1]!.split('\n').map((l) => l.replace(/[,{}]$/, '').trim()).filter(Boolean)).toEqual(STEP)
+  })
+})
+
+// openspec improve-run-view: the head says one thing once
+describe('the run view head (openspec improve-run-view)', () => {
+  const at = `/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`
+
+  it('the Overview verb: from 1024 absent with nothing selected and with a test selected (the back verb reads "Overview")', async () => {
+    const bare = await mountReport()
+    expect(bare.w.find('[data-testid="report-overview-btn"]').exists()).toBe(false)
+    bare.w.unmount()
+    const picked = await mountReport(`${at}#ra`)
+    expect(picked.w.find('[data-testid="report-back-btn"]').text()).toContain('Overview')
+    expect(picked.w.find('[data-testid="report-overview-btn"]').exists()).toBe(false)
+    picked.w.unmount()
+  })
+
+  it.each([
+    ['narrow', false, true],
+    ['compact', true, false],
+  ] as const)('the Overview verb at %s stands: it is the one way to the sheet', async (_name, compact, narrow) => {
+    stubTiers(compact, narrow)
+    const { w, router } = await mountReport()
+    await w.find('[data-testid="report-overview-btn"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.hash).toBe('#summary')
+    w.unmount()
+  })
+
+  it('the fact line reads the start relative, the absolute time in its title', async () => {
+    const { w } = await mountReport()
+    const fact = w.find('[data-testid="run-time-fact"]')
+    expect(fact.text()).toBe(`started ${relTime(90)}`)
+    expect(fact.attributes('title')).toBe(absTime(90))
+    expect(w.find('.rp-left').text()).not.toContain(absTime(90))
+    w.unmount()
+  })
+
+  it.each([
+    ['idle', false],
+    ['connecting', false],
+    ['live', false],
+    ['reconnecting', true],
+    ['polling', true],
+  ] as const)('the dot on a finished run while the connection is %s: %s', async (conn, shown) => {
+    // the state is posed: no stream of the test's own moves it
+    const pinia = createPinia()
+    const store = useLiveStore(pinia)
+    vi.spyOn(store, 'subscribe').mockImplementation(() => () => {})
+    const { w } = await mountReport(undefined, pinia)
+    // the report is read before the state is posed: the dot's absence is
+    // then a fact about the run, not about an empty head
+    await vi.waitFor(() => expect(w.find('.rp-left').text()).toContain('Demo suite'))
+    store.conn = conn
+    await flushPromises()
+    expect(w.find('[data-testid="report-live-dot"]').exists()).toBe(shown)
+    w.unmount()
+  })
+
+  it('a live run wears the dot; the dot leaves when the run finishes, the stream stays subscribed', async () => {
+    const pinia = createPinia()
+    const store = useLiveStore(pinia)
+    const unsubscribe = vi.fn()
+    const subscribe = vi.spyOn(store, 'subscribe').mockImplementation(() => unsubscribe)
+    const base = apiMock.getMockImplementation()!
+    let lifecycle: TestRunDetail['lifecycle'] = 'live'
+    apiMock.mockImplementation(async (url: string | URL, opts?: { params?: Record<string, string | number | undefined | (string | number)[]> }) => {
+      const u = new URL(typeof url === 'string' ? url : url.toString(), 'http://x').toString()
+      if (u.endsWith(`/testruns/${TESTRUN}`)) return { data: { ...run, lifecycle } }
+      return base(typeof url === 'string' ? url : url.toString(), opts)
+    })
+    const { w } = await mountReport(undefined, pinia)
+    store.conn = 'live'
+    await flushPromises()
+    expect(w.find('[data-testid="report-live-dot"]').exists()).toBe(true)
+    lifecycle = 'finished'
+    // the stream's own event, as a finishing run's last batch sends it
+    subscribe.mock.calls[0]![0].onEvent!({ event: 'batch.ingested' } as never)
+    await vi.waitFor(() => expect(w.find('[data-testid="report-live-dot"]').exists()).toBe(false), { timeout: 3000 })
+    expect(subscribe).toHaveBeenCalled()
+    expect(unsubscribe).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('Compare with previous run: no base, the session flags ride, the tab stays behind, one history entry', async () => {
+    // the lazy route target, loaded before the click: the navigation is then immediate
+    await import('@/views/TestRunCompareView.vue')
+    const { w, router } = await mountReport(`${at}?show=hidden&tab=history#ra`)
+    const push = vi.spyOn(router, 'push')
+    const replace = vi.spyOn(router, 'replace')
+    await w.find('[data-testid="report-menu"]').trigger('click')
+    await flushPromises()
+    document.querySelector<HTMLElement>('[data-testid="menu-compare"]')!.click()
+    await flushPromises()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('testrun-compare'))
+    expect(router.currentRoute.value.params.testrunId).toBe(TESTRUN)
+    expect(router.currentRoute.value.query).toEqual({ show: 'hidden' })
+    expect(push).toHaveBeenCalledTimes(1)
+    expect(replace).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
+  // R7: one home per width for the list of failed tests
+  const lists = (w: Awaited<ReturnType<typeof mountReport>>['w']) => w.findAll('[data-testid="run-attention"]')
+
+  it('from 1024 the failed tests stand in the overview alone, first in its grid', async () => {
+    const { w } = await mountReport()
+    await vi.waitFor(() => expect(lists(w)).toHaveLength(1))
+    expect(w.find('[data-testid="pane-panel-tests"] [data-testid="run-attention"]').exists()).toBe(false)
+    expect(w.find('.ov-grid').element.firstElementChild).toBe(lists(w)[0]!.element)
+    w.unmount()
+  })
+
+  it.each([
+    ['narrow', false, true],
+    ['compact', true, false],
+  ] as const)('at %s they stand above the filter, leave under one, and the sheet does not repeat them', async (_name, compact, narrow) => {
+    stubTiers(compact, narrow)
+    const { w, router } = await mountReport()
+    await vi.waitFor(() => expect(lists(w)).toHaveLength(1))
+    const panel = w.find('[data-testid="pane-panel-tests"]')
+    expect(panel.find('[data-testid="run-attention"]').element.nextElementSibling?.classList.contains('rp-controls')).toBe(true)
+    await w.find('[data-testid="quick-failures"]').trigger('click')
+    await flushPromises()
+    expect(lists(w)[0]!.isVisible()).toBe(false)
+    await w.find('[data-testid="quick-failures"]').trigger('click')
+    await flushPromises()
+    expect(lists(w)[0]!.isVisible()).toBe(true)
+    // the Defect quick filter is no RSQL chip (client-derived): pinned apart
+    await w.find('[data-testid="quick-defect"]').trigger('click')
+    await flushPromises()
+    expect(lists(w)[0]!.isVisible()).toBe(false)
+    await w.find('[data-testid="quick-defect"]').trigger('click')
+    await flushPromises()
+    expect(lists(w)[0]!.isVisible()).toBe(true)
+    // Transition is client-derived too; picking the active kind again clears it
+    const pickRegressed = async () => {
+      await w.find('[data-testid="quick-transition"]').trigger('click')
+      await flushPromises()
+      document.querySelector<HTMLElement>('[data-testid="transition-regressed"]')!.click()
+      await flushPromises()
+    }
+    await pickRegressed()
+    expect(lists(w)[0]!.isVisible()).toBe(false)
+    await pickRegressed()
+    expect(lists(w)[0]!.isVisible()).toBe(true)
+    await router.push(`${at}#summary`)
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="detail-sheet"] .overview .ov-meta')).not.toBeNull())
+    expect(document.querySelector('[data-testid="detail-sheet"] [data-testid="run-attention"]')).toBeNull()
+    expect(document.querySelectorAll('[data-testid="detail-sheet"] .ov-head h2')).toHaveLength(0)
+    w.unmount()
   })
 })

@@ -1548,7 +1548,11 @@ function select(node: TreeNode) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--tor-space-2);
+  /* ONE ROW (openspec improve-run-view R10): selector, levels and the
+   * order menu; tight between the three parts, the row gap kept for the
+   * names too long for it */
+  column-gap: var(--tor-space-1);
+  row-gap: var(--tor-space-2);
   padding: var(--tor-space-2);
   border-bottom: 1px solid var(--color-border-subtle);
   flex: none;
@@ -1564,10 +1568,13 @@ function select(node: TreeNode) {
   flex: none;
   position: relative;
 }
+/* the selector starts at its name's width and takes the spare room: the
+ * levels wrap before the name is cut; only a name wider than the whole
+ * row ellipsizes */
 .tree-menu {
   position: relative;
-  flex: 1;
-  min-width: 140px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 /* THE LEVEL RAIL (fix-report-defects-ux task 1): quiet depth chips
  * beside the hierarchy dropdown. The on-state is the accent tint +
@@ -1584,7 +1591,7 @@ function select(node: TreeNode) {
 .tree-rail-btn {
   height: var(--tor-filter-token-h);
   box-sizing: border-box;
-  padding: 0 7px;
+  padding: 0 var(--tor-space-1);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--tor-radius-control);
   background: none;

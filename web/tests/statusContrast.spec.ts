@@ -62,10 +62,6 @@ const torStatusCount = readFileSync(join(webDir, 'src', 'components', 'ui', 'Tor
 // the nav badge's defect-lane chips (fix-a11y-floors-and-popovers, R9):
 // the gate reads the badge rule for its opaque canvas ground
 const navBadge = readFileSync(join(webDir, 'src', 'components', 'nav', 'NavBadge.vue'), 'utf8')
-const runOverview = readFileSync(
-  join(webDir, 'src', 'components', 'report', 'RunOverviewView.vue'),
-  'utf8',
-)
 const pkgCssPath = join(
   webDir,
   'node_modules',
@@ -743,7 +739,6 @@ describe('capsule grammar gate: every status-fill rule pairs its fill with its i
     // the capsule moved home (fix-report-overview §2a): the thin
     // wrapper carries no capsule rules; the gate reads the unified chip
     ['src/components/ui/TorStatusCount.vue', torStatusCount],
-    ['src/components/report/RunOverviewView.vue', runOverview],
   ]
   for (const [name, css] of seamSources) {
     it(`${name}: every status-fill rule carries its per-status on-bg color`, () => {
