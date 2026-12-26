@@ -59,6 +59,10 @@ const props = defineProps<{
    *  badge): ticks newest-first like the API answers */
   timeline?: DefectTimelineTick[]
   timelineLoading?: boolean
+  /** the view's timeline read answered with no run (openspec
+   *  simplify-defects-list, R7): false before the answer and after a
+   *  failed one */
+  timelineNone?: boolean
   /** the defect's typed links (the view's feed) */
   links?: DefectLinkView[]
   /** the org's link-type registry (icon + label lookup for the chips) */
@@ -144,6 +148,22 @@ const failureLoading = ref(false)
 let docFor = ''
 
 const latest = computed(() => lastRow.value ?? embeddedEnd('last'))
+
+/** A DEFECT WITHOUT FAILURES SAYS IT ONCE (openspec
+ *  simplify-defects-list, R7): Latest failure, the run strip and
+ *  Provenance give way to one section only when every one of their reads
+ *  has answered with none. One run in the timeline, something held, a
+ *  read that failed or has not answered yet for this defect keeps the
+ *  three */
+const noFailures = computed(
+  () =>
+    !!props.timelineNone &&
+    !endsLoading.value &&
+    !firstRow.value &&
+    !latest.value &&
+    !firstLost.value &&
+    !lastLost.value,
+)
 
 // --- one guarded refresh for the whole tab -------------------------------------
 
@@ -407,7 +427,20 @@ const mutesSummary = computed(() => {
          a TorSection (ONE heading case, sm/600, sentence case; the rule
          between sections and the 16px rhythm are the primitive's); the
          section is named for assistive tech by its heading -->
+    <!-- R7: one section where the three would each say "none" -->
     <TorSection
+      v-if="noFailures"
+      class="ov-sec"
+      title="Failures"
+      data-testid="overview-failures"
+    >
+      <p class="ov-note">
+        No failures kept for this defect yet.
+      </p>
+    </TorSection>
+
+    <TorSection
+      v-if="!noFailures"
       class="ov-sec"
       title="Latest failure"
       data-testid="overview-latest-failure"
@@ -473,6 +506,7 @@ const mutesSummary = computed(() => {
     <!-- the compact timeline strip (§2.4): the head states BOTH numbers
          it draws (FX-2), so the section's name is that same sentence -->
     <TorSection
+      v-if="!noFailures"
       class="ov-sec"
       :title="stripHead"
       data-testid="overview-timeline"
@@ -513,6 +547,7 @@ const mutesSummary = computed(() => {
 
     <!-- provenance as RESULT links (A6) -->
     <TorSection
+      v-if="!noFailures"
       class="ov-sec ov-rail"
       title="Provenance"
       data-testid="overview-provenance"

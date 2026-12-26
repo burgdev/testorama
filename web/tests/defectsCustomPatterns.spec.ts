@@ -2150,7 +2150,11 @@ describe('unify-defects-runs-look 4.3: DEF-6 and DEF-8 (the empty verb, the sect
 
   it('P11: with zero patterns the opened section renders the empty note AND the create verb, and the verb opens the editor', async () => {
     const w = mountSection([])
-    await w.find('[data-testid="custom-patterns-toggle"]').trigger('click')
+    await flushPromises()
+    // at zero the section is not on the page (openspec
+    // simplify-defects-list, R6): the lane's menu opens it through reveal
+    expect(w.find('[data-testid="custom-patterns-section"]').exists(), 'no section at zero').toBe(false)
+    await (w.vm as unknown as { reveal: () => Promise<void> }).reveal()
     await flushPromises()
     expect(w.find('[data-testid="custom-patterns-empty"]').exists(), 'the empty note renders').toBe(true)
     const neu = w.find('[data-testid="custom-patterns-new"]')
@@ -2174,6 +2178,7 @@ describe('unify-defects-runs-look 4.3: DEF-6 and DEF-8 (the empty verb, the sect
 
   it('P12 (the measured leg): the toggle bottom to the first row top keeps 8px of air', async () => {
     const w = mountSection([row()])
+    await flushPromises()
     await w.find('[data-testid="custom-patterns-toggle"]').trigger('click')
     await flushPromises()
     await nextTick()

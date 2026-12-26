@@ -385,6 +385,29 @@ carries no title (its h2 is the one title; the bar is the back and the
 pager) and its tabs' tail rides one More menu below 1024; the detail's
 Test runs tab wears the List's row.
 
+**Defects, the list simplified** (openspec simplify-defects-list; the
+owner's order: "Try to simplify if possible, more modern"). The owner's
+rulings stand: the id line first, the coloured Defects badge, the large
+title, the three one-line strips. THE CHIP says only what "Suggested"
+does not: a plain fingerprint suggestion and an imported Allure category
+carry none, so both are two lines; "merge candidate", "verify" and
+"scope" stay, because a triager must know when confirming does NOT
+create a defect. This gives way M10's chip on every suggestion, made
+when a suggestion had no id on its row; the `SUG-` chip, the ring and
+the word do that job now, the row's tooltip keeps the full kind and the
+detail's first sentence says it. A MIXED SELECTION works by kind: the
+total with Clear, a line of suggestions with their count, Confirm and
+Dismiss (both named with the number), a line of defects with "Keep only
+defects"; no sentence that ends the road. A SELECTION holds only what a
+bulk verb can act on, so mutes and dismissed suggestions offer no box.
+A REFUSED FILTER has no list: "No list for this filter. It returns when
+the filter can be read.", no old rows, no verb but the filter line's
+own, and the whole-set counts stay true (a number that was not read is
+never 0). CUSTOM PATTERNS stands in the list only when there is one, a
+proposal or a switch, or its read failed; at zero the lane's menu opens
+it. A DEFECT WITHOUT FAILURES says so once, in one "Failures" section,
+and only after every read has answered with none.
+
 **Detail.** `TorDetailHeader` (the back link "‹ <Parent page name>"
 (the plural for an entity list: "‹ Test runs", "‹ Test cases"; the
 page's own name otherwise: "‹ Run report"); h1 xl, or h2 md when it

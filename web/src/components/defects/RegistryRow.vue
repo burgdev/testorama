@@ -6,7 +6,8 @@
  *   LIST (R5, the TreeNodeRow anatomy; fix-defect-list-ux, the
  *   owner's asks 1+2): a TWO-LINE tree row in the owner's own order —
  *   [checkbox slot] [state icon, 20px slot, icon-only + accessible
- *   name] [LINE 1: the DFC- badge chip + the kind chip (suggestions)
+ *   name] [LINE 1: the DFC- badge chip + the kind chip (a suggestion
+ *   that does not create a defect on confirm)
  *   + the facts (state · N× · last-seen · cases · category)] [LINE 2:
  *   the title, ellipsis, full text + kind summary in the title
  *   attribute] [the 60×14 sparkline, hidden below a 420px pane (the
@@ -15,20 +16,18 @@
  *   state icon DROPS when Group by Status is on (the group header
  *   carries the state — the advisor's one-control-per-dimension).
  *
- *   M10 (the Opus sweep): flat-mode rows that share a title prefix
- *   (a 9× suggestion next to the defect twin) differ only by the
- *   glyph and the count — the kind ("fingerprint suggestion",
- *   "merge candidate") lived only in title + aria. It now renders as
- *   an AUXILIARY SUFFIX CHIP on every SUGGESTION row, always. The
- *   ruling picks ALWAYS-for-suggestions over the sweep's
- *   collision-only alternative: a collision detector on a title
- *   prefix is heuristic (the twin can sit on the next page, arrive
- *   with the next reload, or hide behind a different prefix cut), so
- *   the chip would flicker between states for the same list — and
- *   suggestions are exactly the rows whose kind a triager must know
- *   before confirming. Defect and mute rows keep the glyph + pill as
- *   their kind mark (a defect's kind IS its state; a mute's is its
- *   glyph word).
+ *   THE KIND CHIP (M10, amended by openspec simplify-defects-list,
+ *   R1): the chip says only what the fact "Suggested" does not. A plain
+ *   fingerprint suggestion and an imported Allure category (both create
+ *   a defect on confirm) carry none; a suggestion that does something
+ *   else says so in a word: "merge candidate", "verify", "scope". M10
+ *   put a chip on every suggestion row, so that a row could not be taken
+ *   for its defect twin; M10 gave way because the SUG- chip, the ring
+ *   and the word do that now, a chip on every row hid exactly the ones a
+ *   triager must know before confirming, and it pushed the facts onto a
+ *   third line. The row's tooltip keeps the full kind. Defect and mute
+ *   rows keep the glyph + pill as their kind mark (a defect's kind IS
+ *   its state; a mute's is its glyph word).
  *
  *   TABLE (A1): the full-width sortable table's row, unchanged anatomy
  *      (every column, header sorting, the row verbs kept) on the
@@ -156,21 +155,20 @@ const count = computed(() => {
   return n == null ? '' : `${n}×`
 })
 
-/** the suggestion's kind word (the M10 suffix chip): the same tier
- *  vocabulary the V2 second line carried, one source with summary() */
+/** the kind chip's word (M10 as amended, R1): only a suggestion whose
+ *  confirm does something other than create a defect has one */
 const kindChip = computed(() => {
   const s = props.row.suggestion
   if (!s) return ''
-  if (s.kind === 'verify') return 'verify suggestion'
+  if (s.kind === 'verify') return 'verify'
   if (s.confidence === 'medium' && s.defectId) return 'merge candidate'
-  return `${s.kind} suggestion`
+  return s.kind === 'scope' ? 'scope' : ''
 })
 
 /** THE ID CHIP (fix-defect-list-ux, the owner's ask 1: "The ID is
  *  not a badge"): the ULID display law's defect form rides LINE 1 as
  *  a real chip (the kind chip's hairline anatomy, never raw text);
- *  suggestions carry no dfc id, so the kind chip IS their identity
- *  mark; a MUTE's subject is a case, so its badge is the law's CASE
+ *  a suggestion's SUG- form is its identity mark; a MUTE's subject is a case, so its badge is the law's CASE
  *  form (only when a case NAME also rides line 2 — a nameless mute
  *  reads its badge as the title, never twice) */
 const idChip = computed(() => {
@@ -574,14 +572,13 @@ defineExpose({
         aria-hidden="true"
       />
     </template>
-    <!-- LINE 1's identity: the BADGE CHIP + the kind chip (suggestions carry
-         the kind chip as their identity mark, mutes the CASE badge when a
-         name rides line 2) -->
+    <!-- LINE 1's identity: the BADGE CHIP + the kind chip (mutes carry
+         the CASE badge when a name rides line 2) -->
     <template #id>
       <!-- THE NAME'S SEPARATORS (the same law): a whitespace text node
            after each name part, so the visible text tokenizes as the name
            reads — the rule's reader concatenates text nodes, and without
-           it "…fingerprint suggestion" and "Suggested ·" glue into one
+           it "…merge candidate" and "Suggested ·" glue into one
            word. Whitespace alone inside a flex container renders nothing
            (the nav badge's precedent): no pixel moves. No separator
            between two facts: they are one name part, and a seam inside a

@@ -147,7 +147,6 @@ test('P6: at 390 on a touch screen every registry control\'s effective hit box i
     '[data-testid="registry-category"]',
     '[data-testid="registry-override"]',
     '[data-testid="registry-refresh"]',
-    '[data-testid="custom-patterns-toggle"]',
     // below 1024 the select-all lives in the Select mode's bar (Q8): its
     // label is the target, measured with the bar's verbs below
     // the fix round (the master's ruling): the one menu trigger stands 44 square
@@ -155,6 +154,17 @@ test('P6: at 390 on a touch screen every registry control\'s effective hit box i
   ]
   const boxes = [] as { w: number; h: number; sel: string }[]
   for (const s of sels) boxes.push(await hitBox(page, s))
+  // simplify-defects-list R6: at zero patterns nothing stands in the list;
+  // the menu opens the section and its toggle holds the floor there, then
+  // closing it takes it away again
+  const patterns = page.getByTestId('custom-patterns-toggle')
+  await expect(patterns).toHaveCount(0)
+  await page.getByTestId('registry-menu').click()
+  await page.getByTestId('registry-patterns').click()
+  await expect(patterns).toHaveAttribute('aria-expanded', 'true')
+  boxes.push(await hitBox(page, '[data-testid="custom-patterns-toggle"]'))
+  await patterns.click()
+  await expect(patterns).toHaveCount(0)
   const chips = await page.locator('[data-testid="registry-chips"] [data-testid^="status-"]').count()
   expect(chips, 'the chip strip renders its chips').toBeGreaterThan(1)
   for (let i = 0; i < chips; i++) boxes.push(await hitBox(page, '[data-testid="registry-chips"] [data-testid^="status-"]', i))

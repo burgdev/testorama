@@ -50,6 +50,11 @@ const props = defineProps<{
   queueTotal: number
   mutesTotal: number
   timelines: DefectTimelines
+  /** the server refuses the list's filter (openspec
+   *  simplify-defects-list, R4/R5): the four counts are whole-set reads
+   *  and stay; what needs the filtered rows (the oldest open fact, the
+   *  plot, the latest list) leaves, never a 0 or a "none" nobody read */
+  refused?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -197,7 +202,10 @@ const virgin = computed(
           <span class="fk">Mutes</span> <span class="fv tor-nums">{{ mutesTotal }}</span>
         </button>
       </span>
-      <span class="factwrap">
+      <span
+        v-if="!refused"
+        class="factwrap"
+      >
         <span
           class="fsep"
           aria-hidden="true"
@@ -219,7 +227,7 @@ const virgin = computed(
          sentence case; the strip's verb is the aside action); both wait
          for rows: a virgin registry shows the head and the facts line
          only, no empty state of this pane's own (the UI review's P1-3) -->
-    <template v-if="!virgin">
+    <template v-if="!virgin && !refused">
       <TorSection
         v-if="freq.length"
         class="ov-plot"

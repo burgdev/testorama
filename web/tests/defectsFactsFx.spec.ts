@@ -92,9 +92,10 @@ const FEED = timeline([
   { occurrences: 0, evidence: false }, // run-3: ran, nothing passed
 ])
 
-async function mountDetail(feed: ReturnType<typeof timeline> = FEED) {
+async function mountDetail(feed: ReturnType<typeof timeline> = FEED, ends: object[] = []) {
   apiMock.mockImplementation((path: string, opts?: { method?: string }) => {
     const method = opts?.method ?? 'GET'
+    if (/\/defects\/d\d+\/occurrences$/.test(path)) return Promise.resolve({ data: ends })
     if (/\/defects\/d\d+$/.test(path) && method === 'GET')
       return Promise.resolve({
         data: {
@@ -271,13 +272,19 @@ describe('M3: one feed, one story — the counts agree', () => {
     w.unmount()
   })
 
-  it('singular feeds read "Last 1 run"; an empty feed keeps the plain label', async () => {
+  it('singular feeds read "Last 1 run"; an empty feed keeps the plain label beside failures, and gives way to "Failures" without any', async () => {
     const one = await mountDetail(timeline([{ occurrences: 1 }]))
     expect(one.find('[data-testid="overview-timeline"] .tor-section-title').text()).toBe('Last 1 run, 1 with this defect')
     one.unmount()
-    const none = await mountDetail([])
+    const none = await mountDetail([], [{ resultId: 'r1', testrunId: 'run-1', createdAt: now - 50_000 }])
     expect(none.find('[data-testid="overview-timeline"] .tor-section-title').text()).toBe('Occurrences by run')
     none.unmount()
+    // openspec simplify-defects-list, R7: an empty feed AND no occurrence
+    // is one section, so the empty strip and its label are not there
+    const bare = await mountDetail([])
+    expect(bare.find('[data-testid="overview-timeline"]').exists()).toBe(false)
+    expect(bare.find('[data-testid="overview-failures"]').text()).toContain('No failures kept for this defect yet.')
+    bare.unmount()
   })
 
   it('an all-zero strip draws no tick; a strip with a hit keeps every tick, each titled (unify-defects-runs-anatomy M14)', async () => {

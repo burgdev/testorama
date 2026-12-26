@@ -173,7 +173,12 @@ function mountSection(opts: {
   })
   mountedWrappers.push(w)
   return flushPromises()
-    .then(() => w.find('[data-testid="custom-patterns-toggle"]').trigger('click'))
+    // a project with nothing to show has no section until the lane's menu
+    // opens it (openspec simplify-defects-list, R6)
+    .then(() => {
+      const toggle = w.find('[data-testid="custom-patterns-toggle"]')
+      return toggle.exists() ? toggle.trigger('click') : (w.vm as unknown as { reveal: () => Promise<void> }).reveal()
+    })
     .then(() => flushPromises())
     .then(() => w)
 }

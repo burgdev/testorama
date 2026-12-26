@@ -61,6 +61,19 @@ defect, and every decision lands in the triage log. Confirming also
 attaches **all** of the suggestion's failures, not just the first one:
 a re-triage pass picks up the historical members in the background.
 
+A suggestion's row carries a small chip only where confirming does
+something other than creating a defect: **merge candidate** (it matches
+a defect that exists), **verify** or **scope**. A row without one
+creates a defect.
+
+### Selecting several rows
+
+Tick rows, or **All shown**, to act on many at once. Mutes and dismissed
+suggestions cannot be selected: no bulk verb acts on them. When the
+selection holds both suggestions and defects, the bar works by kind:
+**Confirm** and **Dismiss** act on the suggestions, and **Keep only
+defects** drops them from the selection so the defect verbs appear.
+
 ### Dismissing: this run or in future
 
 A dismiss is a decision with a scope, so the web UI asks which one
@@ -199,6 +212,10 @@ trace both match: the occurrence attaches automatically) and
 click to merge). Over-splitting beats over-merging, always.
 
 ### Custom patterns (tier 0)
+
+They are managed on the Defects page. Once a project has a pattern, a
+proposal or a plugin switch, the **Custom patterns** section stands above
+the list; until then, open it from the list's menu (the three dots).
 
 The editable pattern surface is **custom patterns**: project-level
 routing rules (`/api/v1/projects/{id}/custom-patterns`) evaluated
@@ -455,6 +472,12 @@ suggestion or a mute is not a defect and cannot match the grammar
 
 The same `?filter=` grammar answers over HTTP
 (`GET /api/v1/projects/{p}/defects?filter=…`).
+
+A filter the server cannot read shows no list ("No list for this
+filter") under the line that says what is wrong; edit or clear the filter
+and the list returns. The counts stay those of the whole project.
+
+A defect with no failure kept shows one **Failures** section saying so.
 
 ### The run's pending suggestions
 
