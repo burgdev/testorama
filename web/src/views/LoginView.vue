@@ -22,8 +22,11 @@
  * /auth/oidc/login and the IdP round-trip lands back here with ?sso=…
  *
  * Honest failure states, never an oracle:
- *  - 401 → "login failed" + the server guidance (wrong login/password,
- *    or the account is disabled / has no password)
+ *  - 401 → the page's OWN two sentences, chosen by the status and never
+ *    by the server's prose (on this form a 401 has one meaning: a wrong
+ *    login or password, or a disabled account, or one without a
+ *    password; the text never says which). Every other failure keeps
+ *    the server's message and guidance
  *  - 429 → the per-IP login cap, with the Retry-After interval
  *  - 503 login-unavailable → auth=none: login is not active on this
  *    server (the graceful state — the message says how to turn it on)
@@ -32,7 +35,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { errorText } from '@/lib/errorText'
+import { errorStatus, errorText } from '@/lib/errorText'
 import { api, storeKey } from '@/api/client'
 import { ssoStatus } from '@/lib/ssoDoor'
 import { markSsoReturnLanded } from '@/lib/refusedSession'
@@ -60,6 +63,13 @@ const oidcIssuer = ref('')
 const ssoError = ref('')
 const ssoErrorGuidance = ref('')
 const ssoBusy = ref(false)
+
+/** the password door's refusal (a 401), in the form's words: the server's
+ *  own sentence serves its other clients and stays as it is */
+const REFUSED = {
+  message: 'Login or password is wrong',
+  guidance: 'If they are right, the account may be disabled or have no password. Ask an admin.',
+}
 
 /** honest per-reason copy for the callback's outcome (the server maps
  *  every failure to a slug; unknown slugs fall back to the generic) */
@@ -226,7 +236,7 @@ async function submit() {
     await auth.login(login.value.trim(), password.value, sessionName.value.trim())
     finish()
   } catch (err) {
-    const c = errorText(err)
+    const c = errorStatus(err) === 401 ? REFUSED : errorText(err)
     error.value = c.message
     errorGuidance.value = c.guidance ?? ''
   } finally {
@@ -292,12 +302,12 @@ async function submit() {
           >
         </label>
         <label class="field optional">
-          <span>Device label <em>(optional)</em></span>
+          <span>Device name <em>(optional)</em></span>
           <input
             v-model="sessionName"
             type="text"
             maxlength="64"
-            placeholder="ci-laptop"
+            placeholder="Work laptop"
             data-testid="login-session-name"
             @keydown.enter="onInputEnter"
           >
@@ -329,10 +339,6 @@ async function submit() {
         >
           {{ busy ? 'Signing in…' : 'Sign in' }}
         </button>
-        <p class="hint">
-          The session token is stored in this browser only and sent as a
-          Bearer credential. Personal API keys live in Settings.
-        </p>
       </form>
 
       <!-- the OIDC door (add-mcp-oidc): rendered only when the server

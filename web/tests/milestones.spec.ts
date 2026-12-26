@@ -349,10 +349,14 @@ describe('MilestonesView', () => {
     await toggle.trigger('click')
     expect(toggle.text()).toBe('Close')
     expect(toggle.findComponent(TorIcon).props('name')).toBe('x')
-    // the hint reads the key as code (the old empty state\'s grammar)
+    // the hint reads the key as code (the old empty state\'s grammar), in
+    // the reader\'s words (simplify-ui-words): no ingest, source rule or origin
     const hint = w.find('.create-hint')
     expect(hint.find('code.tor-mono').text()).toBe('milestone')
     expect(hint.text()).not.toContain('`')
+    expect(hint.text().replace(/\s+/g, ' ')).toBe(
+      'Milestones also appear by themselves when a run names one (in its milestone property by default).',
+    )
     await toggle.trigger('click')
     expect(w.find('[data-testid="milestone-create-form"]').exists()).toBe(false)
     expect(toggle.findComponent(TorIcon).props('name')).toBe('plus')
@@ -947,6 +951,41 @@ describe('MilestonesView on the List anatomy', () => {
     e.unmount()
   })
 
+  it('the empty list says that milestones appear by themselves, and no more (simplify-ui-words)', async () => {
+    stubApi({
+      '/milestones': { data: [] },
+      '/testruns': { data: [], page: { limit: 1, total: 0 } },
+    })
+    const w = mount(MilestonesView, { global: { stubs: { RouterLink: RouterLinkStub, teleport: true } } })
+    await flushPromises()
+    const empty = w.find('[data-testid="milestones-empty"]')
+    expect(empty.text()).toContain('They appear by themselves when a run names one. You can also create one here.')
+    expect(empty.text()).not.toMatch(/source rule|source-rule|ingest|origin/i)
+    w.unmount()
+  })
+
+  it('a milestone no finished run belongs to says "no case data" once in its row; Readiness is the empty mark, read as "none"', async () => {
+    const { EMPTY_VALUE } = await import('@/lib/format')
+    stubApi({
+      '/milestones': { data: [milestone({ verdict: '', caseTotal: 0, caseFailed: 0, caseKnown: 0, caseUnknown: 0, casePassed: 0 })] },
+      '/testruns': { data: [], page: { limit: 1, total: 0 } },
+    })
+    const w = mount(MilestonesView, { global: { stubs: { RouterLink: RouterLinkStub, teleport: true } } })
+    await flushPromises()
+    const row = w.find('[data-testid="milestone-row-1.4.0"]')
+    expect(row.text().match(/no case data/g)).toHaveLength(1)
+    expect(row.find('[data-testid="milestone-verdict-1.4.0"]').text()).toContain('no case data')
+    const cell = row.find('.nocases')
+    expect(cell.attributes('title')).toBe('no run assigned to this milestone has finished yet')
+    // the glyph is seen, the word is heard: each span carries its half
+    const [mark, word] = cell.findAll('span')
+    expect(mark!.text()).toBe(EMPTY_VALUE)
+    expect(mark!.attributes('aria-hidden')).toBe('true')
+    expect(word!.text()).toBe('none')
+    expect(word!.classes()).toContain('tor-sr')
+    w.unmount()
+  })
+
   it('"Show archived" is an aria-pressed toggle that lets the archived rows into the list; the all-archived page has its own empty state with the toggle as its verb', async () => {
     stubApi({
       '/milestones': { data: [milestone(), milestone({ id: 'mst_3', name: '1.2.0', status: 'archived' })] },
@@ -1373,17 +1412,19 @@ describe('the wide table\'s wrap contains its positioned parts and its two trigg
     return w
   }
 
-  it('P4.1 (a): .tbl-wrap declares position: relative beside its overflow guard; td.acts keeps position: relative; the wrap\'s own positioned descendants are the two head spans (the only parts whose containing block moves: the document\'s on the tip)', () => {
+  it('P4.1 (a): .tbl-wrap declares position: relative beside its overflow guard; td.acts keeps position: relative; the wrap\'s own positioned descendants are the two head spans and the empty Readiness\'s spoken word (all clipped by the guard)', () => {
     const bare = rulesOf(tableCss.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, ''))
     expect(bare['.tbl-wrap']?.has('position: relative'), '.tbl-wrap is the containing block of its rows\' positioned parts (m4-a drops it: the document read 1080 and 1228 at 1024)').toBe(true)
     expect(bare['.tbl-wrap']?.has('overflow-x: auto'), 'the overflow guard stands').toBe(true)
     expect(bare['.tbl-wrap.narrow']?.has('overflow: visible'), 'the narrow wrap is no scroller').toBe(true)
     expect(bare['.acts']?.has('position: relative'), 'td.acts keeps its own position (the menus anchor to the cell)').toBe(true)
     // the enumeration (hazard 5): no rule of the table\'s own sheet places a descendant absolutely; the two
-    // head spans are the house\'s screen-reader text (base.css: .tor-sr, position: absolute)
+    // head spans and the Readiness cell\'s "none" are the house\'s screen-reader text (base.css: .tor-sr,
+    // position: absolute): the guard is their containing block, so none of them widens the document
     expect(Object.values(bare).some((decls) => [...decls].some((d) => /^position:\s*absolute/.test(d))), 'the table\'s own sheet places nothing absolutely').toBe(false)
-    expect(milestonesTableSrc.match(/<span class="tor-sr">/g), 'the two screen-reader head texts (Expand, Actions)').toHaveLength(2)
+    expect(milestonesTableSrc.match(/<span class="tor-sr">/g), 'the screen-reader texts: the Expand and Actions heads, the empty Readiness').toHaveLength(3)
     expect(milestonesTableSrc).toContain('<th><span class="tor-sr">Actions</span></th>')
+    expect(milestonesTableSrc).toContain('<span class="tor-sr">none</span>')
     // every part inside a row keeps the row for containing block (TorListRow is position: relative; its actions part too)
     const rowCss = readFileSync(resolve(process.cwd(), 'src/components/ui/TorListRow.vue'), 'utf8')
     expect(rulesOf(styleOf(rowCss))['.tor-list-row']?.has('position: relative'), 'the row is positioned: its parts\' containing block is the row, before and after').toBe(true)

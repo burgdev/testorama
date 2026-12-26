@@ -25,7 +25,7 @@ import { computed, nextTick, ref } from 'vue'
 import { NSelect } from 'naive-ui'
 import type { MilestoneCaseItem, MilestoneItem } from '@/api/types'
 import { useToastStore } from '@/stores/toast'
-import { absTime, relTime } from '@/lib/format'
+import { absTime, relTime, EMPTY_VALUE } from '@/lib/format'
 import { useViewport } from '@/lib/viewport'
 import { useSpaceNav } from '@/lib/spaceNav'
 import TorIcon from '@/components/ui/TorIcon.vue'
@@ -505,11 +505,13 @@ function openDefectsLabel(n: number): string {
                 </span>
                 <span class="census-total tor-nums">{{ m.caseTotal }}</span>
               </template>
+              <!-- the Verdict already says "no case data": here the empty
+                   mark, read as "none" -->
               <span
                 v-else
                 class="nocases"
                 title="no run assigned to this milestone has finished yet"
-              >no case data</span>
+              ><span aria-hidden="true">{{ EMPTY_VALUE }}</span><span class="tor-sr">none</span></span>
             </td>
             <td class="tor-nums">
               <a

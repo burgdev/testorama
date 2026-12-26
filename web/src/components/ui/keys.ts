@@ -74,7 +74,8 @@ export interface KeyBinding {
    *  it from the help sheet) */
   when?: () => boolean
   run: (ev: KeyboardEvent) => void
-  /** shown in the help sheet but never runs (Ctrl/Cmd+K, reserved) */
+  /** registered to hold the key: never runs, and the help sheet leaves
+   *  it out until it does something (Ctrl/Cmd+K) */
   reserved?: boolean
 }
 
@@ -298,12 +299,12 @@ export function __clearRegisteredKeys(): void {
  * "generates the `?` help sheet, so KeyboardHelp stops being
  * hand-written"). Groups: the top layer's bindings (when a modal
  * layer is open), the surface, then the global grammar + the go
- * sequences. `when`-gated and reserved bindings included (reserved
- * ones marked by their label).
+ * sequences. It lists only keys that do something: a binding whose
+ * `when` answers false and a reserved one are left out.
  */
 export function keyHelp(): HelpGroup[] {
   const top = topModalLayer()
-  const active = [...bindings.values()].filter((b) => b.when?.() !== false)
+  const active = [...bindings.values()].filter((b) => !b.reserved && b.when?.() !== false)
   // THE TAKEN-KEY LAW (the S4 fix round): a key a live surface or
   // top-layer binding owns is TAKEN — the global grammar's same-key
   // entry would describe an action the key does not do there (with a
@@ -325,7 +326,7 @@ export function keyHelp(): HelpGroup[] {
         return true
       })
       .sort((a, b) => bindingKeys(a).localeCompare(bindingKeys(b)))
-      .map((b) => ({ keys: helpKeys(b), label: b.reserved ? `${b.label} (reserved)` : b.label }))
+      .map((b) => ({ keys: helpKeys(b), label: b.label }))
     return entries.length ? { group: name, entries } : null
   }
   const layerBindings = active.filter((b) => b.scope === 'layer' && b.layer === top)

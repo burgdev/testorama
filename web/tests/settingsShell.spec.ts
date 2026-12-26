@@ -8,7 +8,7 @@
  * keeping the section; legacy ?tab= / retired ?section= keys redirect.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { reactive } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
@@ -49,6 +49,9 @@ beforeEach(() => {
     return Promise.resolve({ data: [] })
   })
 })
+// every view is unmounted after its test: the route query above is shared and
+// reactive, so a view left mounted would follow the next test's section
+enableAutoUnmount(afterEach)
 afterEach(() => {
   document.body.innerHTML = ''
 })
@@ -210,15 +213,23 @@ describe('SettingsView — the scope + topic IA', () => {
     expect(lastCall.query).toEqual({ section: 'spaces', scope: 'global' })
   })
 
-  it('project scope without projects: the honest no-projects state, offering global settings', async () => {
-    apiMock.mockImplementation((path: string) => {
-      if (path.startsWith('/api/v1/projects')) return Promise.resolve({ data: [] })
-      if (path === '/api/v1/admin/spaces') return Promise.resolve({ data: [] })
-      return Promise.resolve({ data: [] })
-    })
+  it('the description says in which order a value is found (simplify-ui-words)', async () => {
     const w = await mountView()
-    expect(w.find('[data-testid="scope-empty"]').text()).toContain('No projects yet')
+    expect(w.find('.tor-page-header-desc').text()).toBe("A project uses its own value, then its space's, then the global one.")
   })
+
+  for (const section of ['general', 'detectors', 'detection-policy', 'milestones']) {
+    it(`project scope without projects, ${section}: the one text, offering global settings, no "testrun"`, async () => {
+      apiMock.mockImplementation(() => Promise.resolve({ data: [] }))
+      routeQuery.section = section
+      const w = await mountView()
+      const empty = w.find('[data-testid="scope-empty"]')
+      expect(empty.find('.t').text()).toBe('No projects yet')
+      expect(empty.find('.b').text()).toBe('Upload a first test run to create a project, or change the global settings.')
+      expect(empty.find('[data-testid="scope-empty-action"]').text()).toBe('Open global settings')
+      expect(w.find('.settings-body').text()).not.toContain('testrun')
+    })
+  }
 
   it('Requirements routes per scope: project editor, global editor (W4)', async () => {
     routeQuery.section = 'requirements'

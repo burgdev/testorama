@@ -339,7 +339,7 @@ function onEmptyNavigate(query: Record<string, string>) {
   <section class="settings">
     <TorPageHeader title="Settings">
       <template #description>
-        Scopes stack global → space → project; explicit beats inherited. Topics stay in place at every scope. My account is yours alone.
+        A project uses its own value, then its space's, then the global one.
       </template>
     </TorPageHeader>
 
@@ -448,7 +448,7 @@ function onEmptyNavigate(query: Record<string, string>) {
         <ScopeEmptyState
           v-if="scopeKind === 'project' && !projectId"
           title="No projects yet"
-          body="Settings at the project scope need a project: ingest a first testrun to create one, or work at the global scope meanwhile."
+          body="Upload a first test run to create a project, or change the global settings."
           :action="{ label: 'Open global settings', query: { scope: 'global' } }"
           @navigate="onEmptyNavigate"
         />
@@ -529,13 +529,6 @@ function onEmptyNavigate(query: Record<string, string>) {
             :project="projectId"
           />
           <ScopeEmptyState
-            v-else-if="scopeKind === 'project'"
-            title="No projects yet"
-            body="Detectors are written from a project: ingest a first testrun to create one, or work at the global scope meanwhile."
-            :action="{ label: 'Open global settings', query: { scope: 'global' } }"
-            @navigate="onEmptyNavigate"
-          />
-          <ScopeEmptyState
             v-else
             title="Detectors are written from a project"
             body="Org and space detectors have no page of their own: they are listed and edited through any project they apply to."
@@ -556,13 +549,6 @@ function onEmptyNavigate(query: Record<string, string>) {
             :key="`dp-${projectId}`"
             :project="projectId"
             :focus="focusType"
-          />
-          <ScopeEmptyState
-            v-else-if="scopeKind === 'project'"
-            title="No projects yet"
-            body="The detection policy is set per project: ingest a first testrun to create one, or work at the global scope meanwhile."
-            :action="{ label: 'Open global settings', query: { scope: 'global' } }"
-            @navigate="onEmptyNavigate"
           />
           <ScopeEmptyState
             v-else-if="scopeKind === 'global'"
@@ -702,13 +688,6 @@ function onEmptyNavigate(query: Record<string, string>) {
             key="ms-global"
             project=""
             scope="global"
-          />
-          <ScopeEmptyState
-            v-else-if="scopeKind === 'project'"
-            title="No projects yet"
-            body="Milestone source rules live at the project scope; ingest a first testrun to create a project, or manage the global base list meanwhile."
-            :action="{ label: 'Open global milestone sources', query: { scope: 'global', section: 'milestones' } }"
-            @navigate="onEmptyNavigate"
           />
           <ScopeEmptyState
             v-else

@@ -1,9 +1,12 @@
 <script setup lang="ts">
 /**
  * MetricsSettingsForm: the project's metrics extraction config (M1
- * Project tab). mode off|auto|strict (whether extra metric dims ride
- * ingests) + the dim allowlist: each dim key is identity (partitions
- * series) or breakdown (annotates points).
+ * Project tab). mode off|auto|strict (what is read from the attached
+ * files: off reads nothing; auto finds metrics in CSV and JSON
+ * attachments; strict is auto that skips JSON not marked as metrics, and
+ * limits no key) + the column list: each dim key is identity (partitions
+ * series) or breakdown (annotates points); an unlisted key stays on the
+ * points in every mode. The screen says "column" for a dim key.
  *
  * AUTOSAVE (add-ui-page-anatomy task 4.F, design 10: the owner's
  * "Autosave"): a standing setting, so every change persists at once
@@ -39,9 +42,9 @@ const queue = useWriteQueue()
 const saveError = ref('')
 
 const MODES: { value: 'off' | 'auto' | 'strict'; label: string; hint: string }[] = [
-  { value: 'off', label: 'Off', hint: 'No metric dims are extracted from ingests.' },
-  { value: 'auto', label: 'Auto', hint: 'Known dims ride the ingest envelope automatically.' },
-  { value: 'strict', label: 'Strict', hint: 'Only allowlisted dim keys are accepted.' },
+  { value: 'off', label: 'Off', hint: 'Reads no metrics.' },
+  { value: 'auto', label: 'Auto', hint: 'Finds metrics in CSV and JSON attachments.' },
+  { value: 'strict', label: 'Strict', hint: 'Like Auto, but skips JSON that is not marked as metrics.' },
 ]
 
 const dirty = () => JSON.stringify({ mode: mode.value, dims: rows.value }) !== loadedRows.value
@@ -136,9 +139,7 @@ function setClass(r: { key: string; class: 'identity' | 'breakdown' }, v: string
         title="Metrics extraction"
       />
       <p class="hint">
-        Whether metric dims ride ingests, and which dim keys are accepted.
-        Identity dims partition series; breakdown dims annotate points.
-        Every change saves at once.
+        Which metrics Testorama reads from the files your tests attach.
       </p>
     </div>
     <p
@@ -176,8 +177,8 @@ function setClass(r: { key: string; class: 'identity' | 'breakdown' }, v: string
     <table class="tbl">
       <thead>
         <tr>
-          <th>Dim key</th>
-          <th>Class</th>
+          <th>Column</th>
+          <th>Use</th>
           <th><span class="tor-sr">Remove</span></th>
         </tr>
       </thead>
@@ -192,8 +193,8 @@ function setClass(r: { key: string; class: 'identity' | 'breakdown' }, v: string
               class="in tor-mono"
               type="text"
               maxlength="128"
-              placeholder="dim key (envelope/CSV column name)"
-              :aria-label="`Dim key ${i + 1}`"
+              placeholder="Column name"
+              :aria-label="`Column ${i + 1}`"
               :aria-invalid="keyMissing(i)"
               @change="commit"
             >
@@ -201,18 +202,19 @@ function setClass(r: { key: string; class: 'identity' | 'breakdown' }, v: string
               v-if="keyMissing(i)"
               class="key-err"
               :data-testid="`mx-dim-error-${i}`"
-            >A dim key is required before this row saves.</small>
+            >Enter a column name to save this row.</small>
           </td>
           <td>
             <NSelect
               :value="r.class"
               :options="[
-                { label: 'identity (partitions series)', value: 'identity' },
-                { label: 'breakdown (annotates points)', value: 'breakdown' },
+                { label: 'Identity: a line per value', value: 'identity' },
+                { label: 'Breakdown: a note per point', value: 'breakdown' },
               ]"
               size="small"
               style="width: 220px"
-              :aria-label="`Dim class ${i + 1}`"
+              :consistent-menu-width="false"
+              :aria-label="`Use of column ${i + 1}`"
               :data-testid="`metric-dim-class-${i}`"
               @update:value="(v: string) => setClass(r, v)"
             />
@@ -221,7 +223,7 @@ function setClass(r: { key: string; class: 'identity' | 'breakdown' }, v: string
             <button
               class="iconbtn"
               type="button"
-              aria-label="Remove dim"
+              aria-label="Remove column"
               @click="removeRow(i)"
             >
               <TorIcon
@@ -245,7 +247,7 @@ function setClass(r: { key: string; class: 'identity' | 'breakdown' }, v: string
           name="plus"
           :size="14"
         />
-        Add dim
+        Add column
       </button>
     </div>
   </section>

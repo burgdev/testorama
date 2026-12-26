@@ -125,6 +125,12 @@ async function atSettingsGeneral(page: Page, theme: 'light' | 'dark'): Promise<v
   await page.goto('/settings?section=general')
   await appReady(page)
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+  // THE TRIGGER IS STAGED (simplify-ui-words): the page's sentence is one short
+  // line now and fits from 550 up, so the header, which MEASURES truncation and
+  // never assumes it, offers no "?" there. The cells need the trigger, not the
+  // words: the header's line is lengthened in place, and the measure puts the
+  // trigger at the row's end, where a sentence too long for the row has it
+  await page.locator('.tor-page-header-desc').evaluate((el) => el.append(' and so on'.repeat(40)))
   await expect(page.getByTestId('tor-page-header-desc-more')).toBeVisible()
   await page.waitForTimeout(600) // the fonts and the first layout landed
 }

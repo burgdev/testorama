@@ -1,21 +1,23 @@
 <script setup lang="ts">
 /**
  * Storage (openspec add-storage-analytics-retention): the org-wide usage
- * analytics view. One pane, three bands: the org totals strip (the UNION
- * of distinct blob hashes, whole-DB bytes with the probe method, pinned
- * bytes), the retention + sweep band (the effective ladder, overrides,
- * the next-sweep estimate), and the per-project table with trend
- * sparklines from usage_snapshots.
+ * analytics view. One pane, three bands: the org totals strip (four
+ * figures: Attachments, the UNION of distinct blob hashes; Pinned;
+ * Database, the whole database; Test results), the quota + retention
+ * band (the effective ladder as "Kept for", the next cleanup), and the
+ * per-project table with trend sparklines from usage_snapshots.
  *
+ * THE PAGE SPEAKS IN THE READER'S WORDS (simplify-ui-words): the exact
+ * byte counts, the database's probe and each rung's stored key live in
+ * the tooltip of the element they explain, never in visible text.
  * Label laws are part of the data (A3/A7) and render as copy, not
  * tooltips: per-project bytes are NOT additive (the org total is the
- * union), and per-project DB bytes are row-proportional estimates.
+ * union), and per-project database sizes are estimates.
  * Design: product register, restrained; panes lift with the sm shadow +
  * 1px border per DESIGN.md; tabular figures on every number.
  *
  * THE ANATOMY (add-ui-page-anatomy task 4.F, design 1: a List): the page
- * name on TorPageHeader (D9: the three-line description as its one-line
- * `description`, the rest behind the "?" trigger; the as-of stamp and
+ * name on TorPageHeader (the one-line `description`; the as-of stamp and
  * Refresh in `actions`); the KPI labels on the licensed `.tor-eyebrow`
  * (the hand copy of its form retired); the per-project table's rows are
  * `TorListRow as="tr"` at 1024 and up and the two-line `as="li"` form
@@ -27,6 +29,7 @@ import { fetchUsage, refreshUsage, type UsageProjectCard, type UsageTrendPoint, 
 import { failText, failureKind } from '@/lib/errorText'
 import { useErrorCopy } from '@/composables/useErrorCopy'
 import { humanBytes, EMPTY_VALUE } from '@/lib/format'
+import { pluralize } from '@/lib/plural'
 import { useViewport } from '@/lib/viewport'
 import MetricSparkline from '@/components/MetricSparkline.vue'
 import TorErrorState from '@/components/ui/TorErrorState.vue'
@@ -63,19 +66,19 @@ const refreshErr = ref<string | null>(null)
 const ladderKeys: Array<[keyof UsageView['retention'], string]> = [
   ['attachments_large_days', 'large attachments'],
   ['attachments_days', 'attachments'],
-  ['raw_passed_days', 'raw, passed'],
-  ['raw_failed_days', 'raw, failed'],
-  ['result_grace_days', 'result grace'],
-  ['testrun_days', 'run rows'],
-  ['access_grace_days', 'access grace'],
+  ['raw_passed_days', 'raw files of passed tests'],
+  ['raw_failed_days', 'raw files of failed tests'],
+  ['result_grace_days', 'more for test results'],
+  ['testrun_days', 'test runs'],
+  ['access_grace_days', 'after the last view'],
 ]
 
 /** One rung's text (add-access-aware-retention): the day number beside
- * its label, the grace's 0 rendering as the off value — never an
+ * its label, the grace's 0 saying there is no extra time — never an
  * empty-number rung. */
 function rungText(k: keyof UsageView['retention'], label: string): string {
   const v = view.value?.retention[k] ?? 0
-  if (k === 'access_grace_days' && v === 0) return `off ${label}`
+  if (k === 'access_grace_days' && v === 0) return 'no extra time after a view'
   return `${v}d ${label}`
 }
 
@@ -108,7 +111,7 @@ const quotaPct = computed(() => {
 })
 const quotaLabel = computed(() => {
   const q = quota.value
-  if (!q || !q.bytes) return 'no quota configured'
+  if (!q || !q.bytes) return 'No quota set'
   const pctText = q.pct != null ? `${(q.pct * 100).toFixed(0)}%` : ''
   return `${humanBytes(q.used)} of ${humanBytes(q.bytes)}${pctText ? ` · ${pctText}` : ''}`
 })
@@ -116,9 +119,10 @@ const quotaLabel = computed(() => {
 const nextSweep = computed(() => {
   const n = view.value?.next_sweep
   if (!n) return ''
-  const at = new Date(n.at)
-  const rel = at.getTime() > Date.now() ? `in ${Math.max(1, Math.round((at.getTime() - Date.now()) / 3600000))} h` : 'past due'
-  return `~${rel} (daily at ${n.anchor} local, estimate)`
+  const left = new Date(n.at).getTime() - Date.now()
+  const when = left > 0 ? `in about ${Math.max(1, Math.round(left / 3600000))} h` : 'due now'
+  // no fixed time (TESTORAMA_GC_AT=off sends an empty anchor): no time of day
+  return n.anchor ? `${when}, daily at ${n.anchor} server time` : when
 })
 
 /** the freshness law (add-usage-precompute): every figure is the rollup's
@@ -156,7 +160,7 @@ onMounted(load)
   <section class="storage">
     <TorPageHeader title="Storage">
       <template #description>
-        External blobs and database bytes, per org and project, from the hourly usage rollup: every figure is the rollup’s as-of state; uploads landing since then appear on the next sweep or a refresh, never by aggregating the ledger live
+        What is stored, in total and per project. Updated hourly.
       </template>
       <template
         v-if="view"
@@ -164,7 +168,7 @@ onMounted(load)
       >
         <span
           class="stamp"
-          :title="view.as_of ? 'the usage rollup’s last write: the data’s age' : 'no rollup yet: figures answered live'"
+          :title="view.as_of ? 'When these figures were last updated' : 'Counted just now'"
         >{{ asOfLabel }}</span>
         <button
           type="button"
@@ -211,25 +215,31 @@ onMounted(load)
     <template v-else-if="view">
       <!-- org totals: a compact stat strip, not a card grid -->
       <section class="pane strip">
-        <div class="stat">
-          <span class="tor-eyebrow">Org blobs</span>
+        <div
+          class="stat"
+          :title="`${view.blob_bytes.toLocaleString()} bytes. Includes run artifacts, comment attachments and space icons.`"
+        >
+          <span class="tor-eyebrow">Attachments</span>
           <span class="tor-nums stat-value">{{ humanBytes(view.blob_bytes) }}</span>
-          <span class="stat-note">union of distinct blobs, dedupe-aware</span>
+          <span class="stat-note">each file counted once</span>
         </div>
         <div class="stat">
           <span class="tor-eyebrow">Pinned</span>
           <span class="tor-nums stat-value">{{ view.pinned_blob_bytes > 0 ? humanBytes(view.pinned_blob_bytes) : EMPTY_VALUE }}</span>
-          <span class="stat-note">pin-protected, counts toward quota</span>
+          <span class="stat-note">kept forever, counts toward the quota</span>
         </div>
-        <div class="stat">
+        <div
+          class="stat"
+          :title="`${view.db_bytes.toLocaleString()} bytes, measured by ${view.db_bytes_method}`"
+        >
           <span class="tor-eyebrow">Database</span>
           <span class="tor-nums stat-value">{{ humanBytes(view.db_bytes) }}</span>
-          <span class="stat-note">whole DB, {{ view.db_bytes_method }}</span>
+          <span class="stat-note">the whole database</span>
         </div>
         <div class="stat">
-          <span class="tor-eyebrow">Rows</span>
+          <span class="tor-eyebrow">Test results</span>
           <span class="tor-nums stat-value">{{ view.result_rows.toLocaleString() }}</span>
-          <span class="stat-note">{{ view.attachment_count.toLocaleString() }} live attachment refs</span>
+          <span class="stat-note">with {{ pluralize(view.attachment_count, 'attachment') }}</span>
         </div>
       </section>
 
@@ -241,7 +251,7 @@ onMounted(load)
             <div
               class="bar"
               role="img"
-              :aria-label="`quota use ${quotaLabel}`"
+              :aria-label="`Quota used: ${quotaLabel}`"
             >
               <div
                 class="bar-fill"
@@ -253,7 +263,7 @@ onMounted(load)
             <span
               v-if="quota.quota_unreachable"
               class="flag"
-            >quota unreachable: keep rules or pins protect everything deletable</span>
+            >Over quota: everything deletable is pinned or protected by a keep rule, or belongs to a run still in progress.</span>
           </template>
           <span
             v-else
@@ -262,16 +272,16 @@ onMounted(load)
         </div>
         <dl class="ladder">
           <div class="ladder-row">
-            <dt>Retention ladder</dt>
+            <dt>Kept for</dt>
             <dd class="tor-nums">
               <span
                 v-for="([k, label], i) in ladderKeys"
                 :key="k"
-              >{{ i ? ' · ' : '' }}{{ rungText(k, label) }}</span>
+              >{{ i ? ' · ' : '' }}<span :title="k">{{ rungText(k, label) }}</span></span>
             </dd>
           </div>
           <div class="ladder-row">
-            <dt>Next sweep</dt>
+            <dt>Next cleanup</dt>
             <dd>{{ nextSweep }}</dd>
           </div>
         </dl>
@@ -286,9 +296,8 @@ onMounted(load)
             Projects
           </h2>
           <p class="table-note">
-            Per-project blob bytes are dedupe-aware per project and NOT additive: a blob shared by
-            two projects counts in each row, once in the org total. DB bytes per project are
-            estimates ({{ projects[0]?.db_bytes_method ?? 'row-proportional' }}).
+            A file used by two projects counts in both, so the rows do not add up to the total.
+            Database sizes per project are estimates.
           </p>
         </div>
         <table
@@ -301,7 +310,7 @@ onMounted(load)
                 Project
               </th>
               <th scope="col">
-                Blobs
+                Attachments
               </th>
               <th scope="col">
                 Trend ({{ DAYS }}d)
@@ -310,10 +319,10 @@ onMounted(load)
                 Pinned
               </th>
               <th scope="col">
-                DB, estimated
+                Database (estimate)
               </th>
               <th scope="col">
-                Rows
+                Test results
               </th>
               <th scope="col">
                 Quota
@@ -340,7 +349,7 @@ onMounted(load)
               <td>
                 <MetricSparkline
                   v-if="points(p.trend).length > 1"
-                  :name="`${p.id} blob bytes`"
+                  :name="`${p.id} attachments`"
                   :points="points(p.trend)"
                 />
                 <span
@@ -369,7 +378,7 @@ onMounted(load)
                 <span
                   v-else
                   class="muted"
-                >org default</span>
+                >default</span>
               </td>
             </TorListRow>
           </tbody>
@@ -395,22 +404,22 @@ onMounted(load)
                 v-if="p.retention.override"
                 class="override"
               >shortened retention</span>
-              <span v-else>org retention</span>
+              <span v-else>default retention</span>
             </template>
             <template #counts>
               <MetricSparkline
                 v-if="points(p.trend).length > 1"
-                :name="`${p.id} blob bytes`"
+                :name="`${p.id} attachments`"
                 :points="points(p.trend)"
               />
               <!-- an empty figure is said in words (the UI review of round 1, item 4:
                    humanBytes renders 0 as "-", which beside its noun reads as a negative
                    number), the way the quota already does; the wide table keeps its cell
                    placeholders (a column header names them) -->
-              <span>{{ p.blob_bytes > 0 ? `${humanBytes(p.blob_bytes)} blobs` : 'no blobs' }}</span>
+              <span>{{ p.blob_bytes > 0 ? `${humanBytes(p.blob_bytes)} attachments` : 'no attachments' }}</span>
               <span>{{ p.pinned_blob_bytes > 0 ? `${humanBytes(p.pinned_blob_bytes)} pinned` : 'none pinned' }}</span>
-              <span>{{ p.db_bytes > 0 ? `${humanBytes(p.db_bytes)} DB` : 'no DB bytes' }}</span>
-              <span>{{ p.result_rows.toLocaleString() }} rows</span>
+              <span>{{ p.db_bytes > 0 ? `${humanBytes(p.db_bytes)} database` : 'no database size' }}</span>
+              <span>{{ pluralize(p.result_rows, 'test result') }}</span>
               <span :class="{ soft: p.quota?.over_soft }">{{ p.quota && p.quota.bytes ? `${humanBytes(p.quota.used)} / ${humanBytes(p.quota.bytes)}` : 'no quota' }}</span>
             </template>
           </TorListRow>
@@ -635,6 +644,31 @@ thead th {
 tbody tr:last-child td,
 tbody tr:last-child th {
   border-bottom: none;
+}
+
+/* a narrow pane (the 1024 tier): the column words are long, so the room
+   comes from the trend column, never from a sideways scroll. The
+   sparkline holds its own floor and truncates its name (its title keeps
+   it whole) instead of setting the column's width by it */
+.table-pane {
+  container-type: inline-size;
+}
+
+@container (width < 1000px) {
+  th,
+  td {
+    padding-right: var(--tor-space-2);
+  }
+
+  /* the sparkline gives no width of its own: its column asks for a
+     share, or the name is cut beside free room */
+  td:has(:deep(.spark)) {
+    width: 35%;
+  }
+
+  td :deep(.spark) {
+    contain: inline-size;
+  }
 }
 
 .muted {

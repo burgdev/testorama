@@ -198,6 +198,56 @@ describe('ReportDefaultsForm — the grouping row inherits (W2)', () => {
   })
 })
 
+describe('the General page explains each section in one line (simplify-ui-words)', () => {
+  const flat = (t: string) => t.replace(/\s+/g, ' ').trim()
+
+  it('Report defaults: what the reader gets; the tabs and the hierarchies in the reader\'s words, the key in a tooltip', async () => {
+    stubApi({
+      '/report/settings': { data: {} },
+      '/settings': { data: [] },
+      'group-by': { data: [{ key: 'suite', label: 'Suites', source: 'builtin' }] },
+    })
+    const w = mount(ReportDefaultsForm, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    expect(flat(w.find('.head .hint').text())).toBe('How reports group test results. The flat list is always there.')
+    const row = w.find('[data-testid="inheritable-grouping_options"]')
+    expect(row.find('.inh-name').text()).toBe('Grouping tabs')
+    expect(row.find('.inh-name').attributes('title')).toBe('grouping_options')
+    expect(row.find('.inh-hint').text()).toBe('The tabs a report shows, in this order.')
+    expect(w.text()).not.toContain('grouping_options')
+    expect(flat(w.find('.customs-note').text())).toBe("Each level suggests this project's labels. A finished hierarchy becomes a tab above.")
+    expect(w.text()).not.toMatch(/hide-able|saves at once|autocomplete|label registry/i)
+    w.unmount()
+  })
+
+  it('Metrics extraction: the three choices say what the server does, and the table speaks of columns', async () => {
+    stubApi({ '/metrics/settings': { data: { mode: 'auto', dims: [{ key: 'branch', class: 'identity' }] } } })
+    const w = mount(MetricsSettingsForm, { props: { project: 'demo' }, attachTo: document.body })
+    await flushPromises()
+    expect(flat(w.find('.hint').text())).toBe('Which metrics Testorama reads from the files your tests attach.')
+    expect(w.findAll('.mode-hint').map((h) => h.text())).toEqual([
+      'Reads no metrics.',
+      'Finds metrics in CSV and JSON attachments.',
+      'Like Auto, but skips JSON that is not marked as metrics.',
+    ])
+    expect(w.findAll('thead th').map((h) => h.text())).toEqual(['Column', 'Use', 'Remove'])
+    const field = w.find('input[placeholder="Column name"]')
+    expect(field.attributes('aria-label')).toBe('Column 1')
+    const use = w.findComponent(NSelect)
+    expect((use.props('options') as { label: string }[]).map((o) => o.label)).toEqual([
+      'Identity: a line per value',
+      'Breakdown: a note per point',
+    ])
+    expect(w.find('[data-testid="metric-dim-class-0"]').attributes('aria-label')).toBe('Use of column 1')
+    expect(w.find('button[aria-label="Remove column"]').exists()).toBe(true)
+    expect(w.find('[data-testid="mx-add-dim"]').text()).toBe('Add column')
+    await field.setValue('')
+    expect(w.find('[data-testid="mx-dim-error-0"]').text()).toBe('Enter a column name to save this row.')
+    expect(w.text()).not.toMatch(/\bdims?\b|ingest|allowlist|saves at once/i)
+    w.unmount()
+  })
+})
+
 describe('MetricsSettingsForm autosaves (no mx-save)', () => {
   const puts = () => apiMock.mock.calls.filter(([, o]) => (o as { method?: string })?.method === 'PUT') as unknown as Array<[string, { body: unknown }]>
 
@@ -215,7 +265,7 @@ describe('MetricsSettingsForm autosaves (no mx-save)', () => {
     // Add dim opens an empty row: nothing valid to write yet
     await w.find('[data-testid="mx-add-dim"]').trigger('click')
     await flushPromises()
-    const inputs = w.findAll('input[placeholder^="dim key"]')
+    const inputs = w.findAll('input[placeholder="Column name"]')
     expect(inputs).toHaveLength(2)
     expect(puts()).toHaveLength(0)
     // the key's commit (setValue fires input + change: the native commit) writes the whole config
@@ -244,7 +294,7 @@ describe('MetricsSettingsForm autosaves (no mx-save)', () => {
         : Promise.resolve({ data: STORED }))
     const w = mount(MetricsSettingsForm, { props: { project: 'demo' }, attachTo: document.body })
     await flushPromises()
-    const inputs = () => w.findAll('input[placeholder^="dim key"]')
+    const inputs = () => w.findAll('input[placeholder="Column name"]')
     // the stored row's key commits: PUT 1 in flight
     await inputs()[0]!.setValue('br')
     await flushPromises()
@@ -258,7 +308,7 @@ describe('MetricsSettingsForm autosaves (no mx-save)', () => {
     await flushPromises()
     expect(inputs(), 'the row Add dim opened stays').toHaveLength(2)
     expect((inputs()[0]!.element as HTMLInputElement).value).toBe('br')
-    expect(w.find('[data-testid="mx-dim-error-1"]').text()).toContain('dim key is required')
+    expect(w.find('[data-testid="mx-dim-error-1"]').text()).toBe('Enter a column name to save this row.')
     // the snapshot is what was sent: the committed row alone is not dirty; the filled key's commit writes the list
     apiMock.mockImplementation((_path: string, init?: { method?: string; body?: unknown }) =>
       Promise.resolve({ data: init?.method === 'PUT' ? init.body : STORED }))
@@ -274,19 +324,19 @@ describe('MetricsSettingsForm autosaves (no mx-save)', () => {
     const w = mount(MetricsSettingsForm, { props: { project: 'demo' }, attachTo: document.body })
     await flushPromises()
     await w.find('[data-testid="mx-add-dim"]').trigger('click')
-    const empty = w.findAll('input[placeholder^="dim key"]')[0]!
+    const empty = w.findAll('input[placeholder="Column name"]')[0]!
     // committing the empty key writes nothing; the field says so
     await empty.setValue('')
     await flushPromises()
     expect(puts()).toHaveLength(0)
     expect(empty.attributes('aria-invalid')).toBe('true')
-    expect(w.find('[data-testid="mx-dim-error-0"]').text()).toContain('dim key is required')
+    expect(w.find('[data-testid="mx-dim-error-0"]').text()).toBe('Enter a column name to save this row.')
     // a mode pick while a row is invalid writes nothing either (the gate)
     await w.find('[data-testid="mx-mode-auto"]').setValue(true)
     await flushPromises()
     expect(puts()).toHaveLength(0)
     // the row removed: the gate opens and the held mode change writes
-    await w.findAll('button[aria-label="Remove dim"]')[0]!.trigger('click')
+    await w.findAll('button[aria-label="Remove column"]')[0]!.trigger('click')
     await flushPromises()
     expect(puts()).toHaveLength(1)
     expect(puts()[0]![1]).toEqual(expect.objectContaining({ body: { mode: 'auto', dims: [] } }))
