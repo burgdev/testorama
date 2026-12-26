@@ -165,6 +165,9 @@ test('P6: at 390 on a touch screen every registry control\'s effective hit box i
   boxes.push(await hitBox(page, '[data-testid="custom-patterns-toggle"]'))
   await patterns.click()
   await expect(patterns).toHaveCount(0)
+  // the ⋯ menu's exit fade: the closing panel still takes hit tests and
+  // lies over the third and fourth chips until it unmounts
+  await expect(page.locator('.tor-pop')).toHaveCount(0)
   const chips = await page.locator('[data-testid="registry-chips"] [data-testid^="status-"]').count()
   expect(chips, 'the chip strip renders its chips').toBeGreaterThan(1)
   for (let i = 0; i < chips; i++) boxes.push(await hitBox(page, '[data-testid="registry-chips"] [data-testid^="status-"]', i))
@@ -174,7 +177,7 @@ test('P6: at 390 on a touch screen every registry control\'s effective hit box i
   await page.getByTestId('registry-group-add').click()
   await page.locator('[data-testid="registry-group-add-field-status"]').click()
   await expect(page.locator('[data-testid^="registry-group-row-"]').first()).toBeVisible()
-  await page.waitForTimeout(250) // the menu's exit fade
+  await expect(page.locator('.tor-pop')).toHaveCount(0) // the menu's exit fade
   const toggles = await page.locator('[data-testid^="registry-group-row-"]').count()
   expect(toggles, 'the grouping renders its group heads').toBeGreaterThan(0)
   for (let i = 0; i < toggles; i++) boxes.push(await hitBox(page, '[data-testid^="registry-group-row-"]', i))
