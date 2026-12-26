@@ -138,4 +138,3 @@ receives no path and no title from the shim.
   reds the pin naming the line; the live line gone while a comment still
   names it reds too (`fix-test-mechanics-batch-9`, `web/src/main.ts`,
   `bootstrap`)
-

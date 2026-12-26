@@ -105,8 +105,10 @@ describe('analytics shim (lib/analytics.ts)', () => {
   it('a section outside the settings topics is never sent: the bare route name stands', async () => {
     const { sent } = fakeUmami()
     const { pageViewRoute } = await loadShim()
-    pageViewRoute({ name: 'settings', query: { section: 'secret-project' } })
-    expect(sent).toEqual([{ ...OWN, url: 'settings' }])
+    for (const section of ['secret-project', 'labels?q=secret-project', ['labels', 'secret-project']]) {
+      pageViewRoute({ name: 'settings', query: { section } })
+      expect(sent.splice(0)).toEqual([{ ...OWN, url: 'settings' }])
+    }
   })
 
   it('the sections the shim knows are the settings topics', async () => {
