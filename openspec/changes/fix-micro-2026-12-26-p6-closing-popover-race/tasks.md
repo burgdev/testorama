@@ -31,10 +31,10 @@ link).
 
 ## 3. The gates
 
-- [ ] 3.1 `openspec validate fix-micro-2026-12-26-p6-closing-popover-race
-  --strict`: NOT green. It reports one error, "Change must have at least one
-  delta", and this change has none by ruling (`proposal.md`, "The
-  requirement"). The master's to rule. EVIDENCE: `50-validate.log`.
+- [x] 3.1 `openspec validate fix-micro-2026-12-26-p6-closing-popover-race
+  --strict`: green with the delta `specs/web-ui-defects/spec.md` (the
+  master's ruling, the review's fold). EVIDENCE:
+  `~/.tmp-ci/micro-p6-rv-logs/50-validate-fold.log`.
 - [x] 3.2 The vocabulary. EVIDENCE: `51-vocab.log`.
 - [x] 3.3 The typos count. EVIDENCE: `52-typos.log`.
 - [x] 3.4 ESLint on the touched file. EVIDENCE: `53-eslint.log`.

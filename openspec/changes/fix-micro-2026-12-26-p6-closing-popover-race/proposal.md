@@ -36,10 +36,11 @@ idiom of `web/tests/journey/helpers.ts`: `.tor-pop` has a count of zero.
 
 ## The requirement
 
-No delta. `web-ui-defects`, "Every registry control meets the floors on a
-touch screen", already says it, and its scenario "the floors at 390" already
-names the measure. The change moves no requirement; it moves the moment the
-cell reads one.
+`web-ui-defects`, "Every registry control meets the floors on a touch
+screen", MODIFIED and carried whole in `specs/web-ui-defects/spec.md`. Its
+scenario "the floors at 390" gains one line, the cell's precondition: no
+closing popover lies over a control when its box is measured. The floors do
+not move.
 
 ## The pins and the mutants
 
@@ -54,7 +55,7 @@ to 1500 ms. It is a proof run only and is not part of the change.
 - The second wait dropped (the 250 ms sleep back in its place): red,
   `registry-group-row-` [0] reads 0x0.
 - Both dropped: red, the two readings above, and also the level chip's pick
-  (54x38) and its remove button (30x44), which the second wait cures.
+  (54x38) and its remove button (30x44), which either wait alone cures.
 
 ## The small class's entry list (A20)
 
