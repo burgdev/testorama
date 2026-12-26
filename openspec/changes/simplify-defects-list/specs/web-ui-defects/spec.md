@@ -502,15 +502,16 @@ answered once for the open defect, holds something or could not be loaded, the t
 #### Scenario: The occurrences are slow
 - **WHEN** a defect with occurrences is opened, its timeline has answered and
   its first and last occurrence are held back
-- **THEN** Latest failure and Provenance show loading lines and no text says
-  "No retained"; when the reads answer, both ends are named; testing the
+- **THEN** Latest failure and Provenance show loading lines and no text in the
+  Overview says "No retained"; when the reads answer, both ends are named; testing the
   timeline's loading state instead reds the cell
 
 #### Scenario: A defect without any failure
 - **WHEN** a defect whose first and last occurrence and run timeline have all
   answered with none is opened
 - **THEN** one line reads "No failures kept for this defect yet." and no text
-  says "No retained" or "No recent runs"; with one run in the timeline, or with
+  in the Overview says "No retained" or "No recent runs" (the disabled Test runs
+  tab keeps its own reason); with one run in the timeline, or with
   the occurrence read failed, the three sections stand; a later timeline read
   of the same defect, held back, leaves the one line
 

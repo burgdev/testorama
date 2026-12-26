@@ -33,7 +33,7 @@
  *   — not the full table; the full-width sortable table stays one
  *   toggle away, because the ruling replaced only the default).
  */
-import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError } from '@/api/client'
 import type { Mute } from '@/api/types'
@@ -784,6 +784,11 @@ async function load(live = false) {
     // rendered registry, never behind a loading state
     loadedOnce.value = true
     loading.value = false
+    // Custom patterns' early read is for the lane this answer mounts: a lane
+    // that does not mount now (full width) reads afresh when it does (R6)
+    void nextTick(() => {
+      patternsRead = null
+    })
     // each paint hands the refs FRESH arrays: the staged pages are
     // pushed into the raw local arrays, which a ref's reactive proxy
     // would never see (and the same reference assigned twice never

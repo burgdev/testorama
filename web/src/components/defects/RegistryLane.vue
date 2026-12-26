@@ -390,7 +390,7 @@ const moreItems = computed<TorToolbarMoreItem[]>(() => [
         {
           key: 'patterns',
           label: 'Custom patterns',
-          title: 'Patterns written by hand: none yet in this project',
+          title: 'Patterns written by hand',
           icon: 'plus',
           testid: 'registry-patterns',
           action: () => void patternsSection.value?.reveal(),
@@ -1227,6 +1227,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
             class="tor-pane-header-verb tor-hit"
             :class="{ on: selecting }"
             :aria-pressed="selecting === true"
+            :disabled="refused"
             data-testid="registry-select"
             @click="selecting ? emit('select-done') : emit('select')"
           >
@@ -2182,6 +2183,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
                   type="checkbox"
                   class="checkbox"
                   :checked="allShownSelected"
+                  :disabled="!anySelectable"
                   aria-label="Select all shown defects"
                   data-testid="bulk-all"
                   @change="emit('toggle-all', ($event.target as HTMLInputElement).checked)"
@@ -2880,6 +2882,15 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
   color: var(--color-text-primary);
 }
 .chipbtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* the Select verb under a refused filter: dimmed, and no hover fill (a
+ * tap leaves :hover on a disabled button too) */
+.tor-pane-header-verb.tor-hit:disabled,
+.tor-pane-header-verb.tor-hit:disabled:hover {
+  background: transparent;
+  color: var(--color-text-secondary);
   opacity: 0.4;
   cursor: default;
 }

@@ -789,3 +789,68 @@ describe('P14: a defect without failures says it once', () => {
     expectOneLine()
   })
 })
+
+// ══ the code review's two cells ══════════════════════════════════════
+
+describe('P7/P12: the table\'s head box and the full-width load', () => {
+  it('P7: in the table, with only mutes shown, "All shown" is disabled', async () => {
+    world = { ...world, defects: [], queue: [], mutes: [mute('m1'), mute('m2')] }
+    const w = await mountDefects()
+    w.findComponent(RegistryLane).vm.$emit('view', 'table')
+    await settle()
+    expect(q('registry-table')!.querySelector<HTMLInputElement>('[data-testid="bulk-all"]')!.disabled).toBe(true)
+  })
+
+  it('P12: opened in full width, a pattern made before the list mounts is read when it does', async () => {
+    routeState.name = 'defect-detail'
+    routeState.params = { project: 'p1', defectId: 'd1' }
+    routeState.query = { full: '1' }
+    await mountDefects()
+    expect(q('registry-list'), 'no lane in full width').toBeNull()
+    world.patterns = [pattern()]
+    routeState.query = {}
+    await settle()
+    await settle()
+    expect(q('custom-patterns-section')).not.toBeNull()
+    routeState.params = { project: 'p1' }
+  })
+})
+
+// ══ the UI review's D1 ═══════════════════════════════════════════════
+
+describe('P8: Select under a refused filter', () => {
+  const tiers = [
+    ['below 1024', '(max-width: 640px)'],
+    ['on touch', '(pointer: coarse)'],
+  ] as const
+  it.each(tiers)('%s the verb is disabled and takes no pressed state; after Clear filter it is enabled and shows the bar', async (_, query) => {
+    const original = window.matchMedia
+    window.matchMedia = ((asked: string) => ({
+      matches: asked === query,
+      media: asked,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+    })) as unknown as typeof window.matchMedia
+    try {
+      const w = await mountDefects()
+      await typeFilter(w, 'status==nope')
+      const verb = q('registry-select') as HTMLButtonElement
+      expect(verb.disabled).toBe(true)
+      verb.click()
+      await settle()
+      expect(verb.getAttribute('aria-pressed')).toBe('false')
+      // what the line's Clear filter emits
+      await typeFilter(w, '')
+      expect(verb.disabled).toBe(false)
+      expect(q('bulk-bar'), 'the refused press picked nothing up').toBeNull()
+      verb.click()
+      await settle()
+      expect(verb.getAttribute('aria-pressed')).toBe('true')
+      expect(q('bulk-bar')).not.toBeNull()
+    } finally {
+      window.matchMedia = original
+    }
+  })
+})
