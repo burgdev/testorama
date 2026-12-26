@@ -1,10 +1,11 @@
 package analytics
 
 // umami.go: the NATIVE Umami adapter (one of the two compiled-in
-// providers), implementing the describe/forwardEvent seam. Umami v2's
-// script auto-tracks pageviews by default; the describe result carries
-// data-auto-pageview="false" in the rendered tag (the data-content
-// ban) and the SPA shim calls umami.track({url: <route name>}) itself.
+// providers), implementing the describe/forwardEvent seam. Umami's
+// script tracks by itself by default; the describe result carries
+// data-auto-track="false" in the rendered tag (the data-content ban)
+// and the SPA shim (lib/analytics.ts) sends route names itself through
+// the tracker's function form.
 // Server-side forwards ride the /api/send endpoint (umami v2 event
 // API) with a synthetic server User-Agent: umami rejects blank UAs.
 
@@ -29,11 +30,12 @@ func (Umami) Describe(in DescribeInput) (DescribeResult, error) {
 	if in.SiteID == "" {
 		return DescribeResult{}, fmt.Errorf("umami needs analytics.site_id (the website id)")
 	}
-	// data-auto-pageview="false": auto-tracking OFF: the SPA tracks
-	// ROUTE NAMES via the shim (lib/analytics.ts), never resolved paths.
+	// data-auto-track="false": the tracker's own tracking OFF: the SPA
+	// tracks ROUTE NAMES via the shim (lib/analytics.ts), never resolved
+	// paths. data-auto-pageview is read only from tracker v3.2.0 on.
 	tag := `<script defer src="` + html.EscapeString(in.ScriptURL) +
 		`" data-website-id="` + html.EscapeString(in.SiteID) +
-		`" data-auto-pageview="false"></script>`
+		`" data-auto-track="false"></script>`
 	origins := scriptOrigins(in.ScriptURL)
 	return DescribeResult{
 		Name:      NameUmami,

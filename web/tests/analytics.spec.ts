@@ -9,7 +9,7 @@
  * navigation): pageViewRoute as the afterEach subscription, on real
  * routers.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { defineComponent } from 'vue'
 import { isNavigationFailure, NavigationFailureType, type Router } from 'vue-router'
@@ -20,20 +20,51 @@ async function loadShim(): Promise<typeof import('@/lib/analytics')> {
   return await import('@/lib/analytics')
 }
 
+/** What an Umami send may carry besides `url` (and `name`, `data` on an event). */
+const OWN = { website: 'web-1', hostname: 'tor.example', screen: '1280x720', language: 'en-US' }
+
+/**
+ * A tracker as the supported ones are (v2.1.0 on): a name is sent with the
+ * tracker's whole payload, an object as it is, and a function's return as it
+ * is. Its own payload holds what must never leave: the title, the resolved
+ * path, the referrer, a tag and a distinct id. `sent` is what goes on the wire.
+ */
+function fakeUmami() {
+  const sent: Array<Record<string, unknown>> = []
+  const current = () => ({
+    ...OWN,
+    title: 'Nightly #141 · demo · Testorama',
+    url: '/projects/acme/testruns/01J9/report',
+    referrer: 'https://tor.example/projects/acme/testruns',
+    tag: 'acme-build',
+    id: 'reader@acme',
+  })
+  const track = (arg: unknown, data?: unknown) => {
+    const payload =
+      typeof arg === 'function' ? arg(current()) : typeof arg === 'object' ? arg : { ...current(), name: arg, data }
+    sent.push(JSON.parse(JSON.stringify(payload)))
+  }
+  window.umami = { track } as unknown as NonNullable<Window['umami']>
+  return { sent, urls: () => sent.map((p) => p.url) }
+}
+
 describe('analytics shim (lib/analytics.ts)', () => {
   beforeEach(() => {
     delete (window as { umami?: unknown }).umami
     delete (window as { plausible?: unknown }).plausible
   })
 
-  it('speaks umami: pageView → track({url: route}), event → track(name, props)', async () => {
-    const track = vi.fn()
-    window.umami = { track }
+  it('speaks umami: every send carries the allowed keys and no others, with the route name as url', async () => {
+    const { sent } = fakeUmami()
     const { analytics } = await loadShim()
     analytics.pageView('testrun-report')
     analytics.event('compare_mode', { mode: 'dual' })
-    expect(track).toHaveBeenCalledWith({ url: 'testrun-report' })
-    expect(track).toHaveBeenCalledWith('compare_mode', { mode: 'dual' })
+    analytics.event('tui_connected')
+    expect(sent).toEqual([
+      { ...OWN, url: 'testrun-report' },
+      { ...OWN, url: 'testrun-report', name: 'compare_mode', data: { mode: 'dual' } },
+      { ...OWN, url: 'testrun-report', name: 'tui_connected' },
+    ])
   })
 
   it('speaks plausible: pageView → pageview {u}, event → {props}', async () => {
@@ -55,12 +86,10 @@ describe('analytics shim (lib/analytics.ts)', () => {
   })
 
   it('pageViewRoute sends the ROUTE NAME, never the resolved path', async () => {
-    const track = vi.fn()
-    window.umami = { track }
+    const { sent } = fakeUmami()
     const { pageViewRoute } = await loadShim()
     pageViewRoute({ name: 'testrun-report', fullPath: '/projects/acme/testruns/123/report' })
-    expect(track).toHaveBeenCalledWith({ url: 'testrun-report' })
-    expect(track).not.toHaveBeenCalledWith(expect.stringContaining('acme'))
+    expect(sent).toEqual([{ ...OWN, url: 'testrun-report' }])
   })
 
   it('settings carries the section', async () => {
@@ -73,29 +102,101 @@ describe('analytics shim (lib/analytics.ts)', () => {
     expect(plausible).toHaveBeenNthCalledWith(2, 'pageview', { u: 'settings' })
   })
 
+  it('a section outside the settings topics is never sent: the bare route name stands', async () => {
+    const { sent } = fakeUmami()
+    const { pageViewRoute } = await loadShim()
+    for (const section of ['secret-project', 'labels?q=secret-project', ['labels', 'secret-project']]) {
+      pageViewRoute({ name: 'settings', query: { section } })
+      expect(sent.splice(0)).toEqual([{ ...OWN, url: 'settings' }])
+    }
+  })
+
+  it('the sections the shim knows are the settings topics', async () => {
+    const { readFileSync } = await import('node:fs')
+    const view = readFileSync('src/views/SettingsView.vue', 'utf8')
+    const topics = view.slice(view.indexOf('const TOPICS'), view.indexOf('const MY_ACCOUNT'))
+    const { SETTINGS_SECTIONS } = await loadShim()
+    expect([...SETTINGS_SECTIONS]).toEqual([...topics.matchAll(/key: '([^']+)'/g)].map((m) => m[1]))
+  })
+
   it('unknown/missing route names degrade to "unknown", never leak paths', async () => {
-    const track = vi.fn()
-    window.umami = { track }
+    const { sent } = fakeUmami()
     const { pageViewRoute } = await loadShim()
     pageViewRoute({ name: undefined, fullPath: '/projects/secret-project/testruns/9' })
-    expect(track).toHaveBeenCalledWith({ url: 'unknown' })
-    expect(track).not.toHaveBeenCalledWith(expect.objectContaining({ url: expect.stringContaining('secret') }))
+    expect(sent).toEqual([{ ...OWN, url: 'unknown' }])
   })
 
   it('the minimal event set carries feature variants only', async () => {
-    const seen: Array<[string, Record<string, unknown> | undefined]> = []
-    window.umami = { track: (n, p) => seen.push([n as string, p]) }
+    const { sent } = fakeUmami()
     const m = await loadShim()
     m.trackCompareMode('diff')
     m.trackFilterApplied('flaky')
     m.trackExportUsed('static')
     m.trackGroupingUsed('behaviors')
-    expect(seen).toEqual([
+    expect(sent.map((p) => [p.name, p.data])).toEqual([
       ['compare_mode', { mode: 'diff' }],
       ['filter_applied', { type: 'flaky' }],
       ['export_used', { format: 'static' }],
       ['grouping_used', { grouping: 'behaviors' }],
     ])
+  })
+})
+
+// The browser's order (openspec fix-umami-auto-track): the server's tag runs
+// after the bundle's own script, so the shim is imported while window.umami
+// does not exist yet and the page has not loaded.
+describe('analytics shim: the tracker arrives after the bundle', () => {
+  let readyState: DocumentReadyState
+  beforeEach(() => {
+    delete (window as { umami?: unknown }).umami
+    delete (window as { plausible?: unknown }).plausible
+    readyState = 'interactive'
+    Object.defineProperty(document, 'readyState', { configurable: true, get: () => readyState })
+  })
+  afterEach(() => {
+    delete (document as { readyState?: unknown }).readyState
+  })
+
+  function load(): void {
+    readyState = 'complete'
+    window.dispatchEvent(new Event('load'))
+  }
+
+  it('holds what is sent before the tracker has run, and sends it in order, once each', async () => {
+    const { analytics } = await loadShim()
+    analytics.pageView('dashboard')
+    analytics.pageView('testruns')
+    const { urls } = fakeUmami() // the tracker runs
+    analytics.pageView('defects') // before load: still behind the two held
+    load()
+    expect(urls()).toEqual(['dashboard', 'testruns', 'defects'])
+  })
+
+  it('sends on load what was held, with no later call to carry it', async () => {
+    const { analytics } = await loadShim()
+    analytics.pageView('dashboard')
+    const { urls } = fakeUmami()
+    expect(urls()).toEqual([])
+    load()
+    expect(urls()).toEqual(['dashboard'])
+  })
+
+  it('drops what was held when the page loads without a tracker', async () => {
+    const { analytics } = await loadShim()
+    analytics.pageView('dashboard')
+    load()
+    const { urls } = fakeUmami()
+    analytics.pageView('testruns')
+    expect(urls()).toEqual(['testruns'])
+  })
+
+  it('drops a send made after load with no tracker', async () => {
+    readyState = 'complete'
+    const { analytics } = await loadShim()
+    analytics.pageView('dashboard')
+    const { urls } = fakeUmami()
+    analytics.pageView('testruns')
+    expect(urls()).toEqual(['testruns'])
   })
 })
 
@@ -169,8 +270,8 @@ describe('pageViewRoute as the afterEach subscription: a page view for a navigat
   async function shapedRouter(guard?: (r: Router) => void, after?: (r: Router) => void): Promise<{ router: Router; sent: string[] }> {
     const sent: string[] = []
     window.umami = {
-      track: (x) => {
-        sent.push(typeof x === 'string' ? x : x.url)
+      track: (build) => {
+        sent.push(build({ website: 'web-1' }).url as string)
       },
     }
     const { pageViewRoute } = await loadShim()

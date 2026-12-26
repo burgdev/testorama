@@ -298,7 +298,12 @@ built bundle: no script tag, no meta tag, no beacon.
   `settings:labels`), never resolved paths, never project or run
   names. The TUI never integrates an SDK; it forwards its events
   through the server it is already connected to, so a self-hosted
-  TUI sends nothing outside your network.
+  TUI sends nothing outside your network. Umami needs tracker v2.1.0
+  or newer for web page views; the injected tag turns the tracker's own
+  tracking off. Earlier builds let an Umami tracker older than v3.2.0
+  record resolved paths, so clear that data in Umami if it matters.
+  Plausible records no page views from the web UI yet; only the events
+  forwarded from the TUI reach it.
 - **Error tracking**: a Sentry-compatible DSN (`[errors]`,
   `TESTORAMA_ERRORS_DSN`), Sentry SaaS or self-hosted GlitchTip.
   The Go backend captures boot and handler failures; the SPA

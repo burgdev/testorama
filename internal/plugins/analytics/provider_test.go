@@ -48,22 +48,18 @@ func describeOf(t *testing.T, name string, in DescribeInput) DescribeResult {
 	return res
 }
 
-// TestUmamiDescribeAutoPageviewOff: THE data-content ban: umami's
-// rendered tag must carry data-auto-pageview="false" (the SPA tracks
-// route names itself), the site id and the script URL, HTML-escaped;
+// TestUmamiDescribeAutoTrackOff: THE data-content ban: umami's rendered
+// tag must turn the tracker's own tracking off by the switch the tracker
+// reads, data-auto-track (the SPA tracks route names itself). The tag is
+// compared whole: the script URL, the site id and that one switch.
 // describe also carries the CSP origins and the config fragment.
-func TestUmamiDescribeAutoPageviewOff(t *testing.T) {
+func TestUmamiDescribeAutoTrackOff(t *testing.T) {
 	res := describeOf(t, NameUmami, DescribeInput{
 		ScriptURL: "https://umami.example.com/script.js", SiteID: "web-123",
 	})
-	for _, want := range []string{
-		`src="https://umami.example.com/script.js"`,
-		`data-website-id="web-123"`,
-		`data-auto-pageview="false"`,
-	} {
-		if !strings.Contains(res.ScriptTag, want) {
-			t.Errorf("umami tag missing %q:\n%s", want, res.ScriptTag)
-		}
+	want := `<script defer src="https://umami.example.com/script.js" data-website-id="web-123" data-auto-track="false"></script>`
+	if res.ScriptTag != want {
+		t.Errorf("umami tag:\n got %s\nwant %s", res.ScriptTag, want)
 	}
 	if !reflect.DeepEqual(res.CSPScript, []string{"https://umami.example.com"}) ||
 		!reflect.DeepEqual(res.CSPConnect, []string{"https://umami.example.com"}) {

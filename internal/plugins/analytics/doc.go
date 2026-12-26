@@ -23,7 +23,7 @@
 // pins this (internal/server TestZeroTelemetry).
 //
 // THE DATA-CONTENT BAN: adapters MUST render script tags with
-// auto-pageview tracking disabled (Umami: data-auto-pageview="false";
+// auto-pageview tracking disabled (Umami: data-auto-track="false";
 // Plausible: the manual script variant, validated): the SPA tracks
 // ROUTE NAMES through its shim, never resolved paths.
 package analytics

@@ -339,8 +339,8 @@ describe('the reversed redirect: /projects/{p}/… redirects TO the space-scoped
   it('counts ONE page view for the report on that sequence — the cancelled redirect\'s target never (the views, in order: the flat landing, the fragment navigation, the report)', async () => {
     const sent: string[] = []
     ;(window as { umami?: unknown }).umami = {
-      track: (x: unknown) => {
-        sent.push(typeof x === 'object' && x && 'url' in x ? String(x.url) : String(x))
+      track: (build: (current: object) => { url?: string }) => {
+        sent.push(String(build({}).url))
       },
     }
     vi.resetModules()
