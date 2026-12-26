@@ -5,8 +5,10 @@
 Below 1024 the filter bar of Test runs, Test cases and Defects SHALL hold Sort,
 Group by and the list's quick filters in ONE row, in that order, by position and
 by keyboard. Test cases has no Sort, so Group by leads. The row SHALL be one
-line: wider than the page it SHALL scroll sideways, and its edge SHALL fade only
-while more lies on that side. No list SHALL give Sort or Group by a row of its
+line, as the registry's quick row is and where `TorFilterBar`'s rows otherwise
+wrap: wider than the page it SHALL scroll sideways, its edge SHALL fade only
+while more lies on that side, and on a fine pointer a vertical wheel over it SHALL
+scroll it sideways and pass on to the page at its end. No list SHALL give Sort or Group by a row of its
 own, and none SHALL fold them behind a button. On Test runs Sort SHALL stand in
 the row whenever no grouping is set, also while the list loads, when it is empty
 and when its filter is refused; under a grouping it SHALL NOT render. On Test
@@ -16,8 +18,8 @@ as they were. The report SHALL keep its own rows for Group by and Sort.
 #### Scenario: The first row on a phone
 - **WHEN** the three lists render at 390 and at 360 on a touch screen with the
   seeded project and no filter
-- **THEN** the first test run starts at 250 px or above, the first test case at
-  260 or above and the first defect at 270 or above; with Sort or Group by on a
+- **THEN** the first test run starts at most 250 px from the top of the screen, the
+  first test case at most 260 and the first defect at most 270; with Sort or Group by on a
   row of its own the list's first row starts lower and reds the cell
 
 #### Scenario: One order on three lists
@@ -44,7 +46,8 @@ on the first line, and its title, triage chips, totals and rate after them. Chip
 SHALL stand beside the title while they fit; the totals and the rate SHALL wrap
 together, to the trailing edge. A row SHALL NOT take more than three lines at 390
 and at 360 with one triage chip and five totals in the thousands. The title SHALL keep its
-minimum width, and a run without chips SHALL show no gap for them. The rows inside
+minimum width, and a run without chips SHALL show no gap for them. A control in
+the row's `actions` part (Unassigned runs) MAY take one line more. The rows inside
 a group SHALL read the same.
 
 #### Scenario: A large run
@@ -65,7 +68,8 @@ list's rows, each with its milestone control inside the page, and nothing SHALL
 scroll sideways. On a touch screen the control SHALL take a tap in an area of at
 least 44 by 44 px that lies inside its own row. A tap on the control SHALL open the
 milestone picker and SHALL NOT open the run; a tap elsewhere on the row SHALL open
-the run. The control SHALL NOT be part of the row's name. From 1024 up the table
+the run. Enter or Space on the focused row SHALL open the run; a key pressed on the
+control or in its picker SHALL NOT. The control SHALL NOT be part of the row's name. From 1024 up the table
 SHALL stay.
 
 #### Scenario: Assigning on a phone
@@ -78,23 +82,7 @@ SHALL stay.
 - **WHEN** the reader taps a row beside its control
 - **THEN** that run's report opens
 
-### Requirement: Load more in Unassigned runs brings the next runs
-
-Load more SHALL ask for the runs after the last page by the cursor the server
-returned, and SHALL append only runs that are not in the list. It SHALL leave when
-no run is left. A page that fails SHALL keep the rows on screen, say that the next
-runs did not load, and offer Load more again.
-
-#### Scenario: Sixty unassigned runs
-- **WHEN** a project has 60 unassigned runs and the reader presses Load more
-- **THEN** 60 different runs are listed and the button is gone; with the first page
-  asked again the list holds runs twice
-
-#### Scenario: A run assigned before Load more
-- **WHEN** the reader assigns one of the first 50 runs and then presses Load more
-- **THEN** the other 59 are listed, none left out
-
-#### Scenario: The next page fails
-- **WHEN** the second request answers 500
-- **THEN** the first 50 runs stay, a line says the next ones did not load, and Load
-  more is offered
+#### Scenario: The keyboard
+- **WHEN** the reader focuses a row's milestone control at 390 and presses Enter
+- **THEN** the picker opens and the address does not change; with the row's key
+  handler reading its control's keys the run's report opens instead
