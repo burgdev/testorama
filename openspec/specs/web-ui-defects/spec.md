@@ -2465,6 +2465,10 @@ else the patterns' count, its byline moving inside the opened body.
   12px, and no row's facts are truncated (a suggestion row's facts take
   their own line when the chips leave no room)
 
+- **AND** no closing popover lies over a control when its box is measured:
+  a popover that closed over the controls is gone from the page (`.tor-pop`
+  has a count of zero) before they are read
+
 ### Requirement: The suggestion lifecycle holds
 
 Suggestions SHALL stay one live row per fingerprint (dismissed rows
