@@ -1133,10 +1133,10 @@ func attachmentInlineCSP(w http.ResponseWriter, ct string) {
 // This replaces spec 06's blanket no-store for synthesized data (the
 // review-F6 deviation, widened by the serving/caching policy change): the
 // ETag hashes every synthesis input (counters, result seq, case-stats
-// version, policy, props digest, vendored version) and the memoized path
-// (SnapshotFor) re-checks those inputs on every request — a 304 is
-// provably byte-identical data, bought for one cheap row read instead of
-// a full rebuild + transfer per file.
+// version, policy, props digest, vendored version) and the synthesizer's
+// own revision, and the memoized path (SnapshotFor) re-checks those inputs
+// on every request — a 304 is provably byte-identical data, bought for one
+// cheap row read instead of a full rebuild + transfer per file.
 func (s *Server) serveSynthesized(w http.ResponseWriter, r *http.Request, snap *reports.Snapshot, data json.RawMessage) {
 	etag := snap.ETag()
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")

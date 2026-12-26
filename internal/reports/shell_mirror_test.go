@@ -2,6 +2,8 @@ package reports_test
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -142,7 +144,15 @@ func stripOursDeviations(t *testing.T, page string) string {
 	// whitespace kept (the template indents its first tag with four spaces
 	// and joins the rest with single newlines: a set left empty is a line
 	// of four spaces, as the CLI's headTags-less 3.34.1 shell has).
-	brand := `<link rel="stylesheet" type="text/css" href="brand.css">`
+	// The link's URL carries the embedded stylesheet's content hash (openspec
+	// fix-awesome-summary-donut-and-fail-icon P5): the file is served
+	// immutable, so only a new URL reaches a browser that holds an older one.
+	css, _, ok := reports.BrandFile("brand.css")
+	if !ok {
+		t.Fatal("brand.css is not among the embedded assets")
+	}
+	sum := sha256.Sum256(css)
+	brand := `<link rel="stylesheet" type="text/css" href="brand.css?v=` + hex.EncodeToString(sum[:8]) + `">`
 	requireExactlyOnce(t, page, brand, "D2: the brand.css link")
 	i := strings.Index(page, brand)
 	if i >= 1 && page[i-1] == '\n' {

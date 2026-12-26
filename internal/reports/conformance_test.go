@@ -82,10 +82,7 @@ var conformanceDeviations = map[string]string{
 	// errors by status and message) into widgets/categories.json, the
 	// per-tab categories, the leaves' categories and tree-filters'
 	// categories; ours projects no categories.
-	"categories": "widgets/categories.json, the per-tab categories, the leaves' categories and tree-filters' categories answer none: the CLI's default category matching (Product errors / Test errors by status and message) is not projected — pre-existing at 3.16.0, recorded at the 3.34.1 re-vendor",
-	// The ring's arcs: plain arcs of ours (no corner radius, no pad angle);
-	// the counts, their order and the percentage are the release's.
-	"pie-geometry":      "pie_chart.json's slice paths are plain arcs (no 2 px corner radius, no 0.03 pad angle) — the status counts, their order and the percentage are the release's",
+	"categories":        "widgets/categories.json, the per-tab categories, the leaves' categories and tree-filters' categories answer none: the CLI's default category matching (Product errors / Test errors by status and message) is not projected — pre-existing at 3.16.0, recorded at the 3.34.1 re-vendor",
 	"charts-deltas":     "transitions/growth series carry zero deltas and stability/problems distributions are empty — the sanctioned-aggregates policy (nothing fabricated)",
 	"stage-node-shape":  "setup/teardown stage nodes carry the STEP node shape (stepId/type:\"step\"/parameters) instead of the CLI fixture shape ({id, type:\"before\"|\"after\", name, status, error, steps, duration}) — the vendored TrSetup maps id→stepId and renders both",
 	"summary-runtime":   "summary createdAt/duration reflect the ingest run window, not the CLI's generation moment; meta.reportId is the testRun id",
@@ -281,13 +278,14 @@ func TestConformanceAgainstReferenceReport(t *testing.T) {
 		if !reflect.DeepEqual(ours["categories"], []any{}) {
 			t.Errorf("tree-filters categories = %v, want none (conformanceDeviations[categories])", ours["categories"])
 		}
-		// pie_chart (both mounts): the slices' statuses and counts in order
-		// and the percentage — the release's success rate — are the
-		// release's; the path geometry is the listed deviation.
+		// pie_chart (both mounts): the slices' statuses, counts and path
+		// strings in order and the percentage — the release's success rate —
+		// are the release's (openspec
+		// fix-awesome-summary-donut-and-fail-icon P1: no geometry deviation).
 		for _, w := range []string{"widgets/pie_chart.json", "widgets/default/pie_chart.json"} {
 			ourSlices, refSlices := refSlices(t, snap, w), refSlices(t, nil, w)
 			if !reflect.DeepEqual(ourSlices, refSlices) {
-				t.Errorf("%s slices (status, count) = %v, the reference's %v", w, ourSlices, refSlices)
+				t.Errorf("%s slices (status, count, d) = %v, the reference's %v", w, ourSlices, refSlices)
 			}
 			ourPct := jsonMap(t, snap, w)["percentage"]
 			refPct := refJSON(t, w)["percentage"]
@@ -902,9 +900,9 @@ func compact(t *testing.T, v any) string {
 	return string(b)
 }
 
-// refSlices reads a pie chart's slices as (status, count) pairs; snap nil
-// reads the reference's file.
-func refSlices(t *testing.T, snap *reports.Snapshot, w string) [][2]any {
+// refSlices reads a pie chart's slices as (status, count, path) triples; snap
+// nil reads the reference's file.
+func refSlices(t *testing.T, snap *reports.Snapshot, w string) [][3]any {
 	t.Helper()
 	var doc any
 	if snap == nil {
@@ -913,10 +911,10 @@ func refSlices(t *testing.T, snap *reports.Snapshot, w string) [][2]any {
 		doc = jsonAny(t, snap, w)
 	}
 	m, _ := doc.(map[string]any)
-	var out [][2]any
+	var out [][3]any
 	for _, s := range toList(m["slices"]) {
 		sm, _ := s.(map[string]any)
-		out = append(out, [2]any{sm["status"], sm["count"]})
+		out = append(out, [3]any{sm["status"], sm["count"], sm["d"]})
 	}
 	return out
 }
