@@ -300,6 +300,17 @@ describe('TorFullscreen: the windowed form', () => {
     w.unmount()
   })
 
+  it('a second press on Close, while the dialog shrinks, closes nothing more', async () => {
+    stubWidth(1440)
+    const w = await open()
+    const click = () => document.querySelector<HTMLButtonElement>('[data-testid="tor-fullscreen-close"]')!.click()
+    click()
+    await w.setProps({ open: false })
+    click()
+    expect(w.emitted('close')).toHaveLength(1)
+    w.unmount()
+  })
+
   // the from-rect is computed for a top-left origin and cleared while the
   // transform still runs: the origin has to outlive the inline style
   it('the origin of the growth is the panel\'s own, not the from-rect\'s', () => {

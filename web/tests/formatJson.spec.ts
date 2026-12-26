@@ -64,11 +64,12 @@ describe('a JSON file reads formatted', () => {
   })
 
   it('a long gap between two values does not stall the reading', () => {
-    // a `+$` pattern read this in seconds, and 512 KiB of it in minutes
+    // the walk reads this in milliseconds, a `+$` pattern in many seconds: the
+    // bound stands far from both, so neither a fast box nor a loaded one moves it
     const t = performance.now()
-    expect(formatJson(`[1,${' '.repeat(80_000)}2]`)).toBe('[\n  1,\n  2\n]')
+    expect(formatJson(`[1,${' '.repeat(200_000)}2]`)).toBe('[\n  1,\n  2\n]')
     expect(performance.now() - t).toBeLessThan(1000)
-  })
+  }, 60_000)
 
   it('the bound counts bytes of formatted text: just under it is formatted, past it is not', () => {
     expect(FORMATTED_MAX_BYTES).toBe(2 * 1024 * 1024)

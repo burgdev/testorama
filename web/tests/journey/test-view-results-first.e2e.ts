@@ -941,8 +941,9 @@ async function closeViewer(page: Page): Promise<void> {
 const boxOf = async (l: Locator) => (await l.boundingBox())!
 
 /** axe on one surface, soft: the base still gives every picture */
-async function axeOn(page: Page, include: string, where: string): Promise<void> {
-  const axe = await new AxeBuilder({ page }).include(include).analyze()
+async function axeOn(page: Page, include: string, where: string, except = ''): Promise<void> {
+  const builder = new AxeBuilder({ page }).include(include)
+  const axe = await (except ? builder.exclude(except) : builder).analyze()
   console.log(`axe ${where}: ${axe.violations.length} violations`)
   expect.soft(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`), `axe ${where}`).toEqual([])
 }
@@ -1386,6 +1387,96 @@ test('@viewerPair viewer-resize 1024 light: a window that crosses 1024 with a fi
     await expect.soft(exportChip(body(page), 'long.log').getByRole('button', { name: 'Open long.log fullscreen' }), `${leg}: the focus is on the opener`).toBeFocused()
   }
   clean('resize')
+})
+
+/** the full-size result's own layer, apart from any layer a file of it opened */
+const fullView = (page: Page) => page.getByTestId('tor-fullscreen').filter({ hasText: 'Full-size test details' })
+
+/** a press in the middle of it lands inside it: a layer beneath another is
+ *  inert and takes none */
+async function onTop(l: Locator): Promise<boolean> {
+  if ((await l.count()) !== 1) return false
+  return l.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+  })
+}
+
+for (const [what, key, open, shows] of [
+  ['file', 'exportRid', 'Open payload.json fullscreen', 'att-modal'],
+  ['traceback', 'rid', 'Open traceback fullscreen', 'traceback-dialog-body'],
+] as const) {
+  test(`@viewerPair viewer-turned ${what} 1440 light: turned below 1024, what was opened in the full-size view stays on top (R2)`, async ({ page, clean }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await theme(page, 'light')
+    const s = await seeded(page)
+    const rid = s[key]
+    await openResult(page, s.run, rid)
+    await page.getByTestId('report-fullsize').click()
+    const full = fullView(page)
+    await expect(full).toBeVisible()
+    const sized = page.url()
+    if (what === 'file') {
+      const row = full.getByTestId('composed-steps').locator('details.step').filter({ has: page.locator(`:scope > summary > .step-name[title="${EXPORT_STEP}"]`) }).first()
+      await row.locator(':scope > summary').click()
+      await chip(row, 'payload.json').getByRole('button', { name: open }).click()
+    } else {
+      await full.getByRole('button', { name: open }).first().click()
+    }
+    // the last layer in the page is the top one (a failed test mounts its trace
+    // twice, and both open on the one key)
+    const top = page.getByTestId('tor-fullscreen').filter({ has: page.getByTestId(shows) }).last()
+    await expect(top).toBeVisible()
+    await settle(page)
+    const opened = page.url()
+
+    // the arrival inside the condition: its picture before any assertion
+    await page.setViewportSize({ width: 900, height: 1000 })
+    await settle(page)
+    await page.mouse.move(0, 0)
+    await shot(page, `viewer-turned-${what}-1-turned`)
+    // the trace's red syntax words read 4.4:1 in light without this change too:
+    // queued, and left out of this read alone
+    await axeOn(page, '[data-testid="tor-fullscreen"]', `turned ${what}`, '[data-testid="traceback-dialog-body"] .token')
+    expect.soft(await onTop(top), `the ${what} is what a press finds`).toBe(true)
+    expect.soft(await onTop(top.getByTestId('tor-fullscreen-close')), 'its Close takes a press').toBe(true)
+    expect.soft(page.url(), 'the resize changes the form alone').toBe(opened)
+
+    await page.keyboard.press('Escape')
+    await settle(page)
+    await shot(page, `viewer-turned-${what}-2-escape`)
+    expect.soft(page.url(), 'Escape: back in the full-size view').toBe(sized)
+    expect.soft(await onTop(full), 'Escape lands on the full-size view').toBe(true)
+
+    await page.keyboard.press('Escape')
+    await settle(page)
+    await shot(page, `viewer-turned-${what}-3-escape`)
+    await expect.soft(full, 'the second Escape closes the full-size view').toHaveCount(0)
+    expect.soft(await onTop(page.getByTestId('detail-sheet').getByTestId('composed-verdict')), 'the second Escape lands on the result').toBe(true)
+    expect.soft(new URL(page.url()).searchParams.has('fs'), 'no layer is left in the URL').toBe(false)
+    expect.soft(new URL(page.url()).hash, 'the result stays selected').toContain(rid)
+    clean(`turned with the ${what} open`)
+  })
+}
+
+test('a cold full-size link below 1024 stands over the result, also after the window turned (R2)', async ({ page, clean }) => {
+  await page.setViewportSize({ width: 900, height: 1000 })
+  await theme(page, 'light')
+  const s = await seeded(page)
+  await openResult(page, s.run, s.rid, `?fs=result:${s.rid}`)
+  const full = fullView(page)
+  expect.soft(await onTop(full), 'the full-size view is on top').toBe(true)
+  for (const width of [1440, 900]) {
+    await page.setViewportSize({ width, height: 1000 })
+    await settle(page)
+    expect.soft(await onTop(full), `at ${width}: the full-size view stays on top`).toBe(true)
+  }
+  await page.keyboard.press('Escape')
+  await expect(full).toHaveCount(0)
+  await settle(page)
+  expect.soft(await onTop(page.getByTestId('detail-sheet').getByTestId('composed-verdict')), 'Escape lands on the result').toBe(true)
+  clean('cold full-size link, turned')
 })
 
 test('@viewerPair viewer-growth 1440 light: the dialog grows from the control that opened it (R2)', async ({ page, clean }) => {

@@ -85,6 +85,11 @@ function onScrimClick(): void {
   pressedOutside = false
 }
 
+/** the same for a second press on Close while the panel shrinks */
+function onCloseClick(): void {
+  if (props.open) emit('close')
+}
+
 const uid = useId().replace(/[^a-zA-Z0-9-]/g, '')
 const panelId = `tor-fs-${uid}`
 const titleId = `${panelId}-t`
@@ -309,7 +314,7 @@ const panelStyle = computed(() =>
             class="tor-fs-x"
             data-testid="tor-fullscreen-close"
             :aria-label="`Close ${title}`"
-            @click="emit('close')"
+            @click="onCloseClick"
           >
             <TorIcon
               name="x"

@@ -43,6 +43,7 @@ vi.spyOn(console, 'error').mockImplementation(() => {})
 
 const apiBlobMock = vi.mocked((await import('@/api/client')).apiBlob)
 const AttachmentChip = (await import('@/components/report/AttachmentChip.vue')).default
+const AttachmentPreview = (await import('@/components/report/AttachmentPreview.vue')).default
 import { COLOURED_LANGUAGES } from '@/lib/attachmentTypes'
 import type { ViewerAttachmentLink } from '@/api/types'
 
@@ -386,19 +387,20 @@ describe('the raw file in the browser (P5)', () => {
 })
 
 describe('a rendered HTML preview builds no source', () => {
-  it('a file of unclosed comments opens without re-indenting its markup', async () => {
+  it('the view takes no code while it draws the frame', async () => {
     const make = URL.createObjectURL
     const drop = URL.revokeObjectURL
     URL.createObjectURL = vi.fn(() => 'blob:x')
     URL.revokeObjectURL = vi.fn()
-    const { w } = await chip({ name: 'p.html', type: 'text/html', body: '<!--'.repeat(40_000) })
-    const t = performance.now()
+    const { w } = await chip({ name: 'p.html', type: 'text/html', body: '<p>hello</p>' })
     await openRow(w)
     expect(rowView(w)?.querySelector('iframe')).not.toBeNull()
-    expect(performance.now() - t).toBeLessThan(2000)
+    // read, not timed: building the source re-indents the markup, which takes
+    // seconds on a file of unclosed comments
+    expect(w.findComponent(AttachmentPreview).props('code')).toEqual({})
     URL.createObjectURL = make
     URL.revokeObjectURL = drop
-  }, 30_000)
+  })
 })
 
 describe('the row keeps its info column', () => {

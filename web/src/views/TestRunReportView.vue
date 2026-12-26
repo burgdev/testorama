@@ -905,8 +905,11 @@ const attachmentSheetOpen = computed(
     !selectLoading.value &&
     !selectMissing.value,
 )
+/** the sheet waits for the full-size view to close: set by the window that
+ *  turned below wide under it (the watcher sits beside `fullSize`) */
+const sheetHeld = ref(false)
 const sheetOpen = computed(
-  () => !wide.value && (!!selected.value || selectLoading.value || selectMissing.value || pickSheetOpen.value || attachmentSheetOpen.value || summarySheet.value),
+  () => !wide.value && !sheetHeld.value && (!!selected.value || selectLoading.value || selectMissing.value || pickSheetOpen.value || attachmentSheetOpen.value || summarySheet.value),
 )
 
 /** the summary segment folds away when the ROUTE carries a rid AND the
@@ -3377,6 +3380,15 @@ const fullSize = computed(
   () => !!selected.value && (artifactOverFullSize.value
     || (overlay.overlay.value?.kind === 'result' && overlay.overlay.value.key === selected.value.id)),
 )
+/** A SHEET OPENED NOW WOULD LIE OVER THE FULL-SIZE VIEW, and over a file or a
+ *  traceback opened in it (openspec fix-attachment-viewer-ux, R2): the layers
+ *  stack in the order they open. So the window that turns below wide under the
+ *  view opens none until the view closes. A link that arrives below wide opens
+ *  its sheet first and the view above it, and that order needs no hold */
+watch([wide, fullSize], ([isWide, full], [wasWide]) => {
+  if (!full) sheetHeld.value = false
+  else if (wasWide && !isWide) sheetHeld.value = true
+})
 function openFullSize(anchor?: Element | null) {
   if (selected.value) overlay.openOverlay('result', selected.value.id, anchor)
 }
