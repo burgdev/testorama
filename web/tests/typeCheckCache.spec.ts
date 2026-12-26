@@ -344,6 +344,37 @@ describe('a configuration is read as vue-tsc reads it', () => {
     green(dir)
     expect(sourcesRead(dir)).toEqual([])
   })
+
+  it('what it extends: the settings and the directories a base names', () => {
+    const dir = project()
+    const base = (strict: boolean) =>
+      JSON.stringify({ include: ['../src/**/*.ts', '../extra/**/*.ts'], compilerOptions: { strict } })
+    const { compilerOptions } = JSON.parse(tsconfig(''))
+    delete compilerOptions.strict
+    write(dir, 'conf/base.json', base(false))
+    write(dir, 'tsconfig.mid.json', '{ "extends": "./conf/base.json" }')
+    write(dir, 'tsconfig.app.json', JSON.stringify({ extends: './tsconfig.mid.json', compilerOptions }))
+    write(dir, 'extra/one.ts', 'export const one = (x) => x\n')
+    green(dir)
+    expect(sourcesRead(dir)).toEqual([])
+    swapKeepingTime(dir, 'conf/base.json', base(true))
+    red(dir, 'extra/one.ts')
+    write(dir, 'extra/one.ts', ONLY_APP)
+    green(dir)
+    write(dir, 'extra/two.ts', ONLY_APP_BROKEN)
+    utimesSync(join(dir, 'extra/two.ts'), 1, 1)
+    red(dir, 'extra/two.ts')
+  })
+
+  it('one that is missing or malformed is named', () => {
+    for (const file of ['tsconfig.json', 'tsconfig.app.json']) {
+      const dir = project()
+      write(dir, file, '{ "files": [], "references": [{ "path":')
+      red(dir, `${file}(1,`)
+      unlinkSync(join(dir, file))
+      red(dir, `${file}'`)
+    }
+  })
 })
 
 describe('P3: after a green check nothing is read again', () => {

@@ -143,21 +143,19 @@ four scripts until it moves them. Logs: `~/.tmp-ci/buildtime-impl-logs/`.
 
 ## 6. The count (R5): a number, no code
 
-- [x] 6.1 RE-SCOPED at lot 2's landing: NOT DONE here (no code, neither
-      lot: design section 11). OWED as a ledger item: the four numbers of the
-      design's section 7 over the lane logs of 2026-12-23 to 2026-12-26,
-      with the script's text, in the advisor's record, before those logs are
-      cleared.
-      RUN at the fold round (2026-12-26, as the code review asks): builds
-      found 225, builds whose tree could be read 198 (the buildinfo stamp's
-      commit), builds that repeat a tree first built the same day 98,
-      distinct trees 95 (per day: 12-23 11/0/11, 12-24 17/2/15, 12-25
-      111/62/49, 12-26 59/34/25). Method: vite's own build output counts
-      the builds; the buildinfo stamp names each tree's commit; the logs
-      do not say whether a built tree was clean, so a repeat is a rebuilt
-      commit, clean or not. Script `build-count.sh`, log `build-count.log`
-      (under `buildtime-impl-lot2-logs/fold-review/`). The advisor's-record
-      entry stays with the master's ledger item.
+- [x] 6.1 The four numbers of the design's section 7, over the lane logs of
+      2026-12-23 to 2026-12-26 (UTC, the last day until 17:35 local): builds
+      225; builds whose tree could be read 198; distinct `web/` trees 52;
+      builds that repeat a `web/` tree built earlier in the window AT MOST
+      146 (141 of them on the same day). At most, because the logs do not
+      say whether a built tree was clean: an implementer's build over
+      uncommitted edits counts as its commit's tree. By commit instead of
+      `web/` tree: 95 distinct, 103 repeats (98 on the same day).
+      `build-count.sh` and `build-count.log` (under
+      `buildtime-impl-lot2-logs/fold-review/`), then the commits resolved to
+      their `web/` trees: `count-check.sh` and `count-check.log` (under
+      `buildtime-lot2-cr2-logs/`). The entry in the advisor's record is the
+      master's, with the ledger item.
 
 ## 7. Docs
 
@@ -205,7 +203,9 @@ four scripts until it moves them. Logs: `~/.tmp-ci/buildtime-impl-logs/`.
       `typos.log`, `land-check.log`.)
 - [x] 8.4 The code review (A9, by mutation).
       `code-review-improve-build-time-lot1.sonnet.md` and
-      `code-review-improve-build-time-lot2.sonnet.md`, under `_work/briefs/`.
+      `code-review-improve-build-time-lot2.sonnet.md` with its re-check
+      `code-review-improve-build-time-lot2.round2-opus.md`, under
+      `_work/briefs/`.
 
 ## 9. At the landing (the master's)
 

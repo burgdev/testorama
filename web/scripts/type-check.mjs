@@ -38,7 +38,7 @@ import { createHash } from 'node:crypto'
 import { lstatSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { constants } from 'node:os'
-import { join, posix, resolve } from 'node:path'
+import { join, posix, relative, resolve } from 'node:path'
 
 const INSTALLED = 'node_modules/.pnpm/lock.yaml'
 /** What the installed lockfile held at the last green check. */
@@ -49,11 +49,15 @@ const isForce = (arg) => arg === '--force' || arg === '-f'
 
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'))
 const require = createRequire(resolve('package.json'))
-/** A TypeScript configuration, read as vue-tsc reads it: comments and
- *  trailing commas included. One it cannot read is vue-tsc's to report. */
+/** A TypeScript configuration, read as vue-tsc reads it: comments,
+ *  trailing commas and what it extends included. One it cannot read is
+ *  vue-tsc's to report. */
 function readConfig(file) {
+  if (!stat(file)) return { bases: [] }
   const ts = require('typescript')
-  return ts.readConfigFile(file, ts.sys.readFile).config ?? {}
+  const source = ts.readJsonConfigFile(file, ts.sys.readFile)
+  const { raw } = ts.parseJsonSourceFileConfigFileContent(source, ts.sys, resolve(posix.dirname(file)))
+  return { ...raw, bases: (source.extendedSourceFiles ?? []).map((base) => relative('.', base)) }
 }
 const stat = (file) => statSync(file, { throwIfNoEntry: false })
 
@@ -112,7 +116,8 @@ function changedInput(configs, caches, since) {
   }
   for (const config of configs) {
     files.add(config)
-    const { include = [], files: named = [] } = readConfig(config)
+    const { include = [], files: named = [], bases } = readConfig(config)
+    for (const base of bases) files.add(base)
     for (const pattern of [...include, ...named]) {
       const glob = pattern.search(/[*?]/)
       if (glob < 0) files.add(posix.normalize(pattern))
@@ -168,7 +173,7 @@ const setTimes = (caches, time) => {
 
 const start = startTime()
 const dependencies = hashInstalled()
-const configs = (readConfig('tsconfig.json').references ?? []).map(({ path }) => posix.normalize(path))
+const configs = (readConfig('tsconfig.json').references ?? []).filter((r) => r?.path).map(({ path }) => posix.normalize(path))
 const caches = configs.map((config) => config.replace(/\.json$/, '.tsbuildinfo'))
 
 if (!args.some(isForce)) {
