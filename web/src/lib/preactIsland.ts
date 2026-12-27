@@ -17,7 +17,7 @@
  * island renders nothing until the component resolves.)
  */
 import { defineComponent, h, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
-import { h as ph, render, type FunctionalComponent } from 'preact'
+import { h as ph, options, render, type ComponentChild, type FunctionalComponent } from 'preact'
 
 type IslandProps = Record<string, unknown>
 
@@ -43,7 +43,8 @@ export const PreactIsland = defineComponent({
       const target = el.value
       if (!target || typeof props.comp !== 'function') return
       const vnode = ph(props.comp as FunctionalComponent<IslandProps>, islandPropsClean(props.islandProps))
-      render(vnode, target)
+      if (alive) render(vnode, target)
+      else renderThenEffects(vnode, target)
       alive = true
     }
 
@@ -60,6 +61,26 @@ export const PreactIsland = defineComponent({
     return () => h('div', { class: 'preact-island', ref: el })
   },
 })
+
+/** A first paint whose effects run now. preact holds an effect to the
+ *  next frame unless the component renders again, and a design-system
+ *  component may finish its view in one (CodeViewer highlights there):
+ *  held, the reader sees a frame of the unfinished view. The scheduler
+ *  preact asks for that frame is borrowed for this one render, so the
+ *  effects run without a second paint. */
+function renderThenEffects(vnode: ComponentChild, target: HTMLElement) {
+  const scheduler = options.requestAnimationFrame
+  let runEffects: (() => void) | undefined
+  options.requestAnimationFrame = (run) => {
+    runEffects = run
+  }
+  try {
+    render(vnode, target)
+  } finally {
+    options.requestAnimationFrame = scheduler
+  }
+  runEffects?.()
+}
 
 /** Shallow-copy the props object so the island never holds a Vue
  *  reactive proxy (functions and all — copying entries verbatim is the

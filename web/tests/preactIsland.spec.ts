@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { defineComponent, h, nextTick, reactive, ref, shallowRef } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { PreactIsland } from '@/lib/preactIsland'
+import { options } from 'preact'
+import { useEffect } from 'preact/hooks'
 // a real design-system component: proves the preact instance is shared
 // (web-components' internals resolve) and the island renders real DOM
 import { Tag, Spinner } from '@allurereport/web-components'
@@ -86,6 +88,26 @@ describe('PreactIsland paints once per change (P10)', () => {
     islandProps.value = { name: 'third' }
     await flushPromises()
     expect(painted).toEqual(['first', 'second', 'third'])
+    w.unmount()
+  })
+})
+
+// the mount's effects belong to the mount's paint: a design-system component
+// may finish its view in one (CodeViewer highlights there)
+describe('PreactIsland runs the mount\'s effects at once (R4)', () => {
+  it('no frame is waited for, one paint is made, and preact keeps its scheduler', () => {
+    const seen: string[] = []
+    const Probe = () => {
+      seen.push('paint')
+      useEffect(() => {
+        seen.push('effect')
+      }, [])
+      return null
+    }
+    const scheduler = options.requestAnimationFrame
+    const w = mount(PreactIsland, { props: { comp: Probe as never } })
+    expect(seen).toEqual(['paint', 'effect'])
+    expect(options.requestAnimationFrame).toBe(scheduler)
     w.unmount()
   })
 })
