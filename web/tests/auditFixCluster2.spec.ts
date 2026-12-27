@@ -410,13 +410,9 @@ describe('I3 — TorInlineForm owns the well grammar (S-C3 #11 at the root)', ()
 
 // ── the ride-alongs ─────────────────────────────────────────────────────
 
-describe('the ride-alongs — the meta separator + the sentence-case Back', () => {
-  it('the external ref is the meta line FIRST ITEM (the · grammar; no bare abutment)', () => {
-    const vue = src('src/views/TestRunReportView.vue')
-    expect(vue).not.toMatch(/class="tor-mono rp-ref"\s*>\{\{ run\.externalRef \}\}/)
-    expect(vue).toMatch(/run\.externalRef !== run\.title \? String\(run\.externalRef\) : ''/)
-  })
-
+// the external ref's place in the meta line is pinned by behaviour:
+// testRunReport.spec.ts, "the report head's reference fact"
+describe('the ride-alongs — the sentence-case Back', () => {
   it('back NAMES ITS DESTINATION in sentence case (fix-mobile-report-regressions task 6; never lowercase "back")', () => {
     const vue = src('src/views/TestRunReportView.vue')
     expect(vue).toContain('<span>{{ backLabel }}</span>')
