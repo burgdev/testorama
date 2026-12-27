@@ -996,12 +996,22 @@ function revealInQuick(first: Element, last: Element) {
   const past = end > 0 ? Math.min(end, start) : Math.min(0, start)
   if (past !== 0) strip.scrollBy?.({ left: past, behavior: 'instant' })
 }
+/** the filter control last clicked in the strip. Heard natively: a template
+ *  handler would stamp the event, and under a frozen clock Vue then drops the
+ *  control's own */
+let clicked: Element | null = null
+function onQuickClick(e: Event) {
+  clicked = (e.target as Element).closest('button[aria-pressed]')
+}
 /** AN ACTIVE QUICK FILTER STAYS IN SIGHT (simplify-phone-lists R2). Below
  *  1024 the grouping leads the strip and Clear narrows it, so the chip the
  *  reader pressed would stand under the fade, and nothing else on the page
  *  names it. With no filter on the strip opens at its start */
 function revealActiveQuick() {
   const row = quickRowEl.value
+  // a press moves nothing from under the finger: the filter control last
+  // clicked in the strip is followed alone, while any filter is on
+  if (clicked && anyFilterActive.value && row?.contains(clicked)) return revealInQuick(clicked, clicked)
   // the pills first: nothing else on the page names them. Else a pressed
   // saved chip: on a phone the field folds its condition away
   let on = row?.querySelectorAll('.rp-qbtn.on')
@@ -1021,6 +1031,7 @@ function onQuickFocus(e: FocusEvent) {
 // sizes are watched beside the filters
 let quickRo: ResizeObserver | undefined
 onMounted(() => {
+  quickRowEl.value?.addEventListener('click', onQuickClick, true)
   if (typeof ResizeObserver !== 'undefined' && quickRowEl.value) {
     quickRo = new ResizeObserver(revealActiveQuick)
     quickRo.observe(quickRowEl.value)
