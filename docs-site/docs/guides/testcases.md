@@ -20,13 +20,17 @@ window's sums).
 
 ## History
 
-The case's cross-run history: every attempt with its run, status,
-duration and dimensions (labels, parameters, environment). Status
-chips filter it, the flat stats (run count, flaky share, p50/p95
-duration, last seen) summarize it, and every entry links into its
-run's report with the exact test selected. In a run's report the
-per-test *History* tab shows the same series with client-side filters
-and a columns picker, under a strip of the test's last runs.
+The case's cross-run history, newest first, **one row per run**: the
+status of its latest attempt, the run's name (a link into that run's
+report with the exact test selected), the first line of a failure, the
+duration and the age. A run that retried the test carries **×2** (or
+more); it opens the earlier attempts in place, each with its own link.
+From two runs up, a strip of the latest runs stands above the list,
+oldest to newest. The defects of the latest failure stand above the
+runs, with the way to attach one by hand. The page's header carries the
+flaky share and the p50/p95 duration. In a run's report the per-test
+*History* tab shows the same series with client-side filters and a
+columns picker, under its own strip of the test's last runs.
 
 <Shot name="case-detail" alt="A test case: cross-run history with statuses and durations">
   A test case: the cross-run history with statuses and durations.

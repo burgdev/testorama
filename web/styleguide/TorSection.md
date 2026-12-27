@@ -8,12 +8,11 @@ The Detail's section blocks and the Settings family's sub-sections
 
 ## When to use it
 
-A detail body's blocks (case detail: Description, Last 3 runs,
-History; the defect overview: Lifecycle, Latest failure, Links), a
-Settings topic's sub-sections (Settings' h3s as they are;
-Preferences' row groups by a heading swap only: the rows keep their
-grammar), a plot's title where a panel renders a heading
-(`MetricHistoryPanel.vue`'s `.plot-title`).
+A detail body's blocks (case detail: Description, Runs; the defect
+overview: Lifecycle, Latest failure, Links), a Settings topic's
+sub-sections (Settings' h3s as they are; Preferences' row groups by a
+heading swap only: the rows keep their grammar), a plot's title where
+a panel renders a heading (`MetricHistoryPanel.vue`'s `.plot-title`).
 
 ## When NOT to use it
 

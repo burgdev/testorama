@@ -32,6 +32,12 @@
  * its notes with the one candidates listbox inside it (a `listbox`
  * kind is for a panel that IS the listbox: fix-listbox-hosts-kind).
  *
+ * THE VERB AT ZERO (openspec simplify-testcase-page R5): "Attach a
+ * defect" until the links have answered with one or more, then "Attach
+ * another defect": it claims no link the page has not read. In the case
+ * scope the empty line is one short sentence; the tooltip says what a
+ * hand-made link does.
+ *
  * THE CASE SCOPE (fix-caseview-verb, the owner's ruling): the case
  * view renders this same section against the case's LATEST FAILING
  * result — the result a triager means by "this is also DFC-X". The
@@ -111,8 +117,14 @@ const loading = ref(false)
 const { failure: error, copy: errorCopy } = useErrorCopy('Defect links unavailable')
 let seq = 0
 
+/** whose links `links` holds: set when a read answers, so the last
+ *  result's rows never speak for the next one */
+const answeredFor = ref('')
+const feedKey = computed(() => `${props.project}/${props.resultId}`)
+
 async function load() {
   const mySeq = ++seq
+  const key = feedKey.value
   loading.value = true
   error.value = null
   try {
@@ -122,6 +134,7 @@ async function load() {
     // links — with a detachable chip — under the new result.
     if (mySeq !== seq) return
     links.value = rows
+    answeredFor.value = key
   } catch (err) {
     if (mySeq !== seq) return
     error.value = err
@@ -147,6 +160,11 @@ const evidence = computed(() => links.value.filter((l) => l.kind !== 'match'))
 
 /** the case scope is on (the run-naming surface) */
 const scoped = computed(() => !!props.runRef)
+
+/** the one verb: "another" only over a link the page has read */
+const attachVerb = computed(() =>
+  answeredFor.value === feedKey.value && links.value.length ? 'Attach another defect' : 'Attach a defect',
+)
 
 // ── the attach picker (the combobox on the popover engine) ─────────
 
@@ -413,11 +431,11 @@ async function detach(link: ResultDefectLink) {
             <button
               v-bind="tp"
               type="button"
-              class="tor-btn ghost small tor-ring-inset"
+              class="tor-btn ghost small tor-hit tor-ring-inset"
               data-testid="result-defect-links-attach"
               :title="scoped
-                ? `Attach another defect by hand: it lands as evidence on the case's latest failure in ${runRef}, beside the primary (it survives re-triage)`
-                : 'Attach another defect by hand: it lands as evidence beside the primary (it survives re-triage)'"
+                ? `${attachVerb} by hand: it lands as evidence on the case's latest failure in ${runRef}, beside the primary (it survives re-triage)`
+                : `${attachVerb} by hand: it lands as evidence beside the primary (it survives re-triage)`"
               @keydown.down.prevent="pin()"
               @keydown.up.prevent="pin()"
             >
@@ -425,7 +443,7 @@ async function detach(link: ResultDefectLink) {
                 name="plus"
                 :size="12"
               />
-              Attach another defect
+              {{ attachVerb }}
             </button>
           </template>
           <div
@@ -565,13 +583,14 @@ async function detach(link: ResultDefectLink) {
         class="rdl-note"
         data-testid="result-defect-links-empty"
       >
+        <!-- the case page's heading already names the run -->
         <template v-if="scoped">
-          No defect routed to the latest failure in {{ runRef }} yet.
+          No defect linked yet.
         </template>
         <template v-else>
           No defect routed to this failure yet.
+          <span class="rdl-dim">Automatic matching picks one primary; attach evidence by hand beside it.</span>
         </template>
-        <span class="rdl-dim">Automatic matching picks one primary; attach evidence by hand beside it.</span>
       </p>
 
       <template v-else>

@@ -477,11 +477,18 @@ function onKeydown(e: KeyboardEvent) {
           />
           Attach ({{ files.length }}/{{ MAX_FILES }})
         </button>
+        <!-- named and out of the Tab order (the settings import input's
+             form): the Attach button is the one path to the picker. An
+             editor that takes no files holds no input, so no picker is
+             offered that the page does not have -->
         <input
+          v-if="canAttach"
           ref="fileInput"
           type="file"
           multiple
           class="tor-sr"
+          aria-label="Attach files"
+          tabindex="-1"
           accept="image/*,text/*,.log,.json,.txt,.har"
           @change="onPick"
         >

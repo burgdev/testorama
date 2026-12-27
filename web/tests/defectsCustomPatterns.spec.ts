@@ -2051,7 +2051,10 @@ describe('ResultDefectLinks (the manual secondary verb)', () => {
   it('the empty state states the primary law and still offers the verb', async () => {
     const w = await mountLinks([])
     expect(w.find('[data-testid="result-defect-links-empty"]').text()).toContain('No defect routed to this failure yet')
-    expect(w.find('[data-testid="result-defect-links-attach"]').exists()).toBe(true)
+    // the result's Defects tab keeps its sentence and its second line
+    // (simplify-testcase-page R5); the verb is the one button, at zero
+    expect(w.find('[data-testid="result-defect-links-empty"]').text()).toContain('Automatic matching picks one primary')
+    expect(w.find('[data-testid="result-defect-links-attach"]').text()).toBe('Attach a defect')
   })
 
   // ── the case scope (fix-caseview-verb): the latest-failure ruling ──
@@ -2121,7 +2124,7 @@ describe('ResultDefectLinks (the manual secondary verb)', () => {
 
   it('the case scope empty state names the run too', async () => {
     const w = await mountLinks([], { kind: 'anonymous' }, { runRef: 'nightly-2026-11-24' })
-    expect(w.find('[data-testid="result-defect-links-empty"]').text()).toContain('No defect routed to the latest failure in nightly-2026-11-24 yet')
+    expect(w.find('[data-testid="result-defect-links-empty"]').text()).toBe('No defect linked yet.')
     w.unmount()
     document.body.innerHTML = ''
   })

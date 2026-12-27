@@ -36,11 +36,21 @@ export function entryTime(e: HistoryItem): number | null {
   return null
 }
 
-/** collapse history attempts to one cell per run, ordered oldest →
- *  newest, keeping the last `max` runs (default 10). Rows without a
- *  run identity (no testrun id) cannot link anywhere and are skipped. */
-export function lastRunCells(history: HistoryItem[], opts: { currentRunId?: string; max?: number } = {}): LastRunCell[] {
-  const max = opts.max ?? 10
+/** one run's attempts, split by the strip's own rule */
+export interface RunAttempts {
+  /** the run's LATEST attempt (start-time rule: max startMs, ties by
+   *  ingest seq — the same truth the report's flat view uses) */
+  latest: HistoryItem
+  /** the attempts before it, newest first */
+  earlier: HistoryItem[]
+}
+
+/** group history attempts by run, ordered oldest → newest by the latest
+ *  attempt. The ONE grouping of the strip and of the test case page's
+ *  list, so the two cannot disagree about a run (simplify-testcase-page
+ *  R3). Rows without a run identity (no testrun id) cannot link
+ *  anywhere and are skipped. */
+export function runAttempts(history: HistoryItem[]): RunAttempts[] {
   const byRun = new Map<string, HistoryItem[]>()
   for (const h of history) {
     const rid = h.testrun?.id ?? ''
@@ -49,24 +59,34 @@ export function lastRunCells(history: HistoryItem[], opts: { currentRunId?: stri
     if (list) list.push(h)
     else byRun.set(rid, [h])
   }
-  const cells: LastRunCell[] = []
+  const runs: RunAttempts[] = []
   for (const attempts of byRun.values()) {
     let last = attempts[0]
     for (const a of attempts) {
       if (last === undefined || a.startMs > last.startMs || (a.startMs === last.startMs && a.seq > last.seq)) last = a
     }
     if (!last) continue
-    cells.push({
-      entry: last,
-      isCurrent: Boolean(opts.currentRunId) && opts.currentRunId === last.testrun?.id,
-      retries: attempts.length - 1,
+    runs.push({
+      latest: last,
+      earlier: attempts.filter((a) => a !== last).sort((a, b) => b.startMs - a.startMs || b.seq - a.seq),
     })
   }
-  cells.sort((a, b) => (entryTime(a.entry) ?? 0) - (entryTime(b.entry) ?? 0))
+  return runs.sort((a, b) => (entryTime(a.latest) ?? 0) - (entryTime(b.latest) ?? 0))
+}
+
+/** collapse history attempts to one cell per run, ordered oldest →
+ *  newest, keeping the last `max` runs (default 10). */
+export function lastRunCells(history: HistoryItem[], opts: { currentRunId?: string; max?: number } = {}): LastRunCell[] {
+  const max = opts.max ?? 10
+  const cells: LastRunCell[] = runAttempts(history).map(({ latest, earlier }) => ({
+    entry: latest,
+    isCurrent: Boolean(opts.currentRunId) && opts.currentRunId === latest.testrun?.id,
+    retries: earlier.length,
+  }))
   return cells.slice(Math.max(0, cells.length - max))
 }
 
-const fmtDayTime = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+const fmtDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
 const fmtTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })
 
 /** the cell identity: the run's "#N" tail when the title carries one,
@@ -76,18 +96,16 @@ export function runIdentityOf(entry: HistoryItem): string {
   return runNameTail(t?.title) ?? shortId('run', t?.id) ?? ''
 }
 
-/** the under-cell labels, one per cell: the compact DATE-TIME alone
- *  (B1A-03: the identity tail — eight cells reading "#1 · Nov 9" —
+/** the under-cell labels, one per cell: the DAY on the first cell of
+ *  each day ("Dec 17"), the TIME on the cells that follow it on that day
+ *  ("21:37"). No identity tail (B1A-03: eight cells reading "#1 · Nov 9"
  *  carried no signal; the run's ref/title rides the cell's tooltip,
- *  which lastRunTitle already carries first). The date degrades
- *  honestly (the chart-label model): time-only when a NEIGHBOUR shares
- *  the day (B1AR2-02: at 390 the day+time form truncated three
- *  same-day cells to an identical "Nov 9, 21:…" — the day rides only
- *  the day-change cell, so same-day labels keep the short form and the
- *  minutes never fall off the 76px cell), day+time on a day change or
- *  at a window's unshared edge. No time at all yields 'unknown run',
- *  and no two visible labels read identical (two runs inside one
- *  minute disambiguate by the run-identity tail). */
+ *  which lastRunTitle already carries first), and no day and time in one
+ *  label: that needed 85px of the 76px cell and was cut every time
+ *  (simplify-testcase-page R4); the full date and time stand in the
+ *  title and the accessible name. No time at all yields 'unknown run',
+ *  and no two visible labels read identical (two runs inside one minute
+ *  disambiguate by the run-identity tail). */
 export function lastRunLabels(cells: LastRunCell[]): string[] {
   const times = cells.map((c) => entryTime(c.entry))
   const days = times.map((t) => (t === null ? '' : new Date(t).toDateString()))
@@ -107,7 +125,7 @@ export function lastRunLabels(cells: LastRunCell[]): string[] {
     // the date — the old sharesPrev||sharesNext gave four time-only
     // labels for two-runs-Nov-8 + two-runs-Nov-9 with no date anywhere
     const sharesPrev = i > 0 && day === (days[i - 1] ?? '')
-    const fmt = sharesPrev ? fmtTime : fmtDayTime
+    const fmt = sharesPrev ? fmtTime : fmtDay
     let label = fmt.format(new Date(t))
     if (used.has(label)) label = `${runIdentityOf(cell.entry)} · ${label}`
     used.add(label)
@@ -149,6 +167,10 @@ export function lastRunWindow(cells: LastRunCell[], n: number): LastRunCell[] {
   return cells.slice(Math.max(0, curIdx - n + 1), curIdx + 1)
 }
 
+/** the strip's direction, said by its count line; alone under a heading
+ *  that already carries the count (the test case page) */
+export const RUN_ORDER = 'oldest to newest'
+
 /** the honest count line (B1AR2-01: the count names the TRUE history
  *  depth, never the fitted window): "9 of 12 runs · oldest to newest"
  *  when the pane clips a deeper history ("so far" would claim 9 is all
@@ -157,7 +179,7 @@ export function lastRunWindow(cells: LastRunCell[], n: number): LastRunCell[] {
  *  thinner than the limit (a young case, never a clipped pane), and
  *  the bare "N runs" when the strip shows everything the limit allows. */
 export function lastRunCountLine(shown: LastRunCell[], total: number, limit: number): string {
-  const tail = ' · oldest to newest'
+  const tail = ` · ${RUN_ORDER}`
   if (shown.length < total) return `${shown.length} of ${total} runs${tail}`
   if (total < limit) return `${total} run${total === 1 ? '' : 's'} so far${tail}`
   return `${total} runs${tail}`

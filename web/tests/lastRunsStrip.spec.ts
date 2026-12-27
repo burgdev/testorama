@@ -17,7 +17,7 @@ vi.mock('@/api/client', () => ({
   ApiError: class extends Error {},
 }))
 
-const { lastRunCells, lastRunCountLine, lastRunLabels, lastRunTitle, lastRunWindow, fittedCount, runIdentityOf } = await import('@/lib/lastRuns')
+const { lastRunCells, lastRunCountLine, lastRunLabels, lastRunTitle, lastRunWindow, fittedCount, runAttempts, runIdentityOf } = await import('@/lib/lastRuns')
 const LastRunsStrip = (await import('@/components/analytics/LastRunsStrip.vue')).default
 
 // the strip's cells are ROUTER-LINKS whose targets carry route.query
@@ -125,15 +125,15 @@ describe('pure: the B1A-03 fit law — the strip fits its pane, the current run 
     expect(lastRunWindow(cells, 2).map((c) => c.entry.testrun.id)).toEqual(['run_2', 'run_3'])
   })
 
-  it('labels are compact DATE-TIME, never the repeated identity tail (B1A-03: eight cells reading "#1 · Nov 9" carry no signal)', () => {
+  it('labels are the day or the time, never the repeated identity tail (B1A-03: eight cells reading "#1 · Nov 9" carry no signal)', () => {
     const day = (n: number, h = 10) => new Date(2026, 10, n, h, 0).getTime()
     const spansDays = lastRunCells([
       historyItem({ createdAt: day(1), testrun: run('run_A', 'suite #1') }),
       historyItem({ createdAt: day(2), testrun: run('run_B', 'suite #1') }),
     ])
     const [a, b] = lastRunLabels(spansDays)
-    expect(a).toMatch(/^[A-Za-z]{3} \d{1,2},? \d{1,2}:\d{2}$/) // "Nov 1, 10:00" — no "#1 ·" prefix
-    expect(b).toMatch(/^[A-Za-z]{3} \d{1,2},? \d{1,2}:\d{2}$/)
+    expect(a).toMatch(/^[A-Za-z]{3} \d{1,2}$/) // "Nov 1": the day alone, no "#1 ·" prefix
+    expect(b).toMatch(/^[A-Za-z]{3} \d{1,2}$/)
     expect(a).not.toContain('#1')
     const sameDay = lastRunCells([
       historyItem({ createdAt: day(1, 9), testrun: run('run_A', 'suite #1') }),
@@ -141,21 +141,21 @@ describe('pure: the B1A-03 fit law — the strip fits its pane, the current run 
     ])
     // the uniform law (the review fix): the FIRST cell of each day
     // carries the date; same-day neighbours keep the short form
-    expect(lastRunLabels(sameDay)[0]).toMatch(/^[A-Za-z]{3} \d{1,2},? \d{1,2}:\d{2}$/)
+    expect(lastRunLabels(sameDay)[0]).toMatch(/^[A-Za-z]{3} \d{1,2}$/)
     expect(lastRunLabels(sameDay)[1]).toMatch(/^\d{1,2}:\d{2}$/)
   })
 })
 
 describe('pure: labels degrade honestly (the chart-label model)', () => {
   const day = (n: number, h = 10) => new Date(2026, 10, n, h, 0).getTime()
-  it('labels are date-time alone (B1A-03); the identity rides the tooltip, not the cell', () => {
+  it('labels are the day alone (B1A-03); the identity rides the tooltip, not the cell', () => {
     const cells = lastRunCells([
       historyItem({ createdAt: day(1), testrun: { ...run('run_01M6VZA2NM02VB4BP69STV7QT7', 'suite #25') } }),
       historyItem({ createdAt: day(2), testrun: { ...run('run_01M6VZA2NM02VB4BP69STV7Q77', undefined as unknown as string) } }),
     ])
     const [a, b] = lastRunLabels(cells)
-    expect(a).toMatch(/^[A-Za-z]{3} \d{1,2},? \d{1,2}:\d{2}$/) // spans days: day + time
-    expect(b).toMatch(/^[A-Za-z]{3} \d{1,2},? \d{1,2}:\d{2}$/)
+    expect(a).toMatch(/^[A-Za-z]{3} \d{1,2}$/) // spans days: the day
+    expect(b).toMatch(/^[A-Za-z]{3} \d{1,2}$/)
     expect(a).not.toContain('#25')
     expect(b).not.toContain('RUN-')
   })
@@ -164,13 +164,13 @@ describe('pure: labels degrade honestly (the chart-label model)', () => {
       historyItem({ createdAt: day(1, 9), testrun: run('run_A', '#1') }),
       historyItem({ createdAt: day(1, 11), testrun: run('run_B', '#2') }),
     ])
-    expect(lastRunLabels(sameDay)[0]).toMatch(/^[A-Za-z]{3} \d{1,2},? \d{1,2}:\d{2}$/)
+    expect(lastRunLabels(sameDay)[0]).toMatch(/^[A-Za-z]{3} \d{1,2}$/)
     expect(lastRunLabels(sameDay)[1]).toMatch(/^\d{1,2}:\d{2}$/)
     const spansDays = lastRunCells([
       historyItem({ createdAt: day(1), testrun: run('run_A', '#1') }),
       historyItem({ createdAt: day(2), testrun: run('run_B', '#2') }),
     ])
-    expect(lastRunLabels(spansDays)[0]).toMatch(/^[A-Za-z]{3} \d{1,2},? \d{1,2}:\d{2}$/)
+    expect(lastRunLabels(spansDays)[0]).toMatch(/^[A-Za-z]{3} \d{1,2}$/)
   })
   it('B1AR2-02: same-day neighbours drop the day — no label truncates into its twin', () => {
     // the capture's shape: three runs on Nov 9 at 21:0x + one on Nov 10.
@@ -187,13 +187,12 @@ describe('pure: labels degrade honestly (the chart-label model)', () => {
     ])
     const labels = lastRunLabels(cells)
     // the day rides the FIRST cell of its day (the review fix): the
-    // first Nov-9 cell carries "Nov 9, 21:04"; its same-day neighbours
-    // keep the short time-only form (it fits the 76px cell, so the
-    // minutes never fall off the edge)
-    expect(labels[0]).toMatch(/^[A-Za-z]{3} \d{1,2},? \d{1,2}:\d{2}$/)
+    // first Nov-9 cell reads "Nov 9"; its same-day neighbours read the
+    // time (both fit the 76px cell, so nothing falls off the edge)
+    expect(labels[0]).toMatch(/^[A-Za-z]{3} \d{1,2}$/)
     expect(labels[1]).toMatch(/^\d{1,2}:\d{2}$/)
     expect(labels[2]).toMatch(/^\d{1,2}:\d{2}$/)
-    expect(labels[3]).toMatch(/^[A-Za-z]{3} \d{1,2},? \d{1,2}:\d{2}$/)
+    expect(labels[3]).toMatch(/^[A-Za-z]{3} \d{1,2}$/)
     // and no two visible cells read identical
     expect(new Set(labels).size).toBe(labels.length)
   })
@@ -432,5 +431,44 @@ describe('LastRunsStrip: never color alone (review fix 6)', () => {
     const link = w.find('[data-testid="lrs-cell-0"]')
     expect(link.attributes('aria-label')).toContain('passed')
     expect(link.attributes('title')).toContain('passed')
+  })
+})
+
+// ── openspec simplify-testcase-page: R3's grouping, R4's prop ─────────
+
+describe('pure: runAttempts (the one grouping the strip and the case page\u2019s list share)', () => {
+  const at = (id: string, runId: string, startMs: number, seq: number, createdAt = startMs) =>
+    historyItem({ id, startMs, seq, createdAt, testrun: run(runId, runId) })
+
+  it('splits each run into its latest attempt (the start time, ties by seq) and the earlier ones, newest first', () => {
+    const groups = runAttempts([at('a_mid', 'run_A', 5, 2), at('a_last', 'run_A', 5, 3), at('a_first', 'run_A', 1, 1), at('b', 'run_B', 9, 1)])
+    expect(groups.map((g) => g.latest.id)).toEqual(['a_last', 'b'])
+    expect(groups[0]!.earlier.map((h) => h.id)).toEqual(['a_mid', 'a_first'])
+    expect(groups[1]!.earlier).toEqual([])
+  })
+
+  it('the strip\u2019s cells are the same pick, the same order and the same retry count', () => {
+    const history = [at('a1', 'run_A', 1, 1), at('a2', 'run_A', 2, 2), at('b', 'run_B', 9, 1)]
+    expect(lastRunCells(history).map((c) => [c.entry.id, c.retries])).toEqual(runAttempts(history).map((g) => [g.latest.id, g.earlier.length]))
+  })
+})
+
+describe('LastRunsStrip under a counted heading (orderOnly)', () => {
+  const twelve = () =>
+    Array.from({ length: 12 }, (_, i) =>
+      historyItem({ id: `r${i}`, createdAt: i + 1, startMs: i + 1, testrun: run(`run_${i}`, `#${i}`) }),
+    )
+
+  it('reads "oldest to newest" alone: the count is the heading\u2019s', async () => {
+    const w = await mountStrip({ history: twelve(), orderOnly: true })
+    expect(w.find('h3.tor-eyebrow').text()).toBe('Last 10 runs')
+    expect(w.find('[data-testid="lrs-count"]').text()).toBe('oldest to newest')
+    w.unmount()
+  })
+
+  it('without the prop (the result view) the count line stands', async () => {
+    const w = await mountStrip({ history: twelve() })
+    expect(w.find('[data-testid="lrs-count"]').text()).toBe('10 of 12 runs \u00b7 oldest to newest')
+    w.unmount()
   })
 })
