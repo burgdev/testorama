@@ -108,6 +108,33 @@ async function standing(page: Page): Promise<{ rows: number; leaves: number }> {
   }, MORE_ROW)
 }
 
+/** below this width the Tests pane's body is not shown until the run answers
+ *  (openspec improve-web-performance, R10) */
+const WIDE_TIER = 1024
+
+const treeHeight = (page: Page) =>
+  page.getByTestId('results-tree').evaluate((el) => el.getBoundingClientRect().height)
+
+/** call BEFORE the answer: reads the tree's height in the FIRST frame that
+ *  shows the Tests pane's body (0 with no row seen in it), so a paint of
+ *  fewer rows ahead of the whole tree cannot pass */
+async function watchFirstShown(page: Page): Promise<() => Promise<number>> {
+  type Watched = Window & { firstShown: Promise<number> }
+  await page.evaluate(() => {
+    ;(window as unknown as Watched).firstShown = new Promise((done) => {
+      const look = () => {
+        const body = document.querySelector('[data-testid="pane-panel-tests"] .rp-controls')
+        if (!body || getComputedStyle(body).visibility !== 'visible') return void requestAnimationFrame(look)
+        const tree = document.querySelector('[data-testid="results-tree"]')
+        const row = tree?.querySelector('.trow')
+        done(row && getComputedStyle(row).visibility === 'visible' ? tree!.getBoundingClientRect().height : 0)
+      }
+      look()
+    })
+  })
+  return () => page.evaluate(() => (window as unknown as Watched).firstShown)
+}
+
 const report = () => `/spaces/general/projects/${PROJECT}/testruns/${run}/report`
 const treeRows = (page: Page) => page.locator('[data-testid="results-tree"] .trow')
 /** stands only once the run's own read has answered with failures */
@@ -131,13 +158,23 @@ for (const pose of POSES) {
       const read = await hold(page, new RegExp(`/api/v1/projects/${PROJECT}/testruns/${run}(\\?.*)?$`))
       await page.goto(report())
       // the tree appears once, whole: what stands with its first row is what
-      // it opened to
-      await expect(treeRows(page).first()).toBeVisible()
+      // it opened to. Below the wide tier the Tests pane is blank while the
+      // run is read: the rows stand unseen, and the first frame that shows
+      // them is read as well
+      const blank = pose.device.viewport.width < WIDE_TIER
+      const firstRow = treeRows(page).first()
+      if (blank) await expect(firstRow).toBeAttached()
+      else await expect(firstRow).toBeVisible()
       const arrival = await standing(page)
       await expect(failuresToggle(page), 'the run is still unread').toHaveCount(0)
       expect(read.seen(), "the run's read was asked, and held").toBeGreaterThan(0)
       await shot(page, `j1-held-${pose.tag}`)
       if (SHOTS) await axeClean(page, `the run's read held, ${pose.tag}`)
+      if (blank) {
+        const seen = page.locator('[data-testid="pane-panel-tests"] *:visible')
+        await expect(seen, 'the pane is blank while the run is read').toHaveCount(0)
+      }
+      const firstShown = blank ? await watchFirstShown(page) : null
 
       read.release()
       await expect(failuresToggle(page), 'the run has answered').toHaveCount(1)
@@ -149,6 +186,10 @@ for (const pose of POSES) {
       expect(arrival.rows, 'open to the first failure at its first paint').toBe(ARRIVAL_ROWS)
       expect(arrival.leaves, 'down to the leaves').toBeGreaterThan(0)
       expect(settled.rows).toBe(ARRIVAL_ROWS)
+      if (firstShown) {
+        await expect(firstRow, 'the run has answered: the pane shows').toBeVisible()
+        expect(await firstShown(), 'whole at the first frame that shows the pane').toBeCloseTo(await treeHeight(page), 0)
+      }
       clean("the run's read held")
     })
 

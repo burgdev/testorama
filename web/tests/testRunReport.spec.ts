@@ -607,6 +607,39 @@ describe('the Attachments tab (overhaul-test-detail: globals only, the master-de
   })
 })
 
+describe('the report head’s reference fact (the external ref, never the title’s twin)', () => {
+  // a rich item of the ONE TorMetaLine: after the build and commit chips,
+  // ahead of the time
+  const TITLE = run.title
+
+  afterEach(() => {
+    run.title = TITLE
+  })
+
+  it('differs from the title: the first fact of a run with no chip, its full text in a title', async () => {
+    const { w } = await mountReport()
+    const facts = w.findAll('p.rp-meta .tor-meta-fact')
+    const ref = facts[0]!.find('.rp-xref')
+    expect(ref.text()).toBe('demo-1')
+    expect(ref.attributes('title')).toBe('demo-1')
+    expect(facts[1]!.find('[data-testid="run-time-fact"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it.each([
+    ['equals the title', 'demo-1'],
+    ['already heads a run with no title', ''],
+  ])('the ref %s: no reference fact', async (_, title) => {
+    run.title = title
+    const { w } = await mountReport()
+    // the fact line stands, without the ref
+    expect(w.find('p.rp-meta [data-testid="run-time-fact"]').exists()).toBe(true)
+    expect(w.find('p.rp-meta .rp-xref').exists()).toBe(false)
+    expect(w.find('p.rp-meta').text()).not.toContain('demo-1')
+    w.unmount()
+  })
+})
+
 describe('the build chip (add-run-identity-labels fix round: build.url is INGESTED executor data)', () => {
   // build.order / build.url ride the run envelope's properties — the
   // header chip binds the url through safeHref like every other href
