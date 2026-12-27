@@ -844,6 +844,52 @@ test.describe('phone-lists: Test cases', () => {
     }
   })
 
+  test('a filter pressed off is let go when the page changes by the bottom bar, Back or a key (P7)', async ({ browser, request }) => {
+    for (const size of [PHONE, SMALL]) {
+      const { page, close } = await open(browser, request, size, 'light', false)
+      await page.clock.install({ time: await worldNow(request) })
+      await page.route(/\/api\/v1\/projects\/demo\/filters(\?.*)?$/, (route) => route.fulfill({ json: { data: TWO } }))
+      const onThenOff = async (testid: string) => {
+        for (const pressed of ['true', 'false']) {
+          await page.getByTestId(testid).tap()
+          await expect(page.getByTestId(testid)).toHaveAttribute('aria-pressed', pressed)
+        }
+      }
+      const awayAndBack = async (query: RegExp) => {
+        await page.getByTestId('bottom-bar').locator('a[href*="testcases"]').first().tap()
+        await expect(page).not.toHaveURL(query)
+        await page.goBack()
+        await expect(page).toHaveURL(query)
+        await page.waitForTimeout(300)
+      }
+
+      await go(page, `${CASES}?status=failed`, '[data-testid="quick-chip-flt_a"]')
+      await onThenOff('pill-muted')
+      await scroller(page).evaluate((el) => { el.scrollLeft = 0 })
+      await awayAndBack(/status=failed/)
+      await shotState(page, `bottombar-back-muted-${size.w}-light`, 'pill-muted')
+      await expectAtStart(page, `cases ${size.w} Muted pressed off, Back to a status`)
+
+      await go(page, `${CASES}?flaky=1`, '[data-testid="quick-chip-flt_a"]')
+      await onThenOff('quick-chip-flt_a')
+      await awayAndBack(/flaky=1/)
+      await shotState(page, `bottombar-back-flaky-${size.w}-light`, 'pill-flaky')
+      await expectClearOfFade(page, 'pill-flaky', `cases ${size.w} the chip beside Flaky pressed off, Back to Flaky`)
+
+      await go(page, CASES, '[data-testid="quick-chip-flt_a"]')
+      await onThenOff('pill-muted')
+      await scroller(page).evaluate((el) => { el.scrollLeft = 0 })
+      await page.keyboard.press('/')
+      await expect(page.locator('.torfilter input').first()).toBeFocused()
+      await page.keyboard.type('name=="retried"')
+      await page.keyboard.press('Enter')
+      await expect(page).toHaveURL(/retried/)
+      await page.waitForTimeout(300)
+      await expectAtStart(page, `cases ${size.w} Muted pressed off, then a search by keys alone`)
+      await close()
+    }
+  })
+
   // the pair of the state above (A18), and Clear's own hit area in it
   for (const [size, theme] of [[PHONE, 'light'], [PHONE, 'dark'], [SMALL, 'light']] as const) {
     test(`a saved quick filter active at ${size.w} ${theme}: its chip whole, Clear takes a finger (P7)`, async ({ browser, request }) => {

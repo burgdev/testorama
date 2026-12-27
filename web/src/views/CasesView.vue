@@ -996,17 +996,23 @@ function revealInQuick(first: Element, last: Element) {
   const past = end > 0 ? Math.min(end, start) : Math.min(0, start)
   if (past !== 0) strip.scrollBy?.({ left: past, behavior: 'instant' })
 }
-/** the filter control last clicked in the strip, and whether that was the
- *  view's last click. Heard natively, on the view's root: a template handler
+/** the filter control last clicked in the strip, and whether the address
+ *  still stands as that press left it. Heard natively: a template handler
  *  would stamp the event, and under a frozen clock Vue then drops the
  *  control's own */
 let clicked: Element | null = null
 let clickedLast = false
-function onViewClick(e: Event) {
-  const at = e.target as Element
-  clickedLast = !!quickRowEl.value?.contains(at)
-  if (clickedLast) clicked = at.closest('button[aria-pressed]')
+let ownChange = false
+function onQuickClick(e: Event) {
+  clicked = (e.target as Element).closest('button[aria-pressed]')
+  clickedLast = ownChange = true
 }
+// the first change after a press is the press's own; the next one, by any
+// road (a tap, a key, Back), is another's
+watch(() => route.fullPath, () => {
+  clickedLast = ownChange
+  ownChange = false
+})
 /** AN ACTIVE QUICK FILTER STAYS IN SIGHT (simplify-phone-lists R2). Below
  *  1024 the grouping leads the strip and Clear narrows it, so the chip the
  *  reader pressed would stand under the fade, and nothing else on the page
@@ -1016,7 +1022,7 @@ function revealActiveQuick() {
   // a press moves nothing from under the finger: the filter control last
   // clicked in the strip is followed alone, while it is on, or just pressed
   // off beside another filter. Turned off from elsewhere (Clear, the field),
-  // it is let go
+  // or once the page changes by another road, it is let go
   const follow = clickedLast || clicked?.getAttribute('aria-pressed') === 'true'
   if (clicked && follow && anyFilterActive.value && row?.contains(clicked)) return revealInQuick(clicked, clicked)
   // the pills first: nothing else on the page names them. Else a pressed
@@ -1038,7 +1044,7 @@ function onQuickFocus(e: FocusEvent) {
 // sizes are watched beside the filters
 let quickRo: ResizeObserver | undefined
 onMounted(() => {
-  splitEl.value?.addEventListener('click', onViewClick, true)
+  quickRowEl.value?.addEventListener('click', onQuickClick, true)
   if (typeof ResizeObserver !== 'undefined' && quickRowEl.value) {
     quickRo = new ResizeObserver(revealActiveQuick)
     quickRo.observe(quickRowEl.value)
