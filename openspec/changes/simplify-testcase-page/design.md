@@ -5,6 +5,10 @@ STYLEGUIDE "A11y floors", hard rule 7 (the id display law), the landed test view
 (results first, metadata second), and the requirement "Per-run history collapse"
 of `web-ui-reports`.
 
+Allure parity (hard rule 6): this page has no vendored counterpart. The vendored
+report knows one run, and its History tab stands inside a test; a page of one case
+across runs is Testorama's own. No parity surface moves.
+
 The owner's rulings that stand: the case's attach acts on the latest failure and
 names its run (`fix-caseview-verb`); the full name stays in the header; the retries
 stay reachable in place ("it should be possible to collapse out the retries, they
@@ -74,9 +78,16 @@ first child, the list its second. The "Runs over time" card and its styles go.
 
 `runStripPoints` stays: `MetricHistoryPanel` reads it.
 
-**R2. One count, of runs.** One computed number: the case's `runs` from the server,
-or the runs grouped from the rows read where that is larger (the aggregate trails a
-live run) or the case's read failed. The tab's badge and the heading's badge read it.
+**R2. One count, of runs.** One computed number. Where the page has read every attempt
+the history has (its `page.total` is not over the rows read), it is the runs grouped
+from those rows. Where it has not, it is the case's `runs` from the server, or the
+grouped number where that is larger or the case's read failed. The tab's badge and
+the heading's badge read it.
+
+- *Why the rows decide when they are all there*: `runs` is the maintained aggregate.
+  It trails a live run, and it outlives its rows: retention removes runs without
+  recounting. Taken first, it would badge an emptied case "14" over "No runs to
+  show", and say "The newest 3 of 14 runs" where only 3 are left.
 
 - *The header's fact goes*: the badge stands under it on every tab.
 - *Why both badges stay*: the tab's is the strip grammar of every detail; the
@@ -122,6 +133,8 @@ says what a hand-made link does (its "another" follows the verb's word).
 - *It stays above the runs*: "is this failure known?" is the triager's first
   question here, and below up to 100 rows nobody would find it. At zero it takes
   72 px where it took 90 at 1440 and 129 at 390.
+- Until the links have answered, and where their read failed, the verb reads "Attach a
+  defect": it claims no link the page has not read.
 - The verb changes on the result's Defects tab too: it is one button. That tab's
   sentence and its second line stay.
 
@@ -137,12 +150,19 @@ nobody. The header is drawn when the three have answered: at 300 ms a read, abou
 back to the newest result's name, then to the short id. The id among the facts
 (`identityItem` before the detail) goes: the id chip has it.
 
+While they are asked the skeleton stands: no h1, and the tab's title reads the short
+id (`cited` in `lib/pageTitle`). A move to another case in place (a case link in a
+comment: the route's component stays) is a first paint too. Today it draws the last
+case's name beside the next case's id until the history answers. A second read of
+the same case (after a mute, a hide) keeps the page drawn.
+
 The id chip, the page title (`add-page-titles`) and the 404 state are unchanged: a
 history that fails is still the page's error.
 
 **R8. The row under a finger, and what gives way.** On a coarse pointer a row is
-44 px or more and its link and toggle wear `.tor-hit`; today a link is 21 px high in
-a 36 px row. The attach verb wears it too (24 px today). The strip's cells are 76 by
+44 px or more, an opened attempt's too, and its link and toggle wear `.tor-hit`;
+today a link is 21 px high in a 36 px row. The cut of a long name stands on a span
+inside the link: a link that clips itself (`.ttestrun` today) clips its hit area too. The attach verb wears it too (24 px today). The strip's cells are 76 by
 48 already.
 
 - *What gives way*: the message takes the room that is left and is cut first; the
@@ -155,7 +175,10 @@ a 36 px row. The attach verb wears it too (24 px today). The strip's cells are 7
 
 **R9. The file input.** Named "Attach files" and out of the Tab order, the form the
 settings import input landed with ("The import file input is named and leaves the Tab
-order"). It moves no pixel and cures every mount of `TorMarkdownEditor`.
+order"). It stands only where Attach does: today the description editor, which takes
+no files, draws the input too, and a name there would offer a screen reader a picker
+the page does not have. It moves no pixel and cures every mount of
+`TorMarkdownEditor`.
 
 ## Contrast
 
@@ -190,6 +213,8 @@ shape.
 | `web/tests/caseDefectLinks.spec.ts` | the view's unit pins; R5's sentence re-pinned |
 | `web/tests/lastRunsStrip.spec.ts` | R3's and R4's pins; the day and time labels re-pinned |
 | `web/tests/defectsCustomPatterns.spec.ts` | R5's scoped sentence re-pinned |
+| `web/tests/intentTokenMigration.spec.ts` | R1: the three `.run-dot` entries leave `STATUS_TRUE` (its dead-entry cell reds while they stand) |
+| `web/styleguide/TorSection.md` | R1: its example names this page's sections |
 
 Not touched: `TorSection`, `TorDetailHeader`, `ComposedResultDetail`, `CasesView`,
 `CaseCommentsPanel`, `CaseMembersPanel`, `styles/`. The testids `case-history` and
@@ -207,13 +232,11 @@ keeps the comment, member, edit and detach controls.
 
 A20 asks for at most ten files outside `openspec/`, no migration, route, response
 field, permission or storage format, no security surface, no new screen or control,
-and an acceptance of one page. **It fits, with nothing to spare**: ten files, and
-none of the exclusions. The "×2" toggle is new on this page and not new in the
-product: it is History's. If the master reads it as a new control, the answer is no,
-and the change takes the full road as it stands.
-
-An eleventh file ends the small class. The cut, if one is wanted, is R9 (one file,
-its own requirement, no pixel).
+and an acceptance of one page. **It does not fit, by its count alone**: twelve files
+(five product, two guides, five tests). None of the exclusions applies: the "×2"
+toggle is History's. The change takes the full road: this spec has its own review,
+then come one implementation, one code review and one UI review. Twelve is under
+thirty, so it lands whole.
 
 ## Acceptance
 
@@ -222,18 +245,18 @@ its own requirement, no pixel).
 | P1. 14 runs, 16 attempts, 1440 and 390, both themes: one "Runs" heading, the strip before the first row, no "Runs over time", no "History" heading, no dot | the dot card returns; the list leaves the section |
 | P2. The first row's top is at most 500 at 1440 and 670 at 390 on that case | the strip keeps its frame; the count line returns above it |
 | P3. The tab's badge and the heading's read 14; the facts hold no "runs"; 1 of 1 reads 1 | the attempts are counted; the badge reads the rows' length |
-| P4. The case's `runs` of 240 over 80 read: 240 twice, and the line; the case's read failed: the grouped number, no line | the read rows decide; the line stands at equal numbers |
+| P4. `page.total` over the rows read, the case's `runs` 240, 80 grouped: 240 twice, and the line; the case's read failed: the grouped number, no line; every attempt read, 3 grouped and `runs` 14: 3 twice, no line | the read rows always decide; the aggregate always decides; the line stands at equal numbers |
 | P5. One row per run, 14; the row's status equals its strip cell's for a run whose wire order and start order differ | the first row of the wire is taken |
-| P6. "×2" opens the failed attempt under its row with its message, its link names that attempt's id, `aria-expanded` follows, the name starts with "×2"; again closes | the earlier attempts are dropped; the sentence alone is the name |
+| P6. No earlier attempt is drawn at first; "×2" opens the failed attempt under its row with its message, its link names that attempt's id, `aria-expanded` follows, the name starts with "×2"; again closes | the attempts stand open at first; the earlier attempts are dropped; the sentence alone is the name |
 | P7. One run: a row and no strip; two runs: the strip | the strip stands always |
 | P8. The strip here: "Last 10 runs", "oldest to newest", no "of 14"; on the result's History tab the count line stands | the prop is ignored; it is the default |
 | P9. Ten runs on ten days, and three on one day after another: every label is whole (its scroll width is not over its client width) in both hosts; each accessible name starts with the label and holds the time | the day and time return in one label |
-| P10. At zero defects: R5's three texts, on the page and the verb on the result's Defects tab; with one: "Attach another defect"; the confirm still names the run | the verb is one string; the run leaves the confirm |
-| P11. A case without runs: one empty state, no strip, no section count, no p50 or p95 | the strip's "No history yet." returns |
-| P12. Each read held back 300 ms: the first h1 drawn is the name; the full id is never in the header's text | the case is asked after the history |
+| P10. At zero defects: R5's three texts, on the page and the verb on the result's Defects tab; with one: "Attach another defect"; the links' read held or failed: "Attach a defect" and no "No defect linked yet."; the confirm still names the run | the verb is one string; the sentence stands before the answer; the run leaves the confirm |
+| P11. A case without runs whose `runs` still reads 14: one empty state, no strip, no count on the tab or the heading, no p50 or p95 | the strip's "No history yet." returns; the aggregate feeds a badge |
+| P12. Each read held back 300 ms: no h1 while they are held, and `document.title` holds no full id; the first h1 drawn is the name; the full id is never in the header's text. The address moved to a second case, its reads held: no header, and not the first case's name; the same case read again: the header stays | the case is asked after the history; the header is drawn on a kept history; every read blanks the page |
 | P13. The case's read fails: the newest result's name; the mutes' read fails: the landed note; the comments' read held for ever: the page stands | one failure blanks the page; the comment count is awaited |
-| P14. 390, coarse: each run link, toggle and attach verb over 44 px by `elementFromPoint`, none over another; "nightly#209" whole beside "×2" and a long message | `.tor-hit` goes; the row stays 36 px; the message keeps its width |
-| P15. axe on Comments and on the open description editor: no `label`; Tab from Attach passes the input by; Attach opens the picker | the name goes; the `tabindex` goes |
+| P14. 390, coarse, one "×2" open: each run link, attempt link, toggle and attach verb 44 px or more by `elementFromPoint`, none over another; "nightly#209" whole beside "×2" and a long message | `.tor-hit` goes; the link clips its own hit area; the row stays 36 px; the message keeps its width |
+| P15. axe on Comments and on the open description editor: no `label`; Tab from Attach passes the input by; Attach opens the picker; the description editor holds no file input | the name goes; the `tabindex` goes; the input ignores `canAttach` |
 | P16. `?show=hidden` rides every row's link and every opened attempt's (the query-keep law) | an attempt's link drops the query |
 
 P1, P2, P9, P12, P14 and P15 are journey cells: they need a layout, a line or axe.
@@ -289,14 +312,19 @@ on is not that evidence; it is under `~/.tmp-ci/testcasepage-spec-logs/shots/`
 - **The status chip's own line at 390**, set in by 8 px after a wrapped title:
   `TorDetailHeader`'s.
 
-## Questions for the review
+## The questions, ruled (the master, in the spec's review)
 
-- **Q1.** R3 brings a toggle to this page. Is it History's control or a new one? It
-  decides the small class.
-- **Q2.** R5 keeps the defect block above the runs, for passing cases with an old
-  failure too. Should it go under the runs when the latest run passed?
-- **Q3.** R4 changes the labels on the result view too. Keep it here, or hold the old
-  form there until that view is next opened?
-- **Q4.** R7 waits for three reads and shows the skeleton meanwhile. The slowest
-  decides. Is one still page better than a name that comes first and facts that move
-  the page under it?
+- **Q1.** "×2" is History's control under the owner's ruling of 2026-11-13, not a new
+  one. P6 is of the family of History's own cells ("fix-history-matrix" in
+  `composedResultDetail.spec.ts`, C2 in `resultViewA11y.spec.ts`) and pins what they
+  pin.
+- **Q2.** The defect block stays above the runs, for a passing latest run too: what
+  needs the reader comes first.
+- **Q3.** The new labels hold on the result view too: one component,
+  `LastRunsStrip`, draws both. Green there and unchanged: `resultViewA11y.spec.ts`,
+  `backContract.spec.ts`, the journeys `history` and `test-view-results-first`. No
+  committed visual baseline draws the strip: the `report` and `report-live` pairs of
+  `keyViews.vis.ts` stand on a report with no test open, so all four stay green and
+  none is shot again.
+- **Q4.** The header waits for the three reads: facts that do not move the page. The
+  raw id is never the title while it waits (P12).

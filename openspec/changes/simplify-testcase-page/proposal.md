@@ -19,7 +19,7 @@ when empty". Seen on `4dda5125`:
   and has 72: "Dec 17, 0…", ten times in a row.
 - **The case is named late.** The page asks for the case last, after the history
   and the comments. With 300 ms a read it shows the raw id as its title for 0.6 s.
-- **Nothing, said three times.** A case without runs reads "Last 0 runs", "No
+- **Nothing, said five times.** A case without runs reads "Last 0 runs", "No
   history yet.", "No retained results yet.", "No history", and "p50 0ms".
 
 ## What changes
@@ -45,8 +45,7 @@ No server change, no new address, no new token or primitive.
 
 - Specs: `web-ui-reports` (5 requirements added, 2 modified), `web-ui-shell` (2
   modified), `design-system` (1 modified, a scenario's heading names).
-- Code: five product files (`design.md`, "Zone"), one guide, four test files.
+- Code: five product files (`design.md`, "Zone"), two guides, five test files.
 - **Order**: `fix-attachment-viewer-ux` has landed, and no file here is held by a
   change in flight. `fix-touch-floors` comes after this one.
-- Size: SMALL under A20 by the law's own count, with no file to spare
-  (`design.md`, "Size").
+- Size: twelve files, over A20's ten: the full road (`design.md`, "Size").

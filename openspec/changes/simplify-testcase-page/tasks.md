@@ -1,9 +1,8 @@
 # simplify-testcase-page tasks
 
 Rulings (R) and pins (P) live in `design.md`. Each cell is written first and is
-red, then the code, then it is green. The zone is the design's table; an eleventh
-file goes back to the master (it ends the small class). Never commit. `dev lint`
-once, at the end.
+red, then the code, then it is green. The zone is the design's table; a file outside
+it goes back to the master. Never commit. `dev lint` once, at the end.
 
 ## 0. The base
 
@@ -19,7 +18,8 @@ once, at the end.
 - [ ] 1.1 P5 and P6 red; the grouping in `lib/lastRuns`, shared with the strip; the
       rows and the toggle; green.
 - [ ] 1.2 P3 and P4 red; the one count, the header's fact gone, the line; green.
-- [ ] 1.3 P1, P2 and P11 red; the section, the dot card and its styles gone, the
+- [ ] 1.3 P1, P2 and P11 red; the section, the dot card and its styles gone, and with
+      them the three `.run-dot` entries of `intentTokenMigration.spec.ts`; the
       empty state; green.
 - [ ] 1.4 P16 green on the opened attempts.
 
@@ -49,6 +49,7 @@ once, at the end.
 
 - [ ] 6.1 `docs-site/docs/guides/testcases.md`, "History": one row per run, the
       attempts in place, no chips. The docs site is not built (the owner's word).
+      `web/styleguide/TorSection.md`: "case detail: Description, Runs".
 - [ ] 6.2 A search of `web/tests/journey/` for "Runs over time", "Attach another
       defect", "superseded" and the old empty words finds none that is stale.
 
@@ -56,7 +57,8 @@ once, at the end.
 
 - [ ] 7.1 Each pin's mutant seen red.
 - [ ] 7.2 The after shots at the tip by the same cells; both manifests.
-- [ ] 7.3 The focused specs; the journeys `testcase-page`, `test-view-results-first`,
+- [ ] 7.3 The focused specs, `intentTokenMigration.spec.ts` and `backContract.spec.ts`
+      among them; the journeys `history`, `testcase-page`, `test-view-results-first`,
       `attach-picker-popover-390`, `audit-phone-panels`, `web-performance`; the
       bundle's sizes before and after for the handoff.
 - [ ] 7.4 `dev web types`, `token-lint.sh`, the three law specs,

@@ -41,9 +41,10 @@ the header SHALL state no duration.
 ### Requirement: A test case has one run count
 The count of a test case's runs SHALL be the number of runs, never of attempts,
 and one number SHALL feed every place that shows it: the badge of the Test runs
-tab and the badge of the Runs heading. The header's facts SHALL NOT repeat it. It
-SHALL be the case's own count from the server, or the number of runs read where
-that is larger or the case's own read failed.
+tab and the badge of the Runs heading. The header's facts SHALL NOT repeat it.
+Where the page has read every attempt of the history, it SHALL be the number of runs
+read. Where it has not, it SHALL be the case's own count from the server, or the
+number of runs read where that is larger or the case's own read failed.
 
 Where the list holds fewer runs than the count, a line under it SHALL say so:
 "The newest 80 of 240 runs."
@@ -57,18 +58,28 @@ Where the list holds fewer runs than the count, a line under it SHALL say so:
 - **THEN** both badges read 240 and the line under the list reads "The newest 80
   of 240 runs."
 
+#### Scenario: Retention removed the older runs
+- **WHEN** the case's own count still says 14 and its whole history is 3 runs
+- **THEN** both badges read 3 and no line stands under the list
+
 ### Requirement: The test case page names the case at its first paint
 The page SHALL ask for the case, its history and its mutes at the same time, and
 SHALL draw its header when all three have answered. The header's title SHALL be
 the case's name, else its full name, else the name of its newest result, else its
 short id (`CASE-` and the last 7 characters). A full id SHALL NOT be shown as the
-title or among the facts at any moment. A failed read of the case or of the mutes
+title or among the facts at any moment. Until then the page SHALL show no title, and
+after a move to another case in place it SHALL NOT show the last case's name or
+runs. A second read of the same case SHALL keep the page drawn. A failed read of the case or of the mutes
 SHALL leave the history standing; the comment count SHALL hold nothing back.
 
 #### Scenario: A slow line
 - **WHEN** every read is held back by 300 ms
 - **THEN** the first title drawn is the case's name, and the full id is never
   drawn
+
+#### Scenario: From one case to another in place
+- **WHEN** the reader follows a link to another case and its reads are held back
+- **THEN** neither the first case's name nor its runs stand under the new address
 
 #### Scenario: The case's own read fails
 - **WHEN** the history answers and the read of the case fails
@@ -77,8 +88,9 @@ SHALL leave the history standing; the comment count SHALL hold nothing back.
 ### Requirement: The latest failure's defects take one line when there are none
 Where the latest failure has no defect, the section on the test case page SHALL
 read "No defect linked yet." and nothing more, and the verb SHALL read "Attach a
-defect", there and on the result's Defects tab. With one defect or more the verb
-SHALL read "Attach another defect". The section's heading, the confirm that names
+defect", there and on the result's Defects tab, and so SHALL it read until the links
+have answered or where their read failed, without the sentence. With one defect or
+more the verb SHALL read "Attach another defect". The section's heading, the confirm that names
 the run and the role that sees the verb SHALL be unchanged.
 
 #### Scenario: No defect yet
@@ -92,14 +104,15 @@ the run and the role that sees the verb SHALL be unchanged.
 - **THEN** the verb reads "Attach another defect"
 
 ### Requirement: The test case page's runs answer a finger
-On a coarse pointer each run's link, each count toggle and the attach verb SHALL
+On a coarse pointer each run link, attempt link, count toggle and attach verb SHALL
 answer over at least 44 px of height, measured where the tap lands. A run's name
 SHALL NOT be cut while its row's failure message has room to give.
 
 #### Scenario: Taps at 390
 - **WHEN** the page is swept with `elementFromPoint` at 390 with a coarse pointer
-- **THEN** each run link, count toggle and attach verb answers over 44 px or more,
-  and no two of them overlap
+  and one run's attempts open
+- **THEN** each run link, attempt link, count toggle and attach verb answers over
+  44 px or more, and no two of them overlap
 
 ## MODIFIED Requirements
 
@@ -128,8 +141,9 @@ opened in the report, its external page and the test case page, on any tab, at
 1440 and 390, in both themes.
 
 The markdown editor's hidden file input SHALL be named "Attach files" and SHALL
-stand outside the Tab order, at every mount; the visible Attach button SHALL
-stay the one keyboard and pointer path to the file picker.
+stand outside the Tab order, at every mount that takes files; the visible Attach
+button SHALL stay the one keyboard and pointer path to the file picker. An editor
+that takes no files (the description's) SHALL hold no file input.
 
 A control whose accessible name is not its own text SHALL hold the words it
 shows in that name (WCAG 2.5.3, Label in Name):
@@ -197,6 +211,10 @@ These names, roles and places SHALL move no pixel.
 
 #### Scenario: The composer under axe
 - **WHEN** the Comments tab of a test case is read by axe with its composer
-  drawn, and the description editor is open on Metadata
+  drawn
 - **THEN** no `label` finding stands, and Tab goes from Attach to the next
   visible control without a stop on the file input
+
+#### Scenario: The description editor under axe
+- **WHEN** the description editor is open on Metadata
+- **THEN** no `label` finding stands and the editor holds no file input
