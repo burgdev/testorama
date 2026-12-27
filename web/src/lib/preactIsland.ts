@@ -47,10 +47,11 @@ export const PreactIsland = defineComponent({
       alive = true
     }
 
-    onMounted(paint)
-    // islandProps is reactive: re-render the island on every change.
-    // preact's diff keeps this cheap for atom-sized components.
-    watchEffect(paint)
+    // ONE PAINT PER CHANGE (openspec improve-web-performance, ruling R4):
+    // the effect starts once the container is there, so its first run is
+    // the mount's paint; islandProps is reactive, so every change re-runs
+    // it. preact's diff keeps this cheap for atom-sized components.
+    onMounted(() => watchEffect(paint))
     onBeforeUnmount(() => {
       if (alive && el.value) render(null, el.value)
       alive = false

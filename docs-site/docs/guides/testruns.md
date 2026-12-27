@@ -57,6 +57,10 @@ reloads.
   row per test; a retried test collapses to its last attempt with a
   retry badge.
 
+A long tree or list keeps only the rows in view in the page. The scrollbar
+and the arrow keys still walk every open row, but the browser's own find
+sees only the rows on screen: use the report's search to find a test.
+
 **The other left tabs**: *Meta* (executor, environments, other
 metadata, rendered links), *Defects* (this run's defects and pending
 suggestions, each picking a defect lists its failing tests below),

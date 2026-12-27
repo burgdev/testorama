@@ -431,14 +431,18 @@ a:hover {
     background-color: var(--color-accent-bg-subtle);
   }
 }
-/* ambient (the ONLY looping tier, §6.2): the live dot's ring scales
- * 1→2.2 while fading to nothing over the ambient cycle */
+/* ambient (the ONLY looping tier, §6.2): the live dot's ring grows from
+ * the dot to 5px around it (8px → 18px: scale 2.25) while fading to
+ * nothing over the ambient cycle — by transform and opacity alone, so it
+ * repaints nothing (openspec improve-web-performance, ruling R5) */
 @keyframes tor-pulse {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, var(--tor-live-pulse) 50%, transparent);
+    transform: scale(1);
+    opacity: 1;
   }
   100% {
-    box-shadow: 0 0 0 5px color-mix(in oklab, var(--tor-live-pulse) 0%, transparent);
+    transform: scale(2.25);
+    opacity: 0;
   }
 }
 /* the skeleton shimmer: an opacity oscillation over the ambient cycle
@@ -467,10 +471,21 @@ a:hover {
  * end of this section turns every carrier off (no per-component
  * media queries, §6.4). */
 .tor-live-dot {
+  position: relative;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--tor-live-pulse);
+}
+/* the ring is a disc of its own over the dot: the dot's colour over the
+ * dot, the halo around it */
+.tor-live-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--tor-live-pulse) 50%, transparent);
+  pointer-events: none;
   animation: tor-pulse var(--tor-motion-ambient) var(--tor-ease-out) infinite;
 }
 .tor-shimmer {
@@ -586,10 +601,13 @@ a:hover {
  * nothing (text carries the state). Durations and distances are
  * already re-stepped by the token block in tokens.css. */
 @media (prefers-reduced-motion: reduce) {
-  .tor-live-dot,
   .tor-shimmer,
   .tor-spin {
     animation: none;
+  }
+  /* the still dot, as it always read: no ring at all */
+  .tor-live-dot::after {
+    content: none;
   }
 }
 

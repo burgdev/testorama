@@ -346,3 +346,100 @@ describe('useVirtualList: grid rows (the cards shape)', () => {
     world.container.remove()
   })
 })
+
+// ── the browser's world (openspec improve-web-performance, ruling R3): the
+// helper never mounts the whole set in a world that lays out. jsdom lays
+// nothing out, so these cells stage it: a viewport with a height, and the
+// boxes a shown or a hidden element reports.
+describe('useVirtualList: a long list is never mounted whole (P5, P6)', () => {
+  /** a world with layout: the document's viewport has a height */
+  function layingWorld(viewport = 900) {
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(viewport)
+  }
+  /** what an element with a box (or a hidden one) answers */
+  function box(el: HTMLElement, shown: () => boolean) {
+    vi.spyOn(el, 'getClientRects').mockImplementation(
+      () => (shown() ? [{}] : []) as unknown as DOMRectList,
+    )
+  }
+
+  it('P5: 2,700 rows with no scroller yet mount fewer than 100, the spacer standing for the rest', () => {
+    layingWorld()
+    const { vlist } = setupVlist({ container: ref(null), count: ref(2700), estimate: 36 })
+    const mounted = vlist.end.value - vlist.start.value
+    expect(mounted).toBeGreaterThan(20)
+    expect(mounted).toBeLessThan(100)
+    expect(vlist.padBottom.value, 'the scrollbar stays true').toBe((2700 - vlist.end.value) * 36)
+  })
+
+  it('P5: a container that nothing scrolls yet is bounded too, and a list that fits mounts whole', () => {
+    layingWorld()
+    const long = document.createElement('div')
+    const short = document.createElement('div')
+    document.body.append(long, short)
+    box(long, () => true)
+    box(short, () => true)
+    const a = setupVlist({ container: ref(long), count: ref(2700), estimate: 36 })
+    const b = setupVlist({ container: ref(short), count: ref(12), estimate: 36 })
+    expect(a.vlist.end.value - a.vlist.start.value).toBeLessThan(100)
+    expect([b.vlist.start.value, b.vlist.end.value, b.vlist.padBottom.value]).toEqual([0, 12, 0])
+  })
+
+  it('P6: a hidden list keeps a bounded window at its former place, through a change of count', async () => {
+    layingWorld()
+    const world = makeSelfWorld(10_000, 36)
+    let shown = true
+    box(world.container, () => shown)
+    const count = ref(10_000)
+    const { vlist } = setupVlist({ container: ref(world.container), count, estimate: 36 })
+    world.setScroll(5000 * 36)
+    fireScroll(world.container)
+    await rafTick()
+    const before = [vlist.start.value, vlist.end.value]
+    expect(before[0]).toBeGreaterThan(4900)
+
+    // the filter hides it: a hidden element has no box and no scroll
+    shown = false
+    world.setScroll(0)
+    fireScroll(world.container)
+    await rafTick()
+    vlist.refresh()
+    expect([vlist.start.value, vlist.end.value], 'the window stands where it stood').toEqual(before)
+    // the hidden list is replaced by a longer one: still a window
+    count.value = 20_000
+    await nextTick()
+    expect(vlist.end.value - vlist.start.value).toBeLessThan(100)
+    // and by a short one: the window follows the end of the list
+    count.value = 40
+    await nextTick()
+    expect(vlist.end.value).toBe(40)
+    expect(vlist.end.value - vlist.start.value).toBeGreaterThan(0)
+  })
+
+  it('P6: a list that is hidden before it was ever placed mounts a bounded window', () => {
+    layingWorld()
+    const el = document.createElement('div')
+    document.body.append(el)
+    box(el, () => false)
+    const { vlist } = setupVlist({ container: ref(el), count: ref(2700), estimate: 36 })
+    const mounted = vlist.end.value - vlist.start.value
+    expect(mounted).toBeGreaterThan(0)
+    expect(mounted).toBeLessThan(100)
+  })
+})
+
+describe('resolveScroller: content that overflows visibly is no scroller', () => {
+  it('passes a flex item its content runs out of and takes the pane that scrolls', () => {
+    const pane = document.createElement('div')
+    const item = document.createElement('div')
+    const list = document.createElement('div')
+    pane.style.overflowY = 'auto'
+    item.style.overflowY = 'visible'
+    pane.append(item)
+    item.append(list)
+    document.body.append(pane)
+    mockScrollGeometry(pane, { scrollHeight: 5000, clientHeight: 600 })
+    mockScrollGeometry(item, { scrollHeight: 5000, clientHeight: 120 })
+    expect(resolveScroller(list)).toBe(pane)
+  })
+})

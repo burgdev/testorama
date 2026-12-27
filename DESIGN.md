@@ -1155,6 +1155,11 @@ requirements beside it). Where each is counted or timed:
 says so as a ruling with its measured number; a budget is never raised
 to make a red cell pass.
 
+**The live dot's ring** (`.tor-live-dot::after`) is a disc behind the dot
+that grows from 8 to 18 px and fades, by `transform` and `opacity` alone:
+the shadow it replaces repainted the page every frame while a test run was
+live. Reduced motion draws no ring.
+
 ## Accessibility
 
 WCAG AA on text/status pairs in both schemes · full keyboard flow (arrow-key tables,

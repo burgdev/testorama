@@ -171,6 +171,8 @@ import { refusedSession, retryRefusedSession } from '@/lib/refusedSession'
 import { useScrollFades } from '@/composables/useScrollFades'
 import { useScrollFold } from '@/composables/useScrollFold'
 import { useViewport } from '@/lib/viewport'
+import { useVirtualList } from '@/lib/virtualList'
+import { rowHeight, stepKey } from '@/components/report/treeRows'
 
 const route = useRoute()
 const router = useRouter()
@@ -490,6 +492,19 @@ function orderParams(): (string | number)[] {
   return orderKey.value.startsWith('start:') ? [orderKey.value, 'seq:asc'] : [orderKey.value]
 }
 
+/** a live wave is landing in the flat list: the rows it adds above the
+ *  window must not move the reader (openspec improve-web-performance,
+ *  ruling R2) */
+let flatWaving = false
+function waveIn(rows: ResultItem[]) {
+  flatWaving = true
+  results.value = rows
+  // after the render the rows land in
+  void nextTick(() => {
+    flatWaving = false
+  })
+}
+
 /** §8.5's client sort for a reveal merge: the pill's held rows join
  *  the rendered set IN THE ACTIVE ORDER (the server's own keys, the
  *  seq tiebreak included — orderParams' grammar, client-side) */
@@ -541,7 +556,10 @@ async function fetchResults(mode: 'boot' | 'live' = 'boot') {
     // NO-FLICKER (3.2): an unchanged set keeps the array identity —
     // the tree and the flat list never rebuild on a no-op true-up
     const next = mode === 'live' ? settleLive(env.data) : env.data
-    if (!sameResults(results.value, next)) results.value = next
+    if (!sameResults(results.value, next)) {
+      if (mode === 'live') waveIn(next)
+      else results.value = next
+    }
     resultsTotal.value = env.page?.total ?? env.data.length
     // the flat set is now HONESTLY this run's — the run-scoped tab data
     // (defects/attachments) is the [run, results] watcher's job (review
@@ -3433,6 +3451,8 @@ interface TreeSidebarSeam {
   groupingLabel: string
   groupingActive: string
   pickGroup: (v: string) => void
+  step: (from: string, dir: 1 | -1) => Promise<void>
+  settled: () => Promise<void>
 }
 const treeRef = ref<TreeSidebarSeam | null>(null)
 /** NO DOT ON A RUN THAT IS OVER (openspec improve-run-view R5): the
@@ -3458,7 +3478,7 @@ const livePending = computed(() => liveList.pendingCount.value)
 function revealLiveRows() {
   const rows = liveList.reveal()
   if (!rows.length) return
-  results.value = sortLiveRows([...results.value, ...rows])
+  waveIn(sortLiveRows([...results.value, ...rows]))
   void treeRef.value?.refresh()
 }
 let liveUnsub: (() => void) | null = null
@@ -3840,6 +3860,85 @@ onBeforeUnmount(() => {
 
 const sortMenuOpen = ref(false)
 
+// --- the windowed flat list (openspec improve-web-performance, rulings R1
+//     and R2): the rows near the screen, spacers for the rest, the focused
+//     row mounted wherever the reader scrolls ----------------------------------
+
+const flatListEl = ref<HTMLElement | null>(null)
+const flatWin = useVirtualList({
+  container: flatListEl,
+  count: computed(() => flatNodes.value.length),
+  estimate: () => rowHeight(false, compact.value),
+  keyAt: (i) => flatNodes.value[i]!.key,
+  keepPlace: () => flatWaving,
+  followsPlace: true,
+})
+// a new order or a merge moves rows without moving their number
+watch(flatNodes, () => flatWin.refresh())
+
+/** the flat row that holds the focus, by its row key */
+const flatFocus = ref('')
+function onFlatFocusin(e: FocusEvent) {
+  const row = (e.target as HTMLElement | null)?.closest?.('.trow') as HTMLElement | null
+  if (row?.dataset.treeKey) flatFocus.value = row.dataset.treeKey
+}
+function onFlatFocusout(e: FocusEvent) {
+  const to = e.relatedTarget as Node | null
+  if (!to || !flatListEl.value?.contains(to)) flatFocus.value = ''
+}
+
+const flatKey = (n: { key: string }) => `r:${n.key}`
+/** what the flat list renders, top to bottom */
+const flatItems = computed(() => {
+  const nodes = flatNodes.value
+  const held = flatFocus.value ? nodes.findIndex((n) => flatKey(n) === flatFocus.value) : -1
+  return flatWin.slots(held < 0 ? [] : [held]).map((slot) =>
+    slot.pad !== undefined
+      ? { key: slot.pad, height: slot.height, node: undefined, index: -1 }
+      : { key: nodes[slot.index]!.key, height: 0, node: nodes[slot.index]!, index: slot.index },
+  )
+})
+const noneExpanded = new Set<string>()
+
+async function stepFlat(from: string, dir: 1 | -1) {
+  const to = stepKey(flatNodes.value.map(flatKey), from, dir)
+  if (to === undefined) return
+  const find = () =>
+    [...(flatListEl.value?.querySelectorAll<HTMLElement>('.trow') ?? [])].find((r) => r.dataset.treeKey === to)
+  if (!find()) {
+    flatFocus.value = to
+    await nextTick()
+  }
+  find()?.focus()
+}
+
+// --- the tree's place across a search: the tree hides behind the flat list
+//     while a search, a transition or the defect filter owns the pane, and
+//     comes back where the reader left it --------------------------------------
+
+const treeHidden = computed(() => searchActive.value || transition.value !== '' || defectOnly.value)
+let treePlace: number | null = null
+watch(testrunId, () => {
+  treePlace = null
+})
+watch(treeHidden, async (hidden) => {
+  const pane = testsPaneEl.value
+  if (!pane) return
+  if (hidden) {
+    // before the render: the pane still shows the tree
+    treePlace = pane.scrollTop
+    return
+  }
+  const place = treePlace
+  treePlace = null
+  if (place === null) return
+  await nextTick()
+  // a filter the server ran reads the tree again
+  await treeRef.value?.settled()
+  await nextTick()
+  if (!treeHidden.value) pane.scrollTop = place
+})
+
 // --- tree keyboard (arrows walk rows, ± expand/collapse; the rows
 //     themselves are tabindex=0 with Enter-select) --------------------------------------
 
@@ -3848,17 +3947,23 @@ function onBrowserKeydown(e: KeyboardEvent) {
   // scoped to THIS browser element (review fix 10): the full-size dialog
   // renders a second report instance whose rows must not share the walk
   const scope = e.currentTarget as HTMLElement | null
-  const rows = scope ? Array.from(scope.querySelectorAll<HTMLElement>('.trow')) : []
-  if (!rows.length) return
+  if (!scope) return
   const active = document.activeElement as HTMLElement | null
-  const idx = active ? rows.indexOf(active.closest('.trow') as HTMLElement) : -1
+  const row = active && scope.contains(active) ? (active.closest('.trow') as HTMLElement | null) : null
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    // the walk is over the LIST's rows, mounted or not: the flat list's
+    // while it owns the pane, else the tree's
+    const flat = flatMode.value
+    const some = flat ? flatNodes.value.length > 0 : !!scope.querySelector('.trow')
+    if (!some) return
     e.preventDefault()
-    const next = rows[idx + (e.key === 'ArrowDown' ? 1 : -1)] ?? rows[e.key === 'ArrowDown' ? 0 : rows.length - 1]
-    next?.focus()
+    const from = row && flat === !!flatListEl.value?.contains(row) ? (row.dataset.treeKey ?? '') : ''
+    const dir = e.key === 'ArrowDown' ? 1 : -1
+    if (flat) void stepFlat(from, dir)
+    else void treeRef.value?.step(from, dir)
     return
   }
-  if (!active || idx < 0) return
+  if (!active || !row) return
   const expanded = active.getAttribute('aria-expanded') === 'true'
   const branch = active.getAttribute('aria-expanded') !== null
   if (e.key === 'ArrowRight' && branch && !expanded) {
@@ -4810,7 +4915,7 @@ const durationText = computed(() => {
             @keydown="onBrowserKeydown"
           >
             <ResultsTreeSidebar
-              v-show="!searchActive && transition === '' && !defectOnly"
+              v-show="!treeHidden"
               ref="treeRef"
               :project="project"
               :testrun-id="testrunId"
@@ -4987,27 +5092,42 @@ const durationText = computed(() => {
               </p>
               <ul
                 v-else
+                ref="flatListEl"
                 class="rp-flat"
+                @focusin="onFlatFocusin"
+                @focusout="onFlatFocusout"
               >
-                <li
-                  v-for="(n, i) in flatNodes"
-                  :key="n.key"
+                <template
+                  v-for="item in flatItems"
+                  :key="item.key"
                 >
-                  <TreeNodeRow
-                    :node="n"
-                    :depth="0"
-                    :order="i + 1"
-                    :children-of="new Map()"
-                    :cap-of="new Map()"
-                    :expanded="new Set<string>()"
-                    :selected-path="selected?.id === n.key ? n.path : ''"
-                    :selected-result-id="selected?.id"
-                    :subtitle="n.subtitle"
-                    :retries="n.retries"
-                    :defect-states="caseDefectMap"
-                    @select="n.result && selectResult(n.result)"
+                  <li
+                    v-if="!item.node"
+                    class="rp-flat-pad"
+                    role="presentation"
+                    aria-hidden="true"
+                    :style="{ height: `${item.height}px` }"
                   />
-                </li>
+                  <li
+                    v-else
+                    :ref="(el) => flatWin.measure(item.index, el as HTMLElement | null)"
+                    :aria-posinset="item.index + 1"
+                    :aria-setsize="flatNodes.length"
+                  >
+                    <TreeNodeRow
+                      :node="item.node"
+                      :depth="0"
+                      :order="item.index + 1"
+                      :expanded="noneExpanded"
+                      :selected-path="selected?.id === item.node.key ? item.node.path : ''"
+                      :selected-result-id="selected?.id"
+                      :subtitle="item.node.subtitle"
+                      :retries="item.node.retries"
+                      :defect-states="caseDefectMap"
+                      @select="item.node.result && selectResult(item.node.result)"
+                    />
+                  </li>
+                </template>
               </ul>
               <p
                 v-if="resultsTotal > results.length"
@@ -7608,6 +7728,11 @@ const durationText = computed(() => {
 .rp-flatwrap {
   display: flex;
   flex-direction: column;
+}
+/* the flat list's spacers stand for the rows its window leaves out; the
+ * browser's scroll anchoring holds on to a row, never to one of them */
+.rp-flat-pad {
+  overflow-anchor: none;
 }
 .rp-flat {
   list-style: none;
