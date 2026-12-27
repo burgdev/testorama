@@ -12,6 +12,7 @@ import { NSelect } from 'naive-ui'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { openLayers, popLayer } from '@/components/ui/layers'
+import { routerKey } from 'vue-router'
 
 // read at MODULE scope (the listsScrollTables scrollLaw precedent) —
 // and URL-free: this spec's import graph swaps a jsdom-flavored URL
@@ -70,6 +71,7 @@ const MilestonesTable = (await import('@/components/milestones/MilestonesTable.v
 const MilestoneRowMenu = (await import('@/components/milestones/MilestoneRowMenu.vue')).default
 const MilestonesView = (await import('@/views/MilestonesView.vue')).default
 const TorIcon = (await import('@/components/ui/TorIcon.vue')).default
+const UnassignedRunsLane = (await import('@/components/milestones/UnassignedRunsLane.vue')).default
 import type { MilestoneItem, PropertyKeyItem, TestRunItem } from '@/api/types'
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -1779,5 +1781,50 @@ describe('MilestonesView + UnassignedRunsLane: the error copy by kind (fix-error
       expect(src).not.toContain('query-plane')
       expect(src).not.toContain('not mounted on this server yet')
     }
+  })
+})
+
+// A journey cannot stage a press with no click without leaning on the
+// engine's own gesture rules, so the pair of events is sent here by hand
+describe('UnassignedRunsLane: the tap beside an open picker (simplify-phone-lists, P14)', () => {
+  it('a press that never becomes a click leaves nothing armed: the next press and its click open the run', async () => {
+    // the phone tier: run rows, not the table
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(max-width: 640px)',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    stubApi({ '/testruns': () => ({ data: [ecRun()], page: { limit: 50, total: 1 } }) })
+    const push = vi.fn()
+    const w = mount(UnassignedRunsLane, {
+      props: { project: 'demo' },
+      attachTo: document.body,
+      global: {
+        provide: { [routerKey as symbol]: { push } },
+        stubs: {
+          RouterLink: RouterLinkStub,
+          MilestoneCombobox: { template: '<button type="button" data-testid="control" aria-expanded="false" />' },
+        },
+      },
+    })
+    await flushPromises()
+    const row = w.get('[data-testid="unassigned-run_1"]').element
+    const control = w.get('[data-testid="control"]').element
+    const press = () => row.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    const click = () => row.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+
+    // the guard is live in this mount: a whole tap beside an open picker is eaten
+    control.setAttribute('aria-expanded', 'true')
+    press()
+    click()
+    expect(push).not.toHaveBeenCalled()
+
+    // armed by a press that ends in no click (a scroll, a drag off the row)
+    press()
+    control.setAttribute('aria-expanded', 'false')
+    press()
+    click()
+    expect(push).toHaveBeenCalledTimes(1)
+    w.unmount()
   })
 })

@@ -57,6 +57,7 @@ vi.mock('@/composables/useTheme', async () => {
 
 const { COMPACT_MAX } = await import('@/lib/viewport')
 const TestRunTable = (await import('@/components/TestRunTable.vue')).default
+const RunSortMenu = (await import('@/components/runs/RunSortMenu.vue')).default
 const TorToolbarMore = (await import('@/components/ui/TorToolbarMore.vue')).default
 import type { TestRunItem } from '@/api/types'
 
@@ -66,6 +67,7 @@ function src(rel: string): string {
 }
 
 const runTableVue = src('../src/components/TestRunTable.vue')
+const runSortVue = src('../src/components/runs/RunSortMenu.vue')
 const runListRowVue = src('../src/components/runs/RunListRow.vue')
 const runTriageVue = src('../src/components/runs/RunTriage.vue')
 const runsVue = src('../src/views/TestRunsView.vue')
@@ -243,11 +245,14 @@ describe('TestRunTable, the List master (add-ui-page-anatomy task 2.A1): no scro
     expect(untitled.findAll('.tor-list-row-line')[1]!.find('.tor-list-row-counts .counters').exists(), 'the counts group alone on line 2').toBe(true)
     // at source (jsdom lays nothing out): the minimum is built from
     // tokens (eight of the title's own size), the wrap decision on line 2
-    // is made against it (flex-basis, no shrink), and the title's line
-    // wraps whole: the counts group drops to its own line under the title
+    // is made against it (flex-basis, no shrink), and line 2 wraps. The
+    // counts are no block (simplify-phone-lists R4): the chips and the
+    // bar-and-rate pair are each an item of the line, so the chips stand
+    // beside the title while the pair alone takes the next line
     expect(ruleHas(runListRowVue, '.run-list-row', '--rl-title-min: calc(var(--tor-text-xs) * 8)'), 'the minimum: the xs token times eight, never a raw number').toBe(true)
     expect(ruleHas(runListRowVue, '.run-list-row :deep(.tor-list-row-title)', 'flex: 1 0 var(--rl-title-min)'), 'the title part: grow, never shrink below the minimum').toBe(true)
-    expect(ruleHas(runListRowVue, '.run-list-row :deep(.tor-list-row-line:has(> .tor-list-row-title))', 'flex-wrap: wrap'), 'the title\'s line wraps: the group moves under the title').toBe(true)
+    expect(ruleHas(runListRowVue, '.run-list-row :deep(.tor-list-row-line + .tor-list-row-line)', 'flex-wrap: wrap'), 'line 2 wraps: what does not fit moves under the title').toBe(true)
+    expect(ruleHas(runListRowVue, '.rl-counts', 'display: contents'), 'the chips and the pair are line 2\'s own items').toBe(true)
     expect(runListRowVue.includes(':lines="lines"'), 'the recipe follows the title\'s presence').toBe(true)
     expect(runListRowVue.includes('v-if="hasDistinctTitle"'), 'the title slot is provided only for a distinct title').toBe(true)
     expect(/min-width:\s*\d+px/.test(runListRowVue), 'no raw pixel minimum in the row file').toBe(false)
@@ -270,7 +275,7 @@ describe('TestRunTable, the List master (add-ui-page-anatomy task 2.A1): no scro
     expect(ruleHas(runListRowVue, '.run-list-row :deep(.tor-list-row-id)', 'flex: 1 1 auto'), 'the identity takes the rest of its line').toBe(true)
     expect(ruleHas(runListRowVue, '.run-list-row :deep(.tor-list-row-id)', 'text-overflow: ellipsis'), 'a long ref ellipsizes').toBe(true)
     // the gap rides the token (the review's P2), never a raw 6px
-    expect(ruleHas(runListRowVue, '.rl-counts', 'gap: var(--tor-space-1-5)'), 'the counts gap is the 6px token').toBe(true)
+    expect(ruleHas(runListRowVue, '.rl-pair', 'gap: var(--tor-space-1-5)'), 'the pair\'s gap is the 6px token').toBe(true)
     expect(runListRowVue.includes('gap: 6px'), 'no raw 6px gap').toBe(false)
     // the narrow group meta counts through the helper too (P2)
     expect(runTableVue.includes('test run{{'), 'no inline plural in the table').toBe(false)
@@ -282,9 +287,15 @@ describe('TestRunTable, the List master (add-ui-page-anatomy task 2.A1): no scro
     fakeClock()
     stubTiers()
     narrowMql.matches = true
-    const w = mountTable({ items: [RUN, { ...RUN, id: 'r2' }], total: 2 })
+    // the list's card holds no control of its own (simplify-phone-lists R2:
+    // the page's quick row holds it, so it stands where the card does not)
+    const table = mountTable({ items: [RUN, { ...RUN, id: 'r2' }], total: 2 })
     await flushPromises()
-    // the strip is gone; the control is the bar's one button
+    expect(table.find('[data-testid="testrun-sort"]').exists()).toBe(false)
+    table.unmount()
+    const w = mount(RunSortMenu, { attachTo: document.getElementById('app')!, props: { order: 'created:desc' } })
+    await flushPromises()
+    // the strip is gone; the control is one button
     expect(w.find('.sortstrip').exists()).toBe(false)
     expect(w.find('button.sortbtn').exists()).toBe(false)
     const trigger = w.find('[data-testid="testrun-sort-trigger"]')
@@ -297,13 +308,13 @@ describe('TestRunTable, the List master (add-ui-page-anatomy task 2.A1): no scro
     expect(runTableVue.includes(':aria-sort="sortOf(col.key)"'), 'the strip\'s aria-sort on a button is gone at source').toBe(false)
     // the control height and sentence case, pinned at source (jsdom
     // computes no CSS)
-    expect(ruleHas(runTableVue, '.sortctl', 'height: var(--tor-control-h)'), 'the control sits at --tor-control-h').toBe(true)
-    expect(runTableVue.includes('class="sortctl tor-hit"'), 'the coarse-pointer hit extension').toBe(true)
-    const sortctlBlock = runTableVue.slice(runTableVue.indexOf('.sortctl {'), runTableVue.indexOf('.sortctl:hover'))
+    expect(ruleHas(runSortVue, '.sortctl', 'height: var(--tor-control-h)'), 'the control sits at --tor-control-h').toBe(true)
+    expect(runSortVue.includes('class="sortctl tor-hit"'), 'the coarse-pointer hit extension').toBe(true)
+    const sortctlBlock = runSortVue.slice(runSortVue.indexOf('.sortctl {'), runSortVue.indexOf('.sortctl:hover'))
     expect(sortctlBlock.includes('text-transform: uppercase'), 'sentence case, no uppercase').toBe(false)
     // the gap is the space token (the second fix round's P2), never a raw 7px
-    expect(ruleHas(runTableVue, '.sortctl', 'gap: var(--tor-space-2)'), 'the control\'s gap rides the space token').toBe(true)
-    expect(runTableVue.includes('gap: 7px'), 'no raw 7px gap left in the table').toBe(false)
+    expect(ruleHas(runSortVue, '.sortctl', 'gap: var(--tor-space-2)'), 'the control\'s gap rides the space token').toBe(true)
+    expect(runSortVue.includes('gap: 7px'), 'no raw 7px gap left in the control').toBe(false)
     // THE DIRECTION IS AN ARROW (the second fix round's P2): the registry\'s
     // `back` glyph turned by the direction, never a chevron (the chevrons
     // read as carets: the Group by trigger\'s dropdown, the open menu); the
@@ -311,11 +322,11 @@ describe('TestRunTable, the List master (add-ui-page-anatomy task 2.A1): no scro
     const dirIcon = trigger.find('.sortctl-dir')
     expect(dirIcon.exists(), 'the direction glyph on the control').toBe(true)
     expect(dirIcon.classes(), 'descending by the default: no asc').not.toContain('asc')
-    expect(runTableVue.includes("'chevron-up' : 'chevron-down'"), 'no chevron pair for the direction').toBe(false)
-    expect(runTableVue.includes('class="sortctl-dir"'), 'the glyph wears the class the turn hangs on').toBe(true)
-    expect(ruleHas(runTableVue, '.sortctl-dir :deep(svg)', 'transform: rotate(-90deg)'), 'the registry\'s left arrow turned down: descending').toBe(true)
-    expect(ruleHas(runTableVue, '.sortctl-dir.asc :deep(svg)', 'transform: rotate(90deg)'), 'turned up: ascending').toBe(true)
-    expect(ruleHas(runTableVue, '.dir-ico :deep(svg)', 'transform: rotate(-90deg)'), 'the menu\'s direction pair wears the same arrow').toBe(true)
+    expect(runSortVue.includes("'chevron-up' : 'chevron-down'"), 'no chevron pair for the direction').toBe(false)
+    expect(runSortVue.includes('class="sortctl-dir"'), 'the glyph wears the class the turn hangs on').toBe(true)
+    expect(ruleHas(runSortVue, '.sortctl-dir :deep(svg)', 'transform: rotate(-90deg)'), 'the registry\'s left arrow turned down: descending').toBe(true)
+    expect(ruleHas(runSortVue, '.sortctl-dir.asc :deep(svg)', 'transform: rotate(90deg)'), 'turned up: ascending').toBe(true)
+    expect(ruleHas(runSortVue, '.dir-ico :deep(svg)', 'transform: rotate(-90deg)'), 'the menu\'s direction pair wears the same arrow').toBe(true)
     // the menu is the engine\'s (teleported into the shell\'s layer container)
     await trigger.trigger('click')
     const menu = document.querySelector<HTMLElement>('[data-testid="testrun-sort-menu"]')
@@ -681,8 +692,15 @@ describe('the List master\'s header and filter bar (design 1 and 5; the one-row 
     expect(ruleHas(runsVue, '.subtitle', 'color'), 'no hand count line').toBe(false)
     expect(ruleHas(runsVue, '.actions', 'flex-wrap'), 'no hand actions cluster: the header primitive owns it').toBe(false)
     expect(ruleHas(runsVue, '.chips-slot', 'overflow-x'), 'no chips scroller in the header').toBe(false)
-    expect(runsVue.includes('mask-image'), 'no chip-row mask').toBe(false)
-    expect(runsVue.includes('useScrollFades'), 'no scroll-fade composable in the view').toBe(false)
+    // the view's one scroller is the quick row below 1024
+    // (simplify-phone-lists R2): its fades and no other mask, keyed on the
+    // live position
+    expect([...runsVue.matchAll(/^\s*([^\n{]+?)\s*\{\s*\n\s*mask-image/gm)].map((m) => m[1])).toEqual([
+      ".quick-row[data-scroll='start']",
+      ".quick-row[data-scroll='end']",
+      ".quick-row[data-scroll='middle']",
+    ])
+    expect(runsVue.includes('useScrollFades(quickRowEl)'), 'the fades follow the row').toBe(true)
     // the chips are the filter bar's second row
     const w = await mountRuns()
     const bar = w.find('.tor-filter-bar')
@@ -693,6 +711,31 @@ describe('the List master\'s header and filter bar (design 1 and 5; the one-row 
     expect(kids[0]!.classList.contains('tor-filter-bar-search')).toBe(true)
     expect(kids[1]!.classList.contains('tor-filter-bar-quick')).toBe(true)
     w.unmount()
+  })
+
+  // simplify-phone-lists R2, R3 (the journey's P6 and P9 read the layout;
+  // this reads the DOM's order, which is what Tab follows)
+  it('the quick row by tier: from 1024 up the chips, the hairline, the grouping; below it Sort leads, then the grouping, the hairline, the chips; Sort leaves under a grouping', async () => {
+    stubTiers()
+    const parts = (w: Awaited<ReturnType<typeof mountRuns>>) =>
+      Array.from(w.find('[data-testid="list-quick-row"]').element.children).map((el) =>
+        el.getAttribute('data-testid') ?? el.className,
+      )
+    const wide = await mountRuns()
+    expect(parts(wide)).toEqual(['tor-quick-chips', 'quick-sep', 'group-by'])
+    wide.unmount()
+
+    narrowMql.matches = true
+    const narrow = await mountRuns()
+    expect(parts(narrow)).toEqual(['testrun-sort', 'group-by', 'quick-sep', 'tor-quick-chips'])
+    // a grouped answer: no groups is enough, the row's parts are the point
+    apiMock.mockImplementation(async (path: string) =>
+      String(path).endsWith('/testruns') ? { data: [], groupBy: ['verdict'], page: { total: 0 } } : { data: [] },
+    )
+    await router.push({ path: '/projects/demo/testruns', query: { group_by: 'verdict' } })
+    await flushPromises()
+    expect(parts(narrow)).toEqual(['group-by', 'quick-sep', 'tor-quick-chips'])
+    narrow.unmount()
   })
 
   it('compact: NO divider elements render (chrome hidden, never orphaned); the live heartbeat stays inline', async () => {

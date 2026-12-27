@@ -28,11 +28,12 @@ A view never writes its own page-title rule (L27).
 | `count` | `{ n: number; noun: string }` | none | "7 test runs": the SINGULAR noun, pluralized by the one helper `pluralize(n, noun)` (`lib/plural.ts`) |
 | `meta` | `MetaLineItem[]` | none | the facts after the count (a `TorMetaLine` pass-through: "2 open", "2 suggested"), separated by the separator law |
 | `level` | `1 \| 2` | `1` | h1 by default; 2 changes the element only (the rule stays the page-title rule) |
+| `oneRow` | `boolean` | `false` | below 1024 the title and the actions share one row and the count line stands under both (see "One row below 1024") |
 
 | Slot | Meaning |
 |---|---|
 | `nav` | above the title: the Board's tab strip |
-| `actions` | the primary action first, then `TorToolbarMore`; right-aligned, on the count line; wraps under the title below 1024 |
+| `actions` | the primary action first, then `TorToolbarMore`; right-aligned, on the count line; wraps under the title below 1024 (beside the title with `oneRow`) |
 | `description` | one line under the title row, the header's full width, ellipsized at a readable measure; when the text cuts (measured), a "?" trigger opens the whole sentence in a `TorPopover` |
 
 The root is a `<header>`; the host's `data-testid` and attributes land
@@ -62,6 +63,21 @@ on it. The actions container is a `role="toolbar"` named
   sit under the title, right-aligned, the title keeps its whole line
   (the phone scenario), and the description row follows under them.
   The breakpoint is the house 1023 line (L8).
+
+## One row below 1024
+
+`oneRow` is for a list whose first row matters more than a second head
+line: the title and the actions share one wrapping row, the actions at
+its right, and the count line stands under both across the full width.
+Actions that do not fit beside the title wrap under it, still at the
+right; a title wider than the page ends in an ellipsis. The count line
+takes no part in the fit, so a count that changes while the list loads
+("loading 1,000 of 4,000") moves neither the title nor the actions.
+From 1024 up the prop changes nothing.
+
+The Test runs list passes it, and it alone. Test cases and Defects
+have the form already; every other page keeps the actions under the
+title until a change gives it the prop.
 
 ## Do / don't
 

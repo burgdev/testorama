@@ -226,6 +226,21 @@ describe('TorPageHeader: the slots', () => {
 })
 
 describe('TorPageHeader: the source pins', () => {
+  // simplify-phone-lists R1 (the journey's P1 to P4 read the layout): the
+  // form is opt-in and lives below 1024 alone
+  it('oneRow is off by default, marks the header when passed, and every rule of the form sits in the 1023 block', () => {
+    const plain = mountHeader({ props: { title: 'Projects' } })
+    expect(plain.find('header').classes()).not.toContain('is-one-row')
+    plain.unmount()
+    const one = mountHeader({ props: { title: 'Test runs', oneRow: true } })
+    expect(one.find('header').classes()).toContain('is-one-row')
+    one.unmount()
+    const below = CSS.slice(CSS.indexOf('@media (max-width: 1023px)'))
+    const count = (css: string) => [...css.matchAll(/\.is-one-row\b/g)].length
+    expect(count(below), 'the form has its rules').toBeGreaterThan(0)
+    expect(count(CSS), 'and none outside the block').toBe(count(below))
+  })
+
   it('reads the tokens: xl/600/tight on the title, sm on secondary for the count, the space below', () => {
     const title = /\.tor-page-header-title\s*\{([^}]*)\}/.exec(CSS)?.[1] ?? ''
     expect(title).toMatch(/font-size:\s*var\(--tor-text-xl\)/)
