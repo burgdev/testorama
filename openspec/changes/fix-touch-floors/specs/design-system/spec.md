@@ -193,7 +193,7 @@ dialog's close, the page head's description button, the zen pill, a toast's clos
 
 | Lot | Views |
 |---|---|
-| 1 | the shared controls wherever they stand; the shell; the sign-in form; the Projects, space, boards, Test runs and Test cases rows; Detach; History's run toggle; both sort menus |
+| 1 | the shared controls wherever they stand; the shell; the sign-in form; the Projects, space, boards, Test runs, Test cases, Milestones' narrow and storage rows; Detach; History's run toggle; both sort menus |
 | 2 | the report, the result view, the external result, the compare views |
 | 3 | Milestones, the test case page, the defect page and sheet, the list heads, the section strips of Settings and Preferences |
 

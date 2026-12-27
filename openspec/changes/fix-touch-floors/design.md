@@ -68,15 +68,22 @@ run's crumb on compare (`crumb-run-link`) clips itself the same way: the same cu
 top bar takes 8 px of block padding: 48 px stays 48, and where the trail wraps (a
 board at 820: 75 px) the first line's band is no longer cut by the window's edge
 at 40. That bar becomes 83.
+The rail's space button (drawn with a second space) takes the square and, like the
+build info button, 6 px of block margin, so it covers no neighbour.
 Rejected: a 44 px box on the crumb. The bar grew from 48 to 53 on every phone board.
 
-**R7. A row that is a control stands 44.** `TorListRow` under a coarse pointer: at
-least 44 px, and 45 where it wears the hairline, because its stretched link starts
-under the border (at 44 the link read 43). Projects and spaces go from 40 to
+**R7. A row that is a control stands 44.** `TorListRow` under a coarse pointer: one
+floor of 45 px, because a row wears a hairline (the primitive's `separated`, or its
+host's own border) and its stretched link starts under it (at 44 the link read 43; a
+Test cases row sits on a half-pixel and reads 43 there too). Projects and spaces go from 40 to
 45, the boards' list from 34 to 44, Test cases from 43.7 to 44 (its verb answers over 43
 today). The defect rows are taller already. Test runs' rows go from 41 to 45: 18 rows take 858 px at 44, where they
 took 824; at 45 a little more. The first row stays at 242 px. The virtual lists' estimates
-(42 and 44) stay: measured rows replace them. This extends the standing `TorListRow`
+(42 and 44) stay: measured rows replace them.
+The floor reaches every non-tall li host of the primitive, named or not: the
+milestones' narrow rows (below 1024, no stretched link of their own) and the storage
+list's rows wear it too — their rows are not themselves controls, and no host sets a
+height (L30). This extends the standing `TorListRow`
 heights for a coarse pointer alone; the primitive owns the rule, no host sets a height (L30).
 
 **R8. The sort menus.** `RunSortMenu` and `RegistryLane`: Ascending and Descending
@@ -128,25 +135,26 @@ defect's More (lot 3).
 | Retry (`TorResourceState`) | every failed page | 80x33 | 81x44 | band |
 | copy icon (i, `TorCopyButton`) | result head, id card | 24x24 | 44x44 | R5 |
 | the dialog's cross (i, `TorDialog`) | every dialog | 28x28 | 44x44 | R5 |
-| "?" (i, `TorPageHeader`) | page heads at 390 | 26 wide, hit 26x44 | 44x44 | R5 |
+| "?" (i, `TorPageHeader`) | page heads at 390 | 26 wide, hit 26x44 | 44x44 | R5; a head with actions gives the description row 12 px (R3; the rule sits in `base.css`, the primitive keeping its one tier line) |
 | "Open global variables" and its like (`ScopeEmptyState`) | Settings | 28 tall | 45 | band |
 | theme switch (i) | every page | 30x30 | 44x44 | R6 |
 | account chip (icon form) | every page | 32x28 | 44x44 | R6 |
 | build info (i) | the rail at 820 | 32x32 | 44x44 | R6 |
 | the brand mark | the rail at 820 | 40x36 | 44x44 | R6 |
 | rail items | 820 | 40 tall | 44 | R6 |
+| the rail's space button (i, `App.vue`) | the rail with a second space | 32x32 | 44x44 | R6 |
 | Dashboards crumb | a board | 27 tall | 45; 44 at 820 | R6 |
 | the run's crumb (`App.vue`) | compare at 820 | 153x27 | not injected live | R6 |
 | project and space rows | their lists | 40 tall | 44 to 45 | R7 |
 | board rows | Manage dashboards | 34 tall | 44 | R7 |
 | test case rows | Test cases | 43.7 tall, hit 43 | 44 | R7 |
-| "×2" (`ComposedResultDetail`) | the result's History | 47x20 | 47x45 | band |
+| "×2" (`ComposedResultDetail`) | the result's History | 47x20 | 47x45 | band; the rows stand 4 px off the filter bar (R3) |
 | direction pair | Test runs' Sort | 35 tall | 44 | R8 |
 | direction pair | Defects' Sort | 31 tall | 44 | R8 |
 | Sign in | sign-in page | 34 tall | 45 | band |
 | "Continue as anonymous" | sign-in page, no login plane | 181x30 | 45 | band |
 | Exit zen (`TorZenPill`) | zen | 32 tall | not injected live | band |
-| a toast's cross (i, `ToastStack`) | toasts | 16x19 | not injected live | R5 |
+| a toast's cross (i, `ToastStack`) | toasts | 16x25 | 16x25, hit 44x45 | R5 |
 
 The rail's items and the brand keep their own widths (39 and 40 px of paint in a
 56 px rail): the glyph has a text label, hidden for the eye only.
@@ -202,6 +210,7 @@ compare head stacks four lines a few px apart, and with the band alone each line
 | issue text (`IssueComposer`) | Markdown, Plain text 26 | G |
 | defect rows (`RegistryRow`) | Select mode's checkbox 20 wide i | S |
 | Test runs, Test cases, projects heads at 820 (`TestRunsView`, `CasesView`, `DashboardView`) | table and cards 26 (their frame clips), CSV 32, Show hidden 32 | G with the let-through, B |
+| Test cases head at 390 (`CasesView`) | the count line clips the verbs' bands, the add token and the filter field | G with the let-through |
 | Settings, Preferences (`SettingsView`, `PreferencesView`) | sections 33, scope 33, sections rail 37, health link 21, the theme choice 32 | G, B, X |
 | zen (`Breadcrumbs`) | the "Projects" crumb 73x22 | B |
 
@@ -214,7 +223,7 @@ cure would change its look goes back to the master.
 | To | What, and size | Why |
 |---|---|---|
 | `fix-touch-floors-settings` | the forms of `LabelKindRegistry` (offers 22, rename 24x24 i, "Reload", "Confirm" 24), `ReportDefaultsForm` (moves 20x20 i, add tab 25), `LinkTypesEditor` (moves 22x14 i), `InheritableSetting` (24, "all layers" 20), `CaseVersionLabelForm` 24, icon buttons 30x28, "Pin auto explicitly" 24, the policy help link 20 | dense tables: 44 px needs a new row layout on a phone, a design of its own |
-| `fix-touch-floors-dashboards` | tabs' menu 24x24 i, pin 24x24 i, refresh 28, templates 26, the editor's widget verbs 24x24 i, Add widget 30, the head's verbs 28 to 30, the More menu's rows 32 and "Manage dashboards" 22 | the editor's three verbs sit 2 px apart in a tile's corner |
+| `fix-touch-floors-dashboards` | tabs' menu 24x24 i, pin 24x24 i, refresh 28, templates 26, the editor's widget verbs 24x24 i, Add widget 30, the head's verbs 28 to 30, the More menu's rows 32 and "Manage dashboards" 22, the boards' row menu 26x26 | the editor's three verbs sit 2 px apart in a tile's corner |
 | `fix-filter-chip-touch` | a condition chip's parts: name 24, value 20, cross 20x20 i, grip 20x20 i; the picker's Back 25, scope pair 24, Group by's "Save this grouping as a favorite" 26 | the chip holds up to four controls in 24 px: under a finger it wants one target, which changes what a tap does |
 | `fix-touch-floors-wide` | a touch screen from 1024 up: the rail's collapse toggle 28x28 i, the table heads' sort verbs 20 | not swept by this change, which reads 390 and 820; the shared controls hold there by the same rule |
 | a micro | Detach's question runs off the screen on a phone: its strip starts 165 px left of the edge, so its first words cannot be read | not a floor; one line of `ResultDefectLinks` |
@@ -270,7 +279,7 @@ a test), one test per view and width. A view costs 2 to 6 s: about 2 s to settle
 pair's `aria-pressed`: they read `aria-checked`. The last two also list every
 `menuitemradio` of the Test runs menu as its six keys: they read the keys apart from the
 pair. `ui/torListRow.spec.ts` pins the primitive's one media query: it gains
-`(pointer: coarse)`. Lot 3 moves `milestones.spec.ts` and `ds-milestones-list.e2e.ts`, which
+`(pointer: coarse)`. `defectsShellRedesign.spec.ts` walks the Defects menu's keys into the pair and on to the first key. Lot 3 moves `milestones.spec.ts` and `ds-milestones-list.e2e.ts`, which
 pin the narrow triggers at 24 by 24. No baseline moves: the visual tier shoots with a
 fine pointer, but for `coarseFloor.vis.ts`, which shoots nothing.
 
@@ -279,6 +288,8 @@ fine pointer, but for `coarseFloor.vis.ts`, which shoots nothing.
 One recipe, the `@pair` cells of `touch-floors.e2e.ts`: shot before the assertions,
 each side's log naming its commit and every shot's sha256. Before: built at the lot's
 base on `main`. After: the tip. Light and dark, 390 and 820.
+The build stamp's time differs between the two sides by construction (two builds): the
+pinned clock covers the page's time, never the stamp.
 
 Lot 1: Test runs, Test cases, Projects, a space, Manage dashboards, Milestones, Dashboards (a board, for the wrapped
 bar), Settings Labels, the test case with Detach at rest and asked, a result's History,

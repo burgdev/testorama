@@ -957,7 +957,7 @@ async function onUserMenu(key: string) {
             @select="switchSpace"
           >
             <button
-              class="space-mini-btn"
+              class="space-mini-btn tor-hit tor-hit-square"
               type="button"
               aria-label="Switch space"
               :title="currentSpaceLabel ? `Space: ${currentSpaceLabel} — switch space` : 'Switch space'"
@@ -2021,15 +2021,6 @@ async function onUserMenu(key: string) {
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* the section LINK wears the 44px band: the cut moves to its label */
-  .crumb-section.link {
-    overflow: visible;
-  }
-  .crumb-section.link > .crumb-label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
   .crumb-run :deep(.rs-trigger) {
     max-width: 34vw;
   }
@@ -2072,8 +2063,28 @@ async function onUserMenu(key: string) {
   .sidenav .nav-item {
     min-height: 44px;
   }
+  /* the space button's square reaches 6px round its 32px paint: the
+   * margin keeps it off the brand above and the first row below */
+  .space-mini-btn {
+    margin-block: 6px;
+  }
   .topbar-right {
     gap: var(--tor-space-4);
+  }
+}
+
+/* the section LINK wears the 44px band, and a link that clipped itself
+ * would cut it: on a PHONE (coarse, compact) the cut moves to its label.
+ * Under a mouse the link keeps its own cut, so a word the trail still
+ * has room for is not ellipsized (design R2: with a mouse nothing moves) */
+@media (pointer: coarse) and (max-width: 640px) {
+  .crumb-section.link {
+    overflow: visible;
+  }
+  .crumb-section.link > .crumb-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 </style>

@@ -456,7 +456,10 @@ section for the living FLIP / expand / reveal demos.
   44) for an icon-only control with nothing to press beside it (the
   theme switch, a dialog's close, the copy icon). Where another control
   stands beside it the icon stands 44 WIDE by its box instead (above),
-  or the two part far enough for both squares (the top bar's pair: 16px).
+  or the two part far enough for both squares (the top bar's pair: 16px). A cut
+  moves to an inner label under the coarse pointer alone (`App.vue`'s crumbs): a
+  fine pointer keeps the control's own cut, so no word it has room for is
+  ellipsized.
 - **A band never takes a neighbour's tap**: every point inside a
   control's own paint answers to that control. Controls closer than
   their bands reach get MORE ROOM under a coarse pointer, never a

@@ -21,7 +21,9 @@
  * reading is appended to the file, one JSON line per view and width.
  *
  * THE FIXTURE is made here, in a project of its own (`touchfloors`), so no
- * other journey's data and no visual baseline reads it.
+ * other journey's data and no visual baseline reads it. The labels view is the
+ * one exception: it reads the recipe's `demo` project, whose property kinds the
+ * demo seed (`just journey`) scans from results.
  */
 import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -578,6 +580,7 @@ const openToast = async (page: Page): Promise<void> => {
 
 const VIEWS: View[] = [
   { name: 'projects', open: (p) => visit(p, '/projects', p.locator('.tor-list-row')) },
+  { name: 'storage', open: (p) => visit(p, '/storage', p.locator('.tor-list-row')) },
   { name: 'space', open: (p) => visit(p, '/spaces/general', p.locator('.tor-list-row')) },
   { name: 'boards-manage', open: (p) => visit(p, `${HOME}/dashboards/manage`, p.getByText(BOARD)) },
   { name: 'board', open: (p) => visit(p, `${HOME}/dashboards/${world.board}`, p.locator('.crumb-section.link')) },
@@ -675,6 +678,71 @@ for (const size of WIDTHS) {
           expect.soft(moved(readings, pinned), `J3 ${view.name} ${size.width}: the painted box is the base's`).toEqual([])
         })
       }
+    }
+  })
+}
+
+// ── the rail's space button (R6): drawn only with a second space ────────
+
+/** the server holds one space, so the reader's project list is staged: one
+ *  more project, in a second space, at the end of the real list */
+async function secondSpace(page: Page): Promise<void> {
+  await page.route(/\/api\/v1\/projects(\?|$)/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const res = await route.fetch()
+    const body = (await res.json()) as { data: Record<string, unknown>[] }
+    body.data.push({ ...body.data[0], id: 'tf-elsewhere', name: 'tf-elsewhere', spaceId: 'spc_tf_elsewhere', spaceName: 'Elsewhere', spaceIcon: '' })
+    await route.fulfill({ response: res, json: body })
+  })
+}
+
+/** the four corners of the 44 px square round a control's centre, half a
+ *  pixel inside: which of them answer the control */
+function corners(el: Element): boolean[] {
+  const r = el.getBoundingClientRect()
+  return [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dy]) => {
+    const h = document.elementFromPoint(r.left + r.width / 2 + dx! * 21.5, r.top + r.height / 2 + dy! * 21.5)
+    return !!h && (h === el || el.contains(h))
+  })
+}
+
+for (const size of WIDTHS) {
+  test.describe(`touch floors at ${size.width}, a second space`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+      test(`J1 J2 @pair rail-space ${theme} ${size.width}`, async ({ page, clean }) => {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await pinClock(page)
+        await secondSpace(page)
+        await visit(page, RUNS, page.locator('li[data-testrun]'))
+        await coarse(page)
+        const button = page.getByTestId('space-switcher-mini')
+        if (size.width === 390) {
+          // a phone draws no rail: the More sheet carries the spaces
+          await expect(button).toBeHidden()
+          await page.getByTestId('bottom-bar').getByRole('button', { name: /more/i }).click()
+          await expect(page.getByTestId('bottombar-space-switcher')).toBeVisible()
+          await settle(page, 400)
+          await keep(page, `rail-space-${theme}-${size.width}`)
+          clean('the second space on a phone')
+          return
+        }
+        await expect(button).toBeVisible()
+        // THE SHOT COMES FIRST, as in the sweep
+        const table = await keep(page, `rail-space-${theme}-${size.width}`)
+        const at = await button.evaluate(corners)
+        const pins = [{ view: 'rail-space', sel: '.space-mini-btn', w: 32, h: 32 }]
+        const readings = await page.evaluate(readControls, { sel: CONTROLS, scope: 'nav.sidenav', owed: [], pins: pins.map((p) => p.sel) })
+        table(readings)
+        clean('the second space in the rail')
+        if (theme === 'dark') return
+        const live = readings.filter((r) => !r.exempt)
+        expect.soft(at, 'the corners of the 44 px square answer the space button').toEqual([true, true, true, true])
+        expect.soft(live.filter(short).map(told), 'J1: every control of the rail').toEqual([])
+        expect.soft(live.filter((r) => r.stolen).map((r) => `${r.name}: ${r.stolen} of 25 points answer ${r.by}`), 'J2: no neighbour takes a point of a paint').toEqual([])
+        expect.soft(moved(readings, pins), 'J3: the painted box is the base\'s').toEqual([])
+      })
     }
   })
 }
