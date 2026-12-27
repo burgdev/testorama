@@ -43,9 +43,11 @@ export const PreactIsland = defineComponent({
       const target = el.value
       if (!target || typeof props.comp !== 'function') return
       const vnode = ph(props.comp as FunctionalComponent<IslandProps>, islandPropsClean(props.islandProps))
-      if (alive) render(vnode, target)
-      else renderThenEffects(vnode, target)
+      const mounting = !alive
+      // alive first: a mount effect that throws still leaves a tree to tear down
       alive = true
+      if (mounting) renderThenEffects(vnode, target)
+      else render(vnode, target)
     }
 
     // ONE PAINT PER CHANGE (openspec improve-web-performance, ruling R4):

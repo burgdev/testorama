@@ -153,7 +153,10 @@ implementer's, but a browser never gets the old answer. The unit cells of P5
 and P6 stage the browser's world and assert its answer.
 
 **R4. An island paints once per change.** `PreactIsland` paints on mount and
-again from its watcher. One of the two leaves.
+again from its watcher. One of the two leaves. The mount's effects run with its
+paint: the design system may finish a view in one (`CodeViewer` highlights
+there), and held to the next frame the reader sees a frame of the unfinished
+view.
 
 **R5. The live dot's ring moves by transform and opacity**, as the motion system
 says and as the keyframes' own comment describes. The ring is the same size at
@@ -342,6 +345,7 @@ named. "Scale" is the timed family, on the 10,000 result run. Every pin's mutant
 | P25 | Unit: the judge's table: a slow reference before or after drops the visit; the limit follows the ratio up, never down; unsteady; no record; one judgement over and the next within is no red | Red at the first judgement; skip the reference after the visit; judge without the ratio; tighten on a fast box |
 | P26 | Scale, its record halved: the plain run stops at its first reference, says "not measured: busy box" and exits 0; the quiet-box run exits 1 naming every timed cell | Judge anyway; pass a missing measurement in the quiet-box run |
 | P27 | The 600 result run's fixture: the tree stands for 204 rows and one load-more row on arrival, 584 and one with all levels open, by its height | Seed one suite |
+| P28 | Unit: the mount's effects have run when the mount returns, no frame waited for, one paint, preact's scheduler handed back; a mount effect that throws still leaves a tree the unmount tears down | Mount with a plain `render`; keep the borrowed scheduler; mark the island alive after the effects |
 
 ## Zone
 

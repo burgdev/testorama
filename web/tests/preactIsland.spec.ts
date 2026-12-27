@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { defineComponent, h, nextTick, reactive, ref, shallowRef } from 'vue'
+import { createApp, defineComponent, h, nextTick, reactive, ref, shallowRef } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { PreactIsland } from '@/lib/preactIsland'
-import { options } from 'preact'
+import { h as ph, options } from 'preact'
 import { useEffect } from 'preact/hooks'
 // a real design-system component: proves the preact instance is shared
 // (web-components' internals resolve) and the island renders real DOM
@@ -109,5 +109,28 @@ describe('PreactIsland runs the mount\'s effects at once (R4)', () => {
     expect(seen).toEqual(['paint', 'effect'])
     expect(options.requestAnimationFrame).toBe(scheduler)
     w.unmount()
+  })
+
+  it('a mount effect that throws still leaves a tree the unmount tears down', () => {
+    const seen: string[] = []
+    const Kept = () => {
+      useEffect(() => () => void seen.push('cleanup'), [])
+      return null
+    }
+    const Thrown = () => {
+      useEffect(() => {
+        throw new Error('boom')
+      }, [])
+      return null
+    }
+    const Both = () => ph('div', null, ph(Kept, {}), ph(Thrown, {}))
+    const errors: unknown[] = []
+    // a bare app: test-utils' mount rethrows what the handler is given
+    const app = createApp({ render: () => h(PreactIsland, { comp: Both as never }) })
+    app.config.errorHandler = (error) => void errors.push(error)
+    app.mount(document.createElement('div'))
+    app.unmount()
+    expect(errors).toHaveLength(1)
+    expect(seen).toEqual(['cleanup'])
   })
 })
