@@ -68,8 +68,8 @@ onBeforeUnmount(() => clearTimeout(revertTimer))
 <template>
   <button
     ref="btn"
-    class="tor-copy"
-    :class="[`is-${state}`, { 'tor-copy-io': iconOnly }]"
+    class="tor-copy tor-hit"
+    :class="[`is-${state}`, { 'tor-copy-io tor-hit-square': iconOnly }]"
     type="button"
     :data-state="state"
     data-testid="tor-copy"

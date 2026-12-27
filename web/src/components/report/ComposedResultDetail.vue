@@ -2449,7 +2449,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                    chevron, aria-expanded carrying the state -->
                 <button
                   v-if="run.attempts.length > 1"
-                  class="row-toggle"
+                  class="row-toggle tor-hit"
                   type="button"
                   :aria-expanded="runExpanded(run)"
                   :aria-label="`×${run.attempts.length}: ${runToggleTitle(run)}`"
@@ -3753,6 +3753,15 @@ button.dimchip.quick.active {
   align-self: flex-start;
   font-size: var(--tor-text-xs);
   color: var(--color-link-text);
+}
+
+/* the "×2" toggle's 44px band reaches above its row: the list stands off
+ * the filter bar, so the band takes no tap of the filter's field
+ * (openspec fix-touch-floors R3) */
+@media (pointer: coarse) {
+  .chipbar + .rows {
+    margin-top: var(--tor-space-1);
+  }
 }
 
 /* retries / history rows */

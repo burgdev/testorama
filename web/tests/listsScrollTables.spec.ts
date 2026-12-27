@@ -332,14 +332,15 @@ describe('TestRunTable, the List master (add-ui-page-anatomy task 2.A1): no scro
     const menu = document.querySelector<HTMLElement>('[data-testid="testrun-sort-menu"]')
     expect(menu, 'the menu renders in the document, not the wrapper').toBeTruthy()
     expect(menu!.closest('.tor-pop')?.getAttribute('role')).toBe('menu')
-    const keys = [...(menu!.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? [])]
+    // the keys, read apart from the direction pair (its two are menu choices too)
+    const keys = [...(menu!.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]:not([data-testid^="sort-dir-"])') ?? [])]
     expect(keys.map((b) => b.querySelector('.mi-label')?.textContent?.trim())).toEqual(['Created', 'Verdict', 'Test run', 'Started', 'Run totals', 'Pass rate'])
     expect(keys.map((b) => b.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false', 'false', 'false'])
     expect(keys.map((b) => b.getAttribute('data-testid'))).toEqual(['sort-created', 'sort-verdict', 'sort-external_ref', 'sort-start', 'sort-total', 'sort-success_ratio'])
     const dirDesc = menu!.querySelector<HTMLButtonElement>('[data-testid="sort-dir-desc"]')!
     const dirAsc = menu!.querySelector<HTMLButtonElement>('[data-testid="sort-dir-asc"]')!
-    expect(dirDesc.getAttribute('aria-pressed')).toBe('true')
-    expect(dirAsc.getAttribute('aria-pressed')).toBe('false')
+    expect(dirDesc.getAttribute('aria-checked')).toBe('true')
+    expect(dirAsc.getAttribute('aria-checked')).toBe('false')
     // the pick: a new key opens descending, the menu closes (the exit
     // fade on the fake clock)
     keys[3]!.click()

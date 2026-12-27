@@ -346,7 +346,7 @@ for (const width of [390, 820]) {
     const menu = page.getByTestId('testrun-sort-menu')
     await sort.click()
     await expect(menu).toBeVisible()
-    await expect(menu.getByRole('menuitemradio'), `testruns@${width}: the keys, the default first, then the table's five`).toHaveText(['Created', 'Verdict', 'Test run', 'Started', 'Run totals', 'Pass rate'])
+    await expect(menu.locator('[role="menuitemradio"]:not([data-testid^="sort-dir-"])'), `testruns@${width}: the keys, the default first, then the table's five`).toHaveText(['Created', 'Verdict', 'Test run', 'Started', 'Run totals', 'Pass rate'])
     await expect(menu.getByTestId('sort-created'), `testruns@${width}: the default is the checked key`).toHaveAttribute('aria-checked', 'true')
     await menu.getByTestId('sort-start').click()
     await expect(page).toHaveURL(/order=start%3Adesc|order=start:desc/)
@@ -354,7 +354,7 @@ for (const width of [390, 820]) {
     await expect(sort, `testruns@${width}: the control names the picked key`).toContainText('Sort: Started')
     // the direction pair: the current key the other way
     await sort.click()
-    await expect(menu.getByTestId('sort-dir-desc')).toHaveAttribute('aria-pressed', 'true')
+    await expect(menu.getByTestId('sort-dir-desc')).toHaveAttribute('aria-checked', 'true')
     await menu.getByTestId('sort-dir-asc').click()
     await expect(page).toHaveURL(/order=start%3Aasc|order=start:asc/)
     // ascending turns the arrow up (the quarter the other way)

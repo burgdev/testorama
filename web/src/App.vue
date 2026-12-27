@@ -883,7 +883,7 @@ async function onUserMenu(key: string) {
       >
         <div class="nav-head">
           <router-link
-            class="brand"
+            class="brand tor-hit-square"
             to="/projects"
             aria-label="Testorama home (all projects)"
           >
@@ -1207,14 +1207,14 @@ async function onUserMenu(key: string) {
                the trail's last segment at every tier. -->
           <router-link
             v-if="sectionLabel && onBoard"
-            class="crumb-section link"
+            class="crumb-section link tor-hit"
             :to="{ name: 'dashboards', params: projectParams(project) }"
           >
             <TorIcon
               :name="ENTITY_GLYPH.dashboards"
               :size="14"
             />
-            <span>{{ sectionLabel }}</span>
+            <span class="crumb-label">{{ sectionLabel }}</span>
           </router-link>
           <span
             v-else-if="sectionLabel && !(compact && crumbHasTail)"
@@ -1251,11 +1251,11 @@ async function onUserMenu(key: string) {
                 aria-hidden="true"
               >/</span>
               <router-link
-                class="crumb-run-link"
+                class="crumb-run-link tor-hit"
                 :to="{ name: 'testrun-report', params: { ...projectParams(project), testrunId: reportRunId } }"
                 :title="`Open the report of ${compareRunTitle}`"
                 data-testid="crumb-compare-run"
-              >{{ compareRunTitle }}</router-link>
+              ><span class="crumb-label">{{ compareRunTitle }}</span></router-link>
             </template>
             <span
               class="crumb-sep"
@@ -1792,8 +1792,6 @@ async function onUserMenu(key: string) {
 .crumb-run-link {
   min-width: 0;
   max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--color-text-primary);
   font-size: var(--tor-text-sm);
@@ -1801,6 +1799,13 @@ async function onUserMenu(key: string) {
   text-decoration: none;
   border-radius: var(--tor-radius-control);
   padding: 3px 8px;
+}
+/* the cut sits on the label: a link that clipped itself would cut its
+ * own 44px band (openspec fix-touch-floors R6) */
+.crumb-run-link > .crumb-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .crumb-run-link:hover {
   color: var(--color-link-text);
@@ -2016,6 +2021,15 @@ async function onUserMenu(key: string) {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* the section LINK wears the 44px band: the cut moves to its label */
+  .crumb-section.link {
+    overflow: visible;
+  }
+  .crumb-section.link > .crumb-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .crumb-run :deep(.rs-trigger) {
     max-width: 34vw;
   }
@@ -2043,6 +2057,24 @@ async function onUserMenu(key: string) {
    * ALONE (the .shell .topbar tail silently dropped — the rule then
    * hid <html> itself and the whole app), so the mixed selector is
    * written plain there instead */
+}
+
+/* ── THE SHELL'S TOUCH FLOOR (openspec fix-touch-floors R6), after the
+ * tier blocks so the block padding holds at every width ─────────────
+ * The top bar takes 8px of block padding: 48px stays 48, and where the
+ * trail wraps the first line's band is not cut by the window's edge.
+ * The rail's rows stand 44 by their box (stacked rows, no room for a
+ * band), and the two squares at the top right part by 16px */
+@media (pointer: coarse) {
+  .topbar {
+    padding-block: var(--tor-space-2);
+  }
+  .sidenav .nav-item {
+    min-height: 44px;
+  }
+  .topbar-right {
+    gap: var(--tor-space-4);
+  }
 }
 </style>
 

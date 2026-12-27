@@ -58,7 +58,7 @@ const emit = defineEmits<{ retry: [] }>()
     </div>
     <button
       v-else
-      class="retry"
+      class="retry tor-hit"
       type="button"
       @click="emit('retry')"
     >

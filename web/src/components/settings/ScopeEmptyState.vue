@@ -48,7 +48,7 @@ const emit = defineEmits<{ navigate: [query: Record<string, string>] }>()
       <button
         v-if="action"
         type="button"
-        class="go"
+        class="go tor-hit"
         data-testid="scope-empty-action"
         @click="emit('navigate', action.query)"
       >

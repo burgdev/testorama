@@ -302,7 +302,7 @@ describe('TorListRow: the source pins (both heights, the floor, the arm)', () =>
     expect(CSS).not.toMatch(/\.tor-row-on[^-]?\s*\{/)
     expect(CSS).not.toMatch(/(?:^|\s)(?:outline|box-shadow)\s*:/)
     expect(CSS).not.toMatch(/font-size:\s*\d/)
-    expect([...CSS.matchAll(/@media\s*\([^)]*\)/g)].map((m) => m[0])).toEqual(['@media (max-width: 640px)'])
+    expect([...CSS.matchAll(/@media\s*\([^)]*\)/g)].map((m) => m[0])).toEqual(['@media (max-width: 640px)', '@media (pointer: coarse)'])
     expect(SRC).not.toMatch(/from\s+['"]@\/(?!lib\/|components\/ui\/|styles\/)/)
   })
 })

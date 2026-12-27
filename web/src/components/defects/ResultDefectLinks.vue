@@ -650,7 +650,7 @@ async function detach(link: ResultDefectLink) {
             >
               <button
                 type="button"
-                class="tor-btn ghost small rdl-x tor-ring-inset"
+                class="tor-btn ghost small rdl-x tor-ring-inset tor-hit-square"
                 :aria-label="`Detach ${l.title} from this failure`"
                 :data-testid="`result-defect-links-detach-${l.defectId}`"
                 title="Detach this evidence link (the primary is not detachable here)"
@@ -802,6 +802,13 @@ async function detach(link: ResultDefectLink) {
   gap: var(--tor-space-2);
   flex-wrap: wrap;
   min-width: 0;
+}
+/* coarse: a row per link stands 44, so one Detach's 44px square never
+ * takes a tap of the next row's (openspec fix-touch-floors R4) */
+@media (pointer: coarse) {
+  .rdl-chiprow {
+    min-height: 44px;
+  }
 }
 .rdl-chipid {
   flex: none;

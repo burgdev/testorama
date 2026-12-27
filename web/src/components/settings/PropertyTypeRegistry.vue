@@ -756,6 +756,14 @@ tr.busy {
 .acts {
   text-align: right;
 }
+/* Confirm and Hide wrap onto two lines at 390 under a coarse pointer:
+ * each verb's 44px band gets its own room (a band never takes a
+ * neighbour's tap; openspec fix-touch-floors R4) */
+@media (pointer: coarse) {
+  .acts .tor-btn {
+    margin-block: 10px;
+  }
+}
 .editrow td {
   background: color-mix(in oklab, var(--color-bg-raised) 55%, var(--color-bg-primary));
 }

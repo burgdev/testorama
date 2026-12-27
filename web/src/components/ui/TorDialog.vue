@@ -282,7 +282,7 @@ const panelTestid = computed(() => String(useAttrs()['data-testid'] ?? 'tor-dial
         >{{ title }}</span>
         <button
           type="button"
-          class="tor-dlg-x"
+          class="tor-dlg-x tor-hit tor-hit-square"
           data-testid="tor-dialog-close"
           :aria-label="`Close ${title}`"
           @click="requestClose()"

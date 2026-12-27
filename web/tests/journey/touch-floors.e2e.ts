@@ -1,0 +1,915 @@
+/**
+ * Journey: every control answers a finger over 44 px (openspec
+ * fix-touch-floors; design "Acceptance" J1 to J7 and D1, "Evidence").
+ *
+ * THE MEASURE IS WHERE A TAP LANDS, never a computed style: from a
+ * control's centre, four walks of 1 px while `document.elementFromPoint`
+ * answers with the control (a control nested in it does not count), and 25
+ * points spread inside its own painted box. J4 proves the measure.
+ *
+ * THE OWED LIST (`OWED`): what a later lot or a named change still owes,
+ * by class and view, each with its owner. An entry with no short control
+ * left on its view reds J1 too, so the list only shrinks.
+ *
+ * THE `@pair` CELLS ARE THE EVIDENCE PAIR (A18, the full form): the J1
+ * cells shoot BEFORE they assert (the base's cell reds on the assertions).
+ * Under TOR_TF_PAIRS=<dir> every shot is kept there, in both themes, and
+ * the side's manifest.json names the side (TOR_TF_SIDE), the commit the
+ * server was built at (TOR_TF_COMMIT), each shot's sha256, what axe read
+ * on that screen and the sweep's table. Both sides run against ONE
+ * database, so the rows are the same rows. Under TOR_TF_DUMP=<file> every
+ * reading is appended to the file, one JSON line per view and width.
+ *
+ * THE FIXTURE is made here, in a project of its own (`touchfloors`), so no
+ * other journey's data and no visual baseline reads it.
+ */
+import { createHash } from 'node:crypto'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import AxeBuilder from '@axe-core/playwright'
+import type { APIRequestContext, Locator, Page } from '@playwright/test'
+import { test, expect } from './helpers'
+
+const BASE = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
+const PROJECT = 'touchfloors'
+const API = `/api/v1/projects/${PROJECT}`
+const HOME = `/spaces/general/projects/${PROJECT}`
+const RUNS = `${HOME}/testruns`
+const FAILING = 'refuses an expired card and keeps the basket'
+/** long on purpose: the board's trail wraps at 820 with it */
+const BOARD = 'Payments nightly release readiness board'
+const DEFECT_A = 'The payment sandbox answers 500 for an expired card'
+const DEFECT_B = 'The basket is emptied by a declined card'
+
+const WIDTHS = [
+  { width: 390, height: 844 },
+  { width: 820, height: 1180 },
+] as const
+
+// ── the fixture ─────────────────────────────────────────────────────────
+
+interface World {
+  run: string
+  prior: string
+  rid: string
+  caseId: string
+  board: string
+}
+
+async function ok<T>(res: Awaited<ReturnType<APIRequestContext['get']>>, what: string): Promise<T> {
+  expect(res.ok(), `${what}: ${res.status()}`).toBe(true)
+  return (await res.json()) as T
+}
+
+interface Attempt {
+  name: string
+  historyId: string
+  status: 'passed' | 'failed' | 'broken'
+  start: number
+}
+
+/** one finished run; an existing ref is left as it is */
+async function upload(request: APIRequestContext, ref: string, attempts: Attempt[]): Promise<string> {
+  const res = await request.post(`${API}/testruns`, { data: { external_ref: ref, title: ref } })
+  const body = await ok<{ data?: { id: string }; id?: string }>(res, `create ${ref}`)
+  const id = body.data?.id ?? body.id ?? ''
+  if (res.status() !== 201) return id
+  await ok(
+    await request.post(`${API}/testruns/${id}/results`, {
+      data: attempts.map((a, i) => ({
+        uuid: `${ref}-${a.historyId}-${i}`,
+        historyId: a.historyId,
+        name: a.name,
+        fullName: `shop.${a.historyId.replaceAll('-', '.')}`,
+        status: a.status,
+        stage: 'finished',
+        start: a.start,
+        stop: a.start + 1200,
+        labels: [{ name: 'squad', value: 'checkout' }],
+        ...(a.status === 'passed' ? {} : { statusDetails: { message: 'AssertionError: expected 402, got 500' } }),
+      })),
+    }),
+    `results of ${ref}`,
+  )
+  await ok(await request.post(`${API}/testruns/${id}/finish`, { data: { finish_reason: 'explicit' } }), `finish ${ref}`)
+  return id
+}
+
+interface ResultRow {
+  id: string
+  name: string
+  caseId: string
+  isLatest: boolean
+}
+
+async function seed(request: APIRequestContext): Promise<World> {
+  const made = await request.post('/api/v1/projects', { data: { name: PROJECT } })
+  expect([200, 201, 409], `create the project: ${made.status()}`).toContain(made.status())
+  const at = Date.now() - 6 * 86_400_000
+  let run = ''
+  let prior = ''
+  for (let n = 1; n <= 4; n++) {
+    const start = at + n * 86_400_000
+    const one = (status: Attempt['status'], offset = 0): Attempt => ({ name: FAILING, historyId: 'tf-card', status, start: start + offset })
+    prior = run
+    run = await upload(request, `checkout#${n}`, [
+      ...(n === 4 ? [one('broken'), one('failed', 30_000)] : [one('passed')]),
+      { name: 'keeps the session over a reload', historyId: 'tf-session', status: 'passed', start: start + 2_000 },
+      { name: 'prints the receipt', historyId: 'tf-receipt', status: n === 2 ? 'failed' : 'passed', start: start + 4_000 },
+    ])
+  }
+  const rows = (await ok<{ data: ResultRow[] }>(await request.get(`${API}/testruns/${run}/results?limit=50`), 'results')).data
+  const latest = rows.find((r) => r.name === FAILING && r.isLatest)!
+  // the case page reads its latest failure from the history: the newest
+  // failed or broken row, its own pick
+  const history = (await ok<{ data: { id: string; status: string }[] }>(await request.get(`${API}/testcases/${latest.caseId}/results?limit=100&order=created:desc`), 'history')).data
+  const failing = history.find((h) => h.status === 'failed' || h.status === 'broken')!
+
+  // two defects attached by hand: two Detach rows, one under the other
+  const links = (await ok<{ data: unknown[] }>(await request.get(`${API}/results/${failing.id}/defects`), 'links')).data
+  if (links.length < 2) {
+    for (const title of [DEFECT_A, DEFECT_B]) {
+      const d = await ok<{ data: { id: string } }>(await request.post(`${API}/defects`, { data: { title } }), 'create a defect')
+      await ok(await request.post(`${API}/results/${failing.id}/defects`, { data: { defectId: d.data.id } }), 'attach a defect')
+    }
+  }
+
+  const ms = await ok<{ data: unknown[] }>(await request.get(`${API}/milestones`), 'milestones')
+  if (!ms.data.length) await ok(await request.post(`${API}/milestones`, { data: { name: 'Autumn release' } }), 'milestone')
+
+  const boards = (await ok<{ data: { id: string; name: string }[] }>(await request.get(`${API}/dashboards`), 'boards')).data
+  let board = boards.find((b) => b.name === BOARD)?.id ?? ''
+  if (!board) {
+    const templates = (await ok<{ data: { key: string; doc: Record<string, unknown> }[] }>(await request.get(`${API}/dashboards/templates`), 'templates')).data
+    const doc = templates.find((t) => t.key === 'last-test-runs')!.doc
+    for (const name of [BOARD, 'Smoke']) {
+      const created = await ok<{ data?: { id: string }; id?: string }>(await request.post(`${API}/dashboards`, { data: { name, doc: { ...doc, name } } }), `board ${name}`)
+      if (name === BOARD) board = created.data?.id ?? created.id ?? ''
+    }
+  }
+  return { run, prior, rid: latest.id, caseId: latest.caseId, board }
+}
+
+let world: World
+test.beforeAll(async ({ playwright }) => {
+  const request = await playwright.request.newContext({ baseURL: BASE })
+  world = await seed(request)
+  await request.dispose()
+})
+
+// ── the measure ─────────────────────────────────────────────────────────
+
+const CONTROLS = [
+  'button',
+  'a[href]',
+  'input',
+  'select',
+  'textarea',
+  'summary',
+  '[role=button]',
+  '[role=tab]',
+  '[role=menuitem]',
+  '[role=menuitemradio]',
+  '[role=menuitemcheckbox]',
+  '[role=switch]',
+  '[role=checkbox]',
+  '[role=option]',
+  '[role=combobox]',
+  '[role=slider]',
+  '[role=treeitem]',
+  '.n-base-selection',
+  // a Test runs row opens the report by its own click: the row is the target
+  'li[data-testrun]',
+].join(',')
+
+interface Reading {
+  /** which OWED selectors the control matches */
+  owed: string[]
+  /** which PINS selectors it matches (J3) */
+  pins: string[]
+  name: string
+  /** the painted box */
+  w: number
+  h: number
+  /** where a tap lands: the walks' span from the centre */
+  hitW: number
+  hitH: number
+  up: number
+  cx: number
+  cy: number
+  icon: boolean
+  exempt: '' | 'disabled' | 'link in a sentence' | 'its row opens the same page'
+  /** of the 25 points inside the paint: how many answer another control, and whose */
+  stolen: number
+  by: string
+}
+
+/** runs in the page; `scope` a selector (the topmost match) or the document */
+function readControls(arg: { sel: string; scope: string | null; owed: string[]; pins: string[] }): Reading[] {
+  const root: ParentNode | undefined = arg.scope
+    ? [...document.querySelectorAll(arg.scope)].filter((e) => e.getBoundingClientRect().width > 1).pop()
+    : document
+  if (!root) return []
+  const found = [...root.querySelectorAll<HTMLElement>(arg.sel)]
+  if (root instanceof HTMLElement && root.matches(arg.sel)) found.unshift(root)
+  const nameOf = (e: Element): string => {
+    const label = e.getAttribute('aria-label') || (e.textContent ?? '').replace(/\s+/g, ' ').trim() || e.getAttribute('title') || ''
+    const cls = [...e.classList].filter((c) => !/^(is-|active$|on$)/.test(c)).slice(0, 3).join('.')
+    return `${e.tagName.toLowerCase()}${cls ? '.' + cls : ''} "${label.slice(0, 32)}"`
+  }
+  /** a word a reader sees: not an off-screen or clipped-away label */
+  const seenWords = (el: Element): boolean => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+      const host = t.parentElement
+      if (!host || !t.textContent?.trim()) continue
+      const r = host.getBoundingClientRect()
+      const s = getComputedStyle(host)
+      if (r.width > 2 && r.height > 2 && s.visibility !== 'hidden' && s.clipPath === 'none') return true
+    }
+    return false
+  }
+  const out: Reading[] = []
+  for (const el of found) {
+    if (el instanceof HTMLInputElement && (el.type === 'hidden' || el.type === 'file')) continue
+    if (el.parentElement?.closest('.n-base-selection')) continue
+    if (el.closest('[inert],[aria-hidden=true]') && !el.matches('.n-base-selection')) continue
+    const style = getComputedStyle(el)
+    if (style.visibility === 'hidden' || style.pointerEvents === 'none') continue
+    // a keyboard fallback hidden by clip is no tap target
+    let clipped = false
+    for (let a: Element | null = el; a && !clipped; a = a.parentElement) clipped = getComputedStyle(a).clipPath === 'inset(50%)'
+    if (clipped) continue
+    // a checkbox's target is its label
+    const label = el.matches('input[type=checkbox],input[type=radio]') ? el.closest('label') : null
+    const target: HTMLElement = label ?? el
+    if (target.getBoundingClientRect().width < 2 || target.getBoundingClientRect().height < 2) continue
+    target.scrollIntoView({ block: 'center', inline: 'center' })
+    const r = target.getBoundingClientRect()
+    if (r.right <= 0 || r.bottom <= 0 || r.left >= innerWidth || r.top >= innerHeight) continue
+    // a row's container covered by its own stretched child: the child speaks for it
+    const covered = [...el.querySelectorAll(arg.sel)].some((c) => {
+      const b = c.getBoundingClientRect()
+      return b.width * b.height >= 0.9 * r.width * r.height
+    })
+    if (covered) continue
+    // under an open layer (a sheet, a dialog): the reader cannot tap it
+    const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+    const layer = top?.closest('[data-tor-layer]')
+    if (layer && !layer.contains(el)) continue
+    const own = (x: number, y: number): boolean => {
+      const h = document.elementFromPoint(x, y)
+      if (!h) return false
+      if (h === el || (label && label.contains(h))) return true
+      if (!el.contains(h)) return false
+      const inner = h.closest(arg.sel)
+      return !inner || inner === el || !el.contains(inner)
+    }
+    let cx = Math.round(r.left + r.width / 2)
+    let cy = Math.round(r.top + r.height / 2)
+    if (!own(cx, cy)) {
+      // a wrapped link, or a control nested in the middle: the first owned point
+      search: for (const q of [...target.getClientRects()]) {
+        for (const f of [0.5, 0.1, 0.9]) {
+          const x = Math.round(q.left + q.width * f)
+          const y = Math.round(q.top + q.height / 2)
+          if (own(x, y)) {
+            ;[cx, cy] = [x, y]
+            break search
+          }
+        }
+      }
+    }
+    const reaches = own(cx, cy)
+    const walk = (dx: number, dy: number): number => {
+      let n = 0
+      while (n < 60 && own(cx + dx * (n + 1), cy + dy * (n + 1))) n++
+      return n
+    }
+    const up = reaches ? walk(0, -1) : 0
+    const hitH = reaches ? up + walk(0, 1) + 1 : 0
+    const hitW = reaches ? walk(-1, 0) + walk(1, 0) + 1 : 0
+    // a link whose whole row opens the same page
+    const href = el.getAttribute('href')
+    let sameRow = false
+    if (el.tagName === 'A' && href) {
+      for (let a = el.parentElement; a && a !== document.body && !sameRow; a = a.parentElement) {
+        if (!a.matches('li,tr')) continue
+        const row = a.querySelector<HTMLElement>(':scope > a.tor-list-row-link')
+        sameRow = !!row && row !== el && row.getAttribute('href') === href
+      }
+    }
+    const prose =
+      el.tagName === 'A' &&
+      style.display === 'inline' &&
+      [...(el.parentElement?.childNodes ?? [])].some((n) => n.nodeType === 3 && (n.textContent?.trim().length ?? 0) > 3)
+    // the run's name in Test runs: the row's own click opens the same report
+    sameRow ||= el.matches('li[data-testrun] a.ref')
+    const exempt: Reading['exempt'] = el.matches(':disabled,[aria-disabled=true]')
+      ? 'disabled'
+      : prose
+        ? 'link in a sentence'
+        : sameRow
+          ? 'its row opens the same page'
+          : ''
+    // 25 points inside the paint: none may answer a control that does not stand on this one
+    let stolen = 0
+    let by = ''
+    for (const fx of [0.08, 0.3, 0.5, 0.7, 0.92]) {
+      for (const fy of [0.08, 0.3, 0.5, 0.7, 0.92]) {
+        const h = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy)
+        if (!h || h === el || el.contains(h) || (label && label.contains(h))) continue
+        const other = h.closest<HTMLElement>(arg.sel)
+        if (!other || other === el || other.contains(el)) continue
+        const o = other.getBoundingClientRect()
+        const nested = o.left >= r.left - 1 && o.right <= r.right + 1 && o.top >= r.top - 1 && o.bottom <= r.bottom + 1
+        if (nested) continue
+        stolen++
+        by = nameOf(other)
+      }
+    }
+    // the rail's labels are there, hidden for the eye: a rail item keeps its own width
+    const words = el.matches('input,select,textarea,.n-base-selection,.nav-item') || seenWords(el)
+    out.push({
+      owed: arg.owed.filter((s) => el.matches(s)),
+      pins: arg.pins.filter((s) => el.matches(s)),
+      name: nameOf(el),
+      w: Math.round(r.width * 10) / 10,
+      h: Math.round(r.height * 10) / 10,
+      hitW,
+      hitH,
+      up,
+      cx,
+      cy,
+      icon: !words,
+      exempt,
+      stolen,
+      by,
+    })
+  }
+  return out
+}
+
+// ── the owed list ───────────────────────────────────────────────────────
+
+/** what lot 1 does not cure, each with its owner (design: lots 2 and 3,
+ *  and "Returned"). A selector that matches a control that passes reds J1 */
+const OWED: { sel: string; owner: string; at: string[] }[] = [
+  // lot 2: the report, the result view, the compare views
+  ...['.rp-iconbtn', 'button.fchip', '.hkp-btn', '.cmp-btn', 'a.row-link', '.rows .tor-eid-btn'].map((sel) => ({
+    sel,
+    owner: 'lot 2',
+    at: ['history'],
+  })),
+  ...['.cv-zen', '.cv-swap', '.cv-mode-btn', '.cfb-chip', '.clist-ghead', '.clist-row', '.sec-toggle', '.rs-trigger'].map((sel) => ({
+    sel,
+    owner: 'lot 2',
+    at: ['compare'],
+  })),
+  // lot 3: Milestones, the lists' heads, the section strips
+  { owner: 'lot 3', sel: '.iconbtn.exp', at: ['milestones'] },
+  { owner: 'lot 3', sel: '.menu-trigger', at: ['milestones'] },
+  { owner: 'lot 3', sel: '.scopebtn', at: ['labels'] },
+  { owner: 'lot 3', sel: 'button.nav-item', at: ['labels'] },
+  { owner: 'lot 3', sel: 'a[href="/api/v1/health"]', at: ['labels'] },
+  // the Test cases head at 390: the count line clips the bands (not in the
+  // design's tables; named to the master)
+  ...['.tor-pane-header .tor-pane-header-verb', '.tor-pane-header .tmore-btn', '.pane.list .torf .tok.add', '.pane.list .torf-input'].map(
+    (sel) => ({ sel, owner: 'lot 3', at: ['testcases@390'] }),
+  ),
+  { owner: 'lot 3', sel: '.vt-btn', at: ['testruns@820', 'failed-list@820'] },
+  { owner: 'lot 3', sel: 'button.csv', at: ['testruns@820'] },
+  { owner: 'lot 3', sel: '.quiet-toggle', at: ['testcases@820'] },
+  // returned: the Settings forms
+  ...[
+    '.seg',
+    '.chain-toggle',
+    '.iconbtn.rename',
+    'button.iconbtn[aria-label^="Move "]',
+    'button.iconbtn[aria-label="Reset to default"]',
+    '.offer',
+    'button[aria-label="Reload the registry"]',
+  ].map((sel) => ({ sel, owner: 'fix-touch-floors-settings', at: ['labels'] })),
+  // returned: the dashboards
+  { owner: 'fix-touch-floors-dashboards', sel: '.dashboards .tor-list-row .iconbtn', at: ['boards-manage'] },
+  { owner: 'fix-touch-floors-dashboards', sel: '.tpl-chip', at: ['boards-manage'] },
+  ...['.dtab-menu', 'button.ctl', '[data-testid="dashboard-edit"]'].map((sel) => ({
+    sel,
+    owner: 'fix-touch-floors-dashboards',
+    at: ['board@820'],
+  })),
+]
+
+/** J3 (R2): the painted boxes read at the base (88258110). `w` is pinned on
+ *  the icon-only controls alone: a text control's width is the font's */
+const PINS: { view: string; sel: string; h: number; w?: number; width?: number }[] = [
+  { view: 'testruns', sel: '.theme-toggle', w: 30, h: 30, width: 820 },
+  { view: 'testruns', sel: '.user-chip.anon', w: 32, h: 28, width: 820 },
+  { view: 'testruns', sel: '.nav-info-btn', w: 32, h: 32, width: 820 },
+  { view: 'testruns', sel: 'a.brand', w: 40, h: 36, width: 820 },
+  { view: 'projects', sel: '.tor-btn.primary', h: 28 },
+  { view: 'milestones', sel: '.tor-page-header-more', w: 26, h: 26, width: 390 },
+  { view: 'board', sel: '.crumb-section.link', h: 27 },
+  { view: 'compare', sel: '.crumb-run-link', h: 27, width: 820 },
+  { view: 'new-project', sel: '.tor-dlg-x', w: 28, h: 28 },
+  { view: 'new-project', sel: '.dialog-actions .tor-btn', h: 28 },
+  { view: 'testcase', sel: '[data-testid^="result-defect-links-detach-dfc"]', w: 34, h: 24 },
+  { view: 'testcase-asked', sel: '.rdl-confirm .tor-btn', h: 24 },
+  { view: 'history', sel: '.row-toggle', h: 20 },
+  { view: 'history', sel: '.info-copy', w: 24, h: 24 },
+  { view: 'failed-list', sel: '.state .retry', h: 34.5 },
+  { view: 'failed-page', sel: '.rstate .retry', h: 33 },
+  { view: 'signin', sel: '.login .primary', h: 34 },
+  { view: 'signin-off', sel: '.login a.ghost', h: 30 },
+  { view: 'toast', sel: '.toast-close', w: 16, h: 25 },
+  { view: 'zen', sel: '.tor-zen-pill', h: 32 },
+]
+
+// ── the reads of a view ─────────────────────────────────────────────────
+
+const short = (r: Reading): boolean => r.hitH < 44 || (r.icon && r.hitW < 44)
+const told = (r: Reading): string => `${r.name}: paints ${r.w}x${r.h}, answers ${r.hitW}x${r.hitH}${r.icon ? ' (icon only)' : ''}`
+
+const PAIRS = process.env.TOR_TF_PAIRS ?? ''
+const DUMP = process.env.TOR_TF_DUMP ?? ''
+const sha256 = (buf: Buffer): string => createHash('sha256').update(buf).digest('hex')
+
+interface Manifest {
+  side: string
+  commit: string
+  shots: { name: string; sha256: string; axe: string[]; controls: string[] }[]
+}
+
+/** one shot, its axe read and its sweep table, into the side's manifest */
+/** both sides of the pair read one instant, so a relative time is one text */
+async function pinClock(page: Page): Promise<void> {
+  if (process.env.TOR_TF_CLOCK) await page.clock.setFixedTime(Number(process.env.TOR_TF_CLOCK))
+}
+
+/** the shot and axe's reading of the screen as it was opened; the returned
+ *  function writes the side's manifest once the sweep's table is known */
+async function keep(page: Page, name: string): Promise<(readings: Reading[]) => void> {
+  if (!PAIRS) return () => {}
+  mkdirSync(PAIRS, { recursive: true })
+  await page.mouse.move(0, 0)
+  const buf = await page.screenshot({ animations: 'disabled', caret: 'hide' })
+  writeFileSync(join(PAIRS, `${name}.png`), buf)
+  const axe = (await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.impact}:${v.id}(${v.nodes.length})`)
+  const write = (readings: Reading[]): void => {
+    const file = join(PAIRS, 'manifest.json')
+    const manifest: Manifest = existsSync(file)
+      ? (JSON.parse(readFileSync(file, 'utf8')) as Manifest)
+      : { side: process.env.TOR_TF_SIDE ?? '', commit: process.env.TOR_TF_COMMIT ?? '', shots: [] }
+    manifest.shots = manifest.shots.filter((s) => s.name !== name)
+    manifest.shots.push({
+      name,
+      sha256: sha256(buf),
+      axe,
+      controls: readings.map((r) => `${r.name} box ${r.w}x${r.h} hit ${r.hitW}x${r.hitH}${r.exempt ? ` exempt: ${r.exempt}` : ''}`),
+    })
+    writeFileSync(file, JSON.stringify(manifest, null, 1))
+  }
+  write([])
+  return write
+}
+
+/** J3: the pinned boxes that moved, or a pin that read nothing */
+function moved(readings: Reading[], pins: typeof PINS): string[] {
+  const out: string[] = []
+  for (const p of pins) {
+    const hit = readings.filter((r) => r.pins.includes(p.sel))
+    if (!hit.length) out.push(`${p.sel}: read nothing`)
+    for (const r of hit) {
+      if (Math.abs(r.h - p.h) > 0.6 || (p.w !== undefined && Math.abs(r.w - p.w) > 0.6)) out.push(`${r.name}: paints ${r.w}x${r.h}, the base ${p.w ?? '*'}x${p.h}`)
+    }
+  }
+  return out
+}
+
+// ── the views ───────────────────────────────────────────────────────────
+
+const settle = async (page: Page, ms = 500): Promise<void> => {
+  await page.waitForLoadState('networkidle', { timeout: 3_000 }).catch(() => {})
+  await page.waitForTimeout(ms)
+}
+
+async function visit(page: Page, url: string, ready: Locator): Promise<void> {
+  await page.goto(url)
+  await expect(ready.first()).toBeVisible()
+  await settle(page)
+}
+
+const boom = { status: 500, contentType: 'application/json', body: '{"error":{"code":"internal","message":"boom"}}' }
+
+/** the login plane, staged: the server here has none (auth=none) */
+async function signInPlane(page: Page): Promise<void> {
+  await page.route(/\/api\/v1\/(me|auth\/sessions|auth\/login)$/, (route) =>
+    route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":{"code":"unauthorized","message":"sign in"}}' }),
+  )
+}
+
+interface View {
+  name: string
+  open: (page: Page) => Promise<void>
+  /** sweep this layer alone, not the document */
+  scope?: string
+  widths?: number[]
+  /** this view stages a failure: no fetch guard */
+  staged?: boolean
+}
+
+const openCase = async (page: Page): Promise<void> => {
+  await visit(page, `${HOME}/testcases/${world.caseId}`, page.locator('[data-testid^="result-defect-links-detach-"]'))
+}
+
+const openHistory = async (page: Page): Promise<void> => {
+  await visit(page, `${RUNS}/${world.run}/report?tab=history#${world.rid}`, page.locator('[data-testid^="history-run-toggle-"]'))
+}
+
+const openNewProject = async (page: Page): Promise<void> => {
+  await visit(page, '/projects', page.locator('.tor-list-row'))
+  await page.getByRole('button', { name: 'New project' }).click()
+  await expect(page.getByTestId('project-create-dialog')).toBeVisible()
+  // a name, so Create is live
+  await page.getByTestId('project-create-dialog').locator('input').first().fill('touch-floors-unmade')
+  await settle(page, 300)
+}
+
+const openSignIn = async (page: Page): Promise<void> => {
+  await signInPlane(page)
+  await visit(page, '/login', page.getByRole('button', { name: 'Sign in' }))
+  // filled, so Sign in is live
+  for (const [i, field] of (await page.locator('.login input').all()).entries()) await field.fill(i ? 'a-password' : 'a-reader')
+}
+
+const openRunSort = async (page: Page): Promise<void> => {
+  await visit(page, RUNS, page.getByTestId('testrun-sort-trigger'))
+  await page.getByTestId('testrun-sort-trigger').click()
+  await expect(page.getByTestId('testrun-sort-menu')).toBeVisible()
+  await settle(page, 300)
+}
+
+const openDefectSort = async (page: Page): Promise<void> => {
+  await visit(page, `${HOME}/defects`, page.getByTestId('registry-sort'))
+  await page.getByTestId('registry-sort').click()
+  await expect(page.getByTestId('registry-sort-dir-asc')).toBeVisible()
+  await settle(page, 300)
+}
+
+const openFailedList = async (page: Page): Promise<void> => {
+  await page.route(/\/api\/v1\/projects\/touchfloors\/testruns(\?|$)/, (route) => route.fulfill(boom))
+  await visit(page, RUNS, page.getByRole('button', { name: 'Retry' }))
+}
+
+const openFailedPage = async (page: Page): Promise<void> => {
+  await page.route(new RegExp(`/api/v1/projects/touchfloors/testcases/${world.caseId}/results(\\?|$)`), (route) => route.fulfill(boom))
+  await visit(page, `${HOME}/testcases/${world.caseId}`, page.getByTestId('rstate-retry'))
+}
+
+/** a detach the server refuses: the toast, with its cross */
+const openToast = async (page: Page): Promise<void> => {
+  await page.route(/\/results\/[^/]+\/defects\/[^/]+$/, (route) => (route.request().method() === 'DELETE' ? route.fulfill(boom) : route.fallback()))
+  await openCase(page)
+  await page.locator('[data-testid^="result-defect-links-detach-dfc"]').first().click()
+  await page.locator('[data-testid^="result-defect-links-detach-ok-"]').click()
+  await expect(page.getByTestId('toast')).toBeVisible()
+  await page.waitForTimeout(400)
+}
+
+const VIEWS: View[] = [
+  { name: 'projects', open: (p) => visit(p, '/projects', p.locator('.tor-list-row')) },
+  { name: 'space', open: (p) => visit(p, '/spaces/general', p.locator('.tor-list-row')) },
+  { name: 'boards-manage', open: (p) => visit(p, `${HOME}/dashboards/manage`, p.getByText(BOARD)) },
+  { name: 'board', open: (p) => visit(p, `${HOME}/dashboards/${world.board}`, p.locator('.crumb-section.link')) },
+  { name: 'testruns', open: (p) => visit(p, RUNS, p.locator('.tor-list-row')) },
+  { name: 'testcases', open: (p) => visit(p, `${HOME}/testcases`, p.locator('.tor-list-row')) },
+  { name: 'defects', open: (p) => visit(p, `${HOME}/defects`, p.getByTestId('registry-sort')) },
+  { name: 'milestones', open: (p) => visit(p, `${HOME}/milestones`, p.getByText('Autumn release')) },
+  { name: 'labels', open: (p) => visit(p, '/settings?scope=project&project=demo&section=labels', p.locator('[data-testid^="pk-"]')) },
+  { name: 'testcase', open: openCase },
+  {
+    name: 'testcase-asked',
+    open: async (p) => {
+      await openCase(p)
+      await p.locator('[data-testid^="result-defect-links-detach-dfc"]').first().click()
+      await expect(p.locator('[data-testid="result-defect-links-detach-cancel"]')).toBeVisible()
+      await settle(p, 300)
+    },
+  },
+  { name: 'history', open: openHistory },
+  { name: 'failed-list', open: openFailedList, staged: true },
+  { name: 'failed-page', open: openFailedPage, staged: true },
+  {
+    name: 'signin',
+    staged: true,
+    open: openSignIn,
+  },
+  { name: 'signin-off', open: (p) => visit(p, '/login', p.getByText('Continue as anonymous')) },
+  { name: 'new-project', open: openNewProject, scope: '[data-testid="project-create-dialog"]' },
+  { name: 'sort-testruns', open: openRunSort, scope: '[data-tor-layer]' },
+  { name: 'sort-defects', open: openDefectSort, scope: '[data-tor-layer]' },
+  { name: 'toast', open: openToast, scope: '.toast-region', staged: true },
+  { name: 'zen', open: (p) => visit(p, `${HOME}/dashboards/${world.board}?zen=1`, p.getByTestId('tor-zen-exit')), scope: '[data-testid="tor-zen-exit"]' },
+  {
+    name: 'compare',
+    open: (p) => visit(p, `${RUNS}/${world.run}/compare?base=${world.prior}`, p.locator('nav[aria-label="Breadcrumb"]')),
+  },
+  {
+    name: 'more-sheet',
+    widths: [390],
+    scope: '[data-tor-layer]',
+    open: async (p) => {
+      await visit(p, RUNS, p.getByTestId('bottom-bar'))
+      await p.getByTestId('bottom-bar').getByRole('button', { name: /more/i }).click()
+      await settle(p, 400)
+    },
+  },
+]
+
+// ── J1 and J2 ───────────────────────────────────────────────────────────
+
+async function coarse(page: Page): Promise<void> {
+  expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'the pointer is coarse').toBe(true)
+}
+
+for (const size of WIDTHS) {
+  test.describe(`touch floors at ${size.width}`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const view of VIEWS) {
+      if (view.widths && !view.widths.includes(size.width)) continue
+      for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+        test(`J1 J2 @pair ${view.name} ${theme} ${size.width}`, async ({ page, clean }) => {
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await pinClock(page)
+          await view.open(page)
+          await coarse(page)
+          const pinned = PINS.filter((p) => p.view === view.name && (p.width ?? size.width) === size.width)
+          const owedHere = OWED.filter((o) => o.at.includes(view.name) || o.at.includes(`${view.name}@${size.width}`))
+          const arg = { sel: CONTROLS, scope: view.scope ?? null, owed: owedHere.map((o) => o.sel), pins: pinned.map((p) => p.sel) }
+          // THE SHOT COMES FIRST: the base's cell reds, and a walk scrolls
+          const table = await keep(page, `${view.name}-${theme}-${size.width}`)
+          const readings = await page.evaluate(readControls, arg)
+          if (DUMP && theme === 'light') appendFileSync(DUMP, JSON.stringify({ view: view.name, width: size.width, readings }) + '\n')
+          table(readings)
+          if (!view.staged) clean(`${view.name} ${size.width}`)
+          // one theme asserts: the geometry is the same in both
+          if (theme === 'dark') return
+          expect(readings.length, `${view.name}: the sweep read controls`).toBeGreaterThan(0)
+          const live = readings.filter((r) => !r.exempt)
+          expect
+            .soft(
+              live.filter((r) => short(r) && !r.owed.length).map(told),
+              `J1 ${view.name} ${size.width}: under the floor and on nobody's list`,
+            )
+            .toEqual([])
+          // an entry whose every match here passes (or matches nothing) is stale
+          const stale = owedHere.filter((o) => !live.some((r) => r.owed.includes(o.sel) && short(r))).map((o) => `${o.sel} (${o.owner})`)
+          expect.soft(stale, `J1 ${view.name} ${size.width}: listed as owed, but it passes`).toEqual([])
+          expect
+            .soft(
+              live.filter((r) => r.stolen && !r.owed.length).map((r) => `${r.name}: ${r.stolen} of 25 points answer ${r.by}`),
+              `J2 ${view.name} ${size.width}: a neighbour takes a point of the paint`,
+            )
+            .toEqual([])
+          expect.soft(moved(readings, pinned), `J3 ${view.name} ${size.width}: the painted box is the base's`).toEqual([])
+        })
+      }
+    }
+  })
+}
+
+// ── J4 to J7 ────────────────────────────────────────────────────────────
+
+/** 1 px inside the band's upper edge, which must lie outside the paint */
+async function bandPoint(control: Locator): Promise<{ x: number; y: number }> {
+  await control.scrollIntoViewIfNeeded()
+  const p = await control.evaluate((el) => {
+    el.scrollIntoView({ block: 'center', inline: 'center' })
+    const r = el.getBoundingClientRect()
+    const x = Math.round(r.left + r.width / 2)
+    const cy = Math.round(r.top + r.height / 2)
+    const own = (y: number) => {
+      const h = document.elementFromPoint(x, y)
+      return !!h && (h === el || el.contains(h))
+    }
+    let up = 0
+    while (up < 60 && own(cy - up - 1)) up++
+    return { x, y: cy - up + 1, paint: r.top }
+  })
+  expect(p.y, 'the band answers outside the paint').toBeLessThan(p.paint)
+  return p
+}
+
+async function tapBand(page: Page, control: Locator): Promise<void> {
+  const p = await bandPoint(control)
+  await page.touchscreen.tap(p.x, p.y)
+}
+
+for (const size of WIDTHS) {
+  test.describe(`touch floors at ${size.width}, the taps`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+    })
+
+    test(`J4 ${size.width}: a control clipped at runtime reads short, and whole again`, async ({ page }) => {
+      await visit(page, RUNS, page.getByTestId('testrun-sort-trigger'))
+      await coarse(page)
+      const read = async (): Promise<number> =>
+        (await page.evaluate(readControls, { sel: CONTROLS, scope: '[data-testid="testrun-sort"]', owed: [], pins: [] }))[0]!.hitH
+      expect(await read(), 'whole').toBeGreaterThanOrEqual(44)
+      const host = page.getByTestId('testrun-sort')
+      await host.evaluate((el) => {
+        const h = el.firstElementChild!.getBoundingClientRect().height
+        el.setAttribute('style', `overflow: hidden; height: ${h}px`)
+      })
+      expect(await read(), 'clipped').toBeLessThan(44)
+      await host.evaluate((el) => el.removeAttribute('style'))
+      expect(await read(), 'whole again').toBeGreaterThanOrEqual(44)
+    })
+
+    test(`J5 ${size.width}: a tap in Detach's band asks`, async ({ page, clean }) => {
+      await openCase(page)
+      await tapBand(page, page.locator('[data-testid^="result-defect-links-detach-dfc"]').first())
+      await expect(page.getByTestId('result-defect-links-detach-cancel')).toBeVisible()
+      clean('detach asks')
+    })
+
+    test(`J5 ${size.width}: a tap in the theme switch's band changes the theme`, async ({ page, clean }) => {
+      await visit(page, RUNS, page.locator('li[data-testrun]'))
+      // on a phone the switch stands in the More sheet
+      if (size.width === 390) {
+        await page.getByTestId('bottom-bar').getByRole('button', { name: /more/i }).click()
+        await settle(page, 400)
+      }
+      const toggle = page.locator('.theme-toggle:visible')
+      const before = await toggle.getAttribute('aria-label')
+      await tapBand(page, toggle)
+      await expect(toggle).not.toHaveAttribute('aria-label', before!)
+      clean('theme changes')
+    })
+
+    test(`J5 ${size.width}: a tap in Retry's band asks again`, async ({ page }) => {
+      let asked = 0
+      await page.route(/\/api\/v1\/projects\/touchfloors\/testruns(\?|$)/, (route) => {
+        asked++
+        return route.fulfill(boom)
+      })
+      await visit(page, RUNS, page.getByRole('button', { name: 'Retry' }))
+      const before = asked
+      await tapBand(page, page.getByRole('button', { name: 'Retry' }))
+      await expect.poll(() => asked).toBeGreaterThan(before)
+    })
+
+    test(`J5 ${size.width}: a tap in the run toggle's band opens the earlier attempts`, async ({ page, clean }) => {
+      await openHistory(page)
+      const toggle = page.locator('[data-testid^="history-run-toggle-"]').first()
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      await tapBand(page, toggle)
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+      clean('the run toggle opens')
+    })
+
+    test(`J5 ${size.width}: a tap in Sign in's band submits`, async ({ page }) => {
+      let sent = 0
+      page.on('request', (r) => {
+        if (r.method() === 'POST' && r.url().endsWith('/api/v1/auth/login')) sent++
+      })
+      await openSignIn(page)
+      await tapBand(page, page.getByRole('button', { name: 'Sign in' }))
+      await expect.poll(() => sent).toBe(1)
+    })
+
+    test(`J5 ${size.width}: a tap in Cancel's band closes the dialog`, async ({ page, clean }) => {
+      await openNewProject(page)
+      // a named draft is dirty: the empty form closes without the ask
+      await page.getByTestId('project-create-dialog').locator('input').first().fill('')
+      await tapBand(page, page.getByTestId('project-create-dialog').getByRole('button', { name: 'Cancel' }))
+      await expect(page.getByTestId('project-create-dialog')).toHaveCount(0)
+      clean('the dialog closes')
+    })
+
+    test(`J5 ${size.width}: a tap at a run row's foot opens its report`, async ({ page }) => {
+      await visit(page, RUNS, page.locator('li[data-testrun]'))
+      const row = page.locator('li[data-testrun]').first()
+      const box = (await row.boundingBox())!
+      const run = await row.getAttribute('data-testrun')
+      await page.touchscreen.tap(box.x + box.width - 40, box.y + box.height - 4)
+      await expect(page).toHaveURL(new RegExp(`/testruns/${run}/report`))
+    })
+
+    test(`J6 ${size.width}: the top bar keeps its 48 px and the first run stays high`, async ({ page, clean }) => {
+      const bar = async (): Promise<number> => (await page.locator('header.topbar').boundingBox())!.height
+      await visit(page, RUNS, page.locator('li[data-testrun]'))
+      await coarse(page)
+      expect.soft(await bar(), 'the bar on a list').toBe(48)
+      expect.soft((await page.locator('li[data-testrun]').first().boundingBox())!.y, 'the first test run').toBeLessThanOrEqual(250)
+      if (size.width === 390) {
+        await visit(page, `${HOME}/dashboards/${world.board}`, page.locator('.crumb-section.link'))
+        expect.soft(await bar(), 'the bar on a board').toBe(48)
+      }
+      clean('the bar')
+    })
+
+    for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+      test(`J7 @pair the direction is a menu choice, Test runs ${theme} ${size.width}`, async ({ page, clean }) => {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await pinClock(page)
+        await openRunSort(page)
+        await coarse(page)
+        await keep(page, `sort-testruns-open-${theme}-${size.width}`)
+        await sortByKeys(page, 'testrun-sort-trigger', 'sort-', 'sort-dir-')
+        await expect(page).toHaveURL(/order=created(%3A|:)asc/)
+        clean('the Test runs sort menu')
+      })
+
+      test(`J7 @pair the direction is a menu choice, Defects ${theme} ${size.width}`, async ({ page, clean }) => {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await pinClock(page)
+        await openDefectSort(page)
+        await coarse(page)
+        await keep(page, `sort-defects-open-${theme}-${size.width}`)
+        await sortByKeys(page, 'registry-sort', 'registry-sort-', 'registry-sort-dir-')
+        await expect(page.getByTestId('registry-sort')).toHaveAttribute('aria-label', /ascending$/)
+        clean('the Defects sort menu')
+      })
+    }
+  })
+}
+
+/** J7 on an open menu: the focus on the checked key, the walk from the last
+ *  key into the pair and back to the first, then Enter on Ascending */
+async function sortByKeys(page: Page, trigger: string, key: string, pair: string): Promise<void> {
+  const menu = page.locator('[data-tor-layer] [role="menu"]').last()
+  const items = menu.getByRole('menuitemradio')
+  const ids = await items.evaluateAll((els) => els.map((e) => e.getAttribute('data-testid') ?? ''))
+  const keys = ids.filter((i) => !i.startsWith(pair))
+  expect.soft(ids.slice(keys.length), 'the pair, two menu choices').toEqual([`${pair}desc`, `${pair}asc`])
+  const checked = await menu.locator(`[role="menuitemradio"][aria-checked="true"]:not([data-testid^="${pair}"])`).getAttribute('data-testid')
+  expect(checked, 'a key is checked').toContain(key)
+  await expect(page.getByTestId(checked!), 'focus opens on the checked key').toBeFocused()
+  const axe = await new AxeBuilder({ page }).include('[data-tor-layer]').analyze()
+  expect.soft(axe.violations.map((v) => v.id), 'axe on the open menu').not.toContain('aria-required-children')
+  for (let i = keys.indexOf(checked!); i < keys.length - 1; i++) await page.keyboard.press('ArrowDown')
+  await expect(page.getByTestId(keys[keys.length - 1]!)).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByTestId(`${pair}desc`)).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByTestId(`${pair}asc`)).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByTestId(keys[0]!)).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(page.getByTestId(`${pair}asc`)).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(menu).toHaveCount(0)
+  await expect(page.getByTestId(trigger)).toBeFocused()
+}
+
+// ── D1 and the sideways scroll ──────────────────────────────────────────
+
+test.describe('touch floors, the narrow page', () => {
+  for (const width of [320, 390]) {
+    test(`J6 ${width}: no page scrolls sideways`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport: { width, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' })
+      const page = await context.newPage()
+      const wide: string[] = []
+      for (const view of VIEWS.filter((v) => ['projects', 'testruns', 'board', 'labels', 'testcase', 'history'].includes(v.name))) {
+        await view.open(page)
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+        if (over > 0) wide.push(`${view.name}: ${over}px`)
+      }
+      expect(wide).toEqual([])
+      await context.close()
+    })
+  }
+})
+
+test.describe('touch floors, a mouse at 1440', () => {
+  test('D1: no band is drawn and no box differs', async ({ page, clean }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const bands: string[] = []
+    const boxes: string[] = []
+    for (const view of VIEWS.filter((v) => ['projects', 'testruns', 'testcase', 'labels', 'history'].includes(v.name))) {
+      await view.open(page)
+      expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)
+      const found = await page.evaluate(() =>
+        [...document.querySelectorAll('.tor-hit,.tor-hit-square,.tor-btn,.tor-verb,.tor-copy,.theme-toggle,.user-chip,.brand,.row-toggle')]
+          .filter((el) => {
+            const b = getComputedStyle(el, '::before')
+            return b.content !== 'none' && b.position === 'absolute' && b.height === '44px'
+          })
+          .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`),
+      )
+      bands.push(...found.map((f) => `${view.name}: ${f}`))
+    }
+    await visit(page, RUNS, page.locator('.theme-toggle'))
+    for (const [sel, w, h] of [['.theme-toggle', 30, 30], ['.user-chip.anon', 32, 28]] as const) {
+      const box = (await page.locator(sel).boundingBox())!
+      if (box.width !== w || box.height !== h) boxes.push(`${sel}: ${box.width}x${box.height}`)
+    }
+    expect.soft(bands, 'a 44 px band under a fine pointer').toEqual([])
+    expect.soft(boxes, 'a box that moved under a mouse').toEqual([])
+    clean('D1')
+  })
+})

@@ -60,7 +60,7 @@ onBeforeUnmount(() => {
 <template>
   <button
     type="button"
-    class="tor-zen-pill"
+    class="tor-zen-pill tor-hit"
     :class="{ 'is-idle': idle }"
     :data-testid="testid ?? 'tor-zen-exit'"
     :aria-label="label ?? 'Exit zen'"

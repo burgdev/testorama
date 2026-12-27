@@ -118,7 +118,7 @@ const text = computed(() => {
         <button
           v-if="!notFound"
           type="button"
-          class="retry"
+          class="retry tor-hit"
           data-testid="rstate-retry"
           @click="emit('retry')"
         >

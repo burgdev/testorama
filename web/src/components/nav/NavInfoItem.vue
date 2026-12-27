@@ -87,7 +87,7 @@ const open = ref(false)
       <template #trigger="{ props: tp }">
         <button
           v-bind="tp"
-          class="nav-info-btn"
+          class="nav-info-btn tor-hit tor-hit-square"
           type="button"
           :aria-label="`Build info: ${short}`"
           data-testid="nav-info-btn"
@@ -173,6 +173,13 @@ const open = ref(false)
   transition:
     background var(--tor-motion-fast) var(--tor-ease-out),
     color var(--tor-motion-fast) var(--tor-ease-out);
+}
+/* coarse: the row stands 44 like the rail's other rows, so the square
+ * covers no neighbour */
+@media (pointer: coarse) {
+  .nav-info-btn {
+    margin-block: 6px;
+  }
 }
 .nav-info-btn:hover,
 .nav-info-btn:focus-visible {

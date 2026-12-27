@@ -1191,8 +1191,8 @@ describe('the head beside the reference (design 2: D3 to D8, Q2)', () => {
       'false',
       'true',
     ])
-    expect(item('registry-sort-dir-desc')!.getAttribute('aria-pressed')).toBe('true')
-    expect(item('registry-sort-dir-asc')!.getAttribute('aria-pressed')).toBe('false')
+    expect(item('registry-sort-dir-desc')!.getAttribute('aria-checked')).toBe('true')
+    expect(item('registry-sort-dir-asc')!.getAttribute('aria-checked')).toBe('false')
     expect(item('registry-sort-dir-asc')!.textContent).toContain('Ascending')
     // the direction pair sets the way over the CURRENT key: asc
     item('registry-sort-dir-asc')!.click()
