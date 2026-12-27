@@ -652,6 +652,9 @@ test.describe('the report tree of 600 results', () => {
     await expect(rows.first()).toBeVisible()
     expect(await rows.count()).toBeLessThan(MOUNTED)
     await expect(page.locator('.rp-flat li[aria-setsize="500"]').first()).toBeAttached()
+    // the menu hands focus back to its button as it closes, and that
+    // brings the button into view: scrolling earlier would be undone
+    await expect(page.getByTestId('tree-group-by')).toBeFocused()
     for (const to of [0.5, 1, 0]) {
       await scrollPane(page, to)
       expect(await gap(page, 'flat'), `the rows cover the scrollport at ${to} of the way`).toBeLessThanOrEqual(1)
