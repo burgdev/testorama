@@ -826,7 +826,7 @@ onBeforeUnmount(() => seq++)
                     class="tmeta tor-nums"
                     :title="absTime(run.latest.createdAt)"
                   >
-                    {{ humanDuration(run.latest.duration) }} · {{ relTime(run.latest.createdAt) }}<span class="sr-only">, {{ absTime(run.latest.createdAt) }}</span>
+                    {{ humanDuration(run.latest.duration) }} · {{ relTime(run.latest.createdAt) }}<span class="tor-sr">, {{ absTime(run.latest.createdAt) }}</span>
                   </span>
                 </li>
                 <!-- the run's earlier attempts, newest first, each a link
@@ -856,7 +856,7 @@ onBeforeUnmount(() => seq++)
                     class="tmeta tor-nums"
                     :title="absTime(h.createdAt)"
                   >
-                    {{ humanDuration(h.duration) }} · {{ relTime(h.createdAt) }}<span class="sr-only">, {{ absTime(h.createdAt) }}</span>
+                    {{ humanDuration(h.duration) }} · {{ relTime(h.createdAt) }}<span class="tor-sr">, {{ absTime(h.createdAt) }}</span>
                   </span>
                 </li>
               </template>
@@ -1255,21 +1255,11 @@ onBeforeUnmount(() => seq++)
   transform: rotate(180deg);
 }
 .tmeta {
-  /* anchors the hidden date */
+  /* anchors the hidden date (.tor-sr): a title alone names nothing */
   position: relative;
   margin-left: auto;
   color: var(--color-text-secondary);
   font-size: var(--tor-text-xs);
-  white-space: nowrap;
-}
-/* the date a title alone would keep from a screen reader */
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
   white-space: nowrap;
 }
 .runs-cut {

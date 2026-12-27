@@ -10,7 +10,9 @@ stand on the tab.
 
 The list SHALL show one row per run: the run's latest attempt by the strip's own
 rule, with its status, the run's name as a link to that test in the report, the
-failure's first line, the duration and the age. A run with earlier attempts SHALL
+failure's first line, the duration and the age. The age of a row and of an opened
+attempt SHALL carry that attempt's absolute date and time, as the hover title and
+as hidden text that a screen reader reads after the age. A run with earlier attempts SHALL
 carry the count toggle of the report's History ("×2"), closed by default, which
 opens those attempts in place, each a link to itself.
 
@@ -29,6 +31,11 @@ the header SHALL state no duration.
 - **WHEN** the reader presses "×2" on a run that failed and then passed
 - **THEN** the failed attempt opens under the row with its message and links to
   that attempt, and pressing again closes it
+
+#### Scenario: A run keeps its date
+- **WHEN** a row or an opened attempt is read, also for a run older than the
+  strip's cells
+- **THEN** its age holds the absolute date and time in its title and in its text
 
 #### Scenario: One run
 - **WHEN** a case with one run is opened
@@ -66,7 +73,9 @@ Where the list holds fewer runs than the count, a line under it SHALL say so:
 The page SHALL ask for the case, its history and its mutes at the same time, and
 SHALL draw its header when all three have answered. The header's title SHALL be
 the case's name, else its full name, else the name of its newest result, else its
-short id (`CASE-` and the last 7 characters). A full id SHALL NOT be shown as the
+short id (`CASE-` and the last 7 characters). The last of the facts SHALL be the
+case's full name, else its stable key, else (the read of the case failed) the full
+name of its newest result. A full id SHALL NOT be shown as the
 title or among the facts at any moment. Until then the page SHALL show no title, and
 after a move to another case in place it SHALL NOT show the last case's name or
 runs. A second read of the same case SHALL keep the page drawn. A failed read of the case or of the mutes
@@ -83,7 +92,8 @@ SHALL leave the history standing; the comment count SHALL hold nothing back.
 
 #### Scenario: The case's own read fails
 - **WHEN** the history answers and the read of the case fails
-- **THEN** the title is the name of the newest result and the runs are listed
+- **THEN** the title is the name of the newest result, the last fact is that
+  result's full name (never the mute's reason) and the runs are listed
 
 ### Requirement: The latest failure's defects take one line when there are none
 Where the latest failure has no defect, the section on the test case page SHALL

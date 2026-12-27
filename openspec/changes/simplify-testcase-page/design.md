@@ -148,7 +148,9 @@ p95: "0ms" is not a measurement. "first seen" and the name stay.
 nobody. The header is drawn when the three have answered: at 300 ms a read, about
 0.6 s sooner than today, and it does not change under the reader. The title falls
 back to the newest result's name, then to the short id. The id among the facts
-(`identityItem` before the detail) goes: the id chip has it.
+(`identityItem` before the detail) goes: the id chip has it. Where the case's read
+failed, the identity is the newest result's full name: the last fact is set as code,
+and a mute's reason must not be it.
 
 While they are asked the skeleton stands: no h1, and the tab's title reads the short
 id (`cited` in `lib/pageTitle`). A move to another case in place (a case link in a
@@ -258,9 +260,11 @@ thirty, so it lands whole.
 | P14. 390, coarse, one "×2" open: each run link, attempt link, toggle and attach verb 44 px or more by `elementFromPoint`, none over another; "nightly#209" whole beside "×2" and a long message | `.tor-hit` goes; the link clips its own hit area; the row stays 36 px; the message keeps its width |
 | P15. axe on Comments and on the open description editor: no `label`; Tab from Attach passes the input by; Attach opens the picker; the description editor holds no file input | the name goes; the `tabindex` goes; the input ignores `canAttach` |
 | P16. `?show=hidden` rides every row's link and every opened attempt's (the query-keep law) | an attempt's link drops the query |
+| P17. A row's and an opened attempt's age: the title is the attempt's absolute date and time, and its text holds it | either title goes; either hidden text goes |
+| P18. The case's read fails on a muted case: the last fact is the newest result's full name | the fallback goes; the mute's reason is last |
 
 P1, P2, P9, P12, P14 and P15 are journey cells: they need a layout, a line or axe.
-P3 to P8, P10, P11, P13 and P16 are unit cells. The seed has no such history: the
+P3 to P8, P10, P11, P13 and P16 to P18 are unit cells. The seed has no such history: the
 journey file makes its cases in a project of its own, and answers the history with
 the runs' start as their date, or all labels fall on one day.
 
