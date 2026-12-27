@@ -65,7 +65,9 @@ const emit = defineEmits<{ retry: [] }>()
 }
 .late-failed-text {
   margin: 0;
-  color: var(--color-text-muted);
+  /* the section's own error colour, as a failed read wears it
+   * (att-text-err): a failure never reads as a hint */
+  color: var(--color-intent-danger-text);
   font-size: var(--tor-text-sm);
 }
 .late-retry {

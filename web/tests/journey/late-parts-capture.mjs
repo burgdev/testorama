@@ -10,14 +10,19 @@
  * THE STATES AT REST (both sides): a report with a test open, its tag menu,
  * a chart attachment, a description, a Markdown file, the Defects tab, a
  * case's metrics. THE PHONE HEAD (both sides, 390): on arrival with the run's
- * read held, and settled. THE LOADING STATES the change adds (the tip alone,
+ * read held, and settled. THE TABLET HEAD (both sides, 820): the same two
+ * moments under a title of over 100 characters, with the head's height, the
+ * places the tabs took and the layout shift. THE ATTENTION CARD (the tip
+ * alone, 390 and 820): its list held, then landed. THE LOADING STATES the change adds (the tip alone,
  * the base has none of them): a part held and a part that could not be
  * fetched.
  *
  * <before> and <after> are the two servers' addresses. The sidebar's build
  * stamp is masked: two builds never share it. The shots and manifest.json
  * land in <out>; TOR_EVIDENCE_BEFORE and TOR_EVIDENCE_AFTER name each side's
- * commit in the manifest.
+ * commit in the manifest, and before.log and after.log list each side's commit
+ * and every shot's sha256. TOR_EVIDENCE_ONLY (a pattern over the states'
+ * ids) shoots some of them.
  */
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -34,6 +39,8 @@ mkdirSync(out, { recursive: true })
 
 const WIDE = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844, hasTouch: true, isMobile: true }
+const TABLET = { width: 820, height: 900 }
+const only = new RegExp(process.env.TOR_EVIDENCE_ONLY ?? '')
 /** one clock for both sides, so "an hour ago" reads alike */
 const NOW = new Date()
 
@@ -162,6 +169,7 @@ for (const size of [WIDE, PHONE]) {
   for (const colorScheme of ['light', 'dark']) {
     for (const state of STATES) {
       if ((state.phone && size === WIDE) || (state.wide && size === PHONE)) continue
+      if (!only.test(`${state.name} ${size.width} ${colorScheme}`)) continue
       const sides = {}
       for (const [side, base] of [['before', before], ['after', after]]) {
         const { context, page } = await open(base, size, colorScheme)
@@ -186,6 +194,7 @@ for (const colorScheme of ['light', 'dark']) {
     ['head-arrival', report, rows],
     ['head-arrival-long-title', `${at('demo')}/testruns/${v3}/report`, v3],
   ]) {
+    if (!only.test(`${name} 390 ${colorScheme}`)) continue
     const sides = {}
     for (const [side, base] of [['before', before], ['after', after]]) {
       const { context, page } = await open(base, PHONE, colorScheme)
@@ -206,6 +215,98 @@ for (const colorScheme of ['light', 'dark']) {
   }
 }
 
+// THE TABLET HEAD: the title is put on the run's reads as they come back (one
+// data for both sides, nothing written to it)
+const LONG_TITLE = 'Nightly regression suite on the payments service with the new settlement adapter and the retry semantics change'
+const retitle = async (route) => {
+  const response = await route.fetch()
+  const body = await response.json()
+  for (const run of [body.data].flat()) if (run?.id === rows) run.title = LONG_TITLE
+  await route.fulfill({ response, json: body })
+}
+for (const colorScheme of ['light', 'dark']) {
+  if (!only.test(`head-tablet 820 ${colorScheme}`)) continue
+  const arrival = {}
+  const settled = {}
+  for (const [side, base] of [['before', before], ['after', after]]) {
+    const { context, page } = await open(base, TABLET, colorScheme)
+    await page.addInitScript(() => {
+      window.tabTops = []
+      window.cls = 0
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) if (!e.hadRecentInput) window.cls += e.value
+      }).observe({ type: 'layout-shift', buffered: true })
+      const tick = () => {
+        const strip = document.querySelector('.rp-pane-head')
+        if (strip?.getClientRects().length) {
+          const top = Math.round(strip.getBoundingClientRect().top)
+          if (window.tabTops.at(-1) !== top) window.tabTops.push(top)
+        }
+        requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    let release = () => {}
+    const held = new Promise((r) => (release = r))
+    await page.route(/\/api\/v1\/projects\/perf-rows\/testruns(\?|$)/, retitle)
+    await page.route(`**/api/v1/projects/*/testruns/${rows}`, async (route) => {
+      await held
+      await retitle(route)
+    })
+    await page.goto(report)
+    await page.locator('.rp-pane-head').waitFor({ timeout: 90_000 })
+    await page.waitForTimeout(1500)
+    const height = async () => Math.round((await page.locator('.rp-head').boundingBox()).height)
+    const arrived = await height()
+    arrival[side] = await shoot(page, `${side}-head-tablet-arrival-820-${colorScheme}.png`)
+    release()
+    await page.locator('[data-testid="run-time-fact"]').waitFor({ timeout: 90_000 })
+    await page.waitForTimeout(1500)
+    settled[side] = await shoot(page, `${side}-head-tablet-settled-820-${colorScheme}.png`)
+    const seen = await page.evaluate(() => ({ tabs: window.tabTops, cls: window.cls }))
+    settled[side].head = { arrival: arrived, settled: await height(), tabs: seen.tabs, cls: Number(seen.cls.toFixed(3)) }
+    settled[side].axe = await violations(page)
+    console.log(`${side} head-tablet 820 ${colorScheme}: ${JSON.stringify(settled[side].head)}`)
+    await context.close()
+  }
+  await pair(`head-tablet-arrival 820 ${colorScheme}`, arrival)
+  await pair(`head-tablet-settled 820 ${colorScheme}`, settled)
+}
+
+// THE ATTENTION CARD (the tip alone): the failed tests' read held, then landed
+for (const size of [PHONE, TABLET]) {
+  for (const colorScheme of ['light', 'dark']) {
+    if (!only.test(`attention ${size.width} ${colorScheme}`)) continue
+    const { context, page } = await open(after, size, colorScheme)
+    let release = () => {}
+    const held = new Promise((r) => (release = r))
+    await page.route(
+      (url) => url.pathname.endsWith(`/testruns/${rows}/results`) && (url.searchParams.get('filter') ?? '').includes('status=in='),
+      async (route) => {
+        await held
+        await route.continue()
+      },
+    )
+    await page.goto(report)
+    const card = page.getByTestId('run-attention')
+    await card.waitFor({ timeout: 90_000 })
+    for (const state of ['held', 'landed']) {
+      if (state === 'landed') {
+        release()
+        await page.getByTestId('run-attention-row').first().waitFor({ timeout: 30_000 })
+      }
+      await page.waitForTimeout(800)
+      const shot = await shoot(page, `after-attention-${state}-${size.width}-${colorScheme}.png`)
+      shot.axe = await violations(page)
+      shot.card = Math.round((await card.boundingBox()).height)
+      delete shot.bytes
+      manifest.shots.push({ id: `attention ${state} ${size.width} ${colorScheme}`, after: shot })
+      console.log(`attention ${state} ${size.width} ${colorScheme}: card ${shot.card} px; axe ${JSON.stringify(shot.axe)}`)
+    }
+    await context.close()
+  }
+}
+
 // THE LOADING STATES the change adds, on the tip alone: each part's file (or
 // the index) held for the first shot, refused for the second
 const PARTS = [
@@ -219,6 +320,7 @@ for (const size of [WIDE, PHONE]) {
   for (const colorScheme of ['light', 'dark']) {
     for (const part of PARTS) {
       if (size === PHONE && !['defects', 'metrics', 'tag-menu'].includes(part.name)) continue
+      if (!only.test(`${part.name} ${size.width} ${colorScheme}`)) continue
       const { context, page } = await open(after, size, colorScheme)
       let answer = () => {}
       const held = new Promise((r) => (answer = r))
@@ -250,5 +352,14 @@ for (const size of [WIDE, PHONE]) {
   }
 }
 
+manifest.notes = [
+  'head-tablet: between 641 and 1023 px the title and the two rows under it are one line each, the full title on hover; time and duration stand whole, the external ref and the milestone\'s name are cut with their full text on hover (the master\'s rulings of December 27); a tablet\'s head stands taller than it did, the requirement\'s price.',
+]
 writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 1))
+for (const side of ['before', 'after']) {
+  const lines = manifest.shots
+    .filter((s) => s[side])
+    .map((s) => `${s[side].file} sha256=${s[side].sha256}${s[side].head ? ` ${JSON.stringify(s[side].head)}` : ''}`)
+  writeFileSync(join(out, `${side}.log`), [`${side}: commit ${manifest[side]}`, ...manifest.notes, ...lines, ''].join('\n'))
+}
 await browser.close()

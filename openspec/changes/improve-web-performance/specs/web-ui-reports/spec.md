@@ -95,6 +95,11 @@ height, or its shape-matched skeleton, before the code arrives, so the late
 part moves nothing. A part whose code cannot be fetched SHALL show the
 section's own error with Retry, as a failed read does.
 
+A Markdown document's held box keeps its source text's shape; its landing may
+move what stands under it by the difference between the source's and the drawn
+document's height, once — the frame's 150 px first stand is gone. A box the
+host sizes, like the chart's, moves nothing.
+
 #### Scenario: A test without a chart
 
 - **WHEN** a report opens on a test that has no chart and no markdown
@@ -141,11 +146,13 @@ repeat it.
 - **THEN** one request for the search index is made, the menu shows that it is
   loading and then the tags; a second opening makes no request
 
-#### Scenario: A link with a label filter
+#### Scenario: A label filter is committed
 
-- **WHEN** a report opens on an address whose filter names a label
-- **THEN** the index is asked for on arrival, and the rows shown match the
-  filter
+- **WHEN** the reader commits a filter that names a label, the tag menu never
+  having been opened
+- **THEN** the index is asked for once, the rows the server returned for the
+  filter are shown while it is on its way, and they match the filter once it
+  has arrived
 
 #### Scenario: The report mount refuses a live session
 
@@ -197,3 +204,39 @@ appear without motion.
   window
 - **THEN** the branch's rows revealed once, and no row the scroll mounted
   runs an animation
+
+### Requirement: The report surfaces show shape-matched loading skeletons
+
+Every report fetch that can blank-pause SHALL render a shape-matched
+skeleton (quiet rows on the pane surface, opacity shimmer, static
+under reduced motion, never a spinner-only pause): the Defects tab's
+defects feed and occurrence walk, the tests tree's and flat list's
+first load, the Meta tab while the run detail is in flight, the
+Attachments tab while the globals envelope is in flight, and the test
+detail's document fetch. A skeleton shows only while its surface is
+empty (a refresh or live settle never blanks loaded rows).
+
+Below the wide tier the tests pane's body waits for the run's own read before it shows
+(openspec improve-web-performance, R10): the attention card a failed run stands above the
+tree has a height no earlier read can know, and a skeleton that stood would move when the
+card lands. The tree's and the flat list's skeletons show from the run's answer; the blank
+window is the run's read alone. The attention card's list holds its room from the run's
+answer, as many rows as the counters say, until it lands.
+
+#### Scenario: The defects feed skeleton
+
+- **WHEN** the Defects tab opens and the defects feed has not landed
+- **THEN** the picker and the test list area render skeleton rows,
+  and the feed's landing replaces them with the picker's options
+
+#### Scenario: The occurrence walk skeleton
+
+- **WHEN** a defect is picked and its occurrence walk is in flight
+- **THEN** the test list area renders test-row-shaped skeletons until
+  the walk lands
+
+#### Scenario: The document fetch skeleton
+
+- **WHEN** a test is opened and its document is in flight
+- **THEN** the right pane renders a detail-shaped skeleton (heading,
+  status chips, section blocks) until the document lands

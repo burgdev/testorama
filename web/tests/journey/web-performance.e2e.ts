@@ -290,7 +290,7 @@ const focused = (page: Page) =>
 /** a run of this file's own in the fixture's project: `count` results in
  *  one suite, the first `failed` of them failed, leaves in start order.
  *  `wave` adds more that start before every one of them */
-async function ownRun(count: number, failed: number) {
+async function ownRun(count: number, failed: number, title = 'Rows, its own', about = '') {
   const stamp = Date.now()
   const post = async (path: string, body: unknown) => {
     const res = await fetch(`${BASE}/api/v1/projects/${PROJECT}/testruns${path}`, {
@@ -299,9 +299,9 @@ async function ownRun(count: number, failed: number) {
       body: JSON.stringify(body),
     })
     if (!res.ok) throw new Error(`POST ${path}: ${res.status}`)
-    return (await res.json()) as { data?: { id: string }; id?: string }
+    return (res.status === 204 ? {} : await res.json()) as { data?: { id: string }; id?: string }
   }
-  const made = await post('', { external_ref: `perf-rows#own-${stamp}`, title: 'Rows, its own', started_at: stamp })
+  const made = await post('', { external_ref: `perf-rows#own-${stamp}${about}`, title, started_at: stamp })
   const id = (made.data ?? made).id!
   let serial = 0
   const results = (n: number, from: number, failing: number) =>
@@ -323,12 +323,39 @@ async function ownRun(count: number, failed: number) {
       }
     })
   await post(`/${id}/results`, results(count, stamp, failed))
+  let finished = false
+  let milestoneId = ''
+  const finish = async (reason: 'explicit' | 'timeout') => {
+    await post(`/${id}/finish`, { finish_reason: reason })
+    finished = true
+  }
+  const milestones = async (method: string, path: string, body?: unknown) => {
+    const res = await fetch(`${BASE}/api/v1/projects/${PROJECT}/milestones${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (!res.ok) throw new Error(`${method} milestones${path}: ${res.status}`)
+    return res.status === 204 ? undefined : ((await res.json()) as { data?: { id: string }; id?: string })
+  }
   return {
     id,
+    finish,
+    /** assigned to a milestone of its own, which `remove` takes away */
+    async milestone(name: string) {
+      const made = (await milestones('POST', '', { name }))!
+      milestoneId = (made.data ?? made).id!
+      await post(`/${id}/milestone`, { milestoneId })
+    },
     wave: (n: number) => post(`/${id}/results`, results(n, stamp - 100_000, 0)),
     /** finished and removed, whether the cell passed or not */
     async remove() {
-      await post(`/${id}/finish`, { finish_reason: 'explicit' })
+      if (!finished) await finish('explicit')
+      // a milestone is deleted only once no run is assigned to it
+      if (milestoneId) {
+        await post(`/${id}/milestone`, { milestoneId: '' })
+        await milestones('DELETE', `/${milestoneId}`)
+      }
       const res = await fetch(`${BASE}/api/v1/projects/${PROJECT}/testruns/${id}`, { method: 'DELETE' })
       if (!res.ok) throw new Error(`DELETE ${id}: ${res.status}`)
     },
@@ -790,6 +817,9 @@ test.describe('the late parts', () => {
     await description.getByRole('button', { name: 'Retry' }).click()
     // the package draws the document in a frame
     await expect(description.frameLocator('iframe').locator('body')).toContainText('Last line of the description.')
+    // and the held shape leaves once the frame has sized itself: the document is SEEN
+    await expect(description.locator('.md-text')).not.toHaveClass(/sizing/)
+    await expect(description.locator('.md-text-doc')).toBeVisible()
 
     renderer.length = 0
     await page.goto(report('reads the export files'))
@@ -797,6 +827,7 @@ test.describe('the late parts', () => {
     const chip = page.getByTestId('composed-attachments').locator('[data-testid^="att-chip-"]', { hasText: 'notes.md' }).first()
     await chip.click()
     await expect(page.getByTestId('att-preview-md').frameLocator('iframe').locator('body')).toContainText('Export notes')
+    await expect(page.getByTestId('att-preview-md').locator('.md-text')).not.toHaveClass(/sizing/)
     expect(renderer.length, 'the renderer is asked once').toBe(1)
   })
 
@@ -832,6 +863,14 @@ test.describe('the late parts', () => {
     release('abort')
     await expect(strip.getByRole('alert')).toContainText('did not load')
     expect(await end(), 'the error stands in the held place').toBe(before)
+    const [worn, danger] = await strip.locator('.late-failed-text').evaluate((el) => {
+      const probe = el.appendChild(document.createElement('i'))
+      probe.style.color = 'var(--color-intent-danger-text)'
+      const colours = [getComputedStyle(el).color, getComputedStyle(probe).color]
+      probe.remove()
+      return colours
+    })
+    expect(worn, 'a failure wears the danger text, never a hint').toBe(danger)
     await expect(page.getByTestId('detail-tab-attachments')).toBeVisible()
 
     held = new Promise((r) => (release = r))
@@ -839,6 +878,26 @@ test.describe('the late parts', () => {
     await strip.getByRole('button', { name: 'Retry' }).click()
     await expect(strip.locator('canvas').first()).toBeVisible()
     expect(await end(), 'the rows under the chart do not move when it lands').toBe(before)
+  })
+
+  test('the Defects tab while its code is on the way: the pane\'s rows stand, never the table skeleton', async ({ page, clean }) => {
+    await page.setViewportSize(SIZE)
+    let release = () => {}
+    const held = new Promise<void>((r) => (release = r))
+    await page.route(/\/assets\/RegistryLane-[^/]+\.js$/, async (route) => {
+      await held
+      await route.continue()
+    })
+    await page.goto(reportOf(world.run))
+    await expect(treeRows(page).first()).toBeVisible()
+    await page.getByTestId('pane-tab-defects').click()
+    const body = page.getByTestId('run-defects-body')
+    await expect(body.locator('.held-rows .held-row')).toHaveCount(6)
+    await expect(body.locator('.skel'), 'no table where a list lands').toHaveCount(0)
+    release()
+    await expect(body.locator('.held-rows')).toHaveCount(0)
+    await expect(body.locator('li').first()).toBeVisible()
+    clean('the Defects tab held')
   })
 
   test('the search index: none on arrival, one small read after the paint; one on the tag menu; a run switch', async ({ page, clean }) => {
@@ -960,10 +1019,11 @@ test.describe('the late parts', () => {
 
 test.describe('a phone head holds its height', () => {
   /** every place the tabs take, frame by frame, and the layout shift */
-  async function watchHead(page: Page, strip: string) {
-    await page.addInitScript((strip) => {
-      const w = window as unknown as { tabTops: number[]; cls: number }
+  async function watchHead(page: Page, strip: string, under = '') {
+    await page.addInitScript(([strip, under]) => {
+      const w = window as unknown as { tabTops: number[]; underTops: number[]; cls: number }
       w.tabTops = []
+      w.underTops = []
       w.cls = 0
       new PerformanceObserver((l) => {
         for (const e of l.getEntries() as unknown as Array<{ value: number; hadRecentInput: boolean }>) if (!e.hadRecentInput) w.cls += e.value
@@ -974,14 +1034,20 @@ test.describe('a phone head holds its height', () => {
           const top = Math.round(el.getBoundingClientRect().top)
           if (w.tabTops.at(-1) !== top) w.tabTops.push(top)
         }
+        // every place it is SEEN at, on the page's own frames
+        const below = under ? document.querySelector(under) : null
+        if (below && below.getClientRects().length && getComputedStyle(below).visibility === 'visible') {
+          const top = Math.round(below.getBoundingClientRect().top)
+          if (w.underTops.at(-1) !== top) w.underTops.push(top)
+        }
         requestAnimationFrame(tick)
       }
       requestAnimationFrame(tick)
-    }, strip)
+    }, [strip, under] as const)
     return () => page.evaluate(() => window as unknown as { tabTops: number[]; cls: number }).then(() =>
       page.evaluate(() => {
-        const w = window as unknown as { tabTops: number[]; cls: number }
-        return { tops: w.tabTops, cls: w.cls }
+        const w = window as unknown as { tabTops: number[]; underTops: number[]; cls: number }
+        return { tops: w.tabTops, under: w.underTops, cls: w.cls }
       }),
     )
   }
@@ -1019,6 +1085,113 @@ test.describe('a phone head holds its height', () => {
         expect(failures).toEqual([])
       } finally {
         await context.close()
+      }
+    })
+  }
+
+  /** below the wide tier, under a long title, ref and milestone name. A
+   *  failing run's list is held until the run has answered and the pane is
+   *  seen, so its landing is a moment of its own. The timed-out run wears the
+   *  widest facts a phone meets: an old start, a long duration, a build and a
+   *  commit */
+  for (const [what, width, count, failed, timedOut] of [
+    ['a passing run', 820, 3, 0, false],
+    ['a failing run', 820, 8, 5, false],
+    ['a failing run', 641, 8, 5, false],
+    ['a failing run', 390, 8, 5, false],
+    ['a timed-out run', 390, 8, 5, true],
+  ] as const) {
+    test(`the report at ${width}, ${what} under a long title, ref and milestone: nothing moves`, async ({ browser }) => {
+      const title = 'Nightly regression suite on the payments service with the new settlement adapter and the retry semantics change'
+      const about = '-nightly/payments-service/settlement-adapter/retry-semantics/linux-amd64/postgres-16/shard-07-of-12/attempt-3'
+      const milestone = `Payments settlement adapter hardening and retry semantics release train ${Date.now()}`
+      const own = await ownRun(count, failed, title, about)
+      const context = await browser.newContext({ baseURL: BASE, ...(width === 390 ? PHONE : { viewport: { width, height: 900 } }) })
+      try {
+        await own.milestone(milestone)
+        if (timedOut) await own.finish('timeout')
+        const page = await context.newPage()
+        const failures = collectFetchFailures(page)
+        const quiet = quietNetwork(page)
+        const read = await watchHead(page, '.rp-pane-head', '.rp-controls')
+        let release = () => {}
+        const held = new Promise<void>((r) => (release = r))
+        await page.route(`**/api/v1/projects/*/testruns/${own.id}`, async (route) => {
+          await held
+          if (!timedOut) return route.continue()
+          const response = await route.fetch()
+          const body = await response.json()
+          const startedAt = Date.now() - 340 * 86_400_000
+          Object.assign(body.data, {
+            startedAt,
+            endedAt: startedAt + 45_296_000,
+            properties: { ...body.data.properties, 'build.order': '4815162' },
+            links: [{ name: 'commit', value: '0123456789abcdef', url: 'https://git.example.org/c/0123456' }],
+          })
+          await route.fulfill({ response, json: body })
+        })
+        let land = () => {}
+        const listed = new Promise<void>((r) => (land = r))
+        await page.route(
+          (url) => url.pathname.endsWith(`/testruns/${own.id}/results`) && (url.searchParams.get('filter') ?? '').includes('status=in='),
+          async (route) => {
+            await listed
+            await route.continue()
+          },
+        )
+        const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+        await page.goto(reportOf(own.id))
+        await expect(page.locator('.rp-pane-head')).toBeVisible()
+        await frames()
+        const head = async () => Math.round((await page.locator('.rp-head').boundingBox())!.height)
+        const before = await head()
+        release()
+        await expect(page.locator('.rp-panehead .tor-pane-header-title')).toHaveText(title)
+        await expect(page.getByTestId('run-time-fact')).toBeAttached()
+        await expect(page.locator('.rp-controls')).toBeVisible()
+        const card = page.getByTestId('run-attention')
+        const height = async () => (failed ? Math.round((await card.boundingBox())!.height) : 0)
+        if (failed) {
+          await expect(card).toBeVisible()
+          await expect(card.getByTestId('run-attention-row'), 'the list is not in yet').toHaveCount(0)
+        } else await expect(card, 'no failure, no card and no hole').toHaveCount(0)
+        await frames()
+        const room = await height()
+        land()
+        if (failed) await expect(card.getByTestId('run-attention-row')).toHaveCount(3)
+        await quiet()
+        expect(await height(), 'the card arrived in its own room').toBe(room)
+        const seen = await read()
+        const after = await head()
+        // the fixed facts stand whole; the long ones are cut, each with its
+        // full text in its own title
+        const rows = await page.evaluate(() => {
+          const line = document.querySelector('p.rp-meta')!.getBoundingClientRect()
+          const status = document.querySelector<HTMLElement>('.rp-sub')!
+          const cut = (e: Element) => e.scrollWidth > e.clientWidth
+          const fixed = [...document.querySelectorAll('p.rp-meta .tor-meta-item')].filter((e) => /^(started|finished|ran) /.test(e.textContent!.trim()))
+          return {
+            status: Math.round(status.getBoundingClientRect().height),
+            past: status.scrollWidth - status.clientWidth,
+            fixed: fixed.length,
+            fixedCut: fixed.filter((e) => cut(e) || e.getBoundingClientRect().right > line.right + 0.5).map((e) => e.textContent!.trim()),
+            refCut: cut(document.querySelector('p.rp-meta .rp-xref')!),
+            nameCut: cut(status.querySelector('.mst-name')!),
+          }
+        })
+        expect(rows, 'time and duration whole, the ref and the milestone cut').toEqual({ status: 22, past: 0, fixed: 2, fixedCut: [], refCut: true, nameCut: true })
+        await expect(page.locator('.rp-xref')).toHaveAttribute('title', new RegExp(`${about}$`))
+        await expect(page.locator('.rp-sub .mst-trigger')).toHaveAttribute('title', new RegExp(milestone))
+        if (timedOut) await expect(page.locator('.rp-finished')).toHaveAttribute('title', 'finished by timeout')
+        console.log(`perf · report head at ${width}, ${what}: ${before} to ${after} px; the tabs stood at ${seen.tops.join(', ')}; the filter at ${seen.under.join(', ')}; card ${room} px; layout shift ${seen.cls.toFixed(3)}`)
+        expect(after, 'the head does not grow').toBe(before)
+        expect(seen.tops, 'the tabs do not move').toHaveLength(1)
+        expect(seen.under, 'from its first seen frame the content under the card stands').toHaveLength(1)
+        expect(seen.cls, 'layout shift').toBeLessThan(0.1)
+        expect(failures).toEqual([])
+      } finally {
+        await context.close()
+        await own.remove()
       }
     })
   }

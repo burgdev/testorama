@@ -9,6 +9,7 @@
 import { latePart } from '@/lib/latePart'
 import HeldChart from './HeldChart.vue'
 import HeldPane from './HeldPane.vue'
+import HeldRows from './HeldRows.vue'
 import HeldText from './HeldText.vue'
 
 export const LateAttachmentChart = latePart(() => import('./AttachmentChart.vue'), {
@@ -27,13 +28,13 @@ export const LateMarkdownText = latePart(() => import('./MarkdownText.vue'), {
 })
 
 export const LateRegistryLane = latePart(() => import('@/components/defects/RegistryLane.vue'), {
-  held: HeldPane,
+  held: HeldRows,
   failed: 'The defects list did not load',
   pane: true,
 })
 
 export const LateDefectView = latePart(() => import('@/components/defects/DefectView.vue'), {
-  held: HeldPane,
+  held: HeldRows,
   failed: 'The defect view did not load',
   pane: true,
 })

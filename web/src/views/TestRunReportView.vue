@@ -4391,7 +4391,8 @@ const durationText = computed(() => {
              /> pinned</span>
             <span
               v-if="run?.finishReason && run.finishReason !== 'explicit'"
-              class="rp-dim"
+              class="rp-dim rp-finished"
+              :title="`finished by ${run.finishReason}`"
             >finished by {{ run.finishReason }}</span>
             <!-- MILESTONE COMBOBOX (add-analytics-foundations §4 item 3):
                  pick/create/clear + the source badge; manual always
@@ -4438,7 +4439,7 @@ const durationText = computed(() => {
               :items="[
                 buildOrder ? { key: 'build' } : '',
                 commitLink && safeHref(commitLink.url) ? { key: 'commit' } : '',
-                run.externalRef && run.title && run.externalRef !== run.title ? String(run.externalRef) : '',
+                run.externalRef && run.title && run.externalRef !== run.title ? { key: 'ref' } : '',
                 { key: 'time' },
                 durationText ? `ran ${durationText}` : '',
               ]"
@@ -4447,17 +4448,22 @@ const durationText = computed(() => {
               <template v-if="item.key === 'build'">
                 <a
                   v-if="safeHref(buildUrl)"
-                  class="tor-mono rp-ref rp-build"
+                  class="tor-mono rp-ref rp-build rp-build-fact"
                   :href="safeHref(buildUrl)"
                   target="_blank"
                   rel="noopener noreferrer"
                   :title="`build.order ${buildOrder} (build ${buildOrder} of this CI job); opens the CI build`"
                 >build {{ buildOrder }}</a><span
                   v-else
-                  class="tor-mono rp-ref"
+                  class="tor-mono rp-ref rp-build-fact"
                   :title="`build.order ${buildOrder} (the CI run number, captured by testo watch)`"
                 >build {{ buildOrder }}</span>
               </template>
+                <span
+                  v-else-if="item.key === 'ref'"
+                  class="rp-xref"
+                  :title="String(run.externalRef)"
+                >{{ run.externalRef }}</span>
                 <span
                   v-else-if="item.key === 'time'"
                   data-testid="run-time-fact"
@@ -4551,6 +4557,7 @@ const durationText = computed(() => {
             :testrun="run"
             :rows="3"
             :heading-level="2"
+            hold
           />
           <!-- the STICKY filter cluster (awesome pins its search+filters
              above the tree; ours does exactly that) -->
@@ -6685,8 +6692,75 @@ const durationText = computed(() => {
   }
 }
 @media (max-width: 1023px) {
+  /* THE TITLE TAKES ITS OWN LINE, AND ONE LINE, below the wide tier
+   * (improve-web-performance, R10): beside the verbs it wrapped them, and
+   * on two lines it grew the head, only once a long title had arrived, and
+   * the tabs jumped. The h1's own `title` keeps the whole name. One class
+   * heavier than the primitive's wrapping-row and two-line rules */
+  .rp-panehead.tor-pane-header:not(.tor-pane-header-l2) :deep(.tor-pane-header-title) {
+    flex-basis: 100%;
+    -webkit-line-clamp: 1;
+  }
+  /* and both rows under it are one line: a second one grew the head only
+   * once the facts had arrived. Every item of the status row asks for its
+   * least width, so the row wraps only when the least widths do not fit (a
+   * pinned or hidden run on a phone): nothing is ever pushed off it. The
+   * milestone's name yields first, down to 3ch; "finished by" only after it */
   .rp-sub {
     min-height: 22px;
+  }
+  .rp-sub > * {
+    flex: none;
+  }
+  .rp-sub :deep(.mst-combo.compact) {
+    flex: 1 1 calc(var(--tor-milestone-compact-frame) + 3ch);
+  }
+  .rp-sub > .rp-finished {
+    flex: 1000 1 0;
+    min-width: 6ch;
+    max-width: max-content;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* in the fact line the time and the duration never shrink: the external
+   * ref yields first, the build's number only after it (`p`: the Meta tab's
+   * sections wear the class too) */
+  p.rp-meta {
+    white-space: nowrap;
+  }
+  /* the line's own break points break a `nowrap` line too */
+  p.rp-meta :deep(wbr) {
+    display: none;
+  }
+  p.rp-meta :deep(.tor-meta) {
+    display: flex;
+    align-items: baseline;
+    min-width: 0;
+  }
+  p.rp-meta :deep(.tor-meta-fact) {
+    flex: none;
+  }
+  p.rp-meta :deep(.tor-meta-fact:has(.rp-xref)),
+  p.rp-meta :deep(.tor-meta-fact:has(.rp-build-fact)) {
+    display: flex;
+    align-items: baseline;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  p.rp-meta :deep(.tor-meta-fact:has(.rp-xref)) {
+    flex-shrink: 1000;
+  }
+  p.rp-meta :deep(.tor-meta-fact:has(.rp-xref) .tor-meta-item),
+  p.rp-meta :deep(.tor-meta-fact:has(.rp-build-fact) .tor-meta-item) {
+    display: flex;
+    min-width: 3ch;
+  }
+  p.rp-meta :deep(.rp-xref),
+  p.rp-meta :deep(.rp-build-fact) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   /* and the pane under the tabs shows once the run is here: its attention
    * card (which only a failed run has) would else push the filter and the
@@ -8025,12 +8099,6 @@ const durationText = computed(() => {
     font-size: var(--tor-text-sm);
     margin-bottom: 2px;
     -webkit-line-clamp: 1;
-  }
-  /* THE TITLE TAKES ITS OWN LINE here (improve-web-performance, R10): beside
-   * the verbs it wrapped them only once a long title had arrived, and the
-   * tabs jumped. One class heavier than the primitive's wrapping-row rule */
-  .rp-panehead.tor-pane-header:not(.tor-pane-header-l2) :deep(.tor-pane-header-title) {
-    flex-basis: 100%;
   }
   .rp-meta {
     white-space: nowrap;
