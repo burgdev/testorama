@@ -1,11 +1,10 @@
 <script setup lang="ts">
 /**
  * Case detail (add-ui-complete P4): identity header (status, flaky%,
- * muted, mute/unmute action), the cross-testrun history timeline (attempt
- * rows grouped by testrun), and the run strip — one row of status-colored
- * dots in run order (review D3: replaces the 5-row status-category
- * scatter; the domain is clamped to the data — no future padding, no
- * legend; hover/touch a dot for the run's detail).
+ * muted, mute/unmute action) and the case's ONE history (openspec
+ * simplify-testcase-page): a section "Runs" with the last-runs strip at
+ * its head and one row per run under it, the run's earlier attempts
+ * opening in place.
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -21,7 +20,7 @@ import { useToastStore } from '@/stores/toast'
 import { usePageNamesStore } from '@/stores/pageNames'
 import { useAuthStore } from '@/stores/auth'
 import { canCollabWrite, canModerateCollab, myActor, myUserId } from '@/lib/collab'
-import { runStripPoints } from '@/lib/caseHealth'
+import { runAttempts } from '@/lib/lastRuns'
 
 import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
 import TorSkeleton from '@/components/ui/TorSkeleton.vue'
@@ -81,8 +80,13 @@ watchEffect(() => {
   if (d) pageNames.set(d.id, d.name || d.fullName)
 })
 const history = ref<HistoryItem[]>([])
+/** how many attempts the history HAS (page.total): over the rows read,
+ *  the read was cut */
+const attemptsTotal = ref(0)
 const mutes = ref<Mute[]>([])
-const loading = ref(false)
+/** false until the case, its history and its mutes have all answered
+ *  for THIS case: nothing of the page is drawn before (R7) */
+const loaded = ref(false)
 /** the load error (fix-one-shell C2): the error OBJECT is captured so
  *  the shared TorResourceState derives its mode from the status — a 404
  *  reads "Test case not found" with the way back (retrying a missing
@@ -102,89 +106,123 @@ let seq = 0
 
 async function loadAll() {
   const mySeq = ++seq
-  loading.value = true
   error.value = null
-  mutesError.value = ''
+  const base = `/api/v1/projects/${project.value}/testcases`
   try {
-    // mutes ride allSettled-separate from the history (fix-round minor
-    // #6): the timeline is the page; triage state is an enhancement —
-    // a mutes outage must never blank the case view
-    const [h, m] = await Promise.allSettled([
-      api<ListEnvelope<HistoryItem>>(`/api/v1/projects/${project.value}/testcases/${caseId.value}/results`, {
+    // the three reads the header is drawn from, asked at once (R7). Each
+    // settles on its own (fix-round minor #6): the timeline is the page,
+    // so only a failed history is the page's error; a mutes outage or a
+    // failed case read leaves it standing
+    const reads = Promise.allSettled([
+      api<ListEnvelope<HistoryItem>>(`${base}/${caseId.value}/results`, {
         params: { limit: 100, order: 'created:desc' },
       }),
       api<ListEnvelope<Mute>>(`/api/v1/projects/${project.value}/mutes`, {
         params: { case: caseId.value, all: '1', limit: 10 },
       }),
+      // the case, ADDRESSED by id — one row regardless of how old it is
+      // (was a last_seen-ordered 200-row scan, which a deep link to an
+      // old case could fall off the end of, losing the badges).
+      // show=hidden lets a maintainer open a HIDDEN case's view (the
+      // server role-gates the flag; everyone else gets the ordinary view).
+      api<ListEnvelope<CaseItem>>(base, {
+        params: { filter: `id==${caseId.value}`, limit: 1, show: 'hidden' },
+      }),
     ])
+    void countComments(mySeq)
+    const [h, m, c] = await reads
     if (mySeq !== seq) return
-    if (h.status === 'fulfilled') {
-      history.value = h.value.data
-    } else {
+    if (h.status === 'rejected') {
       error.value = h.reason
-      loading.value = false
       return
     }
+    history.value = h.value.data
+    attemptsTotal.value = h.value.page?.total ?? 0
     if (m.status === 'fulfilled') {
       mutes.value = m.value.data
+      mutesError.value = ''
     } else {
       mutes.value = []
       mutesError.value = failText('Mute state did not load', m.reason)
     }
-    // the Comments tab's badge (P1-6): one tiny count fetch, degraded
-    // ALONE — a comments outage never blanks the case page (the tab
-    // renders, just without its badge)
-    try {
-      const env = await api<ListEnvelope<unknown>>(
-        `/api/v1/projects/${project.value}/testcases/${caseId.value}/comments`,
-        { params: { limit: 1 } },
-      )
-      if (mySeq !== seq) return
-      commentsTotal.value = env.page?.total ?? 0
-    } catch {
-      commentsTotal.value = 0
-    }
-    // the case summary rides on the newest history row's context; fetch it
-    // from the cases list ADDRESSED by id — one row regardless of how old
-    // the case is (was a last_seen-ordered 200-row scan, which a deep link
-    // to an old case could fall off the end of, losing the badges)
-    try {
-      // show=hidden lets a maintainer open a HIDDEN case's view (the
-      // server role-gates the flag; everyone else gets the ordinary view).
-      const env = await api<ListEnvelope<CaseItem>>(`/api/v1/projects/${project.value}/testcases`, {
-        params: { filter: `id==${caseId.value}`, limit: 1, show: 'hidden' },
-      })
-      if (mySeq !== seq) return
-      detail.value = env.data[0] ?? null
-    } catch {
-      /* badges are enhancement; the timeline still renders */
-    }
+    // a failed case read keeps what the page holds: the history stands
+    if (c.status === 'fulfilled') detail.value = c.value.data[0] ?? null
+    loaded.value = true
   } catch (err) {
     if (mySeq !== seq) return
     error.value = err
-  } finally {
-    if (mySeq === seq) loading.value = false
   }
 }
 
-watch(
-  () => [project.value, caseId.value],
-  () => void loadAll(),
-  { immediate: true },
-)
-onBeforeUnmount(() => seq++)
+/** the Comments tab's badge (P1-6): one tiny count read beside the
+ *  page's own, waited for by nobody and degraded ALONE — a comments
+ *  outage leaves the tab without its badge, never the page without
+ *  itself */
+async function countComments(mySeq: number) {
+  try {
+    const env = await api<ListEnvelope<unknown>>(
+      `/api/v1/projects/${project.value}/testcases/${caseId.value}/comments`,
+      { params: { limit: 1 } },
+    )
+    if (mySeq !== seq) return
+    commentsTotal.value = env.page?.total ?? 0
+  } catch {
+    if (mySeq === seq) commentsTotal.value = 0
+  }
+}
 
 // --- hide / unhide / delete (add-deletion-hiding; editor+ server-side) ---
 const hideBusy = ref(false)
 
-/** THE HEADER's FACTS (add-ui-page-anatomy task 3.A2, D6 and D13):
- *  one TorMetaLine under the TorDetailHeader's title. The triage facts
- *  lead (the owner, the flaky share, the mute with its reason: the
- *  header's own badges before, facts now), then the strip's figures
- *  (the count is the STRIP's dot count: header and strip must agree,
- *  review B4), then the identity (the full name, else the fn: hash)
- *  as a fact: the id chip above is the entity's, rule 7. The status
- *  is the primitive's inline chip (L36's lowercase word) */
+// --- one history, one count (simplify-testcase-page R1 to R3) ----------------
+
+/** one row per run, newest first: the run's latest attempt and the ones
+ *  before it, grouped and picked exactly as the strip groups them */
+const runRows = computed(() => runAttempts(history.value).reverse())
+
+/** THE ONE COUNT, of runs, never of attempts. Where every attempt was
+ *  read it is the runs read: the server's `runs` is a maintained
+ *  aggregate that outlives its rows (retention removes runs without
+ *  recounting). Where the read was cut it is the server's, or the runs
+ *  read where that is larger (the aggregate trails a live run) or the
+ *  case's own read failed. */
+const runCount = computed(() => {
+  const read = runRows.value.length
+  if (attemptsTotal.value <= history.value.length) return read
+  return Math.max(detail.value?.runs ?? 0, read)
+})
+
+/** the runs whose earlier attempts stand open (closed by default, as the
+ *  report's History: the owner's ruling of 2026-11-13) */
+const openRuns = ref(new Set<string>())
+function toggleRun(runId: string) {
+  const next = new Set(openRuns.value)
+  if (!next.delete(runId)) next.add(runId)
+  openRuns.value = next
+}
+/** the count toggle's sentence: its title, and its name after the shown
+ *  "×N" (label in name) */
+function toggleSentence(runId: string, earlier: number): string {
+  return `${openRuns.value.has(runId) ? 'Hide' : 'Show'} ${pluralize(earlier, 'earlier attempt')}`
+}
+
+/** a run's name: its external ref, else its title, else the RUN- id */
+function runName(h: HistoryItem): string {
+  return h.testrun.externalRef || h.testrun.title || shortId('run', h.testrun.id)
+}
+/** the report at this exact attempt. The query-keep law (85a3f48): the
+ *  deep link carries the session flags (?show=hidden maintainer links
+ *  keep their flag across the jump) */
+function attemptTo(h: HistoryItem) {
+  return {
+    name: 'testrun-report',
+    params: { ...projectParams(project.value), testrunId: h.testrun.id },
+    hash: `#${h.id}`,
+    query: { ...route.query },
+  }
+}
+const firstLine = (message: string) => message.split('\n')[0]
+
 /** THE IDENTITY FACT's break opportunities (the fix round's P2-10): the
  *  full name is one word to the line breaker (dots are not breaks), so
  *  at 390 `overflow-wrap: anywhere` cut it wherever the edge fell
@@ -195,22 +233,27 @@ const hideBusy = ref(false)
  *  wrappable item on TorMetaLine, mono like the fn: line) */
 const identityFact = (name: string) => name.replace(/\./g, '.\u200B')
 /** the identity as the header's last fact: the full name, else the
- *  stable key, else nothing (the id chip above already names it) while
- *  the case loads; the bare id only before the detail arrives */
+ *  stable key, else (the case's own read failed) the newest result's
+ *  full name, else nothing (the id chip above already names it) */
 const identityItem = computed<MetaLineItem>(() => {
-  const d = detail.value
-  if (!d) return caseId.value
-  const name = d.fullName || d.stableKey
+  const name = detail.value?.fullName || detail.value?.stableKey || history.value[0]?.fullName
   return name ? identityFact(name) : false
 })
+/** THE HEADER's FACTS (add-ui-page-anatomy task 3.A2, D6 and D13): one
+ *  TorMetaLine under the TorDetailHeader's title. The triage facts lead
+ *  (the owner, the flaky share, the mute with its reason), then the
+ *  case's figures, then the identity (the full name, else the fn: hash):
+ *  the id chip above is the entity's, rule 7. No run count: the tab's
+ *  and the heading's badge hold it. No duration where no run is left
+ *  ("p50 0ms" is not a measurement). The status is the primitive's
+ *  inline chip (L36's lowercase word) */
 const metaItems = computed<MetaLineItem[]>(() => [
   detail.value?.ownerName ? `owner ${detail.value.ownerName}` : false,
   flakyLabel.value,
   isMuted.value ? (activeMute.value ? `muted: ${activeMute.value.reason}` : 'muted') : false,
-  detail.value ? `${history.value.length.toLocaleString()} ${history.value.length === 1 ? 'run' : 'runs'}` : false,
   detail.value ? `first seen ${relTime(detail.value.firstSeen)}` : false,
-  detail.value ? `p50 ${humanDuration(detail.value.durationP50 || 0)}` : false,
-  detail.value ? `p95 ${humanDuration(detail.value.durationP95 || 0)}` : false,
+  detail.value && runRows.value.length ? `p50 ${humanDuration(detail.value.durationP50 || 0)}` : false,
+  detail.value && runRows.value.length ? `p95 ${humanDuration(detail.value.durationP95 || 0)}` : false,
   identityItem.value,
 ])
 /** the header's status: the case's current status, else the newest
@@ -218,8 +261,11 @@ const metaItems = computed<MetaLineItem[]>(() => [
 const statusKey = computed<TorStatusKey>(() =>
   (detail.value?.currentStatus || history.value[0]?.status || 'unknown') as TorStatusKey,
 )
-/** the header's title: the name, else the full name, else the id */
-const headTitle = computed(() => detail.value?.name || detail.value?.fullName || caseId.value)
+/** the header's title: the name, else the full name, else the newest
+ *  result's name, else the short id. Never a full id */
+const headTitle = computed(
+  () => detail.value?.name || detail.value?.fullName || history.value[0]?.name || shortId('case', caseId.value),
+)
 /** "‹ Test cases" (D13: the plural for an entity list): the standalone
  *  page's back link; the split's right pane has none (the pane's own
  *  close owns the selection) */
@@ -311,11 +357,6 @@ async function liftMute() {
   }
 }
 
-// --- run strip (review D3): one row, run order, clamped to the data --------
-
-const strip = computed(() => runStripPoints(history.value))
-const hovered = ref<number | null>(null)
-
 // --- the defect-links scope (fix-caseview-verb, the owner's ruling) ----------
 
 /** THE LATEST-FAILURE RULING: the case-level attach targets the case's
@@ -334,14 +375,6 @@ const latestFailureRun = computed(() => {
   const h = latestFailure.value
   return h ? h.testrun.externalRef || h.testrun.title || shortId('run', h.testrun.id) : ''
 })
-
-function runTitle(i: number): string {
-  const p = strip.value[i]
-  if (!p) return ''
-  const h = p.run
-  const ref = h.testrun.externalRef || h.testrun.title || shortId('run', h.testrun.id)
-  return `${ref} · ${h.status} · ${absTime(h.createdAt)} · ${humanDuration(h.duration)}`
-}
 
 const flakyLabel = computed(() =>
   detail.value?.flakyPct && detail.value.flakyPct > 0
@@ -381,7 +414,7 @@ const CASE_TABS = computed(() => [
   // ENTITY GLYPH (fix-defect-icon-system §2b.2): Test runs wears the
   // menu's own play glyph — the stopwatch is a TIME concept, never an
   // entity (the report's History and Set up keep it, this tab does not)
-  { key: 'runs', label: 'Test runs', icon: ENTITY_GLYPH.testruns, count: history.value.length },
+  { key: 'runs', label: 'Test runs', icon: ENTITY_GLYPH.testruns, count: runCount.value },
   // what describes the case stands behind its results, second, as on
   // the test detail (improve-test-view-results-first R13)
   { key: 'metadata', label: 'Metadata', icon: 'info' },
@@ -514,6 +547,31 @@ async function onMembersChanged() {
     /* the badge is enhancement */
   }
 }
+
+/** a move to another case in place (a case link in a comment: the
+ *  route's component stays) is a first paint: nothing of the last case
+ *  stands under the new address. A second read of the same case (after
+ *  a mute, a hide) calls loadAll alone and keeps the page drawn. */
+watch(
+  [project, caseId],
+  () => {
+    loaded.value = false
+    detail.value = null
+    history.value = []
+    attemptsTotal.value = 0
+    mutes.value = []
+    mutesError.value = ''
+    commentsTotal.value = 0
+    muteOpen.value = false
+    muteReason.value = ''
+    muteDays.value = ''
+    confirmDelete.value = false
+    openRuns.value = new Set()
+    void loadAll()
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => seq++)
 </script>
 
 <template>
@@ -523,7 +581,7 @@ async function onMembersChanged() {
          own h1 carry the context; a second "← Cases" trail read as a
          stacked duplicate of the shell crumb. Section navigation rides
          the nav rail and the browser history. -->
-    <TorSkeleton v-if="loading && !history.length" />
+    <TorSkeleton v-if="!loaded && !error" />
     <!-- fix-one-shell C2: the ONE resource state — a missing case reads
          "Test case not found" with the way back to the section list
          (never a Retry: retrying a 404 is pointless); other failures
@@ -545,7 +603,7 @@ async function onMembersChanged() {
            CASE- id chip inline with the full id in its title (D6,
            AGENTS.md rule 7), the status chip inline after the title
            (L36's lowercase word), the facts as ONE TorMetaLine (the
-           owner, flaky and muted facts, the strip's figures, the full
+           owner, flaky and muted facts, the case's figures, the full
            name or fn: hash as a fact), the one assign-me verb and the
            one TorToolbarMore in `actions`, the tab strip in `tabs`.
            The inline delete confirm stays under the meta line (the
@@ -685,136 +743,132 @@ async function onMembersChanged() {
           data-testid="case-defect-links"
         />
 
-        <!-- the last-10 history strip (add-analytics-foundations §4):
-             data-in mode — the view already loaded the full history, so
-             the strip adds ZERO extra fetches; one cell per run, linked.
-             Its card frame and eyebrow title are the strip's own
-             (analytics/LastRunsStrip.vue, lane C's file: routed) -->
-        <div class="chart-card">
-          <LastRunsStrip
-            :project="project"
-            :history="history"
-            data-testid="case-lastruns"
-          />
-        </div>
-
-        <!-- THE SECTIONS on TorSection (add-ui-page-anatomy task 3.A2,
-             D7): one heading case (sm/600, sentence case), the count as
-             the muted badge after the label (a BARE figure on both, the
-             tabs' grammar: design 2's "a muted badge after the label";
-             the fix round's P2-11), a card frame only where
-             the section is a unit. Runs over time IS one (a chart: the
-             strip and its edge dates read as one picture), so `card`;
-             the direction note rides the aside (the heading's right) -->
+        <!-- THE ONE HISTORY (simplify-testcase-page R1): a plain
+             TorSection, the tab's subject and no unit beside others. The
+             strip heads it, the list follows -->
         <TorSection
-          class="runstrip-card"
-          title="Runs over time"
-          :count="history.length"
-          card
+          class="runs"
+          title="Runs"
+          :count="runCount"
+          data-testid="case-runs"
         >
-          <template
-            v-if="history.length"
-            #aside
-          >
-            <span class="card-sub">oldest → newest</span>
-          </template>
-          <p
-            v-if="!history.length"
-            class="tor-empty-note"
-          >
-            No retained results yet.
-          </p>
-          <div
-            v-else
-            class="runstrip-wrap"
-            data-testid="case-run-strip"
-          >
-            <div
-              class="runstrip"
-              role="img"
-              :aria-label="`${pluralize(history.length, 'run')}, oldest to newest: ${history.map((h) => h.status).join(', ')}`"
+          <!-- R6: said once. A case row is made only when a result
+               arrives, so "none yet" would be false -->
+          <TorEmptyState
+            v-if="!runRows.length"
+            title="No runs to show"
+            hint="Its runs were removed or are hidden. A new result brings the history back."
+          />
+          <template v-else>
+            <!-- the last-10 strip (add-analytics-foundations §4), data-in:
+                 no extra fetch. From two runs up: with one, the row says
+                 everything the cell does (R4) -->
+            <LastRunsStrip
+              v-if="runRows.length > 1"
+              class="runs-strip"
+              :project="project"
+              :history="history"
+              order-only
+              data-testid="case-lastruns"
+            />
+            <ul
+              class="timeline"
+              data-testid="case-history"
             >
               <template
-                v-for="(p, i) in strip"
-                :key="p.run.id"
+                v-for="run in runRows"
+                :key="run.latest.testrun.id"
               >
-                <span
-                  class="run-dot"
-                  :class="p.run.status"
-                  :style="{ left: `${(p.frac * 100).toFixed(2)}%` }"
-                  :title="runTitle(i)"
-                  :data-status="p.run.status"
-                  @mouseenter="hovered = i"
-                  @mouseleave="hovered = null"
-                />
+                <li
+                  class="trow"
+                  :data-result="run.latest.id"
+                >
+                  <TorStatusLabel :status="run.latest.status" />
+                  <div class="tmain">
+                    <!-- the name's cut stands on the span: a link that
+                         clips itself clips its 44px hit area too (R8) -->
+                    <router-link
+                      class="ttestrun tor-hit"
+                      :to="attemptTo(run.latest)"
+                      :title="`Open this exact test in ${run.latest.testrun.title || run.latest.testrun.externalRef || run.latest.testrun.id}`"
+                    >
+                      <span class="tname">{{ runName(run.latest) }}</span>
+                    </router-link>
+                    <button
+                      v-if="run.earlier.length"
+                      type="button"
+                      class="ttoggle tor-hit"
+                      :aria-expanded="openRuns.has(run.latest.testrun.id)"
+                      :aria-label="`×${run.earlier.length + 1}: ${toggleSentence(run.latest.testrun.id, run.earlier.length)}`"
+                      :title="toggleSentence(run.latest.testrun.id, run.earlier.length)"
+                      data-testid="case-run-toggle"
+                      @click="toggleRun(run.latest.testrun.id)"
+                    >
+                      <span
+                        class="ttoggle-caret"
+                        :class="{ open: openRuns.has(run.latest.testrun.id) }"
+                        aria-hidden="true"
+                      >
+                        <TorIcon
+                          name="chevron-down"
+                          :size="12"
+                        />
+                      </span>
+                      <span class="tor-nums">×{{ run.earlier.length + 1 }}</span>
+                    </button>
+                    <span
+                      v-if="run.latest.message"
+                      class="tmsg"
+                      :title="run.latest.message"
+                    >{{ firstLine(run.latest.message) }}</span>
+                  </div>
+                  <span
+                    class="tmeta tor-nums"
+                    :title="absTime(run.latest.createdAt)"
+                  >
+                    {{ humanDuration(run.latest.duration) }} · {{ relTime(run.latest.createdAt) }}<span class="tor-sr">, {{ absTime(run.latest.createdAt) }}</span>
+                  </span>
+                </li>
+                <!-- the run's earlier attempts, newest first, each a link
+                     to itself; the ordinal counts from the run's start -->
+                <li
+                  v-for="(h, i) in openRuns.has(run.latest.testrun.id) ? run.earlier : []"
+                  :key="h.id"
+                  class="trow sub"
+                  :data-result="h.id"
+                >
+                  <TorStatusLabel :status="h.status" />
+                  <div class="tmain">
+                    <router-link
+                      class="ttestrun tor-hit"
+                      :to="attemptTo(h)"
+                      title="Open this exact attempt"
+                    >
+                      <span class="tname">attempt {{ run.earlier.length - i }}</span>
+                    </router-link>
+                    <span
+                      v-if="h.message"
+                      class="tmsg"
+                      :title="h.message"
+                    >{{ firstLine(h.message) }}</span>
+                  </div>
+                  <span
+                    class="tmeta tor-nums"
+                    :title="absTime(h.createdAt)"
+                  >
+                    {{ humanDuration(h.duration) }} · {{ relTime(h.createdAt) }}<span class="tor-sr">, {{ absTime(h.createdAt) }}</span>
+                  </span>
+                </li>
               </template>
-            </div>
-            <p class="runstrip-edge tor-nums">
-              {{ absTime(strip[0]?.run.createdAt ?? 0) }} · {{ absTime(strip.at(-1)?.run.createdAt ?? 0) }}
-            </p>
-          </div>
-        </TorSection>
-
-        <!-- History is a LIST under its heading, not a unit of its own:
-             plain. It follows a CARD, so the primitive's rule (drawn
-             plain after plain only) does not appear between them; the
-             one --tor-space-4 of the column (.cdetail) separates them,
-             as it does every block under the tabs -->
-        <TorSection
-          class="timeline-card"
-          title="History"
-          :count="history.length"
-        >
-          <TorEmptyState
-            v-if="!history.length"
-            title="No history"
-            hint="This case has no retained results."
-          />
-          <ul
-            v-else
-            class="timeline"
-            data-testid="case-history"
-          >
-            <li
-              v-for="h in history"
-              :key="h.id"
-              class="trow"
-              :data-result="h.id"
+            </ul>
+            <p
+              v-if="runRows.length < runCount"
+              class="runs-cut tor-nums"
+              data-testid="case-runs-cut"
             >
-              <TorStatusLabel :status="h.status" />
-              <div class="tmain">
-                <router-link
-                  class="ttestrun tor-mono"
-                  :to="{
-                    name: 'testrun-report',
-                    params: { ...projectParams(project), testrunId: h.testrun.id },
-                    hash: `#${h.id}`,
-                    // the query-keep law (85a3f48): the report deep link
-                    // carries the session flags (?show=hidden maintainer
-                    // deep links keep their flag across the jump)
-                    query: { ...route.query },
-                  }"
-                  :title="`open this exact test in ${h.testrun.title || h.testrun.externalRef || h.testrun.id}`"
-                >{{ h.testrun.externalRef || h.testrun.title || shortId('run', h.testrun.id) }}</router-link>
-                <span
-                  v-if="h.message"
-                  class="tmsg"
-                  :title="h.message"
-                >{{ h.message }}</span>
-                <span
-                  v-if="h.retryOf"
-                  class="tbadge"
-                >retry</span>
-                <span
-                  v-if="!h.isLatest"
-                  class="tbadge"
-                >superseded</span>
-              </div>
-              <span class="tmeta tor-nums">
-                {{ humanDuration(h.duration) }} · {{ relTime(h.createdAt) }}
-              </span>
-            </li>
-          </ul>
+              The newest {{ runRows.length.toLocaleString() }} of {{ runCount.toLocaleString() }} runs.
+            </p>
+          </template>
         </TorSection>
       </template>
 
@@ -915,9 +969,9 @@ async function onMembersChanged() {
 /* ONE --tor-space-4 BETWEEN EVERY BLOCK UNDER THE TABS (the fix round's
  * P2-8): the column's gap is that one space, so the blocks carry no
  * outer margin of their own here. Two primitives bring one: the detail
- * header's margin-block-end (TorDetailHeader.vue:125) and the rule
- * `.tor-section + .tor-section` (TorSection.vue:142), which doubled the
- * gap under the tab strip (33px) and above History (40px). Both are
+ * header's margin-block-end (TorDetailHeader's `.tor-detail-header`) and
+ * TorSection's rule `.tor-section + .tor-section`, which doubled the
+ * gap under the tab strip (33px) and between stacked sections. Both are
  * zeroed IN THIS HOST; INTERIM, for P (the primitives' owner): a
  * primitive that carries an outer margin double-counts inside any
  * flex-gap host, and the margin belongs to the host's column (every
@@ -1105,68 +1159,10 @@ async function onMembersChanged() {
   opacity: 0.5;
   cursor: default;
 }
-/* the LastRunsStrip's card frame (the strip's own eyebrow title is
- * analytics/LastRunsStrip.vue's, lane C's); the other two sections are
- * TorSection's (the heading case, the count badge, the card frame
- * through `card`) */
-.chart-card {
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-card);
-  background: var(--color-bg-primary);
-  padding: var(--tor-space-3) var(--tor-space-4);
-  box-shadow: var(--tor-shadow-sm);
-}
-/* the direction note in the section's aside: a quiet caption */
-.card-sub {
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
-  white-space: nowrap;
-}
-/* run strip: ONE row of dots in run order; the time domain is clamped to
- * the data (first dot at 0%, last at 100% — no future padding). Hover/
- * focus a dot for the run's detail; statuses carry their own hues and the
- * dots are duplicated in the aria-label (never color alone). */
-.runstrip-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tor-space-2);
-}
-.runstrip {
-  position: relative;
-  height: 44px;
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-.run-dot {
-  position: absolute;
-  bottom: -6px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 2px solid var(--color-bg-primary);
-  transform: translateX(-50%);
-  cursor: default;
-}
-.run-dot.passed {
-  background: var(--color-status-passed-text);
-}
-.run-dot.failed {
-  background: var(--color-status-failed-text);
-}
-.run-dot.broken {
-  background: var(--color-status-broken-text);
-}
-.run-dot.skipped {
-  background: var(--color-status-skipped-text);
-}
-.run-dot.unknown {
-  background: var(--color-status-unknown-text);
-}
-.runstrip-edge {
-  margin: 0;
-  display: flex;
-  justify-content: space-between;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-xs);
+/* the one history (simplify-testcase-page): the strip stands at the
+ * section's head, on the page, no card; the list under it */
+.runs-strip {
+  margin-bottom: var(--tor-space-3);
 }
 .timeline {
   list-style: none;
@@ -1186,16 +1182,33 @@ async function onMembersChanged() {
 .trow:last-child {
   border-bottom: 0;
 }
+/* an opened attempt: under its run, a hairline spine tying them, quieter
+ * than the run's row (the report's History grammar) */
+.trow.sub {
+  margin-left: var(--tor-space-4);
+  padding-left: var(--tor-space-2);
+  border-left: 2px solid var(--color-border-subtle);
+}
 .tmain {
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--tor-space-2);
 }
+/* WHAT GIVES WAY (R8): the message takes the room that is left (basis 0)
+ * and is cut first; the name is cut only when it alone is too long. The
+ * link never clips (its 44px hit area reaches past its box): the span
+ * inside it does. A run's name is a name, not code: the text face */
 .ttestrun {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-family: var(--tor-font-ui);
   color: var(--color-text-primary);
   text-decoration: none;
+}
+.tname {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1205,24 +1218,60 @@ async function onMembersChanged() {
   text-decoration: underline;
 }
 .tmsg {
+  flex: 1 1 0;
+  min-width: 0;
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 40%;
 }
-.tbadge {
-  padding: 0 6px;
-  border: 1px solid var(--color-border-default);
+/* the count toggle: the report's History chip */
+.ttoggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  border: 1px solid var(--tor-chip-border);
   border-radius: var(--tor-radius-control);
-  font-size: var(--tor-text-2xs);
-  color: var(--color-text-muted);
+  background: var(--tor-chip-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  line-height: 18px;
+  padding: 0 7px;
+  cursor: pointer;
   white-space: nowrap;
 }
+.ttoggle:hover {
+  color: var(--color-text-primary);
+  border-color: var(--color-border-strong);
+}
+.ttoggle-caret {
+  display: inline-flex;
+  transition: transform var(--tor-motion-fast) var(--tor-ease-out);
+}
+.ttoggle-caret.open {
+  transform: rotate(180deg);
+}
 .tmeta {
+  /* anchors the hidden date (.tor-sr): a title alone names nothing */
+  position: relative;
+  margin-left: auto;
   color: var(--color-text-secondary);
   font-size: var(--tor-text-xs);
   white-space: nowrap;
+}
+.runs-cut {
+  margin: var(--tor-space-2) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--tor-text-xs);
+}
+/* under a finger a row is a row's own 44px target: the link's and the
+ * toggle's hit areas fill it and never reach into a neighbour's */
+@media (pointer: coarse) {
+  .trow {
+    min-height: 45px;
+  }
 }
 </style>

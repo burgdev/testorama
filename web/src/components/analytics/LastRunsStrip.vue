@@ -25,6 +25,10 @@
  * hover title. A purged history says so (the endpoint's explicit
  * state), never "No history yet".
  *
+ * UNDER A COUNTED HEADING (openspec simplify-testcase-page R4): the
+ * test case page's "Runs" heading carries the count, so its host passes
+ * `order-only` and the count line reads "oldest to newest" alone.
+ *
  * THE HEADING (openspec add-ui-page-anatomy, task 3.C; design 3, L32):
  * the strip's heading is the licensed `.tor-eyebrow` (base.css's muted
  * caps form), not a hand copy of it: the `.title` rule (xs/600/uppercase
@@ -38,7 +42,7 @@ import type { HistoryItem, ListEnvelope } from '@/api/types'
 import { absTime, humanDuration } from '@/lib/format'
 import { PreactIsland } from '@/lib/preactIsland'
 import { useSpaceNav } from '@/lib/spaceNav'
-import { fittedCount, lastRunCells, lastRunCountLine, lastRunLabels, lastRunTitle, lastRunWindow, LRS_CELL_MIN, LRS_GAP, type LastRunCell } from '@/lib/lastRuns'
+import { fittedCount, lastRunCells, lastRunCountLine, lastRunLabels, lastRunTitle, lastRunWindow, LRS_CELL_MIN, LRS_GAP, RUN_ORDER, type LastRunCell } from '@/lib/lastRuns'
 
 const props = withDefaults(
   defineProps<{
@@ -51,8 +55,10 @@ const props = withDefaults(
     currentRunId?: string
     /** how many runs the strip shows (default 10) */
     limit?: number
+    /** the host's heading carries the count: the line states the order alone */
+    orderOnly?: boolean
   }>(),
-  { caseId: '', history: undefined, currentRunId: '', limit: 10 },
+  { caseId: '', history: undefined, currentRunId: '', limit: 10, orderOnly: false },
 )
 
 const route = useRoute()
@@ -165,15 +171,16 @@ const fit = computed(() =>
 )
 const cells = computed<LastRunCell[]>(() => lastRunWindow(displaySeed.value, fit.value))
 const labels = computed(() => lastRunLabels(cells.value))
-const countLine = computed(() =>
-  cells.value.length ? lastRunCountLine(cells.value, collapsed.value.length, props.limit) : '',
-)
+const countLine = computed(() => {
+  if (!cells.value.length) return ''
+  return props.orderOnly ? RUN_ORDER : lastRunCountLine(cells.value, collapsed.value.length, props.limit)
+})
 const lastIndex = computed(() => cells.value.length - 1)
 
 /** the latest cell (the strip's right edge) is "now"; a single-cell
  *  history is the first run, said plainly */
 const thinNote = computed(() => {
-  if (cells.value.length === 1) return cells.value[0]?.isCurrent ? 'first run: this one' : 'first run'
+  if (!props.orderOnly && cells.value.length === 1) return cells.value[0]?.isCurrent ? 'first run: this one' : 'first run'
   return ''
 })
 

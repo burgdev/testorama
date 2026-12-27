@@ -253,11 +253,6 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
     '.tc-chunk.tc-added': 'diff chunk data marks (same family as the pair teasers)',
     '.tc-chunk.tc-removed': 'diff chunk data marks (same family as the pair teasers)',
   },
-  'src/views/CaseDetailView.vue': {
-    '.run-dot.passed': 'review-verified .run-dot: verdict dot',
-    '.run-dot.failed': 'review-verified .run-dot: verdict dot',
-    '.run-dot.broken': 'review-verified .run-dot: verdict dot',
-  },
   'src/views/CompareResultsView.vue': {
     '.cmp-marker.flaky': 'the ⟳ flaky-status marker beside each side status',
   },
