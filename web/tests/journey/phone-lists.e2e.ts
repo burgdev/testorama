@@ -768,6 +768,49 @@ test.describe('phone-lists: Test cases', () => {
     }
   })
 
+  test('an active saved quick filter stands clear of the fade, on arrival and pressed (P7)', async ({ browser, request }) => {
+    const chip = (id: string, name: string, filter: string) => ({ id, projectId: 'demo', name, filter, favorite: true, scope: 'personal' })
+    for (const size of [PHONE, SMALL]) {
+      const { page, close } = await open(browser, request, size, 'light', false)
+      await page.route(/\/api\/v1\/projects\/demo\/filters(\?.*)?$/, (route) =>
+        route.fulfill({ json: { data: [chip('flt_a', 'Nightly', 'muted==true'), chip('flt_b', 'Flaky on the release lane', 'flaky==true')] } }),
+      )
+      const saved = page.getByTestId('quick-chip-flt_b')
+      await go(page, `${CASES}?filter=flaky%3D%3Dtrue&saved=flt_b`, '[data-testid="quick-chip-flt_b"]')
+      await page.waitForTimeout(200)
+      await expectClearOfFade(page, 'quick-chip-flt_b', `cases ${size.w} saved, arrival`)
+      await go(page, CASES, '[data-testid="quick-chip-flt_b"]')
+      await saved.tap()
+      await expect(saved).toHaveAttribute('aria-pressed', 'true')
+      await page.waitForTimeout(200)
+      await expectClearOfFade(page, 'quick-chip-flt_b', `cases ${size.w} saved, pressed`)
+      await close()
+    }
+  })
+
+  // the pair of the state above (A18), and Clear's own hit area in it
+  for (const [size, theme] of [[PHONE, 'light'], [PHONE, 'dark'], [SMALL, 'light']] as const) {
+    test(`a saved quick filter active at ${size.w} ${theme}: its chip whole, Clear takes a finger (P7)`, async ({ browser, request }) => {
+      const { page, close } = await open(browser, request, size, theme)
+      const chip = (id: string, name: string, filter: string) => ({ id, projectId: 'demo', name, filter, favorite: true, scope: 'personal' })
+      await page.route(/\/api\/v1\/projects\/demo\/filters(\?.*)?$/, (route) =>
+        route.fulfill({ json: { data: [chip('flt_a', 'Nightly', 'muted==true'), chip('flt_b', 'Flaky on the release lane', 'flaky==true')] } }),
+      )
+      const cell = `cases ${size.w} ${theme} saved`
+      await go(page, `${CASES}?filter=flaky%3D%3Dtrue&saved=flt_b`, '[data-testid="quick-chip-flt_b"]')
+      await page.waitForTimeout(200)
+      const measured = { row: await box(scroller(page)), chip: await box(page.getByTestId('quick-chip-flt_b')), clear: await box(page.getByTestId('cases-clear-filters')) }
+      await shot(page, `cases-saved-${size.w}-${theme}`, measured)
+      await expectClearOfFade(page, 'quick-chip-flt_b', cell)
+      await axeZero(page, cell)
+      // after the shot: the measure scrolls its target into view
+      const hit = await hitBox(page.getByTestId('cases-clear-filters'))
+      console.log(`clear ${SIDE}@${COMMIT} ${cell}: ${hit.w} by ${hit.h}`)
+      expect.soft(hit.h, `${cell}: Clear is 44 tall under a finger`).toBeGreaterThanOrEqual(44)
+      await close()
+    })
+  }
+
   test('Clear stays in view while the row scrolls, and the Group by picker opens whole (P10)', async ({ browser, request }) => {
     const { page, close } = await open(browser, request, SMALL)
     await go(page, `${CASES}?flaky=1&muted=1&view=tree`, '[data-testid="cases-clear-filters"]')

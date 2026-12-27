@@ -1001,7 +1001,11 @@ function revealInQuick(first: Element, last: Element) {
  *  reader pressed would stand under the fade, and nothing else on the page
  *  names it. With no filter on the strip opens at its start */
 function revealActiveQuick() {
-  const on = quickRowEl.value?.querySelectorAll('.rp-qbtn.on')
+  const row = quickRowEl.value
+  // the pills first: nothing else on the page names them. Else a pressed
+  // saved chip: on a phone the field folds its condition away
+  let on = row?.querySelectorAll('.rp-qbtn.on')
+  if (!on?.length) on = row?.querySelectorAll('.tqc-chip.pressed')
   const first = on?.[0]
   const last = on?.[on.length - 1]
   if (first && last) revealInQuick(first, last)
@@ -1025,7 +1029,7 @@ onMounted(() => {
   revealActiveQuick()
 })
 onBeforeUnmount(() => quickRo?.disconnect())
-watch(() => QUICK_FILTERS.map((f) => pillOn(f.key)).join(), revealActiveQuick, { flush: 'post' })
+watch(() => [filter.value, ...QUICK_FILTERS.map((f) => pillOn(f.key))].join(), revealActiveQuick, { flush: 'post' })
 /* THE STATUS ROW IS THE GROUP (fix-report-overview §5.3): the
  * scroller is the group element — the fade composable reads the
  * group's exposed el */
@@ -1177,7 +1181,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
             <button
               v-if="anyFilterActive"
               type="button"
-              class="rp-qclear"
+              class="rp-qclear tor-hit"
               data-testid="cases-clear-filters"
               @click="clearAllFilters"
             >
