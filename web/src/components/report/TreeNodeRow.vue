@@ -2,6 +2,9 @@
 /**
  * TreeNodeRow (tree rebuild, work-order items 1-3): flat Allure-style
  * rows — ~36px, NO dividers, hierarchy by indentation only (~30px/level).
+ * ONE ROW and nothing under it (openspec improve-web-performance, ruling
+ * R1): the host walks the open levels and renders the rows near the
+ * screen; depth, leaf number, position and set size are the host's.
  * Row recipe: [chevron 10px, rotates 90° expanded] [status icon 16px on
  * LEAVES only] [label] [flex-spacer] [count pills: worst-first stadium
  * aggregates] [duration on leaves, right-aligned, dim].
@@ -16,7 +19,7 @@
  * Expanded/collapsed SOLELY by chevron rotation. The tree shares the
  * flat list's visual language (same family, not a different widget).
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { TreeItemIcon, TreeStatusBar } from '@allurereport/web-components/core'
 import TorIcon from '@/components/ui/TorIcon.vue'
@@ -31,8 +34,6 @@ export type { TreeStateMaps } from './treeNodeRow.types'
 const props = defineProps<{
   node: TreeNode
   depth: number
-  childrenOf: Map<string, TreeNode[]>
-  capOf: Map<string, { loaded: number; total: number; limit: number }>
   expanded: Set<string>
   selectedPath: string
   /** SELECTION PRECISION (add-report-redesign) + PHANTOM-SELECTION FIX
@@ -47,6 +48,15 @@ const props = defineProps<{
    *  groupOrder — the number awesome prints on every leaf row; the
    *  host computes it over the start-sorted sibling leaves) */
   order?: number
+  /** the row's POSITION among its siblings and their NUMBER, over the
+   *  loaded level (ruling R1: what the nesting told a screen reader);
+   *  the tree passes both, the flat list's items carry their own */
+  posinset?: number
+  setsize?: number
+  /** the reader's own expand brought this row (ruling R2): it reveals
+   *  once, on this mount. Read at setup alone, so a row that a scroll, a
+   *  filter or a live wave mounts later never moves */
+  reveal?: boolean
   /** LEAF-ONLY SELECTION (ux-overhaul P1-5): the paths of the selected
    *  leaf's ANCESTOR groups — those rows render a muted .has-selected
    *  treatment, never the selection outline or aria-selected (the
@@ -85,8 +95,11 @@ const props = defineProps<{
 const emit = defineEmits<{
   toggle: [node: TreeNode]
   select: [node: TreeNode]
-  'load-more': [parent: string]
 }>()
+
+/** this mount's reveal, taken off once it has played: CSS would play it
+ *  again each time the tree comes back from behind a search's list */
+const revealed = ref(props.reveal)
 
 /** the row's identity: the ONE stable-key definition (treeMerge's
  *  treeRowKey) — the result id on leaves (their path is shared with
@@ -126,17 +139,11 @@ const isSelected = computed(() => {
 const hasSelected = computed(() =>
   isBranch.value && !!props.hasSelectedPaths?.has(props.node.path),
 )
-const children = computed(() => props.childrenOf.get(props.node.path) ?? [])
-const cap = computed(() => props.capOf.get(props.node.path))
-
 function onToggle() {
   emit('toggle', props.node)
 }
 function onSelect() {
   emit('select', props.node)
-}
-function onLoadMore(parent: string) {
-  emit('load-more', parent)
 }
 
 /** subtree status aggregates → upstream's Statistic shape, fed to
@@ -198,22 +205,6 @@ const duration = computed(() => {
   const r = props.node.result
   return isLeaf.value && r ? fmtDuration(r.duration) : ''
 })
-
-/** a leaf's order number: its 1-based index among the level's RESULT
- *  children (awesome's groupOrder — groups never number). Leaves share
- *  their level's expansion PATH (the server's contract), so the match
- *  rides the unique result id. */
-function leafOrder(child: TreeNode): number | undefined {
-  if (child.type !== 'result' || !child.result) return undefined
-  let n = 0
-  for (const c of children.value) {
-    if (c.type === 'result' && c.result) {
-      n += 1
-      if (c.result.id === child.result.id) return n
-    }
-  }
-  return undefined
-}
 </script>
 
 <template>
@@ -222,15 +213,19 @@ function leafOrder(child: TreeNode): number | undefined {
        on every flat row is hierarchy noise, so it strips there -->
   <div
     class="trow tor-ring-inset"
-    :class="{ selected: isSelected, 'tor-row-on': isSelected, 'has-selected': hasSelected, leaf: isLeaf, branch: isBranch }"
+    :class="{ selected: isSelected, 'tor-row-on': isSelected, 'has-selected': hasSelected, leaf: isLeaf, branch: isBranch, 'tor-tree-reveal': revealed }"
     :style="{ paddingLeft: `calc(${props.depth} * var(--tor-tree-indent, 24px) + 8px)`, '--tor-row-accent': accentVar }"
     role="treeitem"
     :aria-expanded="isBranch ? isExpanded : undefined"
     :aria-selected="isSelected"
     :aria-level="rovingKey === undefined ? undefined : props.depth + 1"
+    :aria-posinset="posinset"
+    :aria-setsize="setsize"
     :data-testid="`tree-node-${node.name}`"
     :data-tree-key="rowKey"
     :tabindex="rowTabindex"
+    @animationend.self="revealed = false"
+    @animationcancel.self="revealed = false"
     @keydown.enter.prevent="onSelect(); if (isBranch) onToggle()"
     @keydown.space.prevent="onSelect(); if (isBranch) onToggle()"
     @click="onSelect(); if (isBranch) onToggle()"
@@ -365,48 +360,6 @@ function leafOrder(child: TreeNode): number | undefined {
       v-if="duration"
       class="dur tor-nums"
     >{{ duration }}</span>
-  </div>
-
-  <!-- recursive children: the expanded subtree -->
-  <div
-    v-if="isBranch && isExpanded && children.length"
-    class="children tor-tree-reveal"
-    role="group"
-  >
-    <TreeNodeRow
-      v-for="child in children"
-      :key="treeRowKey(child)"
-      :node="child"
-      :depth="props.depth + 1"
-      :children-of="props.childrenOf"
-      :cap-of="props.capOf"
-      :expanded="props.expanded"
-      :selected-path="props.selectedPath"
-      :selected-result-id="props.selectedResultId"
-      :order="leafOrder(child)"
-      :has-selected-paths="props.hasSelectedPaths"
-      :run-total="props.runTotal"
-      :roving-key="props.rovingKey"
-      :defect-states="props.defectStates"
-      @toggle="(n: TreeNode) => emit('toggle', n)"
-      @select="(n: TreeNode) => emit('select', n)"
-      @load-more="(p: string) => emit('load-more', p)"
-    />
-    <!-- the load-more row for capped levels -->
-    <div
-      v-if="cap && cap.loaded < cap.total"
-      class="load-more-row"
-      :style="{ paddingLeft: `calc(${props.depth + 1} * var(--tor-tree-indent, 24px) + 8px)` }"
-      :data-testid="`tree-node-cap-${props.depth}`"
-    >
-      <button
-        class="load-more-btn"
-        type="button"
-        @click="onLoadMore(props.node.path)"
-      >
-        showing {{ cap.loaded }} of {{ cap.total }}: load more
-      </button>
-    </div>
   </div>
 </template>
 
@@ -563,12 +516,11 @@ function leafOrder(child: TreeNode): number | undefined {
  * source-scan spec (treeStylesRevival.spec.ts) keeps it here — and
  * never write the literal end tag in a comment again. */
 
-/* recursive children container: the reveal (ux-overhaul P2, purposeful
- * motion — expansion explains containment). Opacity + 2px rise only,
- * never layout properties; reduced-motion: instant */
-.children {
-  display: flex;
-  flex-direction: column;
+/* the reveal of the rows the reader's own expand brings (ux-overhaul
+ * P2, purposeful motion — expansion explains containment). Opacity + 2px
+ * rise only, never layout properties; reduced-motion: instant. The class
+ * that re-steps the shift for the tree (tokens.css) marks the rows */
+.trow.tor-tree-reveal {
   /* the tree's reveal PARITY (the S7 review's ruling): the original
      keyframes dropped children in from ABOVE by 2px; tor-rise-in's
      default --tor-shift (4px, from below) is twice as far the wrong
@@ -580,28 +532,9 @@ function leafOrder(child: TreeNode): number | undefined {
   animation: tor-rise-in var(--tor-motion-fast) var(--tor-ease-out);
 }
 @media (prefers-reduced-motion: reduce) {
-  .children {
+  .trow.tor-tree-reveal {
     animation: none;
   }
-}
-
-/* load-more row */
-.load-more-row {
-  min-height: 36px;
-  display: flex;
-  align-items: center;
-}
-.load-more-btn {
-  border: none;
-  background: none;
-  padding: 4px 8px;
-  color: var(--color-link-text);
-  font: inherit;
-  font-size: var(--tor-text-xs);
-  cursor: pointer;
-}
-.load-more-btn:hover {
-  text-decoration: underline;
 }
 
 /* reduced motion: the chevron rotation is instant, never animated */

@@ -42,6 +42,17 @@
  * user has open. Collapsed groups stay collapsed across upload waves;
  * counts tick in place; row components never remount.
  *
+ * THE TREE IS ONE FLAT LIST OF ITS OPEN ROWS, WINDOWED (openspec
+ * improve-web-performance, rulings R1 and R2): this component walks the
+ * open levels once, yields rows with their depth, leaf number, position
+ * and set size, and the house helper (lib/virtualList) picks which of
+ * them are mounted; spacers stand for the rest. The row the roving tab
+ * stop names and the row that holds the focus stay mounted, so the
+ * keyboard walks the list, never the document. What is lost: the
+ * browser's own find reaches the mounted rows only, as on the test cases
+ * list (a ruled difference from the vendored report; the filter field
+ * finds the others).
+ *
  * Parity law (allure-parity SKILL): Awesome's tree builder SKIPS
  * absent/unknown parent levels — never a synthesized "Unknown" node.
  * Since add-grouping-settings the SERVER enforces the same law
@@ -65,7 +76,7 @@
  * fix-live-tree-merge above); the initial-expansion law applies on the
  * first load of a run/grouping only.
  */
-import { computed, nextTick, onBeforeUnmount, reactive, ref, useSlots, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, useSlots, watch, type ComponentPublicInstance, type Directive } from 'vue'
 import { api } from '@/api/client'
 import { swrApi } from '@/lib/reportCache'
 import type { TreeLevelCap, TreeResult, TreeNode } from '@/api/types'
@@ -74,6 +85,8 @@ import { mergeLevel, treeRowKey } from '@/lib/treeMerge'
 import { treeScopeKey, useTreeStateStore } from '@/stores/treeState'
 import { usePrefsStore } from '@/stores/prefs'
 import { useViewport } from '@/lib/viewport'
+import { useVirtualList } from '@/lib/virtualList'
+import { rowHeight, stepKey } from './treeRows'
 import TreeNodeRow from './TreeNodeRow.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
@@ -296,9 +309,20 @@ const selectedAncestors = ref(new Set<string>())
 //     role=tree — treeitems finally have their required parent.
 const activeTreeKey = ref('')
 
+/** the row that holds the focus: mounted wherever the reader scrolls
+ *  (a fold resets the tab stop above, never this) */
+const focusedKey = ref('')
+
 function onTreeFocusin(e: FocusEvent) {
   const row = (e.target as HTMLElement | null)?.closest?.('.trow') as HTMLElement | null
-  if (row?.dataset.treeKey) activeTreeKey.value = row.dataset.treeKey
+  if (!row?.dataset.treeKey) return
+  activeTreeKey.value = row.dataset.treeKey
+  focusedKey.value = row.dataset.treeKey
+}
+
+function onTreeFocusout(e: FocusEvent) {
+  const to = e.relatedTarget as Node | null
+  if (!to || !rowsEl.value?.contains(to)) focusedKey.value = ''
 }
 
 const selectedTreeKey = computed(() =>
@@ -533,6 +557,7 @@ async function expandToLevel(level: number) {
               /* a failed level keeps its cached rows */
             }
           }
+          revealUnder(g.path)
           treeState.expand(scopeKey.value, g.path)
         }),
       )
@@ -1047,7 +1072,7 @@ watch(
 // user-opened branches survive (see load's keepOpen)
 watch(
   () => props.filter,
-  () => void load(),
+  () => void track(load()),
 )
 
 /** ITEM 7 (report-v3): a sort-key change re-sorts EVERY loaded level in
@@ -1087,7 +1112,24 @@ function ancestorChainOf(resultId: string): Set<string> {
  *  route hash) is unchanged. */
 async function refresh() {
   if (effectiveGroupBy.value === 'flat') return // no tree to refresh
-  await load({ keepSelection: true })
+  waving++
+  try {
+    await track(load({ keepSelection: true }))
+    // the last level's rows are in before the place is let go
+    await nextTick()
+  } finally {
+    // counted, not a flag: a second wave's read may still be under way
+    waving--
+  }
+}
+
+/** the tree's read under way: a host that hid the tree waits for it
+ *  before it puts the reader back */
+let reading: Promise<void> = Promise.resolve()
+
+function track(read: Promise<void>): Promise<void> {
+  reading = read
+  return read
 }
 
 defineExpose({
@@ -1102,6 +1144,8 @@ defineExpose({
   groupingLabel: currentLabel,
   groupingActive: effectiveGroupBy,
   pickGroup: pickFixed,
+  step,
+  settled: () => reading,
 })
 
 /** custom-label TYPING: ~300ms trailing debounce — one fetch per pause,
@@ -1140,6 +1184,7 @@ async function toggle(node: TreeNode) {
       return
     }
   }
+  revealUnder(node.path)
   treeState.expand(scopeKey.value, node.path)
 }
 
@@ -1147,24 +1192,141 @@ async function toggle(node: TreeNode) {
 const runTotal = ref(0)
 const rootCap = computed(() => capOf.get(''))
 
-/** a root-level leaf's order number (1-based among the level's RESULT
- *  children — awesome's groupOrder; non-leaf → undefined). Leaves share
- *  the level path, so the match rides the unique result id. */
-function leafOrderOf(node: TreeNode, siblings: TreeNode[]): number | undefined {
-  if (node.type !== 'result' || !node.result) return undefined
-  let n = 0
-  for (const c of siblings) {
-    if (c.type === 'result' && c.result) {
-      n += 1
-      if (c.result.id === node.result.id) return n
-    }
-  }
-  return undefined
-}
-
 /** the root rows — the server skips unknown levels itself
  *  (add-grouping-settings parity law), so the root renders verbatim. */
 const rootNodes = computed<TreeNode[]>(() => root.value)
+
+// ── THE OPEN ROWS, FLAT AND WINDOWED (ruling R1) ───────────────────────
+
+/** one line of the tree: a row, or a capped level's load-more row, which
+ *  follows the level's own rows */
+type TreeLine =
+  | {
+      kind: 'row'
+      key: string
+      node: TreeNode
+      depth: number
+      order?: number
+      posinset: number
+      setsize: number
+      reveal: boolean
+    }
+  | { kind: 'more'; key: string; parent: string; depth: number; cap: TreeLevelCap; reveal: boolean }
+
+/** the groups the reader has just opened: the rows under them reveal on
+ *  the mount that follows, and on no later one */
+const opening = ref(new Set<string>())
+
+function revealUnder(path: string) {
+  opening.value = new Set([...opening.value, path])
+  // after the render that mounts the rows the act brought
+  void nextTick(() => {
+    opening.value = new Set()
+  })
+}
+
+/** the open levels walked once: a leaf's number is its count among the
+ *  level's RESULT children (awesome's groupOrder; groups never number),
+ *  position and set size are read over the loaded level */
+const lines = computed<TreeLine[]>(() => {
+  const out: TreeLine[] = []
+  const walk = (level: TreeNode[], depth: number, reveal: boolean) => {
+    let order = 0
+    for (let i = 0; i < level.length; i++) {
+      const node = level[i]!
+      out.push({
+        kind: 'row',
+        key: treeRowKey(node),
+        node,
+        depth,
+        order: node.type === 'result' && node.result ? ++order : undefined,
+        posinset: i + 1,
+        setsize: level.length,
+        reveal,
+      })
+      if (!node.expandable || !expanded.value.has(node.path)) continue
+      const children = childrenOf.get(node.path)
+      if (!children?.length) continue
+      const under = reveal || opening.value.has(node.path)
+      walk(children, depth + 1, under)
+      const cap = capOf.get(node.path)
+      if (cap && cap.loaded < cap.total) {
+        out.push({ kind: 'more', key: `more:${node.path}`, parent: node.path, depth: depth + 1, cap, reveal: under })
+      }
+    }
+  }
+  walk(rootNodes.value, 0, false)
+  return out
+})
+
+/** the load-more row's reveal, put on once as it mounts and taken off once
+ *  it has played, as a row's is (TreeNodeRow) */
+const vReveal: Directive<HTMLElement, boolean> = {
+  mounted(el, { value }) {
+    if (!value) return
+    el.classList.add('tor-tree-reveal')
+    const played = (e: Event) => {
+      if (e.target === el) el.classList.remove('tor-tree-reveal')
+    }
+    el.addEventListener('animationend', played)
+    el.addEventListener('animationcancel', played)
+  },
+}
+
+const rowsEl = ref<HTMLElement | null>(null)
+
+/** a live wave is merging: the rows it adds above the window must not
+ *  move the reader (ruling R2) */
+let waving = 0
+
+const vlist = useVirtualList({
+  container: rowsEl,
+  count: computed(() => lines.value.length),
+  estimate: (i) => rowHeight(lines.value[i]?.kind === 'more', compactTier.value),
+  keyAt: (i) => lines.value[i]!.key,
+  keepPlace: () => waving > 0,
+  followsPlace: true,
+})
+// a re-sort or a merge moves rows without moving their number
+watch(lines, () => vlist.refresh())
+
+/** where the tab stop's row and the focused row stand: both stay mounted
+ *  outside the window */
+const pinned = computed(() => {
+  const held = new Set([rovingKey.value, focusedKey.value].filter(Boolean))
+  // a load-more row is a tab stop of its own: mounted as in the whole tree
+  return lines.value.flatMap((l, i) => (l.kind === 'more' || held.has(l.key) ? [i] : []))
+})
+
+/** what the list renders, top to bottom */
+const items = computed(() =>
+  vlist.slots(pinned.value).map((slot) =>
+    slot.pad !== undefined
+      ? { key: slot.pad, height: slot.height, line: undefined, index: -1 }
+      : { key: lines.value[slot.index]!.key, height: 0, line: lines.value[slot.index]!, index: slot.index },
+  ),
+)
+
+function measureRow(index: number, el: Element | ComponentPublicInstance | null) {
+  if (!el) return
+  const node = el instanceof Element ? el : (el.$el as Element)
+  vlist.measure(index, node as HTMLElement)
+}
+
+/** ↑ and ↓ walk the tree's rows, never the mounted ones (ruling R2):
+ *  the neighbour is mounted as the tab stop before it takes the focus,
+ *  and the focus brings it into view */
+async function step(from: string, dir: 1 | -1): Promise<void> {
+  const to = stepKey(lines.value.filter((l) => l.kind === 'row').map((l) => l.key), from, dir)
+  if (to === undefined) return
+  const find = () =>
+    [...(rowsEl.value?.querySelectorAll<HTMLElement>('.trow') ?? [])].find((r) => r.dataset.treeKey === to)
+  if (!find()) {
+    activeTreeKey.value = to
+    await nextTick()
+  }
+  find()?.focus()
+}
 
 /** THE ONE WRITER of the tree's selection (design 3: the selected
  *  result id, the selected path and the ancestor set change together).
@@ -1467,31 +1629,61 @@ function select(node: TreeNode) {
       </ul>
       <ul
         v-else-if="rootNodes.length"
+        ref="rowsEl"
         class="tree-rows"
         role="tree"
         :aria-label="`Results grouped by ${currentLabel}`"
         data-testid="results-tree"
         @focusin="onTreeFocusin"
+        @focusout="onTreeFocusout"
       >
-        <TreeNodeRow
-          v-for="n in rootNodes"
-          :key="treeRowKey(n)"
-          :node="n"
-          :depth="0"
-          :children-of="childrenOf"
-          :cap-of="capOf"
-          :expanded="expanded"
-          :selected-path="selectedPath"
-          :selected-result-id="selResultId"
-          :has-selected-paths="selectedAncestors"
-          :order="leafOrderOf(n, rootNodes)"
-          :run-total="runTotal"
-          :roving-key="rovingKey"
-          :defect-states="props.defectStates"
-          @toggle="toggle"
-          @select="select"
-          @load-more="loadMore"
-        />
+        <template
+          v-for="item in items"
+          :key="item.key"
+        >
+          <div
+            v-if="!item.line"
+            class="tree-pad"
+            aria-hidden="true"
+            :style="{ height: `${item.height}px` }"
+          />
+          <!-- the load-more row for capped levels -->
+          <div
+            v-else-if="item.line.kind === 'more'"
+            :ref="(el) => measureRow(item.index, el as Element | null)"
+            v-reveal="item.line.reveal"
+            class="load-more-row"
+            :style="{ paddingLeft: `calc(${item.line.depth} * var(--tor-tree-indent, 24px) + 8px)` }"
+            :data-testid="`tree-node-cap-${item.line.depth - 1}`"
+          >
+            <button
+              class="load-more-btn"
+              type="button"
+              @click="loadMore(item.line.parent)"
+            >
+              showing {{ item.line.cap.loaded }} of {{ item.line.cap.total }}: load more
+            </button>
+          </div>
+          <TreeNodeRow
+            v-else
+            :ref="(el) => measureRow(item.index, el as ComponentPublicInstance | null)"
+            :node="item.line.node"
+            :depth="item.line.depth"
+            :expanded="expanded"
+            :selected-path="selectedPath"
+            :selected-result-id="selResultId"
+            :has-selected-paths="selectedAncestors"
+            :order="item.line.order"
+            :posinset="item.line.posinset"
+            :setsize="item.line.setsize"
+            :reveal="item.line.reveal"
+            :run-total="runTotal"
+            :roving-key="rovingKey"
+            :defect-states="props.defectStates"
+            @toggle="toggle"
+            @select="select"
+          />
+        </template>
       </ul>
       <p
         v-else
@@ -1788,6 +1980,38 @@ function select(node: TreeNode) {
   overscroll-behavior: contain;
   flex: 1;
   min-height: 0;
+}
+/* the spacers stand for the rows the window leaves out; the browser's
+ * scroll anchoring holds on to a row, never to one of them */
+.tree-pad {
+  overflow-anchor: none;
+}
+/* a capped level's load-more row, after the level's own rows */
+.load-more-row {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+}
+.load-more-btn {
+  border: none;
+  background: none;
+  padding: 4px 8px;
+  color: var(--color-link-text);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.load-more-btn:hover {
+  text-decoration: underline;
+}
+/* it reveals with the rows of the reader's own expand (TreeNodeRow) */
+.load-more-row.tor-tree-reveal {
+  animation: tor-rise-in var(--tor-motion-fast) var(--tor-ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .load-more-row.tor-tree-reveal {
+    animation: none;
+  }
 }
 /* truncated-level indicator (TreeLevelCap): honest counts + the
  * load-more affordance; at the server cap the indicator stays, the

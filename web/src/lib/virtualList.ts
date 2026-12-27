@@ -35,9 +35,16 @@
  * scrolls, the table sits in the flow). The scrollport resolves by
  * walking up to the first element that actually scrolls vertically,
  * and self-corrects once rows land (an empty container at bind time
- * overflows nothing). When nothing scrolls (jsdom, a short list inside
- * a taller pane…) the degrade renders every row: windowing buys
- * nothing there.
+ * overflows nothing).
+ *
+ * NEVER THE WHOLE SET (openspec improve-web-performance, ruling R3): a
+ * list mounts a bounded window in every state a reader can reach —
+ * before the scroller is known (the window stands at the list's top,
+ * one viewport of the document), and while the container has no box (a
+ * filter hides it: the window it had stays). Only a list whose rows all
+ * fit that viewport mounts whole. A world that lays nothing out (jsdom:
+ * the document's viewport has no height) keeps the old answer, every
+ * row; a browser never gets it.
  *
  * THE CONTENT OFFSET (the opus fix round): a bounding rect already
  * rides the scroll, so `elRect.top − scrollerRect.top` is the
@@ -58,6 +65,14 @@
  * shell's main.content, which OUTLIVES the page, so a missing teardown
  * leaked a listener, an observer and the walked-list closure per visit.
  *
+ * WHAT A ROW HOLDS (ruling R2): heights are cached by the caller's row
+ * key where one is given (rows inserted above keep their measures); a
+ * row the reader holds can stay mounted outside the window (slots'
+ * `pinned`); `keepPlace` keeps the row at the top of the scrollport
+ * where it is when rows land above it; `followsPlace` reads the list's
+ * place in its scroller again on every scroll, for content above it that
+ * grows and leaves without the list changing size.
+ *
  * STRUCTURE the caller renders (spacers OUTSIDE the <ul>/<tbody>, which
  * only accept their own children):
  *
@@ -69,9 +84,10 @@
  *
  * The list surface keeps its own anatomy (selection, markers, sticky
  * cells) — this util owns only the window. Reused by CasesView's flat
- * list, TestRunTable's rows and the runs card grid (via row-units).
+ * list, TestRunTable's rows, the runs card grid (via row-units) and the
+ * report's tree and flat list.
  */
-import { getCurrentScope, onScopeDispose, ref, watch, type Ref } from 'vue'
+import { getCurrentScope, nextTick, onScopeDispose, ref, watch, type Ref } from 'vue'
 
 /** the visible window plus the spacer heights that keep the scrollbar true */
 export interface VirtualWindow {
@@ -81,17 +97,57 @@ export interface VirtualWindow {
   padBottom: number
 }
 
+/** one child of the list's container: a mounted row, or the spacer that
+ *  stands for the rows left out before the next one */
+export type VirtualSlot =
+  | { index: number; pad?: undefined; height?: undefined }
+  | { pad: string; height: number; index?: undefined }
+
+/**
+ * slotsFor — the window [start, end) and the pinned rows outside it, in
+ * the list's own order, a spacer standing for every run of rows left
+ * out: what the caller renders, top to bottom. The spacers and the rows
+ * together stand the full height. Pure.
+ */
+export function slotsFor(
+  offsets: number[],
+  start: number,
+  end: number,
+  pinned: readonly number[],
+): VirtualSlot[] {
+  const count = offsets.length - 1
+  const outside = pinned.filter((i) => i >= 0 && i < count && (i < start || i >= end))
+  const above = [...new Set(outside.filter((i) => i < start))].sort((a, b) => a - b)
+  const below = [...new Set(outside.filter((i) => i >= end))].sort((a, b) => a - b)
+  const rows = [...above]
+  for (let i = start; i < Math.min(end, count); i++) rows.push(i)
+  rows.push(...below)
+  const slots: VirtualSlot[] = []
+  let next = 0 // the first row not yet stood for
+  for (const i of rows) {
+    if (i > next) slots.push({ pad: `before:${i}`, height: offsets[i]! - offsets[next]! })
+    slots.push({ index: i })
+    next = i + 1
+  }
+  if (count > next) slots.push({ pad: 'tail', height: offsets[count]! - offsets[next]! })
+  return slots
+}
+
 /**
  * buildOffsets — the cumulative index→px table (length count+1; entry i
  * is the px offset of row i's top; entry count is the full height).
  * Measured rows use their cache entry, unmeasured ones the estimate.
  */
-export function buildOffsets(count: number, heights: Map<number, number>, estimate: number): number[] {
+export function buildOffsets(
+  count: number,
+  heights: { get(index: number): number | undefined },
+  estimate: number | ((index: number) => number),
+): number[] {
   const out = new Array<number>(count + 1)
   out[0] = 0
   for (let i = 0; i < count; i++) {
     const h = heights.get(i)
-    out[i + 1] = out[i]! + (h !== undefined && h > 0 ? h : estimate)
+    out[i + 1] = out[i]! + (h !== undefined && h > 0 ? h : typeof estimate === 'number' ? estimate : estimate(i))
   }
   return out
 }
@@ -167,8 +223,9 @@ export interface UseVirtualListOptions {
   count: Ref<number>
   /** fallback row pitch in px, used until a row measures (and for
    *  unmeasured ranges) — for a gapped grid, pass the resting PITCH
-   *  (card height + gap) */
-  estimate: number
+   *  (card height + gap). A list of rows of several kinds answers by
+   *  index */
+  estimate: number | ((index: number) => number)
   /** rows mounted beyond the viewport edge (default 8) */
   overscan?: number
   /**
@@ -184,6 +241,16 @@ export interface UseVirtualListOptions {
    * Lists/tables pass nothing (gap 0)
    */
   gap?: number
+  /** the row's own identity: measured heights follow it when rows are
+   *  inserted, removed or re-ordered (absent: by index, and the caller
+   *  `reset`s on a replaced list) */
+  keyAt?: (index: number) => string
+  /** true while rows are landing that must not move the reader (a live
+   *  wave): the row at the top of the scrollport keeps its place */
+  keepPlace?: () => boolean
+  /** read the container's place in its scroller again on every scroll:
+   *  for a list with content above it in the same scroller */
+  followsPlace?: boolean
 }
 
 export interface VirtualListHandle {
@@ -211,6 +278,9 @@ export interface VirtualListHandle {
   scrollToIndex: (index: number) => void
   /** true while the row at `index` is inside the mounted window */
   isVisible: (index: number) => boolean
+  /** what to render, top to bottom: the window's rows, the `pinned` rows
+   *  outside it, and the spacers between (reactive) */
+  slots: (pinned?: readonly number[]) => VirtualSlot[]
 }
 
 /**
@@ -219,15 +289,38 @@ export interface VirtualListHandle {
  * nearest ancestor whose content overflows it. scrollHeight vs
  * clientHeight is the honest test (overflow-y:auto with an uncapped
  * height — e.g. the runs table's own wrap — never scrolls and must be
- * skipped in favor of the pane above it).
+ * skipped in favor of the pane above it), of an element a reader can
+ * scroll: content that runs out of a box visibly (a flex item squeezed
+ * under its pane) scrolls nothing.
  */
 export function resolveScroller(el: HTMLElement): HTMLElement {
   let p: HTMLElement | null = el
   while (p) {
-    if (p.clientHeight > 0 && p.scrollHeight > p.clientHeight + 1) return p
+    if (scrolls(p)) return p
     p = p.parentElement
   }
   return el
+}
+
+/** does this element scroll its content now? The document's own element
+ *  scrolls whatever its overflow says */
+function scrolls(p: HTMLElement): boolean {
+  if (p.clientHeight <= 0 || p.scrollHeight <= p.clientHeight + 1) return false
+  if (p === p.ownerDocument.documentElement) return true
+  const overflow = getComputedStyle(p).overflowY
+  return overflow !== 'visible' && overflow !== 'hidden' && overflow !== 'clip'
+}
+
+/** does this world lay out? A browser's viewport has a height; a world
+ *  without layout (jsdom) answers 0, and keeps the whole set */
+function viewportHeight(): number {
+  return typeof document === 'undefined' ? 0 : document.documentElement.clientHeight
+}
+
+/** does the element have a box? Hidden (display: none, itself or an
+ *  ancestor) has none */
+function hasBox(el: HTMLElement): boolean {
+  return el.getClientRects().length > 0
 }
 
 /**
@@ -241,8 +334,17 @@ export function useVirtualList(opts: UseVirtualListOptions): VirtualListHandle {
   const stride = opts.unitSize ?? 1
   const gap = opts.gap ?? 0
   const unitCount = ref(0) // rows in ROW units (items / stride)
-  const heights = new Map<number, number>()
+  /** measured heights, by the row's key (its index without `keyAt`) */
+  const heights = new Map<string | number, number>()
   let offsets: number[] = [0]
+  /** the keys the offsets were built with: the place a live wave keeps
+   *  is named by one */
+  let keys: string[] = []
+  /** the scrollTop a held place is about to write (the window is placed
+   *  for it before the DOM has grown) */
+  let pendingTop: number | null = null
+  /** bumped when the offsets are rebuilt: `slots` reads them */
+  const revision = ref(0)
   let scroller: HTMLElement | null = null
   let scrollerWidth = 0
   /** the container's top offset inside the scroller's CONTENT (px,
@@ -255,9 +357,16 @@ export function useVirtualList(opts: UseVirtualListOptions): VirtualListHandle {
   const padTop = ref(0)
   const padBottom = ref(0)
 
+  function keyOfUnit(unit: number): string | number {
+    return opts.keyAt ? keys[unit]! : unit
+  }
+
   function recomputeUnits() {
-    unitCount.value = Math.ceil(opts.count.value / stride)
-    offsets = buildOffsets(unitCount.value, heights, opts.estimate)
+    const units = Math.ceil(opts.count.value / stride)
+    unitCount.value = units
+    if (opts.keyAt) keys = Array.from({ length: units }, (_, i) => opts.keyAt!(i))
+    offsets = buildOffsets(units, { get: (i) => heights.get(keyOfUnit(i)) }, opts.estimate)
+    revision.value++
   }
 
   /** the scrollport's own content offset — the px from the scroller's
@@ -276,62 +385,139 @@ export function useVirtualList(opts: UseVirtualListOptions): VirtualListHandle {
 
   /** the scroller-relative scroll geometry: [localScrollTop, viewport]
    *  in container-local px (negative top = container starts below the
-   *  scroller's viewport), or null when nothing actually scrolls — the
-   *  degrade renders everything (jsdom lays nothing out; a list shorter
-   *  than its pane windows to itself anyway — virtualization buys
-   *  nothing there). Only CHEAP reads here (scrollTop/clientHeight +
-   *  the cached offset) — no rects. */
+   *  scroller's viewport), or null when nothing actually scrolls (yet).
+   *  Only CHEAP reads here (scrollTop/clientHeight + the cached offset)
+   *  — no rects. */
   function geometry(): { top: number; viewport: number } | null {
     const el = opts.container.value
     if (!el || !scroller) return null
     const sp = scroller
     if (sp.scrollHeight <= sp.clientHeight) return null
-    if (sp === el) return { top: el.scrollTop, viewport: el.clientHeight }
-    return { top: sp.scrollTop - scrollerOffset, viewport: sp.clientHeight }
+    const scrollTop = pendingTop ?? sp.scrollTop
+    if (sp === el) return { top: scrollTop, viewport: el.clientHeight }
+    return { top: scrollTop - scrollerOffset, viewport: sp.clientHeight }
   }
 
-  function apply() {
-    const g = geometry()
-    if (!g) {
-      // no scroller (jsdom, a list shorter than its pane): the window
-      // IS the whole set — virtualization buys nothing
-      start.value = 0
-      end.value = unitCount.value
-      padTop.value = 0
-      padBottom.value = 0
-      return
-    }
-    const w = windowFor(offsets, g.top, g.viewport, unitCount.value, overscan)
+  function place(w: VirtualWindow) {
     start.value = w.start
     end.value = w.end
     padTop.value = w.padTop
     padBottom.value = w.padBottom
   }
 
+  function whole() {
+    place({ start: 0, end: unitCount.value, padTop: 0, padBottom: 0 })
+  }
+
+  /** no geometry to window by: the list's top, one document viewport of
+   *  it — or all of it, where all of it fits */
+  function bounded(viewport: number) {
+    if ((offsets[unitCount.value] ?? 0) <= viewport) return whole()
+    place(windowFor(offsets, 0, viewport, unitCount.value, overscan))
+  }
+
+  /** the container has no box: the window it had stays, as large as it
+   *  was, pulled back only as far as a shorter list ends */
+  function hold(viewport: number) {
+    const size = end.value - start.value
+    if (size <= 0) return bounded(viewport)
+    const e = Math.min(start.value + size, unitCount.value)
+    const s = Math.max(0, e - size)
+    place({
+      start: s,
+      end: e,
+      padTop: offsets[s] ?? 0,
+      padBottom: Math.max(0, (offsets[unitCount.value] ?? 0) - (offsets[e] ?? 0)),
+    })
+  }
+
+  function apply() {
+    const viewport = viewportHeight()
+    const el = opts.container.value
+    if (viewport > 0 && el && !hasBox(el)) return hold(viewport)
+    if (opts.followsPlace && el && scroller && scroller !== el) {
+      scrollerOffset = contentOffset(el, scroller)
+    }
+    const g = geometry()
+    if (g) return place(windowFor(offsets, g.top, g.viewport, unitCount.value, overscan))
+    // a world without layout (jsdom) keeps the whole set
+    if (viewport <= 0) return whole()
+    bounded(viewport)
+  }
+
+  function listenTo(next: HTMLElement) {
+    const el = opts.container.value
+    if (scroller) {
+      scroller.removeEventListener('scroll', onScroll)
+      if (scroller !== el) ro?.unobserve(scroller)
+    }
+    scroller = next
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    if (next !== el) ro?.observe(next)
+  }
+
   /** re-derive the cached scroller geometry (the one place rects are
-   *  read — refresh runs on count/resize/reset, never per scroll) */
+   *  read — refresh runs on count/resize/reset, never per scroll, save
+   *  for a list that `followsPlace`) */
   function syncScrollerGeometry() {
     const el = opts.container.value
-    if (!el) return
+    if (!el || !scroller) return
+    const lays = viewportHeight() > 0
+    // a hidden container has no geometry to read
+    if (lays && !hasBox(el)) return
     // SELF-CORRECTING SCROLLPORT: at bind time a container can be empty
     // (loading state — nothing overflows) so resolveScroller walked past
     // it to the pane above; once rows land and the container overflows,
     // it IS the scrollport — rebind (the runs-table shape never flips:
-    // an uncapped auto-height element never scrolls itself)
-    if (scroller && scroller !== el && el.scrollHeight > el.clientHeight + 1) {
-      scroller.removeEventListener('scroll', onScroll)
-      ro?.unobserve(scroller)
-      scroller = el
-      scroller.addEventListener('scroll', onScroll, { passive: true })
+    // an uncapped auto-height element never scrolls itself). And a
+    // scroller that scrolls nothing is asked for again: the spacers may
+    // have made a pane scroll that did not at bind time
+    if (scroller !== el && el.scrollHeight > el.clientHeight + 1) listenTo(el)
+    else if (lays && !scrolls(scroller)) {
+      const next = resolveScroller(el)
+      if (next !== scroller) listenTo(next)
     }
     if (scroller && scroller !== el) {
       scrollerOffset = contentOffset(el, scroller)
     }
   }
 
+  /** the row at the top of the scrollport and how far into it the reader
+   *  is — null at the list's top (new rows are then seen), and wherever
+   *  there is no geometry to hold */
+  function anchor(): { key: string; within: number } | null {
+    const el = opts.container.value
+    if (!el || !scroller || viewportHeight() <= 0 || !hasBox(el)) return null
+    const local = scroller === el ? el.scrollTop : scroller.scrollTop - contentOffset(el, scroller)
+    if (local <= 0) return null
+    let lo = 0
+    while (lo < keys.length && (offsets[lo + 1] ?? 0) <= local) lo++
+    const key = keys[lo]
+    return key === undefined ? null : { key, within: local - offsets[lo]! }
+  }
+
+  /** put the held row back where the reader had it: the window is placed
+   *  for the new offset now, the scroll is written once the rows are in */
+  function keep(held: { key: string; within: number }) {
+    const el = opts.container.value
+    const index = keys.indexOf(held.key)
+    if (index < 0 || !el || !scroller) return
+    const local = offsets[index]! + held.within
+    pendingTop = scroller === el ? local : scrollerOffset + local
+    void nextTick(() => {
+      const box = opts.container.value
+      pendingTop = null
+      if (!box || !scroller) return
+      scroller.scrollTop = scroller === box ? local : contentOffset(box, scroller) + local
+      apply()
+    })
+  }
+
   function refresh() {
+    const held = pendingTop === null && opts.keepPlace?.() ? anchor() : null
     syncScrollerGeometry()
     recomputeUnits()
+    if (held) keep(held)
     apply()
   }
 
@@ -349,11 +535,13 @@ export function useVirtualList(opts: UseVirtualListOptions): VirtualListHandle {
   /** pending row measurements batch into ONE rAF: the pass reads every
    *  pending row's offsetHeight together — the first read flushes
    *  layout once, the rest ride the clean tree */
-  const pending = new Map<number, HTMLElement>()
+  const pending = new Map<string | number, HTMLElement>()
   let measureRaf = 0
   function measure(index: number, el: HTMLElement | null) {
     if (!el) return
-    pending.set(Math.floor(index / stride), el)
+    const unit = Math.floor(index / stride)
+    if (opts.keyAt && keys[unit] === undefined) return
+    pending.set(keyOfUnit(unit), el)
     if (measureRaf) return
     measureRaf = requestAnimationFrame(() => {
       measureRaf = 0
@@ -362,8 +550,9 @@ export function useVirtualList(opts: UseVirtualListOptions): VirtualListHandle {
         // the stored pitch includes the grid gap — the real row-to-row
         // distance a spacer must stand in for (offsetHeight alone
         // drifted one gap per row on the cards grid)
+        // (a hidden row reads 0: no measure at all)
         const h = row.offsetHeight + gap
-        if (h > 0 && Math.abs((heights.get(unit) ?? 0) - h) > 0.5) {
+        if (row.offsetHeight > 0 && Math.abs((heights.get(unit) ?? 0) - h) > 0.5) {
           heights.set(unit, h)
           changed = true
         }
@@ -391,6 +580,7 @@ export function useVirtualList(opts: UseVirtualListOptions): VirtualListHandle {
       measureRaf = 0
     }
     pending.clear()
+    pendingTop = null
     if (scroller) scroller.removeEventListener('scroll', onScroll)
     scroller = null
     ro?.disconnect()
@@ -417,6 +607,9 @@ export function useVirtualList(opts: UseVirtualListOptions): VirtualListHandle {
       // observer watches two targets (container + scroller) and an
       // entry can be either; reading entries[0] flip-flopped the clear
       // on alternate callbacks when the two widths differ
+      // hidden: the window, the measures and the scroller stay as they
+      // are for the list's return
+      if (viewportHeight() > 0 && !hasBox(el)) return apply()
       const w = el.clientWidth
       if (w !== scrollerWidth) {
         scrollerWidth = w
@@ -460,9 +653,14 @@ export function useVirtualList(opts: UseVirtualListOptions): VirtualListHandle {
     return unit >= start.value && unit < end.value
   }
 
+  function slots(pinned: readonly number[] = []): VirtualSlot[] {
+    void revision.value
+    return slotsFor(offsets, start.value, end.value, pinned)
+  }
+
   watch(opts.container, bind, { immediate: true })
   watch(opts.count, refresh, { immediate: true })
   if (getCurrentScope()) onScopeDispose(unbind)
 
-  return { start, end, padTop, padBottom, measure, reset, refresh, scrollToIndex, isVisible }
+  return { start, end, padTop, padBottom, measure, reset, refresh, scrollToIndex, isVisible, slots }
 }

@@ -949,7 +949,10 @@ are pinned in two places:
 - **The scale family times** what does: the timed cells of
   `web/tests/journey/scale.e2e.ts`, run by hand through `just scale`,
   never in the journey gate (`just journey` filters the file out), and
-  the styleguide's motion probe (`web/tests/visual/perf.vis.ts`).
+  the styleguide's motion probe (`web/tests/visual/perf.vis.ts`). Its
+  legs on the report of the 10,000 result run: each input answered within
+  200 ms on a 4 times slower processor, and fewer than five frames dropped
+  in two seconds of scrolling the tree and the flat list.
 
 ### The reference
 

@@ -9,15 +9,23 @@
  * spec keeps them there (source-scan law: jsdom cannot lay out — the
  * defectsFrameV3 precedent) and proves the consuming elements render.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
-import TreeNodeRow from '@/components/report/TreeNodeRow.vue'
+import { createPinia, setActivePinia } from 'pinia'
 import type { TreeNode, ResultItem } from '@/api/types'
+
+const apiMock = vi.fn()
+vi.mock('@/api/client', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  api: (...a: unknown[]) => apiMock(...a),
+}))
+const ResultsTreeSidebar = (await import('@/components/report/ResultsTreeSidebar.vue')).default
 
 const FILE = join(import.meta.dirname, '..', 'src', 'components', 'report', 'TreeNodeRow.vue')
 const src = readFileSync(FILE, 'utf8')
+const tree = readFileSync(join(import.meta.dirname, '..', 'src', 'components', 'report', 'ResultsTreeSidebar.vue'), 'utf8')
 
 /** the CSS block's extent: the FIRST end tag closes the element —
  *  everything after it is dropped by the parser (the original bug) */
@@ -29,17 +37,17 @@ describe('the tree row styles stay inside the style block (the revival law)', ()
     expect(src.slice(src.lastIndexOf(closeTag) + closeTag.length).trim()).toBe('')
   })
 
-  it('the revived rules live INSIDE the block: children reveal, load-more, leaf markers', () => {
+  // each rule lives in the block of the component that renders its
+  // element: the row's in the row, the load-more row's in the tree
+  // (openspec improve-web-performance, ruling R1: the tree is one list)
+  it('the revived rules live INSIDE the block: the reveal and the leaf markers', () => {
     const inside = src.slice(0, src.indexOf(closeTag))
     for (const needle of [
-      '.children {',
-      'animation: tor-rise-in',
+      '.trow.tor-tree-reveal {',
       // the shift re-bind moved to tokens.css (the token law): the
-      // tree's children consume the .tor-tree-reveal class — the
-      // reveal's negative shift is pinned in the tokens spec instead
-
-      '.load-more-row {',
-      '.load-more-btn {',
+      // tree's rows consume the .tor-tree-reveal class — the reveal's
+      // negative shift is pinned in the tokens spec instead
+      'animation: tor-rise-in',
       '.leaf-marker {',
       '.leaf-marker.flaky',
       '.leaf-marker :deep(svg)',
@@ -50,16 +58,24 @@ describe('the tree row styles stay inside the style block (the revival law)', ()
     }
   })
 
-  it('the reduced-motion laws render too: children instant, chevron instant', () => {
-    const inside = src.slice(0, src.indexOf(closeTag))
-    const segments = inside.split('@media (prefers-reduced-motion: reduce)')
-    // segment 0 is the preamble BEFORE the first query — only the
-    // segments AFTER a query are its bodies
-    const bodies = segments.slice(1)
-    expect(bodies.length).toBeGreaterThanOrEqual(2)
-    const childrenBody = bodies.find((m) => m.includes('.children')) ?? ''
-    expect(childrenBody).toContain('animation: none')
-    const chevBody = bodies.find((m) => m.includes('.chev')) ?? ''
+  it('the load-more rules live INSIDE the tree\'s block, which ends the file', () => {
+    expect(tree.indexOf(closeTag)).toBe(tree.lastIndexOf(closeTag))
+    expect(tree.slice(tree.lastIndexOf(closeTag) + closeTag.length).trim()).toBe('')
+    const inside = tree.slice(tree.indexOf('<style'), tree.indexOf(closeTag))
+    for (const needle of ['.load-more-row {', '.load-more-btn {', '.load-more-row.tor-tree-reveal {']) {
+      expect(inside).toContain(needle)
+    }
+  })
+
+  it('the reduced-motion laws render too: reveals instant, chevron instant', () => {
+    const bodies = (file: string) =>
+      // segment 0 is the preamble BEFORE the first query — only the
+      // segments AFTER a query are its bodies
+      file.slice(0, file.indexOf(closeTag)).split('@media (prefers-reduced-motion: reduce)').slice(1)
+    for (const [file, rule] of [[src, '.trow.tor-tree-reveal'], [tree, '.load-more-row.tor-tree-reveal']] as const) {
+      expect(bodies(file).find((m) => m.trimStart().startsWith(`{\n  ${rule}`)) ?? '').toContain('animation: none')
+    }
+    const chevBody = bodies(src).find((m) => m.includes('.chev')) ?? ''
     expect(chevBody).toContain('transition: none')
   })
 })
@@ -104,32 +120,40 @@ describe('the revived features render (the consuming elements exist)', () => {
     expandable: true,
   }
 
-  function mountRow() {
-    return mount(TreeNodeRow, {
-      props: {
-        node: group,
-        depth: 0,
-        childrenOf: new Map<string, TreeNode[]>([['g', [flakyLeaf]]]),
-        capOf: new Map<string, { loaded: number; total: number; limit: number }>([
-          ['g', { loaded: 1, total: 3, limit: 1 }],
-        ]),
-        expanded: new Set(['g']),
-        selectedPath: '',
-      },
+  /** the tree over one capped suite with a flaky leaf, opened by the
+   *  reader's own click */
+  async function mountOpened() {
+    setActivePinia(createPinia())
+    sessionStorage.clear()
+    apiMock.mockImplementation((url: string | URL, opts?: { params?: Record<string, string | undefined> }) => {
+      if (!String(url).includes('/results/tree')) return Promise.resolve({ data: {} })
+      const node = String(opts?.params?.node ?? '')
+      return Promise.resolve({
+        data: {
+          groupBy: 'suite', levels: ['suite'], node, nodeName: node,
+          children: node ? [flakyLeaf] : [group],
+          truncated: !!node, totalChildren: node ? 3 : 1, results: 3,
+        },
+      })
     })
+    const w = mount(ResultsTreeSidebar, {
+      props: { project: 'demo', testrunId: 'r1', initialExpansion: 'none' },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    await w.find('[data-testid="tree-node-suite"]').trigger('click')
+    await flushPromises()
+    return w
   }
 
-  it('an expanded branch renders the children container and its reveal class', async () => {
-    const w = mountRow()
-    await flushPromises()
-    expect(w.find('.children').exists()).toBe(true)
-    expect(w.find('.children').attributes('role')).toBe('group')
+  it('an expanded branch renders its rows with the reveal class', async () => {
+    const w = await mountOpened()
+    expect(w.find('[data-tree-key="r:r-flaky"]').classes()).toContain('tor-tree-reveal')
     w.unmount()
   })
 
   it('a capped level renders the load-more row and its styled button', async () => {
-    const w = mountRow()
-    await flushPromises()
+    const w = await mountOpened()
     const btn = w.find('.load-more-btn')
     expect(w.find('.load-more-row').exists()).toBe(true)
     expect(btn.exists()).toBe(true)
@@ -138,8 +162,7 @@ describe('the revived features render (the consuming elements exist)', () => {
   })
 
   it('a flaky leaf renders the leaf marker with the flaky tone class', async () => {
-    const w = mountRow()
-    await flushPromises()
+    const w = await mountOpened()
     const marker = w.find('.leaf-marker')
     expect(marker.exists()).toBe(true)
     expect(marker.classes()).toContain('flaky')
@@ -169,10 +192,10 @@ describe('the tree-shift token lives home (fix-mobile-parity-2, pinned by add-fr
   })
 
   it('the tree row CONSUMES the class and declares no --tor-* of its own (the token law)', () => {
-    // the children container rides the class; the row may READ
+    // a revealing row rides the class; the row may READ
     // --tor-tree-indent inside calc(), but a line-anchored CSS
     // DECLARATION of any --tor-* is the token-law violation
-    expect(src).toContain('class="children tor-tree-reveal"')
+    expect(src).toContain("'tor-tree-reveal': revealed")
     const cssDeclarations = src.match(/^\s*--tor-[a-z-]+\s*:/gm)
     expect(cssDeclarations, 'no --tor-* declaration may live in the component (reads via var() are fine)').toBeNull()
   })

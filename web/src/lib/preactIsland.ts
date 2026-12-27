@@ -17,7 +17,7 @@
  * island renders nothing until the component resolves.)
  */
 import { defineComponent, h, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
-import { h as ph, render, type FunctionalComponent } from 'preact'
+import { h as ph, options, render, type ComponentChild, type FunctionalComponent } from 'preact'
 
 type IslandProps = Record<string, unknown>
 
@@ -43,14 +43,18 @@ export const PreactIsland = defineComponent({
       const target = el.value
       if (!target || typeof props.comp !== 'function') return
       const vnode = ph(props.comp as FunctionalComponent<IslandProps>, islandPropsClean(props.islandProps))
-      render(vnode, target)
+      const mounting = !alive
+      // alive first: a mount effect that throws still leaves a tree to tear down
       alive = true
+      if (mounting) renderThenEffects(vnode, target)
+      else render(vnode, target)
     }
 
-    onMounted(paint)
-    // islandProps is reactive: re-render the island on every change.
-    // preact's diff keeps this cheap for atom-sized components.
-    watchEffect(paint)
+    // ONE PAINT PER CHANGE (openspec improve-web-performance, ruling R4):
+    // the effect starts once the container is there, so its first run is
+    // the mount's paint; islandProps is reactive, so every change re-runs
+    // it. preact's diff keeps this cheap for atom-sized components.
+    onMounted(() => watchEffect(paint))
     onBeforeUnmount(() => {
       if (alive && el.value) render(null, el.value)
       alive = false
@@ -59,6 +63,26 @@ export const PreactIsland = defineComponent({
     return () => h('div', { class: 'preact-island', ref: el })
   },
 })
+
+/** A first paint whose effects run now. preact holds an effect to the
+ *  next frame unless the component renders again, and a design-system
+ *  component may finish its view in one (CodeViewer highlights there):
+ *  held, the reader sees a frame of the unfinished view. The scheduler
+ *  preact asks for that frame is borrowed for this one render, so the
+ *  effects run without a second paint. */
+function renderThenEffects(vnode: ComponentChild, target: HTMLElement) {
+  const scheduler = options.requestAnimationFrame
+  let runEffects: (() => void) | undefined
+  options.requestAnimationFrame = (run) => {
+    runEffects = run
+  }
+  try {
+    render(vnode, target)
+  } finally {
+    options.requestAnimationFrame = scheduler
+  }
+  runEffects?.()
+}
 
 /** Shallow-copy the props object so the island never holds a Vue
  *  reactive proxy (functions and all — copying entries verbatim is the

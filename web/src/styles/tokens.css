@@ -150,12 +150,12 @@
    * keyframes dropped children in from ABOVE by 2px; the reveal rides
    * tor-rise-in, whose default shift rises from below — the tree's
    * rows ask for the negative. Lives HERE (the token law: no --tor-*
-   * outside this file), consumed by the report tree's children. */
+   * outside this file), consumed by the report tree's rows. */
   --tor-shift-tree: -2px;
 }
 /* the scoped re-bind (the token law's shape: the DEFINITION and the
- * per-surface override both live here): the report tree's children
- * reveal applies this class so tor-rise-in reads the tree's shift —
+ * per-surface override both live here): the report tree's revealing
+ * rows apply this class so tor-rise-in reads the tree's shift —
  * no --tor-* declaration may appear in the component. */
 .tor-tree-reveal {
   --tor-shift: var(--tor-shift-tree);
@@ -324,8 +324,8 @@
    * still marks the change), the translate/scale distances collapse
    * to zero/the identity, and the data-draw duration zeroes (nothing
    * the user waits on). Ambient loops are keyed to the shared classes
-   * in base.css (.tor-live-dot, .tor-shimmer, .tor-spin → animation:
-   * none there); the ambient token collapsing to 0s is the backstop
+   * in base.css (.tor-shimmer and .tor-spin → animation: none there; the
+   * live dot's ring → content: none); the ambient token collapsing to 0s is the backstop
    * for any loop that reads the token without a shared carrier. */
   :root {
     --tor-motion-fast: var(--tor-motion-instant);

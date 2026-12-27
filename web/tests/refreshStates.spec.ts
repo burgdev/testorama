@@ -118,6 +118,9 @@ function mockReportApi() {
     if (u.includes('search-index.json')) return []
     if (u.includes('/defects')) {
       if (hangTabData) return new Promise(() => {}) // never settles: loading stays true
+      // one defect's own read never settles either: the list envelope below is
+      // no answer to it, and no test here reads a defect's detail
+      if (/\/defects\/[^/?]+/.test(u)) return new Promise(() => {})
       return { data: [DEFECT_ROW], page: { total: 1 } }
     }
     if (u.includes('/results') && u.includes('api')) return { data: rows, page: { limit: 500, offset: 0, total: rows.length } }

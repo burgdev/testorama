@@ -7,6 +7,11 @@
  * stands for. No cell here reads a clock. The times live in the scale
  * family (scale.e2e.ts), behind the reference (reference.ts).
  *
+ * THE TREE'S CELLS (lot 1b) read the windowed tree on the same run: what it
+ * mounts, what it stands for, and what a reader does to it. They count and
+ * place, and read no clock. Two make a run of their own in the fixture's
+ * project and remove it.
+ *
  * THE FIXTURE is seed-journey.sh's `--rows` block, seeded by this file into
  * a project of its own (`perf-rows`, ruling R14): one run of 600 results in
  * three suites. Every project view is measured on it, so no other journey's
@@ -42,9 +47,9 @@ const ROW = 36
  *  of 220, 200 and 180) with every level open. One load-more row beside. */
 const ARRIVAL_ROWS = 204
 const OPEN_ROWS = 584
-/** NAMED (lot 1a): the tree mounts every open row until it is windowed
- *  (rulings R1 to R3, lot 1b), when both bounds become 100. */
-const MOUNTED = { arrival: ARRIVAL_ROWS, open: OPEN_ROWS }
+/** the windowed tree (rulings R1 to R3): what it mounts stays under this,
+ *  whatever it stands for */
+const MOUNTED = 100
 
 /** what a named view may grow by: the headroom the spec gives a lowered budget */
 const NAMED_HEADROOM = 1.05
@@ -286,20 +291,142 @@ async function tree(page: Page) {
   }))
 }
 
+// ── THE WINDOWED TREE (rulings R1 to R3; pins P1 to P4, P6, P8, P9, P22) ──
+
+const reportOf = (run: string) => `${HOME}/testruns/${run}/report`
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
+/** a row on a coarse pointer (ruling R1); the load-more row stays 36 */
+const TOUCH_ROW = 44
+
+const pane = (page: Page) => page.getByTestId('pane-panel-tests')
+const treeRows = (page: Page) => page.locator('[data-testid="results-tree"] .trow')
+
+/** the arrival, settled: the tree stands for its open rows */
+async function arrive(page: Page, run: string, height: number) {
+  await page.goto(reportOf(run))
+  await expect.poll(async () => (await tree(page)).height, { message: 'the arrival' }).toBe(height)
+}
+
+/** scrolls the tests pane to a part of its way, and two frames on */
+async function scrollPane(page: Page, to: number) {
+  await pane(page).evaluate(async (el, to) => {
+    el.scrollTop = Math.round((el.scrollHeight - el.clientHeight) * to)
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+  }, to)
+}
+
+/** THE COVERAGE: the part of the list's box that the pane shows is covered
+ *  by mounted rows, without a gap. Answers the widest gap, in px */
+async function gap(page: Page, list = 'results-tree') {
+  return pane(page).evaluate((sp, list) => {
+    const el = list === 'results-tree' ? sp.querySelector('[data-testid="results-tree"]')! : sp.querySelector('.rp-flat')!
+    const style = getComputedStyle(el)
+    const view = sp.getBoundingClientRect()
+    const box = el.getBoundingClientRect()
+    const from = Math.max(view.top, box.top + parseFloat(style.paddingTop))
+    const to = Math.min(view.bottom, box.bottom - parseFloat(style.paddingBottom))
+    let reached = from
+    let widest = 0
+    for (const row of el.querySelectorAll('.trow, .load-more-row')) {
+      const r = row.getBoundingClientRect()
+      if (r.bottom <= from || r.top >= to) continue
+      widest = Math.max(widest, r.top - reached)
+      reached = Math.max(reached, r.bottom)
+    }
+    return Math.round(Math.max(widest, to - reached))
+  }, list)
+}
+
+/** the most rows the tree held at any moment from here on */
+async function watchRows(page: Page): Promise<() => Promise<number>> {
+  await page.evaluate(() => {
+    const w = window as unknown as { rowPeak: number }
+    w.rowPeak = 0
+    const count = () => {
+      w.rowPeak = Math.max(w.rowPeak, document.querySelectorAll('[data-testid="results-tree"] .trow').length)
+    }
+    count()
+    new MutationObserver(count).observe(document.body, { childList: true, subtree: true })
+  })
+  return () => page.evaluate(() => (window as unknown as { rowPeak: number }).rowPeak)
+}
+
+/** the focused row, in words a failure can read */
+const focused = (page: Page) =>
+  page.evaluate(() => {
+    const el = document.activeElement as HTMLElement | null
+    const sp = document.querySelector('[data-testid="pane-panel-tests"]')!.getBoundingClientRect()
+    const r = el?.getBoundingClientRect()
+    return {
+      key: el?.dataset.treeKey ?? '',
+      level: el?.getAttribute('aria-level') ?? '',
+      pos: Number(el?.getAttribute('aria-posinset') ?? 0),
+      set: Number(el?.getAttribute('aria-setsize') ?? 0),
+      inView: !!r && r.top >= sp.top - 1 && r.bottom <= sp.bottom + 1,
+    }
+  })
+
+/** a run of this file's own in the fixture's project: `count` results in
+ *  one suite, the first `failed` of them failed, leaves in start order.
+ *  `wave` adds more that start before every one of them */
+async function ownRun(count: number, failed: number) {
+  const stamp = Date.now()
+  const post = async (path: string, body: unknown) => {
+    const res = await fetch(`${BASE}/api/v1/projects/${PROJECT}/testruns${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (!res.ok) throw new Error(`POST ${path}: ${res.status}`)
+    return (await res.json()) as { data?: { id: string }; id?: string }
+  }
+  const made = await post('', { external_ref: `perf-rows#own-${stamp}`, title: 'Rows, its own', started_at: stamp })
+  const id = (made.data ?? made).id!
+  let serial = 0
+  const results = (n: number, from: number, failing: number) =>
+    Array.from({ length: n }, (_, i) => {
+      const key = `perf-own-${stamp}-${serial++}`
+      return {
+        uuid: key,
+        historyId: key,
+        name: `own ${String(serial).padStart(4, '0')}`,
+        fullName: `perf.own.case${serial}`,
+        status: i < failing ? 'failed' : 'passed',
+        stage: 'finished',
+        start: from + i,
+        stop: from + i + 5,
+        labels: [
+          { name: 'parentSuite', value: 'Rows' },
+          { name: 'suite', value: 'Own' },
+        ],
+      }
+    })
+  await post(`/${id}/results`, results(count, stamp, failed))
+  return {
+    id,
+    wave: (n: number) => post(`/${id}/results`, results(n, stamp - 100_000, 0)),
+    /** finished and removed, whether the cell passed or not */
+    async remove() {
+      await post(`/${id}/finish`, { finish_reason: 'explicit' })
+      const res = await fetch(`${BASE}/api/v1/projects/${PROJECT}/testruns/${id}`, { method: 'DELETE' })
+      if (!res.ok) throw new Error(`DELETE ${id}: ${res.status}`)
+    },
+  }
+}
+
 test.describe('the report tree of 600 results', () => {
   test('it stands for 204 rows on arrival and 584 with every level open, and mounts no more', async ({ page, clean }) => {
     test.setTimeout(90_000)
     await page.setViewportSize(SIZE)
-    await page.goto(`${HOME}/testruns/${world.run}/report`)
     const height = (rows: number) => (rows + 1) * ROW
-    await expect
-      .poll(async () => (await tree(page)).height, { message: 'the arrival: the tree opened to the first failure' })
-      .toBe(height(ARRIVAL_ROWS))
+    await arrive(page, world.run, height(ARRIVAL_ROWS))
     const arrival = await tree(page)
     console.log(`perf · the tree on arrival: ${arrival.rows} rows mounted, ${arrival.height} px`)
     expect(arrival.rowHeights, 'a row stands 36 px').toEqual([ROW])
-    expect(arrival.rows, `rows mounted on arrival, named at ${MOUNTED.arrival}`).toBeLessThanOrEqual(MOUNTED.arrival)
-    expect(arrival.more, 'the capped suite says so').toBe(1)
+    expect(arrival.rows, `rows mounted on arrival: under ${MOUNTED}`).toBeLessThan(MOUNTED)
+    expect(arrival.more, 'the capped suite\'s load-more stays a tab stop').toBe(1)
+    await scrollPane(page, 1)
+    await expect(page.locator('.load-more-row'), 'the capped suite says so').toHaveText('showing 200 of 220: load more')
 
     await page.getByTestId('tree-rail-all').click()
     await expect
@@ -307,7 +434,337 @@ test.describe('the report tree of 600 results', () => {
       .toBe(height(OPEN_ROWS))
     const open = await tree(page)
     console.log(`perf · the tree with every level open: ${open.rows} rows mounted, ${open.height} px`)
-    expect(open.rows, `rows mounted with every level open, named at ${MOUNTED.open}`).toBeLessThanOrEqual(MOUNTED.open)
+    expect(open.rows, `rows mounted with every level open: under ${MOUNTED}`).toBeLessThan(MOUNTED)
     clean('the report tree of 600 results')
+  })
+
+  test('the window follows the scroll, and its rows read against the loaded level', async ({ page, clean }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize(SIZE)
+    await arrive(page, world.run, (ARRIVAL_ROWS + 1) * ROW)
+    for (const to of [0.5, 1, 0]) {
+      await scrollPane(page, to)
+      expect(await gap(page), `the rows cover the scrollport at ${to} of the way`).toBeLessThanOrEqual(1)
+      expect((await tree(page)).rows).toBeLessThan(MOUNTED)
+    }
+    await scrollPane(page, 0.5)
+    const leaf = treeRows(page).locator('nth=20')
+    await expect(leaf).toHaveAttribute('aria-level', '3')
+    await expect(leaf).toHaveAttribute('aria-setsize', '200')
+    const pos = Number(await leaf.getAttribute('aria-posinset'))
+    await expect(leaf.locator('.ord'), 'a leaf\'s number is its place among the leaves').toHaveText(String(pos))
+    clean('the window at 1440')
+  })
+
+  test('the rows the reader holds: thirty Downs, a focused row scrolled away', async ({ page, clean }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize(SIZE)
+    await arrive(page, world.run, (ARRIVAL_ROWS + 1) * ROW)
+    const last = treeRows(page).last()
+    await last.focus()
+    const from = await focused(page)
+    for (let i = 0; i < 30; i++) await page.keyboard.press('ArrowDown')
+    await expect
+      .poll(async () => {
+        const at = await focused(page)
+        return [at.pos, at.level, at.inView]
+      }, { message: `thirty rows on from ${from.pos}, in view` })
+      .toEqual([from.pos + 30, from.level, true])
+
+    const held = await focused(page)
+    await pane(page).hover()
+    await page.mouse.wheel(0, 3000)
+    await expect.poll(async () => (await focused(page)).inView, { message: 'scrolled away' }).toBe(false)
+    expect((await focused(page)).key, 'the focus stays on its row').toBe(held.key)
+    expect((await tree(page)).rows).toBeLessThan(MOUNTED)
+    await page.keyboard.press('ArrowDown')
+    await expect
+      .poll(async () => {
+        const at = await focused(page)
+        return [at.pos, at.inView]
+      })
+      .toEqual([held.pos + 1, true])
+    // Up on the first row wraps to the last, Down on the last to the first
+    await scrollPane(page, 0)
+    await treeRows(page).first().focus()
+    const first = await focused(page)
+    await page.keyboard.press('ArrowUp')
+    await expect.poll(async () => (await focused(page)).key).not.toBe(first.key)
+    expect((await focused(page)).level, 'the last open row is a suite').toBe('2')
+    await page.keyboard.press('ArrowDown')
+    await expect.poll(async () => (await focused(page)).key).toBe(first.key)
+    clean('the keyboard over the window')
+  })
+
+  test('only the reader\'s own expand reveals rows: none that the scroll mounts', async ({ page, clean }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize(SIZE)
+    await arrive(page, world.run, (ARRIVAL_ROWS + 1) * ROW)
+    const moving = () =>
+      page.evaluate(
+        () =>
+          [...document.querySelectorAll('[data-testid="results-tree"] .trow')].filter((r) => r.getAnimations().length > 0)
+            .length,
+      )
+    expect(await moving(), 'the arrival moves nothing').toBe(0)
+    const suite = page.getByTestId('tree-node-Suite 0')
+    await suite.click()
+    await expect.poll(async () => (await tree(page)).height).toBe(4 * ROW)
+    // every reveal the tree starts from here on, its load-more rows' too
+    await page.evaluate(() => {
+      const started: string[] = []
+      ;(window as unknown as { started: string[] }).started = started
+      document.addEventListener('animationstart', (e) => {
+        const row = e.target as HTMLElement
+        if (row.matches('[data-testid="results-tree"] :is(.trow, .load-more-row)')) started.push(row.className)
+      })
+    })
+    const reveals = () => page.evaluate(() => (window as unknown as { started: string[] }).started.length)
+    await suite.click()
+    await expect.poll(reveals, { message: 'the reader\'s expand reveals' }).toBeGreaterThan(0)
+    await expect.poll(moving, { message: 'the reveal played' }).toBe(0)
+    const once = await reveals()
+    // the tree hides behind a search's list and shows again
+    const input = page.locator('.rp-torfilter [data-testid="filter-input"]')
+    await input.fill('case 01')
+    await input.press('Enter')
+    await expect(page.getByTestId('results-tree')).toBeHidden()
+    await page.locator('[data-testid="quick-clear"], [data-testid="tor-filter-clear"]').first().click()
+    await expect(page.getByTestId('results-tree')).toBeVisible()
+    await page.evaluate(async () => {
+      for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r))
+    })
+    expect(await reveals(), 'the tree shown again reveals nothing').toBe(once)
+    await scrollPane(page, 0.5)
+    expect(await moving(), 'rows the scroll mounts stand still').toBe(0)
+    await scrollPane(page, 0)
+    expect(await moving(), 'a revealed row mounted again stands still').toBe(0)
+    expect(await reveals()).toBe(once)
+    await expect(page.locator('[data-testid="results-tree"] .tor-tree-reveal')).toHaveCount(0)
+    clean('the reveal')
+  })
+
+  test('a filter committed and cleared never mounts the tree behind it, and keeps the place', async ({ page, clean }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize(SIZE)
+    await arrive(page, world.run, (ARRIVAL_ROWS + 1) * ROW)
+    await scrollPane(page, 0.6)
+    const place = await pane(page).evaluate((el) => el.scrollTop)
+    const peak = await watchRows(page)
+    const input = page.locator('.rp-torfilter [data-testid="filter-input"]')
+    await input.fill('case 01')
+    await input.press('Enter')
+    await expect(page.locator('.rp-flat .trow').first()).toBeVisible()
+    await expect(page.getByTestId('results-tree')).toBeHidden()
+    // the keyboard walks the list that owns the pane, not the hidden tree
+    const number = () => page.evaluate(() => Number(document.activeElement?.querySelector('.ord')?.textContent))
+    await page.locator('.rp-flat .trow').first().focus()
+    const first = await number()
+    await page.keyboard.press('ArrowDown')
+    await expect.poll(number).toBe(first + 1)
+    await page.locator('[data-testid="quick-clear"], [data-testid="tor-filter-clear"]').first().click()
+    await expect(page.getByTestId('results-tree')).toBeVisible()
+    await expect.poll(() => pane(page).evaluate((el) => el.scrollTop), { message: 'the place kept' }).toBe(place)
+    expect(await gap(page)).toBeLessThanOrEqual(1)
+    expect(await peak(), 'never the whole tree').toBeLessThan(MOUNTED)
+    clean('a filter over the windowed tree')
+  })
+
+  // two widths under 1024, where the failed tests stand above the tree: the
+  // phone, and a mid width whose head resizes no pane as it scrolls (on the
+  // phone that resize reads the list's place again by itself)
+  for (const tier of [
+    { name: 'at 390 on a coarse pointer: 44 px rows', device: PHONE, row: TOUCH_ROW },
+    { name: 'at 900 on a fine pointer: 36 px rows', device: { viewport: { width: 900, height: 800 } }, row: ROW },
+  ]) {
+    test(`${tier.name}, true spacers, the list above the tree grows`, async ({ browser }) => {
+      test.setTimeout(120_000)
+      const run = await ownRun(200, 60)
+      const context = await browser.newContext({ baseURL: BASE, ...tier.device })
+      try {
+        const page = await context.newPage()
+        const failures = collectFetchFailures(page)
+        // the root, the suite and its 200 leaves
+        await arrive(page, run.id, 202 * tier.row)
+        expect((await tree(page)).rowHeights).toEqual([tier.row])
+        for (const to of [0.5, 1, 0]) {
+          await scrollPane(page, to)
+          expect(await gap(page), `the rows cover the scrollport at ${to} of the way`).toBeLessThanOrEqual(1)
+          expect((await tree(page)).rows).toBeLessThan(MOUNTED)
+        }
+        // every row measured: from here a measure corrects nothing
+        for (let step = 0; step <= 20; step++) await scrollPane(page, step / 20)
+        await scrollPane(page, 0)
+        const top = () => page.getByTestId('results-tree').evaluate((el) => el.getBoundingClientRect().top)
+        const before = await top()
+        await page.getByTestId('run-attention-all').click()
+        await expect.poll(async () => (await top()) - before, { message: 'the failed tests grow' }).toBeGreaterThan(1500)
+        for (const to of [0.4, 0.6, 0.9]) {
+          await scrollPane(page, to)
+          expect(await gap(page), `after "Show all", at ${to} of the way`).toBeLessThanOrEqual(1)
+        }
+        // STAGED: a block grows above the tree while the reader is down in
+        // it, and nothing changes size but what stands above. ("Show all"
+        // alone cannot show a stale place: the head folds as the reader
+        // scrolls back down, the pane resizes, and that reads it again)
+        await scrollPane(page, 0.5)
+        await page.getByTestId('results-tree-sidebar').evaluate((tree) => {
+          const block = document.createElement('div')
+          block.style.height = '1500px'
+          tree.before(block)
+        })
+        for (const by of [1, 200, -400]) {
+          await pane(page).evaluate(async (el, by) => {
+            el.scrollTop += by
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+          }, by)
+          expect(await gap(page), `under a grown block, ${by} px on`).toBeLessThanOrEqual(1)
+        }
+        expect(failures, 'zero failed fetches').toEqual([])
+      } finally {
+        await context.close()
+        await run.remove()
+      }
+    })
+  }
+
+  test('rows a live wave adds above the window do not move the reader', async ({ page, clean }) => {
+    test.setTimeout(120_000)
+    // 100 and then 160 leaves: under the level's cap of 200
+    const run = await ownRun(100, 1)
+    try {
+      await page.setViewportSize(SIZE)
+      await arrive(page, run.id, 102 * ROW)
+      await scrollPane(page, 0.5)
+      // the row across the scrollport's top edge, and where it stands
+      const atTop = () =>
+        pane(page).evaluate((sp) => {
+          const edge = sp.getBoundingClientRect().top
+          const row = [...sp.querySelectorAll<HTMLElement>('[data-testid="results-tree"] .trow')].find(
+            (r) => r.getBoundingClientRect().bottom > edge,
+          )!
+          return { key: row.dataset.treeKey!, y: Math.round(row.getBoundingClientRect().top - edge) }
+        })
+      const before = await atTop()
+      await run.wave(60)
+      // arrivals wait in the pill while the reader is down the list
+      await page.getByTestId('report-new-results-pill').click()
+      await expect.poll(async () => (await tree(page)).height, { message: 'the wave landed' }).toBe(162 * ROW)
+      await expect.poll(atTop, { message: 'the same row at the same place' }).toEqual(before)
+      expect((await tree(page)).rows).toBeLessThan(MOUNTED)
+      clean('a live wave over the windowed tree')
+    } finally {
+      await run.remove()
+    }
+  })
+
+  test('rows a live wave adds above the flat list\'s window do not move the reader', async ({ page, clean }) => {
+    test.setTimeout(120_000)
+    const run = await ownRun(100, 1)
+    try {
+      await page.setViewportSize(SIZE)
+      await arrive(page, run.id, 102 * ROW)
+      await page.getByTestId('tree-group-by').click()
+      await page.getByTestId('tree-group-flat').click()
+      const rows = page.locator('.rp-flat .trow')
+      await expect(rows.first()).toBeVisible()
+      const size = () => page.locator('.rp-flat li[aria-setsize]').first().getAttribute('aria-setsize')
+      await expect.poll(size).toBe('100')
+      // the menu hands focus back to its button as it closes, and that
+      // brings the button into view: scrolling earlier would be undone
+      await expect(page.getByTestId('tree-group-by')).toBeFocused()
+      await scrollPane(page, 0.5)
+      const atTop = () =>
+        pane(page).evaluate((sp) => {
+          const edge = sp.getBoundingClientRect().top
+          const row = [...sp.querySelectorAll<HTMLElement>('.rp-flat .trow')].find(
+            (r) => r.getBoundingClientRect().bottom > edge,
+          )!
+          return { key: row.dataset.treeKey!, y: Math.round(row.getBoundingClientRect().top - edge) }
+        })
+      const before = await atTop()
+      await run.wave(60)
+      await page.getByTestId('report-new-results-pill').click()
+      await expect.poll(size, { message: 'the wave landed' }).toBe('160')
+      await expect.poll(atTop, { message: 'the same row at the same place' }).toEqual(before)
+      expect(await rows.count()).toBeLessThan(MOUNTED)
+      clean('a live wave over the windowed flat list')
+    } finally {
+      await run.remove()
+    }
+  })
+
+  test('the flat list windows the same way and walks its own rows', async ({ page, clean }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize(SIZE)
+    await arrive(page, world.run, (ARRIVAL_ROWS + 1) * ROW)
+    await page.getByTestId('tree-group-by').click()
+    await page.getByTestId('tree-group-flat').click()
+    const rows = page.locator('.rp-flat .trow')
+    await expect(rows.first()).toBeVisible()
+    expect(await rows.count()).toBeLessThan(MOUNTED)
+    await expect(page.locator('.rp-flat li[aria-setsize="500"]').first()).toBeAttached()
+    for (const to of [0.5, 1, 0]) {
+      await scrollPane(page, to)
+      expect(await gap(page, 'flat'), `the rows cover the scrollport at ${to} of the way`).toBeLessThanOrEqual(1)
+      expect(await rows.count()).toBeLessThan(MOUNTED)
+    }
+    await rows.last().focus()
+    const number = () => page.evaluate(() => Number(document.activeElement?.querySelector('.ord')?.textContent))
+    const from = await number()
+    for (let i = 0; i < 30; i++) await page.keyboard.press('ArrowDown')
+    await expect.poll(number).toBe(from + 30)
+    expect((await focused(page)).inView).toBe(true)
+    // the focused row scrolls away: the focus stays, Down takes its neighbour
+    await pane(page).hover()
+    await page.mouse.wheel(0, -6000)
+    await expect.poll(async () => (await focused(page)).inView, { message: 'scrolled away' }).toBe(false)
+    await page.keyboard.press('ArrowDown')
+    await expect.poll(number).toBe(from + 31)
+    // and Tab, scrolled away again, takes the next row of the list
+    await pane(page).hover()
+    await page.mouse.wheel(0, -6000)
+    await expect.poll(async () => (await focused(page)).inView, { message: 'scrolled away again' }).toBe(false)
+    await page.keyboard.press('Tab')
+    await expect.poll(number).toBe(from + 32)
+    // a window that loses the focus: the row keeps it and says focusout to
+    // nobody (staged: a headless page never blurs), then a wheel passes over
+    await page.evaluate(() => document.activeElement!.dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
+    await pane(page).hover()
+    await page.mouse.wheel(0, -6000)
+    await expect.poll(async () => (await focused(page)).inView, { message: 'scrolled away, blurred' }).toBe(false)
+    expect(await number(), 'the blurred window keeps its row').toBe(from + 32)
+    // a step that wraps lands on no neighbour: Up on the first row, scrolled
+    // away, takes the last row of the list
+    await scrollPane(page, 0)
+    await rows.first().focus()
+    await expect.poll(number).toBe(1)
+    await pane(page).hover()
+    await page.mouse.wheel(0, 6000)
+    await expect.poll(async () => (await focused(page)).inView, { message: 'the first row scrolled away' }).toBe(false)
+    await page.keyboard.press('ArrowUp')
+    await expect.poll(number).toBe(500)
+    clean('the flat list')
+  })
+
+  test('the compare view\'s tree, in its own scroller, windows too', async ({ page, clean }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize(SIZE)
+    // the harness route has no project in its path: the view reads it from the run
+    await page.goto(`/testruns/${world.run}/report/compare-awesome-testorama`)
+    const list = page.getByTestId('results-tree')
+    await expect(list.locator('.trow').first()).toBeVisible()
+    await page.getByTestId('tree-rail-all').click()
+    await expect
+      .poll(() => list.evaluate((el) => el.scrollHeight), { timeout: 30_000 })
+      .toBeGreaterThan(OPEN_ROWS * ROW)
+    expect(await list.locator('.trow').count()).toBeLessThan(MOUNTED)
+    await list.evaluate(async (el) => {
+      el.scrollTop = el.scrollHeight
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    })
+    await expect(list.locator('.trow').last()).toBeInViewport()
+    expect(await list.locator('.trow').count()).toBeLessThan(MOUNTED)
+    clean('the compare view\'s tree')
   })
 })

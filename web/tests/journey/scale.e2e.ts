@@ -42,6 +42,12 @@
  *      shared dev box's throttled floor IS the 16.7ms budget, so the
  *      strict per-frame gate at 4x is unmeasurable noise there). On a
  *      quiet box's time: the reference's ratio raises both limits.
+ *
+ * THE REPORT OF THE 10,000 RESULT RUN (openspec improve-web-performance,
+ * P19's share of the windowed tree): an input answered within 200 ms on a
+ * 4 times slower processor, and fewer than five frames dropped in two
+ * seconds of scroll at 128 px a frame, of the tree and of the flat list.
+ * The mounted rows are counted beside the clock: those fail on any box.
  */
 import type { Browser, Page } from '@playwright/test'
 import { test, expect, appReady } from './helpers'
@@ -446,5 +452,174 @@ test.describe('the 10k scale proof (add-web-scale)', () => {
 
     // 60fps gate (the pane scroll rides main#main)
     settle(await scrollBudget(browser, 'runs cards', openRunCards, '[data-testid="runs-cards"]'))
+  })
+})
+
+// ── the report of the 10,000 result run (improve-web-performance, P19) ──
+
+/** the rows a windowed list of the report may mount at this size */
+const REPORT_ROWS = 100
+
+async function hugeReport(): Promise<string> {
+  const base = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
+  const res = await fetch(`${base}/api/v1/projects/${SCALE_PROJECT}/testruns?limit=1`)
+  const run = ((await res.json()) as { data: { id: string }[] }).data[0]!.id
+  return `/spaces/general/projects/${SCALE_PROJECT}/testruns/${run}/report`
+}
+
+/** the page's own watch on its interactions */
+interface Watched {
+  answers: number[]
+  take: (entries: PerformanceEntry[]) => void
+  watcher: PerformanceObserver
+}
+
+/** the report, arrived and at rest, its interactions watched */
+async function openReport(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as Watched
+    w.answers = []
+    w.take = (entries) => {
+      for (const e of entries as (PerformanceEventTiming & { interactionId: number })[]) {
+        if (e.interactionId > 0) w.answers.push(e.duration)
+      }
+    }
+    w.watcher = new PerformanceObserver((list) => w.take(list.getEntries()))
+    w.watcher.observe({ type: 'event', durationThreshold: 16, buffered: true } as PerformanceObserverInit)
+  })
+  await page.goto(await hugeReport())
+  await page.locator('[data-testid="results-tree"] .trow').first().waitFor({ timeout: 120_000 })
+  await page.waitForTimeout(3000)
+}
+
+const mountedRows = (page: Page) => page.locator('[data-testid="results-tree"] .trow').count()
+
+/** a click, by the mouse itself, on the first match inside the viewport
+ *  that is the topmost thing where it is clicked */
+async function press(page: Page, selector: string) {
+  const at = await page.evaluate((selector) => {
+    for (const el of document.querySelectorAll(selector)) {
+      const r = el.getBoundingClientRect()
+      const [x, y] = [r.x + Math.min(120, r.width / 2), r.y + Math.min(12, r.height / 2)]
+      if (r.width && r.top > 0 && r.top + 14 < innerHeight && el.contains(document.elementFromPoint(x, y))) return [x, y]
+    }
+    return null
+  }, selector)
+  if (!at) throw new Error(`nothing to press: ${selector}`)
+  await page.mouse.click(at[0]!, at[1]!)
+}
+
+/** the longest answer of one interaction, in ms: its events' own time to
+ *  the next paint (0: every one under the observer's 16 ms floor) */
+async function answer(page: Page, act: () => Promise<void>): Promise<number> {
+  await page.evaluate(() => {
+    const w = window as unknown as Watched
+    w.watcher.takeRecords()
+    w.answers.length = 0
+  })
+  await act()
+  await page.waitForTimeout(1500)
+  return page.evaluate(async () => {
+    // an entry is queued at the paint that answers it: two more frames, and
+    // the records not yet delivered are taken by hand
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 100))))
+    const w = window as unknown as Watched
+    w.take(w.watcher.takeRecords())
+    return Math.max(0, ...w.answers)
+  })
+}
+
+const INPUTS: Record<string, (page: Page) => Promise<void>> = {
+  'open a test, ms': (page) => press(page, '[data-testid="results-tree"] .trow.leaf'),
+  'next test, ms': (page) => press(page, '[data-testid="report-next"]'),
+  'fold a group, ms': (page) => press(page, '[data-testid="results-tree"] .trow.branch[aria-expanded="true"]'),
+  'open a group, ms': (page) => press(page, '[data-testid="results-tree"] .trow.branch[aria-expanded="false"]'),
+  'type in the filter, ms': (page) => page.keyboard.type('l'),
+  'commit the filter, ms': (page) => page.keyboard.press('Enter'),
+  'clear the filter, ms': (page) => press(page, '[data-testid="quick-clear"], [data-testid="tor-filter-clear"]'),
+  'the Failed quick filter, ms': (page) => press(page, '[data-testid="status-failed"]'),
+  'open the report menu, ms': (page) => press(page, '[data-testid="report-menu"]'),
+}
+
+/** frames dropped in two seconds of scrolling the pane under `selector`,
+ *  128 px a frame */
+async function droppedFrames(page: Page, selector: string): Promise<number> {
+  return page.evaluate(async (selector) => {
+    let el = document.querySelector<HTMLElement>(selector)
+    while (el && !(el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement
+    if (!el) throw new Error(`nothing scrolls ${selector}`)
+    const pane = el
+    pane.scrollTop = 0
+    await new Promise((r) => setTimeout(r, 500))
+    const deltas: number[] = []
+    let last = 0
+    const from = performance.now()
+    await new Promise<void>((done) => {
+      const tick = (t: number) => {
+        if (last) deltas.push(t - last)
+        last = t
+        pane.scrollTop += 128
+        if (performance.now() - from < 2000) requestAnimationFrame(tick)
+        else done()
+      }
+      requestAnimationFrame(tick)
+    })
+    return deltas.reduce((sum, d) => sum + Math.max(0, Math.round(d / 16.67) - 1), 0)
+  }, selector)
+}
+
+test.describe('the report of the 10k run (improve-web-performance)', () => {
+  test('an input is answered within 200 ms at 4x', async ({ browser }) => {
+    test.setTimeout(LEG_MS)
+    settle([
+      await timedCell(browser, {
+        name: '10k report input at 4x',
+        rate: 4,
+        limits: Object.fromEntries(Object.keys(INPUTS).map((metric) => [metric, 200])),
+        visit: async (page, slow) => {
+          await openReport(page)
+          expect.soft(await mountedRows(page), 'the tree mounts a window on arrival').toBeLessThan(REPORT_ROWS)
+          await slow()
+          const values: Record<string, number> = {}
+          for (const [metric, act] of Object.entries(INPUTS)) {
+            if (metric === 'type in the filter, ms') await press(page, '.rp-torfilter [data-testid="filter-input"]')
+            values[metric] = await answer(page, () => act(page))
+          }
+          expect.soft(await mountedRows(page), 'and after the folds and the filters').toBeLessThan(REPORT_ROWS)
+          return values
+        },
+      }),
+    ])
+  })
+
+  test('the tree and the flat list scroll with fewer than five frames dropped', async ({ browser }) => {
+    test.setTimeout(LEG_MS)
+    const reports: CellReport[] = []
+    for (const list of [
+      { name: 'tree', rows: '[data-testid="results-tree"] .trow' },
+      { name: 'flat list', rows: '.rp-flat .trow' },
+    ]) {
+      reports.push(
+        await timedCell(browser, {
+          name: `10k report ${list.name} scroll`,
+          rate: 1,
+          limits: { 'frames dropped in 2 s': 4 },
+          visit: async (page) => {
+            await openReport(page)
+            if (list.name === 'flat list') {
+              await page.getByTestId('tree-group-by').click()
+              await page.getByTestId('tree-group-flat').click()
+              await page.locator(list.rows).first().waitFor()
+              await page.waitForTimeout(1500)
+            }
+            const dropped = await droppedFrames(page, list.rows)
+            console.log(`scale probe · 10k report ${list.name}: ${dropped} frames dropped in 2 s`)
+            expect.soft(await page.locator(list.rows).count(), `the ${list.name} mounts a window`).toBeLessThan(REPORT_ROWS)
+            return { 'frames dropped in 2 s': dropped }
+          },
+        }),
+      )
+    }
+    settle(reports)
   })
 })

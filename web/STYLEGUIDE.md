@@ -148,6 +148,16 @@ adds files and edits no shared one.
   off-screen or irreversible ones. `window.confirm`, `alert` and
   `prompt` are banned (L18).
 - **The pager**: `TorLoadMore` — one copy everywhere.
+- **A long list is windowed** (`lib/virtualList.ts`): it mounts the rows
+  in view and stands a spacer for the rest, in every state a reader can
+  reach (before its scroller is known, and while a filter hides it). What
+  that asks of the list: its keyboard walks the list's own rows, never the
+  mounted ones; the focused row and the tab stop stay mounted; `aria-level`,
+  `aria-posinset` and `aria-setsize` are read against the loaded level;
+  a row's measured height is kept by its key; a row that lands above the
+  reader never moves them; a motion that marks an arrival belongs to the
+  reader's own act, never to a row the scroll mounts. The browser's find
+  no longer sees a row out of view, so the surface offers a search.
 - **The fact line**: `TorMetaLine` — a typed "·" is a violation. The separator rides inside the fact it follows and the `wbr` comes after it (`styleguide/TorMetaLine.md`): a wrapped line never starts with a dot, and a host that hides an item hides its `.tor-meta-fact` (through `:deep`), never the content alone.
 - **The split**: `TorSplitDivider` (the one split; S7 relocated it
   from `report/`).
