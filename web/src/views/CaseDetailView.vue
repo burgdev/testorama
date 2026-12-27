@@ -10,7 +10,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch, watchEffect } from 'vu
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import type { CaseItem, HistoryItem, ListEnvelope, Mute } from '@/api/types'
-import { humanDuration, relTime } from '@/lib/format'
+import { absTime, humanDuration, relTime } from '@/lib/format'
 
 import { ENTITY_GLYPH } from '@/lib/glyphs'
 import { useSpaceNav } from '@/lib/spaceNav'
@@ -233,9 +233,10 @@ const firstLine = (message: string) => message.split('\n')[0]
  *  wrappable item on TorMetaLine, mono like the fn: line) */
 const identityFact = (name: string) => name.replace(/\./g, '.\u200B')
 /** the identity as the header's last fact: the full name, else the
- *  stable key, else nothing (the id chip above already names it) */
+ *  stable key, else (the case's own read failed) the newest result's
+ *  full name, else nothing (the id chip above already names it) */
 const identityItem = computed<MetaLineItem>(() => {
-  const name = detail.value?.fullName || detail.value?.stableKey
+  const name = detail.value?.fullName || detail.value?.stableKey || history.value[0]?.fullName
   return name ? identityFact(name) : false
 })
 /** THE HEADER's FACTS (add-ui-page-anatomy task 3.A2, D6 and D13): one
@@ -789,7 +790,7 @@ onBeforeUnmount(() => seq++)
                     <router-link
                       class="ttestrun tor-hit"
                       :to="attemptTo(run.latest)"
-                      :title="`open this exact test in ${run.latest.testrun.title || run.latest.testrun.externalRef || run.latest.testrun.id}`"
+                      :title="`Open this exact test in ${run.latest.testrun.title || run.latest.testrun.externalRef || run.latest.testrun.id}`"
                     >
                       <span class="tname">{{ runName(run.latest) }}</span>
                     </router-link>
@@ -821,8 +822,11 @@ onBeforeUnmount(() => seq++)
                       :title="run.latest.message"
                     >{{ firstLine(run.latest.message) }}</span>
                   </div>
-                  <span class="tmeta tor-nums">
-                    {{ humanDuration(run.latest.duration) }} · {{ relTime(run.latest.createdAt) }}
+                  <span
+                    class="tmeta tor-nums"
+                    :title="absTime(run.latest.createdAt)"
+                  >
+                    {{ humanDuration(run.latest.duration) }} · {{ relTime(run.latest.createdAt) }}<span class="sr-only">, {{ absTime(run.latest.createdAt) }}</span>
                   </span>
                 </li>
                 <!-- the run's earlier attempts, newest first, each a link
@@ -848,8 +852,11 @@ onBeforeUnmount(() => seq++)
                       :title="h.message"
                     >{{ firstLine(h.message) }}</span>
                   </div>
-                  <span class="tmeta tor-nums">
-                    {{ humanDuration(h.duration) }} · {{ relTime(h.createdAt) }}
+                  <span
+                    class="tmeta tor-nums"
+                    :title="absTime(h.createdAt)"
+                  >
+                    {{ humanDuration(h.duration) }} · {{ relTime(h.createdAt) }}<span class="sr-only">, {{ absTime(h.createdAt) }}</span>
                   </span>
                 </li>
               </template>
@@ -1248,9 +1255,21 @@ onBeforeUnmount(() => seq++)
   transform: rotate(180deg);
 }
 .tmeta {
+  /* anchors the hidden date */
+  position: relative;
   margin-left: auto;
   color: var(--color-text-secondary);
   font-size: var(--tor-text-xs);
+  white-space: nowrap;
+}
+/* the date a title alone would keep from a screen reader */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 .runs-cut {

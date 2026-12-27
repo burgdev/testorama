@@ -15,6 +15,7 @@
  */
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+import { reactive } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 
 const apiMock = vi.fn()
@@ -25,8 +26,10 @@ vi.mock('@/api/client', () => ({
 }))
 
 import CaseDetailView from '@/views/CaseDetailView.vue'
+import ResultDefectLinks from '@/components/defects/ResultDefectLinks.vue'
 import type { CaseItem, HistoryItem } from '@/api/types'
 import { shortId } from '@/lib/entityId'
+import { absTime } from '@/lib/format'
 
 const { routeState, replaceMock } = vi.hoisted(() => ({
   routeState: {
@@ -276,7 +279,9 @@ describe('simplify-testcase-page: one count, of runs (R2)', () => {
     expect(tabText(w)).toContain('14')
     expect(tabText(w)).not.toContain('16')
     expect(w.find('[data-testid="tor-meta"]').text()).not.toMatch(/\d+ runs?\b/)
-    expect(w.text()).not.toContain('16')
+    // no attempt count anywhere else; the clock's and the calendar's digits are
+    // read out first (a run at 04:16, or on the 16th, is not a count)
+    expect(w.text().replace(/\d{1,2}:\d{2}|[A-Z][a-z]{2} \d{1,2}(, \d{4})?/g, '')).not.toContain('16')
     expect(cut(w).exists()).toBe(false)
     w.unmount()
   })
@@ -397,6 +402,19 @@ describe('simplify-testcase-page: one row per run (R3)', () => {
     w.unmount()
   })
 
+  it('a row and an opened attempt keep their date: the absolute time is the title and is read with the time', async () => {
+    const [run] = runsOf(1)
+    const first = earlierAttempt(run!, 'res_first', { createdAt: run!.createdAt - 86_400_000 })
+    const w = await view({ history: [run!, first] })
+    await w.find('[data-testid="case-run-toggle"]').trigger('click')
+    expect(rows(w)[0]!.find('.tmeta').attributes('title')).toBe(absTime(run!.createdAt))
+    expect(subRows(w)[0]!.find('.tmeta').attributes('title')).toBe(absTime(first.createdAt))
+    // a title on a plain span names nothing: the date is also in its text
+    expect(rows(w)[0]!.find('.tmeta').text()).toContain(absTime(run!.createdAt))
+    expect(subRows(w)[0]!.find('.tmeta').text()).toContain(absTime(first.createdAt))
+    w.unmount()
+  })
+
   it('P16: the session flags ride every row\u2019s link and every opened attempt\u2019s', async () => {
     routeState.query = { show: 'hidden' }
     const w = await view({ history: deepHistory() })
@@ -458,6 +476,21 @@ describe('simplify-testcase-page: the defect line at zero (R5)', () => {
     expect(verb(w).text()).toBe('Attach a defect')
     expect(verb(w).attributes('title')).toMatch(/^Attach a defect by hand: /)
     expect(section.text()).not.toContain('Automatic matching')
+    w.unmount()
+  })
+
+  it('P10: the last result\u2019s links never word the verb of the next one', async () => {
+    routeApi(/\/results\/res_a\/defects$/, envelope([DEFECT]))
+    routeApi(/\/results\/res_b\/defects$/, held)
+    const w = mount(ResultDefectLinks, {
+      props: { project: 'p1', resultId: 'res_a', runRef: 'build-1' },
+      global: { stubs: { RouterLink: RouterLinkStub } },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    expect(w.find('[data-testid="result-defect-links-attach"]').text()).toBe('Attach another defect')
+    await w.setProps({ resultId: 'res_b' })
+    expect(w.find('[data-testid="result-defect-links-attach"]').text()).toBe('Attach a defect')
     w.unmount()
   })
 
@@ -550,6 +583,18 @@ describe('simplify-testcase-page: the name first (R7)', () => {
     w.unmount()
   })
 
+  it('P13: the case\u2019s read fails on a muted case: the newest result\u2019s full name is the last fact, not the reason', async () => {
+    const history = runsOf(2)
+    history[0]!.fullName = 'shop.cart.newest'
+    history[1]!.fullName = 'shop.cart.older'
+    const mute = { id: 'm1', projectId: 'p1', caseId: 'c1', reason: 'waiting on the vendor', createdBy: 'u1', createdAt: now }
+    const w = await view({ history, caseRead: failed, muteRead: () => envelope([mute]) })
+    const facts = w.findAll('[data-testid="tor-meta"] .tor-meta-item').map((f) => f.text().replace(/\u200B/g, ''))
+    expect(facts).toContain('muted: waiting on the vendor')
+    expect(facts.at(-1)).toBe('shop.cart.newest')
+    w.unmount()
+  })
+
   it('P13: with no name anywhere the title is the short id, never the full one', async () => {
     const id = 'cd4ac5d81db6e2439bf708f99'
     routeState.params = { project: 'p1', caseId: id }
@@ -572,6 +617,19 @@ describe('simplify-testcase-page: the name first (R7)', () => {
     const w = await view({ history: runsOf(2), muteRead: failed })
     expect(w.find('[data-testid="mutes-error"]').text()).toContain('Mute state did not load')
     expect(title(w)).toBe('Case one')
+    w.unmount()
+  })
+
+  it('P12: a move to a case whose own read fails keeps nothing of the last case', async () => {
+    const params = reactive({ project: 'p1', caseId: 'c1' })
+    routeState.params = params
+    const w = await view({ history: runsOf(2) })
+    expect(title(w)).toBe('Case one')
+    routeApi(/\/testcases$/, failed)
+    routeApi(/\/results$/, envelope(runsOf(1).map((r) => ({ ...r, name: 'the next case' }))))
+    params.caseId = 'c2'
+    await flushPromises()
+    expect(title(w)).toBe('the next case')
     w.unmount()
   })
 

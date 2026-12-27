@@ -34,8 +34,9 @@ The strip's cell labels SHALL read the day alone on the first cell of each
 day and the time alone on the cells that follow it on the same day. A day or
 time label SHALL NOT be cut by its 76px cell. The full date and time SHALL
 stand in the cell's hover title and accessible name. No
-two visible labels SHALL read identical — two runs inside one minute
-disambiguate by the run-identity tail.
+two labels under one day SHALL read identical: two runs inside one minute
+disambiguate by the run-identity tail. A time that recurs on another day stays
+the time: the day cell before it tells the two apart.
 
 #### Scenario: Several runs share a day inside a multi-day window
 
@@ -49,6 +50,11 @@ disambiguate by the run-identity tail.
 - **WHEN** ten visible runs fall on ten days
 - **THEN** each label is its day, whole ("Dec 17"), and each accessible name
   starts with it and says the time
+
+#### Scenario: The same time on two days
+
+- **WHEN** a case runs at 02:00 and at 14:00 on each of two days
+- **THEN** the labels read the day, "14:00", the next day, "14:00", each whole
 
 #### Scenario: Two runs inside one minute
 

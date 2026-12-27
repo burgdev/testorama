@@ -196,6 +196,16 @@ describe('pure: labels degrade honestly (the chart-label model)', () => {
     // and no two visible cells read identical
     expect(new Set(labels).size).toBe(labels.length)
   })
+  it('two runs a day at the same times: the second day\u2019s time stays the time', () => {
+    const at = (day: number, hour: number) => new Date(2026, 10, day, hour, 0).getTime()
+    const labels = lastRunLabels(
+      lastRunCells([8, 9].flatMap((d) => [2, 14].map((h) => historyItem({ createdAt: at(d, h), testrun: run(`run_${d}_${h}`, `suite #${d}${h}`) })))),
+    )
+    expect(labels).toHaveLength(4)
+    expect(labels[1]).toBe('14:00')
+    expect(labels[3]).toBe('14:00')
+  })
+
   it('B1AR2-02: colliding time-only labels disambiguate by the identity tail', () => {
     const t = (min: number) => new Date(2026, 10, 9, 21, min).getTime()
     // the first-of-day cell carries the date; two SAME-MINUTE

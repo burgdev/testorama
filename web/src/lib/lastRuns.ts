@@ -104,8 +104,9 @@ export function runIdentityOf(entry: HistoryItem): string {
  *  label: that needed 85px of the 76px cell and was cut every time
  *  (simplify-testcase-page R4); the full date and time stand in the
  *  title and the accessible name. No time at all yields 'unknown run',
- *  and no two visible labels read identical (two runs inside one minute
- *  disambiguate by the run-identity tail). */
+ *  and no two labels under one day read identical (two runs inside one
+ *  minute disambiguate by the run-identity tail; a time that recurs on
+ *  another day stays the time). */
 export function lastRunLabels(cells: LastRunCell[]): string[] {
   const times = cells.map((c) => entryTime(c.entry))
   const days = times.map((t) => (t === null ? '' : new Date(t).toDateString()))
@@ -127,8 +128,10 @@ export function lastRunLabels(cells: LastRunCell[]): string[] {
     const sharesPrev = i > 0 && day === (days[i - 1] ?? '')
     const fmt = sharesPrev ? fmtTime : fmtDay
     let label = fmt.format(new Date(t))
-    if (used.has(label)) label = `${runIdentityOf(cell.entry)} · ${label}`
-    used.add(label)
+    // a time is read under its day's cell: it repeats only within one day
+    const key = `${day} ${label}`
+    if (used.has(key)) label = `${runIdentityOf(cell.entry)} · ${label}`
+    used.add(key)
     out.push(label)
   }
   return out
