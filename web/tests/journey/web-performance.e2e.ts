@@ -734,6 +734,16 @@ test.describe('the report tree of 600 results', () => {
     await page.mouse.wheel(0, -6000)
     await expect.poll(async () => (await focused(page)).inView, { message: 'scrolled away, blurred' }).toBe(false)
     expect(await number(), 'the blurred window keeps its row').toBe(from + 32)
+    // a step that wraps lands on no neighbour: Up on the first row, scrolled
+    // away, takes the last row of the list
+    await scrollPane(page, 0)
+    await rows.first().focus()
+    await expect.poll(number).toBe(1)
+    await pane(page).hover()
+    await page.mouse.wheel(0, 6000)
+    await expect.poll(async () => (await focused(page)).inView, { message: 'the first row scrolled away' }).toBe(false)
+    await page.keyboard.press('ArrowUp')
+    await expect.poll(number).toBe(500)
     clean('the flat list')
   })
 
