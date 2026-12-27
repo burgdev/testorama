@@ -1,16 +1,20 @@
 /**
  * Journey: a live control looks live, an off control looks off (openspec
- * refine-control-look; design "What each cell pins", J1 to J9).
+ * refine-control-look; design "What each cell pins", J1 to J13).
  *
  * Every cell reads the painted page: computed styles, and an ink's ratio with
  * every translucent fill under it and every opacity above it. J2 to J8 run at
  * 1440 and 390 in both themes; J1 runs at 1440; J9 at 1440 (the Defects
- * overview is the wide tier's pane).
+ * overview is the wide tier's pane); J10 at 1200 (the compare's Base/Current
+ * tabs stand from 1024 to 1279 alone).
  *
  * THE WORLD is the journey seed, read only: the `demo` project (the compare of
  * ci-nightly#2 for the chips, the seeded defect for the tabs and the pattern
  * field) and `mobile`, which has no open defect. The reader without the right
- * to edit (J7) is `/api/v1/me` answered for this page alone.
+ * to edit (J7) is `/api/v1/me` answered for this page alone. The seed has no
+ * space record and no virtual project: J1's "Save icon" answers a space for its
+ * page, J12 answers two virtual projects and puts `demo` in their space, and
+ * J12 and J13 hold the save's request open. Nothing is written.
  *
  * THE EVIDENCE PAIR (A18, the full form): the `@pair` cells shoot the seven
  * surfaces and read axe. They run under CL_SHOTS=<dir> alone and append to
@@ -211,6 +215,106 @@ async function expectSolidOff(page: Page, box: Locator, what: string, ink: Locat
   await expect.poll(async () => (await look(ink)).ratio, { message: `${what}: its ink reads at least 4.5:1` }).toBeGreaterThanOrEqual(4.5)
 }
 
+/** a zero chip's digit, every painted copy of it, at 3:1 or more */
+async function expectZeroRead(chip: Locator, what: string): Promise<void> {
+  await expect(chip, `${what} stands, off`).toBeDisabled()
+  let read = 0
+  for (const digit of await chip.locator('xpath=descendant-or-self::*[text()[normalize-space()="0"]]').all()) {
+    const box = await digit.boundingBox()
+    // a screen-reader-only word paints nothing
+    if (!(await digit.isVisible()) || !box || box.width < 3 || box.height < 3) continue
+    read++
+    expect((await look(digit)).ratio, `${what}: its zero reads at least 3:1`).toBeGreaterThanOrEqual(3)
+  }
+  expect(read, `${what}: a painted zero was read`).toBeGreaterThan(0)
+}
+
+/** a bare verb that is off dims whole and gains no box: the fill and the
+ *  border it rested with, at the dimmed opacity */
+async function expectDimmedVerb(verb: Locator, live: Look, what: string): Promise<void> {
+  await expect(verb, `${what} is off`).toBeDisabled()
+  await expect.poll(async () => (await look(verb)).opacity, { message: `${what}: dimmed whole` }).toBeCloseTo(0.75, 2)
+  const off = await look(verb)
+  expect(off.fill, `${what}: gains no fill`).toBe(live.fill)
+  expect(off.bordered, `${what}: gains no border`).toBe(live.bordered)
+  expect(off.ratio, `${what}: reads at least 3:1`).toBeGreaterThanOrEqual(3)
+}
+
+/** whether the reader sees the element: its box shot with it, without it and
+ *  with it again (the outer two equal, so nothing else moved). The DOM calls
+ *  an element under an opaque ground "visible" */
+async function painted(page: Page, el: Locator): Promise<'painted' | 'covered' | 'unsettled'> {
+  const clip = (await el.boundingBox())!
+  const shoot = () => page.screenshot({ clip, animations: 'disabled', caret: 'hide' })
+  const show = (visibility: '' | 'hidden') => el.evaluate((n: HTMLElement, v) => (n.style.visibility = v), visibility)
+  // the first hide and restore rasterises the area anew, a shade off its
+  // first paint: one round is thrown away before anything is compared
+  await show('hidden')
+  await shoot()
+  await show('')
+  const shown = await shoot()
+  await show('hidden')
+  const gone = await shoot()
+  await show('')
+  if (!shown.equals(await shoot())) return 'unsettled'
+  return shown.equals(gone) ? 'covered' : 'painted'
+}
+
+/** a case whose name is plain words (the seed also has markup-named ones) */
+async function casePath(): Promise<string> {
+  const cases = await data<{ id: string; name: string }[]>('/api/v1/projects/demo/testcases?limit=50')
+  const plain = cases.find((c) => !c.name.includes('<'))
+  expect(plain, 'the seed has a plainly named case').toBeDefined()
+  return `${P}/testcases/${plain!.id}?tab=metadata`
+}
+
+/** one space for this page alone, without members or an icon */
+async function oneSpace(page: Page): Promise<void> {
+  const space = { id: 'general', name: 'General', description: '', position: 0, createdAt: 0, project_count: 0, members: [] }
+  await page.route('**/api/v1/admin/spaces', (route) => route.fulfill({ json: { data: [space] } }))
+}
+
+/** choose a mark in the first space's icon editor: the button turns live,
+ *  nothing is sent */
+async function pickIcon(page: Page): Promise<Locator> {
+  await page.locator('[data-testid^="space-icon-toggle-"]').first().click()
+  await page.locator('[data-testid^="space-icon-file-"]').first().setInputFiles({
+    name: 'mark.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="teal"/></svg>'),
+  })
+  const save = page.getByTestId('space-icon-apply')
+  await expect(save).toBeEnabled()
+  await save.scrollIntoViewIfNeeded()
+  await page.mouse.move(0, 0)
+  return save
+}
+
+/** two virtual projects for this page alone; `demo` sits in `general` */
+async function twoVirtualProjects(page: Page): Promise<void> {
+  const vp = (id: string, name: string) => ({ id, name, members: ['demo'], predicate: '', position: 0, spaceId: 'general', spaceName: 'General' })
+  await page.route('**/api/v1/admin/virtual-projects', (route) => route.fulfill({ json: { data: [vp('vp_one', 'First view'), vp('vp_two', 'Second view')] } }))
+  await page.route(/\/api\/v1\/projects(\?.*)?$/, async (route) => {
+    const response = await route.fetch()
+    const body = (await response.json()) as { data: { id: string }[] }
+    const data = body.data.map((p) => (p.id === 'demo' ? { ...p, spaceId: 'general', spaceName: 'General' } : p))
+    await route.fulfill({ response, json: { ...body, data } })
+  })
+}
+
+/** the request never answers: the page stays saving */
+async function holdWrites(page: Page, url: string): Promise<void> {
+  await page.route(url, (route) => (route.request().method() === 'GET' ? route.fallback() : undefined))
+}
+
+/** the four addresses that draw the compare's filter bar */
+const FILTER_HOSTS: readonly (readonly [string, () => string | Promise<string>])[] = [
+  ['run-compare', comparePath],
+  ['defect-compare', async () => `${await defectPath()}/compare`],
+  ['compare-cases', () => `${P}/compare/cases`],
+  ['compare-runs', () => `${P}/compare/runs`],
+]
+
 // ── J1 ──────────────────────────────────────────────────────────────────
 
 const SECTIONS_PREFS = ['appearance', 'defaults', 'notifications', 'connection']
@@ -274,6 +378,16 @@ test.describe('control look J1: no visible native control keeps the browser\'s f
       }
       await expect(reload, "the reload button's accessible name").toHaveAccessibleName('Reload the registry')
       clean(`J1 labels ${theme}`)
+    })
+
+    test(`J1 ${theme}: "Save icon" is the house primary button`, async ({ page, clean }) => {
+      await oneSpace(page)
+      await open(page, theme, SPACES)
+      const save = await pickIcon(page)
+      await shot(page, `j1-save-icon-${theme}`)
+      expect((await look(save)).borderStyle, `${theme}: "Save icon" has no outset border`).not.toBe('outset')
+      await expect(save).toHaveClass(/(^| )primary( |$)/)
+      clean(`J1 save icon ${theme}`)
     })
   }
 })
@@ -340,7 +454,7 @@ for (const size of SIZES) {
         await page.getByTestId('space-new-name').fill('a name')
         await expect(create).toBeEnabled()
         await expect.poll(async () => (await look(create)).opacity).toBe(1)
-        expect((await look(create)).fill, `${cell}: "Create space" with a name leaves the grey fill`).not.toBe(await token(page, '--color-control-bg'))
+        await expectLive(page, create, `${cell}: "Create space" with a name`)
 
         await open(page, theme, '/preferences/defaults')
         const reset = page.getByTestId('pref-history-reset')
@@ -351,6 +465,19 @@ for (const size of SIZES) {
       })
 
       test(`J4 ${cell}: an off icon button, a tab without content and a zero chip dim whole and gain no box`, async ({ page, clean }) => {
+        // the three zeros nearest the floor: the digit, not the label alone
+        for (const [path, testid, name] of [
+          [`${P}/defects`, 'status-closed', 'Closed 0'],
+          [`${P}/testcases`, 'case-status-skipped', 'Skipped 0'],
+          [`${P}/compare/cases`, 'cmp-hchip-skipped', "the case compare's Skipped 0"],
+        ] as const) {
+          await open(page, theme, path)
+          const chip = page.getByTestId(testid)
+          await expect(chip).toBeVisible()
+          await shot(page, `j4-${testid}-${cell}`)
+          await expectZeroRead(chip, `${cell}: "${name}"`)
+        }
+
         await open(page, theme, LABELS)
         const up = page.getByRole('button', { name: 'Move up' }).first()
         const down = page.getByRole('button', { name: 'Move down' }).first()
@@ -358,7 +485,7 @@ for (const size of SIZES) {
         await shot(page, `j4-labels-${cell}`)
         const off = await look(up)
         expect(off.ratio, `${cell}: "Move up" reads at least 3:1`).toBeGreaterThanOrEqual(3)
-        expect(off.opacity, `${cell}: "Move up" is dimmed whole`).toBeCloseTo(0.7, 2)
+        expect(off.opacity, `${cell}: "Move up" is dimmed whole`).toBeCloseTo(0.75, 2)
         expect(off.fillAlpha, `${cell}: "Move up" gains no box`).toBe(0)
         expect(off.bordered, `${cell}: "Move up" gains no border`).toBe(false)
         expect((await look(down)).ratio, `${cell}: "Move up" is dimmer than "Move down"`).toBeGreaterThan(off.ratio)
@@ -370,7 +497,7 @@ for (const size of SIZES) {
         const tabLowest = await lowestRatio(empty)
         expect(tabLowest.ratio, `${cell}: the empty tab's "${tabLowest.word}" reads at least 3:1`).toBeGreaterThanOrEqual(3)
         const tab = await look(empty)
-        expect(tab.opacity, `${cell}: the empty tab is dimmed whole`).toBeCloseTo(0.7, 2)
+        expect(tab.opacity, `${cell}: the empty tab is dimmed whole`).toBeCloseTo(0.75, 2)
         expect(tab.fillAlpha, `${cell}: the empty tab gains no box`).toBe(0)
         expect((await lowestRatio(page.getByTestId('detail-tab-overview'))).ratio, `${cell}: the empty tab is dimmer than a live one`).toBeGreaterThan(tabLowest.ratio)
 
@@ -383,8 +510,9 @@ for (const size of SIZES) {
           await shot(page, `j4-compare-${cell}`)
           const label = await look(zero.locator('.cfb-chip-label'))
           expect(label.ratio, `${cell}: "Newly failing" reads at least 3:1`).toBeGreaterThanOrEqual(3)
-          expect((await look(zero)).opacity, `${cell}: the zero chip is dimmed whole, its badge with it`).toBeCloseTo(0.7, 2)
+          expect((await look(zero)).opacity, `${cell}: the zero chip is dimmed whole, its badge with it`).toBeCloseTo(0.75, 2)
           expect((await look(live.locator('.cfb-chip-label'))).ratio, `${cell}: the zero chip is dimmer than a live one`).toBeGreaterThan(label.ratio)
+          await expectZeroRead(zero, `${cell}: "Newly failing 0"`)
         }
         clean(`J4 ${cell}`)
       })
@@ -459,6 +587,59 @@ for (const size of SIZES) {
         clean(`J8 ${cell}`)
       })
 
+      test(`J11 ${cell}: the "/" hint of the compare's filter is painted, at its four addresses`, async ({ page, clean }) => {
+        // soft: a red names every address that lost its hint
+        const each = expect.configure({ soft: true })
+        for (const [host, path] of FILTER_HOSTS) {
+          await open(page, theme, await path())
+          const key = page.getByTestId('compare-filter-bar').locator('.cfb-slash')
+          await expect(key, `${cell}: ${host} has the hint`).toBeVisible()
+          await page.mouse.move(0, 0)
+          await shot(page, `j11-${host}-${cell}`)
+          await each.poll(() => painted(page, key), { message: `${cell}: ${host}: the "/" hint is painted` }).toBe('painted')
+        }
+        clean(`J11 ${cell}`)
+      })
+
+      test(`J12 ${cell}: a virtual project's Edit and Cancel dim when off and gain no box`, async ({ page, clean }) => {
+        await twoVirtualProjects(page)
+        await holdWrites(page, '**/api/v1/admin/virtual-projects/*')
+        await open(page, theme, '/settings?scope=global&section=virtual-projects')
+        const other = page.getByTestId('vp-edit-vp_two')
+        await expect(other).toBeEnabled()
+        await page.mouse.move(0, 0)
+        const live = await look(other)
+        await page.getByTestId('vp-edit-vp_one').click()
+        await page.mouse.move(0, 0)
+        await shot(page, `j12-editing-${cell}`)
+        await expectDimmedVerb(other, live, `${cell}: the other row's "Edit"`)
+
+        const cancel = page.getByTestId('vp-form-cancel')
+        await expect(cancel).toBeEnabled()
+        const liveCancel = await look(cancel)
+        await page.getByTestId('vp-form-save').click()
+        await page.mouse.move(0, 0)
+        await shot(page, `j12-saving-${cell}`)
+        await expectDimmedVerb(cancel, liveCancel, `${cell}: "Cancel" while saving`)
+        clean(`J12 ${cell}`)
+      })
+
+      test(`J13 ${cell}: the description editor's Cancel dims while it saves and gains no box`, async ({ page, clean }) => {
+        await holdWrites(page, '**/api/v1/projects/demo/testcases/*/description')
+        await open(page, theme, await casePath())
+        await page.getByTestId('case-description-edit').click()
+        const cancel = page.getByTestId('case-description-cancel')
+        await page.getByTestId('case-description-editor').locator('textarea').fill('a description that is never written')
+        await page.mouse.move(0, 0)
+        const live = await look(cancel)
+        await page.getByTestId('case-description-save').click()
+        await page.mouse.move(0, 0)
+        await cancel.scrollIntoViewIfNeeded()
+        await shot(page, `j13-${cell}`)
+        await expectDimmedVerb(cancel, live, `${cell}: "Cancel" while saving`)
+        clean(`J13 ${cell}`)
+      })
+
       if (wide) {
         test(`J9 ${cell}: a disabled fact on the Defects overview is read, its word and its number`, async ({ page, clean }) => {
           await open(page, theme, '/spaces/general/projects/mobile/defects')
@@ -475,6 +656,28 @@ for (const size of SIZES) {
   }
 }
 
+// ── J10 ─────────────────────────────────────────────────────────────────
+
+for (const theme of THEMES) {
+  test.describe(`control look ${theme} 1200`, () => {
+    test.use({ viewport: { width: 1200, height: 800 } })
+
+    test(`J10 ${theme} 1200: the chosen side of the compare keeps a fill of its own`, async ({ page, clean }) => {
+      await open(page, theme, await comparePath())
+      await page.getByTestId('compare-mode-dual').click()
+      const chosen = page.getByTestId('dual-tab-base')
+      await expect(chosen).toHaveAttribute('aria-pressed', 'true')
+      await page.mouse.move(0, 0)
+      await shot(page, `j10-${theme}`)
+      const accent = await token(page, '--color-nav-item-bg-active')
+      await expect.poll(async () => (await look(chosen)).fill, { message: `${theme}: the chosen side has the accent fill` }).toBe(accent)
+      expect((await look(page.getByTestId('dual-tab-current'))).fill, `${theme}: the other side is raised`).toBe(await token(page, '--color-bg-raised'))
+      expect((await look(chosen)).ratio, `${theme}: its word reads at least 4.5:1`).toBeGreaterThanOrEqual(4.5)
+      clean(`J10 ${theme}`)
+    })
+  })
+}
+
 // ── the evidence pair ───────────────────────────────────────────────────
 
 /** the clock both sides read: 2 minutes after the newest seeded run */
@@ -482,6 +685,106 @@ async function frozenNow(): Promise<Date> {
   const [newest] = await data<{ createdAt: number }[]>('/api/v1/projects/demo/testruns?limit=1')
   return new Date(newest!.createdAt + 2 * 60_000)
 }
+
+/** one shot of the evidence pair: the file, its sum, axe and what was read */
+async function record(page: Page, file: string, reads?: Record<string, unknown>): Promise<void> {
+  mkdirSync(SHOTS, { recursive: true })
+  const bytes = await page.screenshot({
+    path: join(SHOTS, file),
+    animations: 'disabled',
+    caret: 'hide',
+    // the build stamp differs on every build; the live dot follows the stream
+    style: '[data-testid="nav-info-text"], [data-testid="about-ui-build"], .tor-live-dot { visibility: hidden }',
+  })
+  const sha256 = createHash('sha256').update(bytes).digest('hex')
+  const axe = await new AxeBuilder({ page }).withRules(['color-contrast', 'button-name']).analyze()
+  const violations = axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id} ${n.target.join(' ')}`))
+  appendFileSync(join(SHOTS, 'manifest.jsonl'), `${JSON.stringify({ side: SIDE, commit: COMMIT, shot: file, sha256, axe: violations, ...(reads ? { reads } : {}) })}\n`)
+}
+
+/** what a pair's manifest says of one element: read, never asserted (the
+ *  before side holds the old look) */
+async function reading(el: Locator): Promise<Record<string, unknown>> {
+  const { ratio, fill, opacity, bordered, borderStyle } = await look(el)
+  return { ratio: Math.round(ratio * 100) / 100, fill, opacity, bordered, borderStyle }
+}
+
+/** the states the fix round's cures change, each staged and read */
+const FIXES: readonly (readonly [string, (page: Page) => Promise<Record<string, unknown>>])[] = [
+  ['create-off', async (page) => {
+    await page.goto(SPACES)
+    return { create: await reading(page.getByTestId('space-create')) }
+  }],
+  ['create-live', async (page) => {
+    await page.goto(SPACES)
+    await page.getByTestId('space-new-name').fill('a name')
+    await page.mouse.move(0, 0)
+    await page.waitForTimeout(400)
+    return { create: await reading(page.getByTestId('space-create')) }
+  }],
+  ['save-icon', async (page) => {
+    await oneSpace(page)
+    await page.goto(SPACES)
+    return { save: await reading(await pickIcon(page)) }
+  }],
+  ...FILTER_HOSTS.map(([host, path]): readonly [string, (page: Page) => Promise<Record<string, unknown>>] => [
+    `keycap-${host}`,
+    async (page) => {
+      await page.goto(await path())
+      const key = page.getByTestId('compare-filter-bar').locator('.cfb-slash')
+      await expect(key).toBeVisible()
+      await page.waitForTimeout(800)
+      return { keycap: await painted(page, key) }
+    },
+  ]),
+  ...([
+    ['zero-defects', `${P}/defects`, 'status-closed'],
+    ['zero-cases', `${P}/testcases`, 'case-status-skipped'],
+    ['zero-compare-cases', `${P}/compare/cases`, 'cmp-hchip-skipped'],
+  ] as const).map(([name, path, testid]): readonly [string, (page: Page) => Promise<Record<string, unknown>>] => [
+    name,
+    async (page) => {
+      await page.goto(path)
+      const chip = page.getByTestId(testid)
+      await expect(chip).toBeVisible()
+      await page.waitForTimeout(800)
+      const digit = chip.locator('xpath=descendant-or-self::*[text()[normalize-space()="0"]]').filter({ visible: true }).last()
+      return { chip: await reading(chip), zero: await reading(digit) }
+    },
+  ]),
+  ['cancel-saving', async (page) => {
+    await holdWrites(page, '**/api/v1/projects/demo/testcases/*/description')
+    await page.goto(await casePath())
+    await page.getByTestId('case-description-edit').click()
+    await page.getByTestId('case-description-editor').locator('textarea').fill('a description that is never written')
+    await page.getByTestId('case-description-save').click()
+    const cancel = page.getByTestId('case-description-cancel')
+    await cancel.scrollIntoViewIfNeeded()
+    await page.mouse.move(0, 0)
+    await page.waitForTimeout(400)
+    return { cancel: await reading(cancel), save: await reading(page.getByTestId('case-description-save')) }
+  }],
+  ['vp-editing', async (page) => {
+    await twoVirtualProjects(page)
+    await page.goto('/settings?scope=global&section=virtual-projects')
+    await page.getByTestId('vp-edit-vp_one').click()
+    await page.mouse.move(0, 0)
+    await page.waitForTimeout(400)
+    return { edit: await reading(page.getByTestId('vp-edit-vp_two')), cancel: await reading(page.getByTestId('vp-form-cancel')) }
+  }],
+  ['vp-saving', async (page) => {
+    await twoVirtualProjects(page)
+    await holdWrites(page, '**/api/v1/admin/virtual-projects/*')
+    await page.goto('/settings?scope=global&section=virtual-projects')
+    await page.getByTestId('vp-edit-vp_one').click()
+    await page.getByTestId('vp-form-save').click()
+    const cancel = page.getByTestId('vp-form-cancel')
+    await cancel.scrollIntoViewIfNeeded()
+    await page.mouse.move(0, 0)
+    await page.waitForTimeout(400)
+    return { cancel: await reading(cancel) }
+  }],
+]
 
 const SURFACES: readonly (readonly [string, () => string | Promise<string>])[] = [
   ['testruns', () => `${P}/testruns`],
@@ -505,19 +808,40 @@ for (const size of SIZES) {
           await open(page, theme, await path())
           await page.waitForLoadState('networkidle', { timeout: 1500 }).catch(() => {})
           await page.waitForTimeout(800)
-          mkdirSync(SHOTS, { recursive: true })
-          const file = `${name}-${size.width}-${theme}.png`
-          const bytes = await page.screenshot({
-            path: join(SHOTS, file),
-            animations: 'disabled',
-            caret: 'hide',
-            // the build stamp differs on every build; the live dot follows the stream
-            style: '[data-testid="nav-info-text"], [data-testid="about-ui-build"], .tor-live-dot { visibility: hidden }',
-          })
-          const sha256 = createHash('sha256').update(bytes).digest('hex')
-          const axe = await new AxeBuilder({ page }).withRules(['color-contrast', 'button-name']).analyze()
-          const violations = axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id} ${n.target.join(' ')}`))
-          appendFileSync(join(SHOTS, 'manifest.jsonl'), `${JSON.stringify({ side: SIDE, commit: COMMIT, shot: file, sha256, axe: violations })}\n`)
+          await record(page, `${name}-${size.width}-${theme}.png`)
+        })
+      }
+    })
+  }
+}
+
+// the fix round's states, by the same recipe: `-g @pair-fix`. The chosen
+// side of the compare stands from 1024 to 1279 alone, so it is shot at 1200
+for (const size of [...SIZES, { width: 1200, height: 800 }] as const) {
+  for (const theme of THEMES) {
+    test.describe(`control look @pair-fix ${theme} ${size.width}`, () => {
+      test.use({ viewport: size, hasTouch: size.width < 500, isMobile: size.width < 500, timezoneId: 'UTC', locale: 'en-US' })
+
+      const states: typeof FIXES = size.width === 1200
+        ? [['chosen-tab', async (page) => {
+            await page.goto(await comparePath())
+            await page.getByTestId('compare-mode-dual').click()
+            await page.mouse.move(0, 0)
+            await page.waitForTimeout(800)
+            return { chosen: await reading(page.getByTestId('dual-tab-base')), other: await reading(page.getByTestId('dual-tab-current')) }
+          }]]
+        : FIXES
+      for (const [name, stage] of states) {
+        test(`@pair-fix ${name} ${theme} ${size.width}`, async ({ page }) => {
+          test.skip(!SHOTS, 'shoots only for the evidence pair')
+          await page.clock.setFixedTime(await frozenNow())
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          const reads = await stage(page)
+          await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+          await page.evaluate(() => document.fonts.ready)
+          await page.waitForLoadState('networkidle', { timeout: 1500 }).catch(() => {})
+          await page.waitForTimeout(800)
+          await record(page, `${name}-${size.width}-${theme}.png`, reads)
         })
       }
     })

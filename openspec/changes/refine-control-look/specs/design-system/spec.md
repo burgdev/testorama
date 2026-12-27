@@ -27,7 +27,8 @@ SHALL show the browser's own `outset` border.
 A live control without an accent, a status or a danger fill SHALL, where it
 paints a box, rest on `--color-bg-raised` with its border in
 `--color-border-default`, or in the quieter or dashed border its own class sets.
-This SHALL hold for buttons, text fields and selects in both themes. The grey
+This SHALL hold for buttons, text fields and selects in both themes. A field,
+chip or card whose own sheet paints a page surface keeps it. The grey
 control fill SHALL NOT be the resting fill of a live control. A segmented
 control's trough, a static chip and the pointer's hover wash keep it: under the
 pointer a button SHALL still show its wash. A count or
@@ -64,7 +65,7 @@ select's chevron SHALL read at least 3:1.
 A disabled control that has a box SHALL rest on the grey control fill, with no
 visible border and no opacity, its ink in `--color-text-secondary` at 4.5:1 or
 more on every surface in both themes. A disabled primary button SHALL take the
-same form. A disabled tab, menu item, icon button or count chip SHALL be dimmed
+same form. A disabled tab, menu item, icon button, count chip or bare Cancel or Edit verb SHALL be dimmed
 whole, its ink at 3:1 or more in every part, and SHALL gain no box. A disabled
 control that is pressed or checked SHALL keep its chosen fill, its ink at 4.5:1 or
 more, except a count chip, which dims whole. A disabled select SHALL NOT

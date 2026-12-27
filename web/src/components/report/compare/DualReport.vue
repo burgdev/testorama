@@ -262,9 +262,9 @@ function showPane(side: 'base' | 'current') {
   cursor: pointer;
 }
 .dr-tab.on {
-  background: var(--color-bg-primary);
-  border-color: var(--color-border-default);
-  color: var(--color-text-primary);
+  background: var(--color-nav-item-bg-active);
+  border-color: var(--color-accent-border);
+  color: var(--color-nav-item-text-active);
   font-weight: 500;
 }
 

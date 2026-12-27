@@ -332,7 +332,7 @@ async function removeIcon() {
       </p>
       <div class="stage-actions">
         <button
-          class="tor-btn small"
+          class="tor-btn primary small"
           type="button"
           :disabled="!kind || busy"
           data-testid="space-icon-apply"

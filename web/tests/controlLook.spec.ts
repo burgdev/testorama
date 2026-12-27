@@ -276,6 +276,7 @@ function boxedAtRest(source: Source, button: Button): boolean {
   if (!matches.length) return true
   matches.sort((a, b) => compare(a.spec, b.spec) || a.order - b.order)
   let fill: boolean | null = null
+  let pageFill = false
   let border: boolean | null = null
   const paints = (value: string): boolean => !/^(?:none|transparent|inherit|unset|0(?:px)?(?:\s+none)?)\b/.test(value) && !/\btransparent\b/.test(value)
   for (const { body } of matches) {
@@ -283,11 +284,16 @@ function boxedAtRest(source: Source, button: Button): boolean {
       const at = declaration.indexOf(':')
       const property = declaration.slice(0, at).trim()
       const value = declaration.slice(at + 1).trim()
-      if (property === 'background' || property === 'background-color') fill = paints(value)
+      if (property === 'background' || property === 'background-color') {
+        fill = paints(value)
+        pageFill = /^var\(--color-bg-(?:canvas|primary|raised|overlay)\)$/.test(value)
+      }
       else if (property === 'border') border = paints(value)
       else if (property === 'border-color') border = border === null ? null : paints(value)
     }
   }
+  // a page surface's own colour without a border is no box: the button sits on that surface
+  if (border === false && pageFill) return false
   // a property no rule declares keeps the browser's own paint
   return (fill ?? true) || (border ?? true)
 }
@@ -301,22 +307,23 @@ function dimmedList(): string[] {
   return splitTop(dimmed.selector.slice(at + 4, closing(dimmed.selector, at + 3)), /,/)
 }
 
-/** U2's named exceptions, each a bare text button that is off only while a
- *  request runs and then shows a grey box: the design's two (the "Load more"
- *  buttons, a `.ghost` other sheets draw with a box) and a third the design's
- *  reading missed, the description editor's Cancel while it saves */
+/** U2's two named exceptions, each a bare text button that is off only while
+ *  a request runs and then shows a grey box: the "Load more" buttons, a
+ *  `.ghost` other sheets draw with a box */
 const ACCEPTED = [
   'components/cases/CaseChangelogPanel.vue: <button class="ghost more">',
   'components/cases/CaseCommentsPanel.vue: <button class="ghost">',
-  'components/cases/CaseDescriptionCard.vue: <button class="action quiet">',
 ]
 
 describe('every unboxed button that can be disabled is on the dimmed list (refine-control-look, U2)', () => {
   it('the list is read from the dimmed rule, and no unboxed disabled button stands outside it', () => {
     const list = dimmedList()
     expect(list, 'the dimmed rule names its list').toContain('.iconbtn')
+    // an entry is a role or a compound of classes (`.action.quiet`)
     const listed = (b: Button): boolean =>
-      b.classes.some((c) => list.includes(`.${c}`)) || (b.role !== '' && list.includes(`[role='${b.role}']`))
+      list.some((entry) =>
+        entry.startsWith('[') ? entry === `[role='${b.role}']` : entry.slice(1).split('.').every((c) => b.classes.includes(c)),
+      )
     const unboxed: Button[] = []
     let read = 0
     for (const source of SOURCES) {

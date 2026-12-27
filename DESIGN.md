@@ -878,7 +878,7 @@ and needs no off rule of its own: the shared ones outrank a sheet's `:disabled`.
 |---|---|---|---|
 | Live | a neutral control that paints a box | `--color-bg-raised`, `--color-border-default` (or the quieter or dashed border its class sets) | as its class sets |
 | Off, solid | a disabled control with a box, a disabled primary button included | `--color-control-bg`, border transparent | `--color-text-secondary`, no opacity |
-| Off, dimmed | a disabled tab, menu item, icon button or count chip | no box added | `--color-text-secondary` at opacity 0.7, its parts too |
+| Off, dimmed | a disabled tab, menu item, icon button, count chip or bare Cancel or Edit verb | no box added | `--color-text-secondary` at opacity 0.75, its parts too |
 | Off, chosen | a disabled control that is pressed or checked | its chosen fill and border stay | `--color-text-secondary`, no opacity |
 
 - Floors: live and solid ink at 4.5:1 or more on every surface, both themes; dimmed
@@ -892,8 +892,8 @@ and needs no off rule of its own: the shared ones outrank a sheet's `:disabled`.
 - Native `button`, `input`, `select` and `textarea` inherit font and ink
   (`base.css`). Naive's select follows through `App.vue`'s overrides.
 - Outside these looks: native checkboxes and radios, the read-only text form of
-  `TorInput` and the detector editor, `aria-disabled` elements, and a field or card
-  whose own sheet paints a page surface.
+  `TorInput` and the detector editor, `aria-disabled` elements, and a field, chip or
+  card whose own sheet paints a page surface.
 
 ## Iconography
 

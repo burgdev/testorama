@@ -3702,7 +3702,7 @@ describe('the control looks\' token pairs (refine-control-look, U3): live, off s
     const rule = dimmed()
     const ink = token(rule, 'color')
     const opacity = Number(ruleDecl(`.x {${rule.body}}`, '.x', 'opacity'))
-    expect(opacity).toBe(0.7)
+    expect(opacity).toBe(0.75)
     const blend = (top: Rgba, under: Rgba): Rgba => [0, 1, 2].map((k) => under[k]! + opacity * (top[k]! - under[k]!)).concat(1) as unknown as Rgba
     for (const theme of THEMES) {
       for (const surface of SURFACES) {

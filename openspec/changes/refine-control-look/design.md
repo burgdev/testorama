@@ -65,7 +65,8 @@ class's own size and ink still win.
   `.torf-text`, `.rs-search`, `label.mode`, `.rxf-hl` (`RegexField`'s backdrop
   under its transparent textarea), and `a.ghost` (sign in's "Continue as
   anonymous", a house button that is a link). Not when disabled, by the
-  attribute, by `aria-disabled="true"` or by Naive's own disabled class.
+  attribute, by `aria-disabled="true"` or by Naive's own disabled class. A field,
+  chip or card whose own sheet paints a page surface keeps it.
 - *Inside a live control* a count or badge keeps a grey capsule: direct children
   get `--color-control-bg-hover` for both names. Without this the counts in the
   compare chips and in the Defects head lose their capsule.
@@ -92,14 +93,14 @@ class's own size and ink still win.
   ink, no opacity. A disabled primary button takes this form too: teal at half
   strength is still teal.
 - *Dimmed*, for a control without a box of its own and for a count chip:
-  secondary ink at opacity 0.7. A grey box would make these louder off than on,
+  secondary ink at opacity 0.75. A grey box would make these louder off than on,
   and a zero count must dim whole, its coloured badge included (web-ui-defects,
   "a whole-set 0 dims with its disabled chip"). The list: `[role='tab']`,
   `[role='menuitem']`, `[role='option']`, `.lks-typebtn`, `.lt-typebtn`,
   `.mremove`, `.s-open`, `.iconbtn`, `.rp-iconbtn`, `.lt-iconbtn`, `.lks-iconbtn`,
   `.tbtn`, `.info-pager-btn`, `.tor-pane-header-verb`, `.tor-copy`, `.mini`,
   `.seg`, `.msw-btn`, `.menu-item`, `.rp-menu-item`, `.tabs-more-item`, `.fact`,
-  `.chipbtn`, `.cfb-chip`, `.rp-sbtn`.
+  `.chipbtn`, `.cfb-chip`, `.rp-sbtn`, `.action.quiet`, `.vp-quiet`.
 - *Chosen and off.* A disabled control that is pressed or checked
   (`aria-pressed="true"`, `aria-checked="true"`, or the sheets' `.on`) keeps its
   own fill and border, with secondary ink and no opacity, listed above or not. The
@@ -185,17 +186,21 @@ J runs at 1440 and 390 in both themes unless it says otherwise.
 
 | Cell | Pins | Mutant that reds it |
 |---|---|---|
-| J1 | on every Settings section, Preferences section and styleguide section at 1440, no visible native control computes to a family outside the two stacks, or to an `outset` border | M1: R1's rule dropped; M2: a Labels button back to `ghost small` |
+| J1 | on every Settings section, Preferences section and styleguide section at 1440, no visible native control computes to a family outside the two stacks, or to an `outset` border; the icon editor's "Save icon", a mark picked, is the house primary button without an `outset` border | M1: R1's rule dropped; M2: a Labels button back to `ghost small`; M18: its `primary` dropped |
 | J2 | live "Show hidden", "CSV", the project select and a text field: fill equal to `--color-bg-raised`, border equal to `--color-border-default` | M3: R2's binding dropped; M4: the select's border override dropped (dark reds) |
-| J3 | "Create space" with an empty name, "Reset" in Defaults, a disabled select: the grey fill, no visible border, no opacity, ink at 4.5:1 or more | M5: the solid rule dropped; M6: the select's disabled fill dropped (light reds, `#fafafc`) |
-| J4 | "Move up" on the first label kind, a tab without content, a zero compare chip: ink at 3:1 or more, dimmer than the live neighbour, no added box | M7: the dimmed rule dropped (1.50); M8: `.cfb-chip` off the list |
+| J3 | "Create space" with an empty name, "Reset" in Defaults, a disabled select: the grey fill, no visible border, no opacity, ink at 4.5:1 or more; "Create space" with a name rests on `--color-bg-raised` with its border | M5: the solid rule dropped; M6: the select's disabled fill dropped (light reds, `#fafafc`); M19: the sheet's `.btn:not(.ghost)` fill dropped |
+| J4 | "Move up" on the first label kind, a tab without content, a zero compare chip: ink at 3:1 or more, dimmer than the live neighbour, no added box; the digit of "Closed 0", of "Skipped 0" (Test cases, case compare) and of the zero compare chip at 3:1 or more | M7: the dimmed rule dropped (1.50); M8: `.cfb-chip` off the list; M20: the dimmed opacity back at 0.7 (2.89 light) |
 | J5 | a count in a live compare chip has a fill that differs from its chip's | M9: the children's binding dropped |
 | J6 | a bare button whose hover wash is `--tor-chip-bg` (the signature tab's `.pat-toggle`): under the pointer its fill is the grey control fill | M13: the pointer's rule dropped (`#fcfdfd` light) |
 | J7 | a segmented setting with every segment disabled: the chosen one keeps its accent fill, its ink at 4.5:1 or more | M14: the chosen rule dropped (2.78 light) |
 | J8 | a defect's pattern field (`RegexField`) and sign in's "Continue as anonymous": J2's fill and border | M15: `.rxf-hl` or `a.ghost` out of the reach |
 | J9 | a disabled fact on the Defects overview: its word and its number at 3:1 or more | M16: the parts' rule dropped |
+| J10 | at 1200, the chosen side of run compare's Base/Current keeps an accent fill, the other side is raised, its word at 4.5:1 or more | M17: `.dr-tab.on` back on `--color-bg-primary` |
+| J11 | the compare filter's `/` hint is painted (read from pixels, not the DOM) at run compare, defect compare, `compare/cases` and `compare/runs` | M21: `z-index` dropped from `.cfb-slash` |
+| J12 | a virtual project's "Edit" with another row open, and its "Cancel" while saving: dimmed to 0.75, no added fill or border | M22: `.vp-quiet` off the dimmed list |
+| J13 | the description editor's "Cancel" while saving: dimmed to 0.75, no added fill or border | M23: `.action.quiet` off the dimmed list |
 | U1 | the disabled rules' specificity is above every scoped `:disabled` rule in the corpus, computed from the sources | M10: `:disabled` written three times |
-| U2 | every native button with a `disabled` binding in a template and neither fill nor border at rest is on the dimmed list, or is one of the two named below | M11: a class taken off the list |
+| U2 | every native button with a `disabled` binding in a template and no box at rest (no border, and no fill or a page surface's own) is on the dimmed list, or is one of the two named below | M11: a class taken off the list |
 | U3 | the token pairs of "The numbers after", computed by the contrast gate's own reader, on the four surfaces in both themes | M12: muted ink in the solid rule |
 
 U2's two exceptions: the "Load more" buttons of `CaseChangelogPanel` and

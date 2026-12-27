@@ -493,7 +493,7 @@ button:not(:disabled, [aria-disabled='true']):hover {
  * SOLID, the default: grey, borderless, secondary ink, no opacity; a
  * disabled primary button too. A control missing from the dimmed list gets
  * this box: louder than needed, never mistaken for live. */
-:is(button, input, select, textarea):disabled:disabled:disabled:disabled:not([role='tab'], [role='menuitem'], [role='option'], .iconbtn, .rp-iconbtn, .lt-iconbtn, .lks-iconbtn, .tbtn, .info-pager-btn, .tor-pane-header-verb, .tor-copy, .mini, .mremove, .s-open, .seg, .msw-btn, .lks-typebtn, .lt-typebtn, .menu-item, .rp-menu-item, .tabs-more-item, .fact, .chipbtn, .cfb-chip, .rp-sbtn, [aria-pressed='true'], [aria-checked='true'], .on, [type='checkbox'], [type='radio'], .tor-input, .det-input, .n-base-selection-input, .n-input__input-el) {
+:is(button, input, select, textarea):disabled:disabled:disabled:disabled:not([role='tab'], [role='menuitem'], [role='option'], .iconbtn, .rp-iconbtn, .lt-iconbtn, .lks-iconbtn, .tbtn, .info-pager-btn, .tor-pane-header-verb, .tor-copy, .mini, .mremove, .s-open, .seg, .msw-btn, .lks-typebtn, .lt-typebtn, .menu-item, .rp-menu-item, .tabs-more-item, .fact, .chipbtn, .cfb-chip, .rp-sbtn, .action.quiet, .vp-quiet, [aria-pressed='true'], [aria-checked='true'], .on, [type='checkbox'], [type='radio'], .tor-input, .det-input, .n-base-selection-input, .n-input__input-el) {
   background: var(--color-control-bg);
   border-color: transparent;
   color: var(--color-text-secondary);
@@ -502,9 +502,9 @@ button:not(:disabled, [aria-disabled='true']):hover {
 }
 /* DIMMED, for a control without a box of its own and for a count chip: it
  * dims whole and gains no box */
-button:disabled:disabled:disabled:disabled:is([role='tab'], [role='menuitem'], [role='option'], .iconbtn, .rp-iconbtn, .lt-iconbtn, .lks-iconbtn, .tbtn, .info-pager-btn, .tor-pane-header-verb, .tor-copy, .mini, .mremove, .s-open, .seg, .msw-btn, .lks-typebtn, .lt-typebtn, .menu-item, .rp-menu-item, .tabs-more-item, .fact, .chipbtn, .cfb-chip, .rp-sbtn) {
+button:disabled:disabled:disabled:disabled:is([role='tab'], [role='menuitem'], [role='option'], .iconbtn, .rp-iconbtn, .lt-iconbtn, .lks-iconbtn, .tbtn, .info-pager-btn, .tor-pane-header-verb, .tor-copy, .mini, .mremove, .s-open, .seg, .msw-btn, .lks-typebtn, .lt-typebtn, .menu-item, .rp-menu-item, .tabs-more-item, .fact, .chipbtn, .cfb-chip, .rp-sbtn, .action.quiet, .vp-quiet) {
   color: var(--color-text-secondary);
-  opacity: 0.7;
+  opacity: 0.75;
 }
 /* CHOSEN AND OFF: the pressed or checked one keeps its own fill and border,
  * so a reader who may not edit still sees the choice. A count chip is the
