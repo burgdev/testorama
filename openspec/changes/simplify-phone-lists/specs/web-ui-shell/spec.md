@@ -15,7 +15,10 @@ and when its filter is refused; under a grouping it SHALL NOT render. On Test
 cases Clear SHALL stay in view at the row's end. On Test cases an active quick
 filter SHALL stand clear of the row's fade, and so SHALL a control the keyboard
 reaches. A press SHALL NOT scroll the pressed filter away for another active
-one. With no filter on the row SHALL open at its start. From 1024 up the rows SHALL stay
+one. With no filter on the row SHALL open at its start. On arrival with
+several quick filters on, the row SHALL show them all whole where they fit
+between its fades; where they do not, it SHALL show whole the pressed pills,
+or with no pill on the first pressed saved chip. From 1024 up the rows SHALL stay
 as they were. The report SHALL keep its own rows for Group by and Sort.
 
 #### Scenario: The first row on a phone
