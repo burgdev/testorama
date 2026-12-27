@@ -14,6 +14,12 @@ only when the run has a title that differs from it.
 - **AND** when the read answers, the first frame that shows the pane shows the
   whole opened tree, with no shorter paint before it
 
+#### Scenario: the reference differs from the title
+
+- **WHEN** a run has a title that differs from its external reference
+- **THEN** the fact line's first fact after the chips is the reference,
+  with its full text in its title
+
 #### Scenario: the reference is the title
 
 - **WHEN** a run's external reference equals its title, or the run has no title
