@@ -997,12 +997,12 @@ function revealInQuick(first: Element, last: Element) {
   if (past !== 0) strip.scrollBy?.({ left: past, behavior: 'instant' })
 }
 /** the filter control last clicked in the strip, and whether that was the
- *  page's last click. Heard natively, on the document: a template handler
+ *  view's last click. Heard natively, on the view's root: a template handler
  *  would stamp the event, and under a frozen clock Vue then drops the
  *  control's own */
 let clicked: Element | null = null
 let clickedLast = false
-function onPageClick(e: Event) {
+function onViewClick(e: Event) {
   const at = e.target as Element
   clickedLast = !!quickRowEl.value?.contains(at)
   if (clickedLast) clicked = at.closest('button[aria-pressed]')
@@ -1038,7 +1038,7 @@ function onQuickFocus(e: FocusEvent) {
 // sizes are watched beside the filters
 let quickRo: ResizeObserver | undefined
 onMounted(() => {
-  document.addEventListener('click', onPageClick, true)
+  splitEl.value?.addEventListener('click', onViewClick, true)
   if (typeof ResizeObserver !== 'undefined' && quickRowEl.value) {
     quickRo = new ResizeObserver(revealActiveQuick)
     quickRo.observe(quickRowEl.value)
@@ -1046,10 +1046,7 @@ onMounted(() => {
   }
   revealActiveQuick()
 })
-onBeforeUnmount(() => {
-  document.removeEventListener('click', onPageClick, true)
-  quickRo?.disconnect()
-})
+onBeforeUnmount(() => quickRo?.disconnect())
 watch(() => [filter.value, ...QUICK_FILTERS.map((f) => pillOn(f.key))].join(), revealActiveQuick, { flush: 'post' })
 /* THE STATUS ROW IS THE GROUP (fix-report-overview §5.3): the
  * scroller is the group element — the fade composable reads the
