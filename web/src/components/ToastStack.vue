@@ -84,7 +84,7 @@ watch(
         <span class="toast-text">{{ t.text }}</span>
         <button
           v-if="t.action"
-          class="toast-action"
+          class="toast-action tor-hit"
           type="button"
           :tabindex="actionTabindex"
           :data-testid="`toast-action-${t.action.label.toLowerCase()}`"
@@ -93,7 +93,7 @@ watch(
           {{ t.action.label }}
         </button>
         <button
-          class="toast-close"
+          class="toast-close tor-hit tor-hit-square"
           type="button"
           aria-label="Dismiss"
           :tabindex="actionTabindex"
@@ -181,5 +181,12 @@ watch(
 }
 .toast-close:hover {
   color: var(--color-text-primary);
+}
+/* the cross's 44px square reaches 14px past its 16px paint: the action
+ * beside it gets the room (a band never takes a neighbour's tap) */
+@media (pointer: coarse) {
+  .toast-action + .toast-close {
+    margin-left: var(--tor-space-2);
+  }
 }
 </style>

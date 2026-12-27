@@ -576,9 +576,14 @@ describe('the sort menu keyboard law (A2: role=menu means arrows + focus return)
     const item = (id: string) => document.querySelector<HTMLElement>(`[data-testid="registry-sort-${id}"]`)
     // focus entered the menu on the checked item (the default sort: updated)
     expect(document.activeElement).toBe(item('updated'))
-    // updated is the LAST item: ArrowDown wraps to the first (lastFound),
-    // a second ArrowDown walks to occurrences
+    // updated is the LAST key: ArrowDown walks into the direction pair,
+    // then wraps to the first key (lastFound); a further one walks to
+    // occurrences
     item('updated')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    expect(document.activeElement).toBe(item('dir-desc'))
+    item('dir-desc')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    expect(document.activeElement).toBe(item('dir-asc'))
+    item('dir-asc')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
     expect(document.activeElement).toBe(item('lastFound'))
     item('lastFound')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
     expect(document.activeElement).toBe(item('occurrences'))

@@ -454,6 +454,32 @@ section for the living FLIP / expand / reveal demos.
   field through `#tor-live`), and the picker speaks its empty search and
   its group switches through `#tor-live` (fix-pickers-combobox-laws). Every
   hover affordance has a tap and a keyboard equivalent.
+- **The shared controls carry the floor themselves** (fix-touch-floors):
+  `.tor-btn` and `.tor-verb` draw `.tor-hit`'s 44px band by selector
+  (`base.css`), so a new use needs nothing; no sheet gives either a
+  `::before` of its own (`tests/touchFloors.spec.ts`). Any other compact
+  control wears `tor-hit`. A clipping box cuts a band: the cut goes on
+  an inner label, never on the control that wears it (the section crumb,
+  the run's crumb).
+- **The square, `tor-hit-square`**: the band in both directions (44 by
+  44) for an icon-only control with nothing to press beside it (the
+  theme switch, a dialog's close, the copy icon). Where another control
+  stands beside it the icon stands 44 WIDE by its box instead (above),
+  or the two part far enough for both squares (the top bar's pair: 16px). A cut
+  moves to an inner label under the coarse pointer alone (`App.vue`'s crumbs): a
+  fine pointer keeps the control's own cut, so no word it has room for is
+  ellipsized.
+- **A band never takes a neighbour's tap**: every point inside a
+  control's own paint answers to that control. Controls closer than
+  their bands reach get MORE ROOM under a coarse pointer, never a
+  shorter band (verbs that wrap, rows of one verb each, a row of
+  actions over a description button). A control that stands ON a row or
+  in a field is no neighbour of it.
+- **A row that is a control stands 44 by what answers**: a row wears a
+  1px hairline and its stretched link starts inside it, so `TorListRow`
+  stands 45 under a coarse pointer (`styleguide/TorListRow.md`); no host
+  sets a row's height. A link whose whole row opens the same page owes
+  no floor of its own: the row is the target.
 - **A floor stands on the pointer's media, never on a width line**
   (`@media (pointer: coarse)`, never `(max-width: …)`): a width line
   never fires where the tier is wide and the pointer is coarse (an 820

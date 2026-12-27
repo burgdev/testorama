@@ -17,7 +17,7 @@ function click() {
 
 <template>
   <button
-    class="theme-toggle"
+    class="theme-toggle tor-hit tor-hit-square"
     type="button"
     :title="LABEL[mode]"
     :aria-label="`${LABEL[mode]} (currently ${resolved}); click for ${LABEL[NEXT[mode]].replace('Theme: ', '')}`"

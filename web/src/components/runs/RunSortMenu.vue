@@ -29,9 +29,10 @@ export const SORT_LABEL: Record<SortKey, string> = {
  * not: while the list loads, when it is empty and when its filter is
  * refused. The host decides the tier and the grouping.
  */
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
+import { popoverKey } from '@/lib/popoverKey'
 
 const props = defineProps<{
   /** the ?order= value, "<key>:<asc|desc>" */
@@ -55,6 +56,19 @@ const currentSort = computed<{ key: string; dir: 'asc' | 'desc' } | null>(() => 
 })
 
 const sortOpen = ref(false)
+/** the menu's choices in DOM order: the keys, then the direction pair */
+const menuEl = useTemplateRef<HTMLElement>('menuEl')
+const choices = (): HTMLElement[] => [...(menuEl.value?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])]
+const onMenuKey = popoverKey(choices)
+/** opening moves the focus to the chosen key (the keys stand first, so
+ *  the first checked item is the key), else to the first */
+watch(sortOpen, (on) => {
+  if (!on) return
+  void nextTick(() => {
+    const items = choices()
+    ;(items.find((b) => b.getAttribute('aria-checked') === 'true') ?? items[0])?.focus({ preventScroll: true })
+  })
+})
 /** the current key: the order's (an unknown key reads as the default) */
 const sortKey = computed<SortKey>(() => {
   const k = currentSort.value?.key
@@ -122,8 +136,10 @@ function setSortDir(dir: 'asc' | 'desc') {
         </button>
       </template>
       <div
+        ref="menuEl"
         class="pop menu"
         data-testid="testrun-sort-menu"
+        @keydown="onMenuKey"
       >
         <button
           v-for="key in SORT_MENU"
@@ -153,7 +169,8 @@ function setSortDir(dir: 'asc' | 'desc') {
           <button
             type="button"
             class="menu-item dir-item tor-ring-inset"
-            :aria-pressed="sortDir === 'desc'"
+            role="menuitemradio"
+            :aria-checked="sortDir === 'desc'"
             data-testid="sort-dir-desc"
             @click="setSortDir('desc')"
           >
@@ -173,7 +190,8 @@ function setSortDir(dir: 'asc' | 'desc') {
           <button
             type="button"
             class="menu-item dir-item tor-ring-inset"
-            :aria-pressed="sortDir === 'asc'"
+            role="menuitemradio"
+            :aria-checked="sortDir === 'asc'"
             data-testid="sort-dir-asc"
             @click="setSortDir('asc')"
           >

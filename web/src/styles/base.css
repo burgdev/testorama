@@ -960,10 +960,11 @@ a:hover {
  *   around a smaller visual child (the status filter's .rp-sbtn around
  *   its 20px capsule) — min-height on the WRAPPER, the visual untouched;
  * - the ::before inset (TorEntityId's per-mode insets, the §4.2 ruling):
- *   the shared opt-in .tor-hit below draws a transparent 44px-tall
- *   pseudo-box over a compact button. It needs no room: the inset
- *   reaches into the row's own gaps and clamps at a clipping ancestor
- *   (overflow: hidden) or a later sibling (DOM order wins the overlap).
+ *   the shared .tor-hit below draws a transparent 44px-tall pseudo-box
+ *   over a compact button; the button family (.tor-btn, .tor-verb) draws
+ *   it without asking. A clipping ancestor (overflow: hidden) cuts it and
+ *   a later sibling takes the overlap, so it needs ROOM between
+ *   neighbours (STYLEGUIDE "A11y floors").
  *
  * A surface with roomy standalone buttons opts into min-height: 44px
  * under its OWN coarse rule (never from here). Sweeps that measure
@@ -1002,13 +1003,18 @@ a:hover {
 
 /* THE BUTTON FAMILY'S HALF OF THE FLOOR — the hit-area extension a
  * compact button wears at coarse pointer (fix-mobile-report-regressions
- * task 0; TorEntityId's ::before technique, shared). Opt-in by class:
- * the control must be free to become position: relative and must not
- * paint its own ::before (a component rule that does wins the cascade
- * and simply opts the control out). The pseudo is transparent, exactly
- * 44px tall, centred on the control, and as wide as the control — it
- * reaches into the row's gaps above and below, never sideways into a
- * neighbour. Fine pointers get nothing (the 24px fine-pointer floor is
+ * task 0; TorEntityId's ::before technique, shared). The button family
+ * (.tor-btn, .tor-verb) wears it by selector; any other control by the
+ * .tor-hit class. The wearer must be free to become position: relative
+ * and must not paint its own ::before (a component rule that does wins
+ * the cascade and simply opts the control out; .tor-btn and .tor-verb
+ * never do: tests/touchFloors.spec.ts). The pseudo is transparent,
+ * exactly 44px tall, centred on the control, and as wide as the control:
+ * it reaches into the gaps above and below, never sideways.
+ * .tor-hit-square is its modifier for an ICON-ONLY control with nothing
+ * to press beside it: 44px in both directions. A BAND NEVER TAKES A
+ * NEIGHBOUR'S TAP: where two would meet, the controls get more room,
+ * never a shorter band. Fine pointers get nothing (the 24px fine-pointer floor is
  * each control's own ::before inset: a primitive that owns its coarse
  * rule too writes it bare (TorEntityId's outset), a tor-hit wearer's
  * stands under (pointer: fine), never bare: STYLEGUIDE "A11y floors"). */
@@ -1019,13 +1025,36 @@ a:hover {
   align-items: center;
 }
 @media (pointer: coarse) {
-  .tor-hit {
+  .tor-hit,
+  .tor-hit-square,
+  .tor-btn,
+  .tor-verb {
     position: relative;
   }
+  .tor-btn::before,
+  .tor-verb::before,
   .tor-hit::before {
     content: '';
     position: absolute;
     inset: calc(50% - 22px) 0;
+  }
+  /* after the band: at equal specificity the square wins on a control
+   * that wears both */
+  .tor-hit-square::before {
+    content: '';
+    position: absolute;
+    inset: calc(50% - 22px);
+  }
+}
+
+/* THE PAGE HEAD's "?" (openspec fix-touch-floors R3): the description
+ * button's 44px square reaches 9px above its paint, so a head with
+ * actions gives the row under them the room; a head without them keeps
+ * its spacing. Here and not in the primitive's sheet: that sheet keeps
+ * to its one tier line (tests/ui/torPageHeader.spec.ts) */
+@media (pointer: coarse) {
+  .tor-page-header-row:has(> .tor-page-header-actions) + .tor-page-header-descrow:has(.tor-page-header-more) {
+    margin-top: var(--tor-space-3);
   }
 }
 

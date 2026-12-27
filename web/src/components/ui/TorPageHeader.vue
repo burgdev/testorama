@@ -189,7 +189,7 @@ const descCut = useTruncated(descEl)
           <button
             v-bind="tp"
             type="button"
-            class="tor-page-header-more tor-hit"
+            class="tor-page-header-more tor-hit tor-hit-square"
             aria-label="Show the full description"
             data-testid="tor-page-header-desc-more"
           >

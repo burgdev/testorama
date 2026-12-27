@@ -268,7 +268,7 @@ async function submit() {
           single-admin).
         </p>
         <router-link
-          class="ghost"
+          class="ghost tor-hit"
           :to="{ name: 'dashboard' }"
         >
           Continue as anonymous
@@ -332,7 +332,7 @@ async function submit() {
           {{ errorGuidance }}
         </p>
         <button
-          class="primary"
+          class="primary tor-hit"
           type="submit"
           :disabled="!canSubmit"
           data-testid="login-submit"
@@ -355,7 +355,7 @@ async function submit() {
           <span>or</span>
         </div>
         <button
-          class="ghost sso"
+          class="ghost sso tor-hit"
           type="button"
           :disabled="ssoBusy"
           data-testid="login-oidc-button"

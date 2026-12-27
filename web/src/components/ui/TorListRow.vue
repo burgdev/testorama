@@ -397,4 +397,15 @@ const cls = computed(() => ({
     padding-inline: var(--tor-space-2);
   }
 }
+/* THE ROW THAT IS A CONTROL STANDS 44 under a coarse pointer (openspec
+ * fix-touch-floors R7), by the share its stretched link gets: the box is
+ * 45, one more than the floor, because a row wears a 1px hairline (this
+ * primitive's `separated`, or its host's own) and the link starts inside
+ * it. The tall variant keeps its own floors and the table row its
+ * table's height */
+@media (pointer: coarse) {
+  .tor-list-row:not(.tor-list-row-tall):not(.tor-list-row-tr) {
+    min-height: 45px;
+  }
+}
 </style>

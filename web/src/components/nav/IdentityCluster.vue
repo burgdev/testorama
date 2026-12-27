@@ -181,7 +181,7 @@ function pick(key: string) {
     >
       <template #trigger>
         <button
-          class="user-chip keyed"
+          class="user-chip keyed tor-hit tor-hit-square"
           type="button"
           data-testid="user-chip"
           @click="emit('open-settings')"
@@ -201,7 +201,7 @@ function pick(key: string) {
     >
       <template #trigger>
         <button
-          class="user-chip anon"
+          class="user-chip anon tor-hit tor-hit-square"
           type="button"
           data-testid="user-chip"
           @click="emit('open-settings')"
@@ -217,7 +217,7 @@ function pick(key: string) {
     </NTooltip>
     <button
       v-else
-      class="user-chip signin"
+      class="user-chip signin tor-hit"
       type="button"
       data-testid="signin-chip"
       @click="emit('sign-in')"
@@ -245,6 +245,14 @@ function pick(key: string) {
 }
 .identity-cluster > .theme-toggle {
   flex: none;
+}
+/* two 44px squares side by side (the chip in its icon form and the
+ * theme switch) need 16px between their paints (the More sheet's row;
+ * the top bar's gap is App.vue's) */
+@media (pointer: coarse) {
+  .identity-cluster {
+    gap: var(--tor-space-4);
+  }
 }
 /* the identity chip, all four states: a quiet control; keyed reads teal
  * (the interaction accent), anonymous reads neutral, never a status hue */

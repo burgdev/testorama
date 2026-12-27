@@ -51,6 +51,7 @@ import TorLiveDot from '@/components/ui/TorLiveDot.vue'
 import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
 import TorFilterBar from '@/components/ui/TorFilterBar.vue'
 import TorGroupLevels from '@/components/filter/TorGroupLevels.vue'
+import { popoverKey } from '@/lib/popoverKey'
 import type { PickerGroup } from '@/lib/filterContexts'
 import TorToolbarMore from '@/components/ui/TorToolbarMore.vue'
 import type { TorToolbarMoreItem } from '@/components/ui/torToolbarMore.types'
@@ -420,24 +421,6 @@ const moreItems = computed<TorToolbarMoreItem[]>(() => [
     : []),
 ])
 
-// --- the shared popover-key law (arrows rove; Esc/outside belong to
-//     TorPopover's layer — the stack consumes Esc at capture phase and
-//     returns focus to the trigger) ----------------------------------
-
-function popoverKey(items: () => HTMLButtonElement[]) {
-  return (e: KeyboardEvent) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      const list = items()
-      if (!list.length) return
-      e.preventDefault()
-      e.stopPropagation() // the pane's own arrows stay free
-      const i = list.findIndex((b) => b === document.activeElement)
-      const step = e.key === 'ArrowDown' ? 1 : -1
-      list[i < 0 ? 0 : (i + step + list.length) % list.length]?.focus()
-    }
-  }
-}
-
 // --- R6: the quick row — Category ▾ · Override · Sort ------------------------
 
 const catMenuOpen = ref(false)
@@ -491,7 +474,10 @@ const SORT_MENU: readonly RegistrySortKey[] = ['lastFound', 'occurrences', 'case
 const sortMenuOpen = ref(false)
 const sortItemEls = useTemplateRef<HTMLButtonElement[]>('sortItemEls')
 
-const onSortKey = popoverKey(() => sortItemEls.value ?? [])
+/** the walk covers the keys and then the direction pair; the focus at
+ *  opening is a key's alone (the watch below) */
+const sortListEl = useTemplateRef<HTMLElement>('sortListEl')
+const onSortKey = popoverKey(() => [...(sortListEl.value?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])])
 
 /** the control's name (its aria-label and tooltip): the key, then the
  *  direction in words — the List's grammar (TestRunTable.vue); the
@@ -1421,6 +1407,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
                 </button>
               </template>
               <div
+                ref="sortListEl"
                 class="rl-pop-items"
                 @keydown="onSortKey"
               >
@@ -1452,7 +1439,8 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
                   <button
                     type="button"
                     class="rl-pop-item dir-item tor-ring-inset"
-                    :aria-pressed="sortDir === 'desc'"
+                    role="menuitemradio"
+                    :aria-checked="sortDir === 'desc'"
                     data-testid="registry-sort-dir-desc"
                     @click="setSortDir('desc')"
                   >
@@ -1471,7 +1459,8 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
                   <button
                     type="button"
                     class="rl-pop-item dir-item tor-ring-inset"
-                    :aria-pressed="sortDir === 'asc'"
+                    role="menuitemradio"
+                    :aria-checked="sortDir === 'asc'"
                     data-testid="registry-sort-dir-asc"
                     @click="setSortDir('asc')"
                   >
@@ -2693,7 +2682,9 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
 .rl-pop-item:hover {
   background: var(--color-control-bg-hover);
 }
-.rl-pop-item[aria-checked='true'] {
+/* the chosen KEY is painted; the direction pair says its state by the
+ * check glyph */
+.rl-pop-item:not(.dir-item)[aria-checked='true'] {
   color: var(--color-intent-primary-text);
   background: var(--color-accent-bg-subtle);
 }
