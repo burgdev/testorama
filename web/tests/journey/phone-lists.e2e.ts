@@ -816,6 +816,34 @@ test.describe('phone-lists: Test cases', () => {
     }
   })
 
+  test('a filter turned off from elsewhere is not followed (P7)', async ({ browser, request }) => {
+    for (const size of [PHONE, SMALL]) {
+      const { page, close } = await open(browser, request, size, 'light', false)
+      await page.clock.install({ time: await worldNow(request) })
+      await page.route(/\/api\/v1\/projects\/demo\/filters(\?.*)?$/, (route) => route.fulfill({ json: { data: TWO } }))
+      await go(page, CASES, '[data-testid="quick-chip-flt_a"]')
+      await page.getByTestId('pill-muted').tap()
+      await page.getByTestId('cases-clear-filters').tap()
+      await expect(page.getByTestId('pill-muted')).toHaveAttribute('aria-pressed', 'false')
+      await scroller(page).evaluate((el) => { el.scrollLeft = 0 })
+      await page.getByTestId('case-status-passed').tap()
+      await expect(page.getByTestId('cases-clear-filters')).toBeVisible()
+      await page.waitForTimeout(300)
+      await shotState(page, `unfollowed-cleared-${size.w}-light`, 'pill-muted')
+      await expectAtStart(page, `cases ${size.w} Muted cleared, then a status`)
+
+      await go(page, `${CASES}?flaky=1`, '[data-testid="quick-chip-flt_a"]')
+      await page.getByTestId('quick-chip-flt_a').tap()
+      await expect(page.getByTestId('quick-chip-flt_a')).toHaveAttribute('aria-pressed', 'true')
+      await page.locator('.torfilter .tok.named [role="button"]').tap()
+      await expect(page.getByTestId('quick-chip-flt_a')).toHaveAttribute('aria-pressed', 'false')
+      await page.waitForTimeout(300)
+      await shotState(page, `unfollowed-removed-${size.w}-light`, 'pill-flaky')
+      await expectClearOfFade(page, 'pill-flaky', `cases ${size.w} Flaky, the chip beside it removed in the field`)
+      await close()
+    }
+  })
+
   // the pair of the state above (A18), and Clear's own hit area in it
   for (const [size, theme] of [[PHONE, 'light'], [PHONE, 'dark'], [SMALL, 'light']] as const) {
     test(`a saved quick filter active at ${size.w} ${theme}: its chip whole, Clear takes a finger (P7)`, async ({ browser, request }) => {
@@ -1064,6 +1092,135 @@ test.describe('phone-lists: the reveal, every state the row can hold (P7)', () =
         }
         await axeZero(page, `${state} ${size.w} ${theme}`, [NAMED_TOKEN_NEST])
         expect(failures, `${state} ${size.w} ${theme}: zero failed fetches`).toEqual([])
+        await close()
+      })
+    }
+  }
+})
+
+// ── a filter that is off is followed only after its own press ────────
+
+/** `toStart` scrolls the row back by hand; the rest changes the filters */
+type Act = { tap: string } | { clear: true } | { toStart: true } | { status: string } | { type: string }
+
+/** `on`: the filter still on at the end; none, and no quick filter is */
+const SEQUENCES: { state: string; chips: object[]; path: string; acts: Act[]; on?: string }[] = [
+  { state: 'clear-then-status', chips: [], path: CASES, acts: [{ tap: 'pill-muted' }, { clear: true }, { toStart: true }, { status: 'Failed' }] },
+  { state: 'off-then-status', chips: [], path: CASES, acts: [{ tap: 'pill-muted' }, { tap: 'pill-muted' }, { toStart: true }, { status: 'Failed' }] },
+  { state: 'clear-then-search', chips: [], path: CASES, acts: [{ tap: 'pill-muted' }, { clear: true }, { toStart: true }, { type: 'api' }] },
+  { state: 'chip-off-then-status', chips: TWO, path: CASES, acts: [{ tap: 'quick-chip-flt_b' }, { tap: 'quick-chip-flt_b' }, { toStart: true }, { status: 'Failed' }] },
+  {
+    state: 'chip-off-beside-one-then-search',
+    chips: TWO,
+    path: savedOn('muted==true', 'flt_a'),
+    acts: [{ tap: 'quick-chip-flt_b' }, { tap: 'quick-chip-flt_b' }, { toStart: true }, { type: 'api' }],
+    on: 'quick-chip-flt_a',
+  },
+]
+
+async function act(page: Page, a: Act): Promise<void> {
+  if ('tap' in a) {
+    const control = page.getByTestId(a.tap)
+    const was = await control.getAttribute('aria-pressed')
+    await control.tap()
+    await expect(control).toHaveAttribute('aria-pressed', was === 'true' ? 'false' : 'true')
+  } else if ('clear' in a) {
+    await page.getByTestId('cases-clear-filters').tap()
+    await expect(page.getByTestId('cases-clear-filters')).toHaveCount(0)
+  } else if ('toStart' in a) {
+    await scroller(page).evaluate((el) => (el.scrollLeft = 0))
+  } else if ('status' in a) {
+    await page.locator('.rp-statusrow button').filter({ hasText: a.status }).tap()
+    await expect(page.getByTestId('cases-clear-filters')).toBeVisible()
+  } else {
+    const input = page.locator('.torfilter input').first()
+    await input.tap()
+    await input.fill(a.type)
+    await input.press('Enter')
+    await expect(page).toHaveURL(new RegExp(a.type))
+  }
+  await page.waitForTimeout(700)
+}
+
+/** the states an arrival by link can hold with several filters on. `whole`:
+ *  the ones the row shows; where that is not every one, they are too wide
+ *  together for any scroll to show them all (the pills first, else the first
+ *  chip) */
+const ARRIVALS: { state: string; chips: object[]; path: string; on: string[]; whole: string[] }[] = [
+  {
+    state: 'arrival-two-chips',
+    chips: PLATFORMS,
+    path: savedOn('name=="linux",name=="macos"', 'flt_a,flt_c'),
+    on: ['quick-chip-flt_a', 'quick-chip-flt_c'],
+    whole: ['quick-chip-flt_a'],
+  },
+  {
+    state: 'arrival-pill-chip',
+    chips: TWO,
+    path: `${savedOn('muted==true', 'flt_a')}&flaky=1`,
+    on: ['quick-chip-flt_a', 'pill-flaky'],
+    whole: ['pill-flaky'],
+  },
+  {
+    state: 'arrival-three-pills',
+    chips: [],
+    path: `${CASES}?failing=1&flaky=1&muted=1`,
+    on: ['pill-failing', 'pill-flaky', 'pill-muted'],
+    whole: ['pill-failing', 'pill-flaky', 'pill-muted'],
+  },
+]
+
+/** what the named parts take of the row, end to end, and the room between
+ *  the fades */
+async function spanAndRoom(page: Page, testids: string[]): Promise<{ span: number; room: number }> {
+  return scroller(page).evaluate((el, ids) => {
+    const boxes = ids.map((id) => el.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect())
+    const span = Math.max(...boxes.map((b) => b.right)) - Math.min(...boxes.map((b) => b.left))
+    return { span, room: el.getBoundingClientRect().width - 48 }
+  }, testids)
+}
+
+async function openStaged(browser: Browser, request: APIRequestContext, size: Size, chips: object[], path: string): Promise<Opened> {
+  const opened = await open(browser, request, size, 'light', false)
+  const { page } = opened
+  await page.clock.install({ time: await worldNow(request) })
+  await page.route(/\/api\/v1\/projects\/demo\/filters(\?.*)?$/, (route) => route.fulfill({ json: { data: chips } }))
+  await go(page, path, chips.length ? '[data-testid^="quick-chip-flt_"]' : '[data-testid="pill-muted"]')
+  await page.waitForTimeout(300)
+  return opened
+}
+
+test.describe('phone-lists: a filter turned off is let go, and arrival (P7)', () => {
+  for (const size of [PHONE, SMALL]) {
+    for (const { state, chips, path, acts, on } of SEQUENCES) {
+      test(`${state} at ${size.w}`, async ({ browser, request }) => {
+        const { page, failures, close } = await openStaged(browser, request, size, chips, path)
+        const cell = `${state} ${size.w}`
+        for (const a of acts) await act(page, a)
+        await shotState(page, `sequence-${state}-${size.w}-light`, on)
+        await expect(scroller(page).locator('.rp-qbtn.on, .tqc-chip.pressed'), `${cell}: the filters on`).toHaveCount(on ? 1 : 0)
+        if (on) await expectClearOfFade(page, on, cell)
+        await expectAtStart(page, cell)
+        await axeZero(page, cell, [NAMED_TOKEN_NEST])
+        // the bare word is a filter the server refuses, and says so with a 400
+        expect(failures.filter((f) => !/^400 GET .*[?&]filter=(muted%3D%3Dtrue%3B)?api$/.test(f)), `${cell}: zero failed fetches`).toEqual([])
+        await close()
+      })
+    }
+
+    for (const { state, chips, path, on, whole } of ARRIVALS) {
+      test(`${state} at ${size.w}`, async ({ browser, request }) => {
+        const { page, failures, close } = await openStaged(browser, request, size, chips, path)
+        const cell = `${state} ${size.w}`
+        await shotState(page, `${state}-${size.w}-light`, on[on.length - 1])
+        for (const id of on) await expect(page.getByTestId(id), `${cell}: on`).toHaveAttribute('aria-pressed', 'true')
+        const rooms = Object.fromEntries(await Promise.all(on.map(async (id) => [id, await fadeRoom(page, id)])))
+        const fit = await spanAndRoom(page, on)
+        console.log(`room ${SIDE}@${COMMIT} ${cell}: ${JSON.stringify({ ...fit, rooms })}`)
+        for (const id of whole) await expectClearOfFade(page, id, cell)
+        if (whole.length < on.length) expect.soft(fit.span, `${cell}: no scroll shows them all`).toBeGreaterThan(fit.room)
+        await axeZero(page, cell, [NAMED_TOKEN_NEST])
+        expect(failures, `${cell}: zero failed fetches`).toEqual([])
         await close()
       })
     }

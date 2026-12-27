@@ -996,12 +996,16 @@ function revealInQuick(first: Element, last: Element) {
   const past = end > 0 ? Math.min(end, start) : Math.min(0, start)
   if (past !== 0) strip.scrollBy?.({ left: past, behavior: 'instant' })
 }
-/** the filter control last clicked in the strip. Heard natively: a template
- *  handler would stamp the event, and under a frozen clock Vue then drops the
+/** the filter control last clicked in the strip, and whether that was the
+ *  page's last click. Heard natively, on the document: a template handler
+ *  would stamp the event, and under a frozen clock Vue then drops the
  *  control's own */
 let clicked: Element | null = null
-function onQuickClick(e: Event) {
-  clicked = (e.target as Element).closest('button[aria-pressed]')
+let clickedLast = false
+function onPageClick(e: Event) {
+  const at = e.target as Element
+  clickedLast = !!quickRowEl.value?.contains(at)
+  if (clickedLast) clicked = at.closest('button[aria-pressed]')
 }
 /** AN ACTIVE QUICK FILTER STAYS IN SIGHT (simplify-phone-lists R2). Below
  *  1024 the grouping leads the strip and Clear narrows it, so the chip the
@@ -1010,8 +1014,11 @@ function onQuickClick(e: Event) {
 function revealActiveQuick() {
   const row = quickRowEl.value
   // a press moves nothing from under the finger: the filter control last
-  // clicked in the strip is followed alone, while any filter is on
-  if (clicked && anyFilterActive.value && row?.contains(clicked)) return revealInQuick(clicked, clicked)
+  // clicked in the strip is followed alone, while it is on, or just pressed
+  // off beside another filter. Turned off from elsewhere (Clear, the field),
+  // it is let go
+  const follow = clickedLast || clicked?.getAttribute('aria-pressed') === 'true'
+  if (clicked && follow && anyFilterActive.value && row?.contains(clicked)) return revealInQuick(clicked, clicked)
   // the pills first: nothing else on the page names them. Else a pressed
   // saved chip: on a phone the field folds its condition away
   let on = row?.querySelectorAll('.rp-qbtn.on')
@@ -1031,7 +1038,7 @@ function onQuickFocus(e: FocusEvent) {
 // sizes are watched beside the filters
 let quickRo: ResizeObserver | undefined
 onMounted(() => {
-  quickRowEl.value?.addEventListener('click', onQuickClick, true)
+  document.addEventListener('click', onPageClick, true)
   if (typeof ResizeObserver !== 'undefined' && quickRowEl.value) {
     quickRo = new ResizeObserver(revealActiveQuick)
     quickRo.observe(quickRowEl.value)
@@ -1039,7 +1046,10 @@ onMounted(() => {
   }
   revealActiveQuick()
 })
-onBeforeUnmount(() => quickRo?.disconnect())
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onPageClick, true)
+  quickRo?.disconnect()
+})
 watch(() => [filter.value, ...QUICK_FILTERS.map((f) => pillOn(f.key))].join(), revealActiveQuick, { flush: 'post' })
 /* THE STATUS ROW IS THE GROUP (fix-report-overview §5.3): the
  * scroller is the group element — the fade composable reads the
