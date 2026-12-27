@@ -380,6 +380,24 @@ async function removeIcon() {
 .file-input {
   font-size: var(--tor-text-sm);
 }
+/* the picker's own button is the house's small ghost: the browser draws it
+ * in Arial with an outset border, and it inherits neither from the input */
+.file-input::file-selector-button {
+  height: 24px;
+  margin-inline-end: var(--tor-space-2);
+  padding: 0 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.file-input::file-selector-button:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-text-primary);
+}
 .crop-wrap {
   display: flex;
   align-items: center;

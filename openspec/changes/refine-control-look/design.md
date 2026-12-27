@@ -164,7 +164,7 @@ surfaces walked again. The lane measures the real build.
 | over primary | 6.56 | 6.48 |
 | over raised | 6.88 | 5.83 |
 | over overlay | 6.91 | 5.26 |
-| Off, dimmed: the lowest reading | 3.19 (`.tbtn`) | 3.81 (`.cfb-chip`) |
+| Off, dimmed at 0.75, measured on the real build, digits included | 3.18 ("Closed 0") | 4.03 (`.msw-btn`) |
 | Off and chosen: the lowest reading | 4.95 (`.seg`) | 4.76 (`.cv-mode-btn`) |
 | Live fill against off fill, canvas | 1.36 | 1.23 |
 | the same on raised | 1.17 | 1.49 |
@@ -173,6 +173,10 @@ surfaces walked again. The lane measures the real build.
 
 Readings in Arial: 624 before, 0 after. Disabled readings under 3:1: 113 of 132
 before, 0 after.
+
+The dimmed figures here, in R3 and at M14 were read at opacity 0.7, before the
+review rounds raised it to 0.75. The lowest the re-checks read at 0.75 is 3.17
+light, the zero digit of "Closed 0".
 
 Fill and border together carry the difference, so it does not hang on one faint
 step: 1.17 for the light fill on a raised pane is small, and there the border is
@@ -186,7 +190,7 @@ J runs at 1440 and 390 in both themes unless it says otherwise.
 
 | Cell | Pins | Mutant that reds it |
 |---|---|---|
-| J1 | on every Settings section, Preferences section and styleguide section at 1440, no visible native control computes to a family outside the two stacks, or to an `outset` border; the icon editor's "Save icon", a mark picked, is the house primary button without an `outset` border | M1: R1's rule dropped; M2: a Labels button back to `ghost small`; M18: its `primary` dropped |
+| J1 | on every Settings section, Preferences section and styleguide section at 1440, no visible native control computes to a family outside the two stacks, or to an `outset` border; the icon editor's "Save icon", a mark picked, is the house primary button without an `outset` border, and the file picker's own button beside it takes the app's font and a solid border | M1: R1's rule dropped; M2: a Labels button back to `ghost small`; M18: its `primary` dropped; M24: the picker's `::file-selector-button` rule dropped |
 | J2 | live "Show hidden", "CSV", the project select and a text field: fill equal to `--color-bg-raised`, border equal to `--color-border-default` | M3: R2's binding dropped; M4: the select's border override dropped (dark reds) |
 | J3 | "Create space" with an empty name, "Reset" in Defaults, a disabled select: the grey fill, no visible border, no opacity, ink at 4.5:1 or more; "Create space" with a name rests on `--color-bg-raised` with its border | M5: the solid rule dropped; M6: the select's disabled fill dropped (light reds, `#fafafc`); M19: the sheet's `.btn:not(.ghost)` fill dropped |
 | J4 | "Move up" on the first label kind, a tab without content, a zero compare chip: ink at 3:1 or more, dimmer than the live neighbour, no added box; the digit of "Closed 0", of "Skipped 0" (Test cases, case compare) and of the zero compare chip at 3:1 or more | M7: the dimmed rule dropped (1.50); M8: `.cfb-chip` off the list; M20: the dimmed opacity back at 0.7 (2.89 light) |
@@ -232,6 +236,10 @@ They show a grey box while they load. Accepted.
 | `web/tests/statusContrast.spec.ts`, `web/tests/journey/entityIdPrefixOnFill.e2e.ts` | the pins above | none |
 | `web/STYLEGUIDE.md` | one line: which look means what | none |
 | visual baselines | re-shot | `simplify-phone-lists` (`TorPageHeader`, four) |
+| `web/src/components/defects/compare/CompareFilterBar.vue` | the `/` hint over its field (review round 1) | none |
+| `web/src/components/report/compare/DualReport.vue` | the chosen tab's accent | none |
+| `web/src/components/settings/SpacesSection.vue`, `VirtualProjectsSection.vue` | the live fill, `.vp-quiet` | none |
+| `web/src/components/settings/SpaceIconEditor.vue` | "Save icon" is the house button | none |
 
 Order: `fix-attachment-viewer-ux` has landed. This change starts after
 `simplify-phone-lists` lands, for the four shared baselines and `DESIGN.md`. With

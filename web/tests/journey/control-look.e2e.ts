@@ -387,6 +387,12 @@ test.describe('control look J1: no visible native control keeps the browser\'s f
       await shot(page, `j1-save-icon-${theme}`)
       expect((await look(save)).borderStyle, `${theme}: "Save icon" has no outset border`).not.toBe('outset')
       await expect(save).toHaveClass(/(^| )primary( |$)/)
+      const picker = await page.locator('[data-testid^="space-icon-file-"]').first().evaluate((el) => {
+        const s = getComputedStyle(el, '::file-selector-button')
+        return { border: s.borderTopStyle, own: s.fontFamily, around: getComputedStyle(el).fontFamily }
+      })
+      expect(picker.border, `${theme}: the file picker's button has no outset border`).toBe('solid')
+      expect(picker.own, `${theme}: the file picker's button takes the app's font`).toBe(picker.around)
       clean(`J1 save icon ${theme}`)
     })
   }

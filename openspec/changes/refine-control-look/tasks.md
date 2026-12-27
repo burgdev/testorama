@@ -75,3 +75,24 @@ Logs are named below; they sit in the lane's log folder, outside the tree.
       `journey-full.log`: 1032 passed, 50 skipped, 1 timeout
       (`test-view-results-first`, over its 30 s on the base build too:
       `ab-before-1.log`, `ab-before-2.log`).
+
+## 6. The review rounds' fix round
+
+Logs are in the lane's `fixround/` log folder.
+
+- [x] 6.1 The cures D1 to D5, F1 and F3 of the code and UI reviews, and their text
+      folds. New cells J10 to J13 and J1's "Save icon"; J3 reads the live fill, J4
+      the zero digits, U2 reads compounds. Red without the cures: `u-red-tip.log`
+      (2 failed), `j-red-tip.log` (24), `j-red-tip-j4-j11.log` (8).
+- [x] 6.2 The mutants M17 to M23, each red in its cell. M17: J10 on the unfixed
+      source (`j-red-tip.log`). M18 to M20, M22, M23: `j-mutants-m18-m23.log`
+      (6 failed). M21: `j-mutant-zindex-final.log` (4 failed, 16 "covered").
+- [x] 6.3 The journey file on a fresh world, `j-final.log` (50 of 50). The type
+      check, `web-types-final.log`. The law and touched specs,
+      `vitest-focused-final.log` (677 passed, 2 skipped); the whole web suite,
+      `vitest-all.log` (7562 passed, 2 skipped). ESLint, `eslint-final.log`; the
+      token lint, `openspec validate --strict`, vocabulary, typos.
+- [x] 6.4 Eight visual baselines retaken for the dimmed opacity,
+      `visual-verify.log` (8 passed), causes in `visual/moved.txt`.
+- [x] 6.5 The evidence pair, before at `e5f32288`, after with the fix round:
+      `_work/shots/refine-control-look/fixround/{before,after}/manifest.jsonl`.
