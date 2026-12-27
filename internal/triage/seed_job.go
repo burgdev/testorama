@@ -696,6 +696,17 @@ func (s *Service) seedUnit(ctx context.Context, project, fpType string) error {
 			if passGen != "" && tag != passGen {
 				break // the plugin's generation (or the type's owner) moved mid-pass: the marker goes stale, the next pass runs whole under the new tag
 			}
+			// THE DRAIN'S CURRENCY CHECK, on the pass's own pin: a unit
+			// queued in a describe gap (no described generation is never
+			// current) and drained after the plugin returned is already
+			// seeded. It is dropped with no call, so a completed pass never
+			// adds a crash or a breaker count.
+			if passGen == "" {
+				want, _ := s.seedWantedConfig(ctx, project, fpType, s.fpCfgFor(ctx, s.db.Read, project))
+				if m := s.readSeedMarker(ctx, project, fpType); m.CompletedAt > 0 && m.ConfigHash == want && m.FPGen == tag {
+					return nil
+				}
+			}
 			passGen = tag
 			scan = `SELECT r.id, r.status, r.message, r.trace, COALESCE(r.stable_key,''), r.created_at
 			 FROM test_results r
