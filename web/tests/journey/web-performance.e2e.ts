@@ -424,6 +424,7 @@ test.describe('the report tree of 600 results', () => {
     console.log(`perf · the tree on arrival: ${arrival.rows} rows mounted, ${arrival.height} px`)
     expect(arrival.rowHeights, 'a row stands 36 px').toEqual([ROW])
     expect(arrival.rows, `rows mounted on arrival: under ${MOUNTED}`).toBeLessThan(MOUNTED)
+    expect(arrival.more, 'the capped suite\'s load-more stays a tab stop').toBe(1)
     await scrollPane(page, 1)
     await expect(page.locator('.load-more-row'), 'the capped suite says so').toHaveText('showing 200 of 220: load more')
 
@@ -509,14 +510,37 @@ test.describe('the report tree of 600 results', () => {
     const suite = page.getByTestId('tree-node-Suite 0')
     await suite.click()
     await expect.poll(async () => (await tree(page)).height).toBe(4 * ROW)
+    // every reveal the tree starts from here on, its load-more rows' too
+    await page.evaluate(() => {
+      const started: string[] = []
+      ;(window as unknown as { started: string[] }).started = started
+      document.addEventListener('animationstart', (e) => {
+        const row = e.target as HTMLElement
+        if (row.matches('[data-testid="results-tree"] :is(.trow, .load-more-row)')) started.push(row.className)
+      })
+    })
+    const reveals = () => page.evaluate(() => (window as unknown as { started: string[] }).started.length)
     await suite.click()
-    await expect(page.locator('[data-testid="results-tree"] .trow.tor-tree-reveal').first()).toBeAttached()
+    await expect.poll(reveals, { message: 'the reader\'s expand reveals' }).toBeGreaterThan(0)
+    await expect.poll(moving, { message: 'the reveal played' }).toBe(0)
+    const once = await reveals()
+    // the tree hides behind a search's list and shows again
+    const input = page.locator('.rp-torfilter [data-testid="filter-input"]')
+    await input.fill('case 01')
+    await input.press('Enter')
+    await expect(page.getByTestId('results-tree')).toBeHidden()
+    await page.locator('[data-testid="quick-clear"], [data-testid="tor-filter-clear"]').first().click()
+    await expect(page.getByTestId('results-tree')).toBeVisible()
+    await page.evaluate(async () => {
+      for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r))
+    })
+    expect(await reveals(), 'the tree shown again reveals nothing').toBe(once)
     await scrollPane(page, 0.5)
     expect(await moving(), 'rows the scroll mounts stand still').toBe(0)
-    await expect(page.locator('[data-testid="results-tree"] .trow.tor-tree-reveal')).toHaveCount(0)
     await scrollPane(page, 0)
     expect(await moving(), 'a revealed row mounted again stands still').toBe(0)
-    await expect(page.locator('[data-testid="results-tree"] .trow.tor-tree-reveal')).toHaveCount(0)
+    expect(await reveals()).toBe(once)
+    await expect(page.locator('[data-testid="results-tree"] .tor-tree-reveal')).toHaveCount(0)
     clean('the reveal')
   })
 
@@ -532,6 +556,12 @@ test.describe('the report tree of 600 results', () => {
     await input.press('Enter')
     await expect(page.locator('.rp-flat .trow').first()).toBeVisible()
     await expect(page.getByTestId('results-tree')).toBeHidden()
+    // the keyboard walks the list that owns the pane, not the hidden tree
+    const number = () => page.evaluate(() => Number(document.activeElement?.querySelector('.ord')?.textContent))
+    await page.locator('.rp-flat .trow').first().focus()
+    const first = await number()
+    await page.keyboard.press('ArrowDown')
+    await expect.poll(number).toBe(first + 1)
     await page.locator('[data-testid="quick-clear"], [data-testid="tor-filter-clear"]').first().click()
     await expect(page.getByTestId('results-tree')).toBeVisible()
     await expect.poll(() => pane(page).evaluate((el) => el.scrollTop), { message: 'the place kept' }).toBe(place)
@@ -685,6 +715,25 @@ test.describe('the report tree of 600 results', () => {
     for (let i = 0; i < 30; i++) await page.keyboard.press('ArrowDown')
     await expect.poll(number).toBe(from + 30)
     expect((await focused(page)).inView).toBe(true)
+    // the focused row scrolls away: the focus stays, Down takes its neighbour
+    await pane(page).hover()
+    await page.mouse.wheel(0, -6000)
+    await expect.poll(async () => (await focused(page)).inView, { message: 'scrolled away' }).toBe(false)
+    await page.keyboard.press('ArrowDown')
+    await expect.poll(number).toBe(from + 31)
+    // and Tab, scrolled away again, takes the next row of the list
+    await pane(page).hover()
+    await page.mouse.wheel(0, -6000)
+    await expect.poll(async () => (await focused(page)).inView, { message: 'scrolled away again' }).toBe(false)
+    await page.keyboard.press('Tab')
+    await expect.poll(number).toBe(from + 32)
+    // a window that loses the focus: the row keeps it and says focusout to
+    // nobody (staged: a headless page never blurs), then a wheel passes over
+    await page.evaluate(() => document.activeElement!.dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
+    await pane(page).hover()
+    await page.mouse.wheel(0, -6000)
+    await expect.poll(async () => (await focused(page)).inView, { message: 'scrolled away, blurred' }).toBe(false)
+    expect(await number(), 'the blurred window keeps its row').toBe(from + 32)
     clean('the flat list')
   })
 

@@ -3878,11 +3878,16 @@ watch(flatNodes, () => flatWin.refresh())
 
 /** the flat row that holds the focus, by its row key */
 const flatFocus = ref('')
+/** the row a keyboard step is about to focus: mounted beside the focused one */
+const flatTarget = ref('')
 function onFlatFocusin(e: FocusEvent) {
   const row = (e.target as HTMLElement | null)?.closest?.('.trow') as HTMLElement | null
   if (row?.dataset.treeKey) flatFocus.value = row.dataset.treeKey
 }
 function onFlatFocusout(e: FocusEvent) {
+  // a window that loses the focus says focusout too, to nobody, while its
+  // row stays the focused one: a wheel over that window must not unmount it
+  if (document.activeElement === e.target) return
   const to = e.relatedTarget as Node | null
   if (!to || !flatListEl.value?.contains(to)) flatFocus.value = ''
 }
@@ -3891,8 +3896,12 @@ const flatKey = (n: { key: string }) => `r:${n.key}`
 /** what the flat list renders, top to bottom */
 const flatItems = computed(() => {
   const nodes = flatNodes.value
-  const held = flatFocus.value ? nodes.findIndex((n) => flatKey(n) === flatFocus.value) : -1
-  return flatWin.slots(held < 0 ? [] : [held]).map((slot) =>
+  // the focused row's neighbours too: every flat row is a tab stop, and Tab
+  // and Shift+Tab take the next row of the list, not of the window
+  const at = flatFocus.value ? nodes.findIndex((n) => flatKey(n) === flatFocus.value) : -1
+  const target = flatTarget.value ? nodes.findIndex((n) => flatKey(n) === flatTarget.value) : -1
+  const held = [...(at < 0 ? [] : [at - 1, at, at + 1]), target]
+  return flatWin.slots(held).map((slot) =>
     slot.pad !== undefined
       ? { key: slot.pad, height: slot.height, node: undefined, index: -1 }
       : { key: nodes[slot.index]!.key, height: 0, node: nodes[slot.index]!, index: slot.index },
@@ -3906,10 +3915,13 @@ async function stepFlat(from: string, dir: 1 | -1) {
   const find = () =>
     [...(flatListEl.value?.querySelectorAll<HTMLElement>('.trow') ?? [])].find((r) => r.dataset.treeKey === to)
   if (!find()) {
-    flatFocus.value = to
+    // beside the focused row, never instead of it: unmounting that row
+    // fires its focusout, which would let go of the target too
+    flatTarget.value = to
     await nextTick()
   }
   find()?.focus()
+  flatTarget.value = ''
 }
 
 // --- the tree's place across a search: the tree hides behind the flat list

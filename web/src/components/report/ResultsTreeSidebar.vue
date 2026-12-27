@@ -1259,10 +1259,17 @@ const lines = computed<TreeLine[]>(() => {
   return out
 })
 
-/** the load-more row's reveal, put on once as it mounts */
+/** the load-more row's reveal, put on once as it mounts and taken off once
+ *  it has played, as a row's is (TreeNodeRow) */
 const vReveal: Directive<HTMLElement, boolean> = {
   mounted(el, { value }) {
-    if (value) el.classList.add('tor-tree-reveal')
+    if (!value) return
+    el.classList.add('tor-tree-reveal')
+    const played = (e: Event) => {
+      if (e.target === el) el.classList.remove('tor-tree-reveal')
+    }
+    el.addEventListener('animationend', played)
+    el.addEventListener('animationcancel', played)
   },
 }
 
@@ -1286,8 +1293,9 @@ watch(lines, () => vlist.refresh())
 /** where the tab stop's row and the focused row stand: both stay mounted
  *  outside the window */
 const pinned = computed(() => {
-  const held = [rovingKey.value, focusedKey.value].filter(Boolean)
-  return held.map((key) => lines.value.findIndex((l) => l.key === key)).filter((i) => i >= 0)
+  const held = new Set([rovingKey.value, focusedKey.value].filter(Boolean))
+  // a load-more row is a tab stop of its own: mounted as in the whole tree
+  return lines.value.flatMap((l, i) => (l.kind === 'more' || held.has(l.key) ? [i] : []))
 })
 
 /** what the list renders, top to bottom */

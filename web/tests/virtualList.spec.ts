@@ -416,6 +416,18 @@ describe('useVirtualList: a long list is never mounted whole (P5, P6)', () => {
     expect(vlist.end.value - vlist.start.value).toBeGreaterThan(0)
   })
 
+  it('the window reaches eight rows past the viewport on either side', async () => {
+    layingWorld()
+    const world = makeSelfWorld(10_000, 36)
+    box(world.container, () => true)
+    const { vlist } = setupVlist({ container: ref(world.container), count: ref(10_000), estimate: 36 })
+    world.setScroll(5000 * 36)
+    fireScroll(world.container)
+    await rafTick()
+    // 720 px of 36 px rows: rows 5000 to 5019 in view
+    expect([vlist.start.value, vlist.end.value]).toEqual([4992, 5028])
+  })
+
   it('P6: a list that is hidden before it was ever placed mounts a bounded window', () => {
     layingWorld()
     const el = document.createElement('div')

@@ -19,7 +19,7 @@
  * Expanded/collapsed SOLELY by chevron rotation. The tree shares the
  * flat list's visual language (same family, not a different widget).
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { TreeItemIcon, TreeStatusBar } from '@allurereport/web-components/core'
 import TorIcon from '@/components/ui/TorIcon.vue'
@@ -97,8 +97,9 @@ const emit = defineEmits<{
   select: [node: TreeNode]
 }>()
 
-/** this mount's reveal, fixed for the row's life */
-const revealed = props.reveal
+/** this mount's reveal, taken off once it has played: CSS would play it
+ *  again each time the tree comes back from behind a search's list */
+const revealed = ref(props.reveal)
 
 /** the row's identity: the ONE stable-key definition (treeMerge's
  *  treeRowKey) — the result id on leaves (their path is shared with
@@ -223,6 +224,8 @@ const duration = computed(() => {
     :data-testid="`tree-node-${node.name}`"
     :data-tree-key="rowKey"
     :tabindex="rowTabindex"
+    @animationend.self="revealed = false"
+    @animationcancel.self="revealed = false"
     @keydown.enter.prevent="onSelect(); if (isBranch) onToggle()"
     @keydown.space.prevent="onSelect(); if (isBranch) onToggle()"
     @click="onSelect(); if (isBranch) onToggle()"

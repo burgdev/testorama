@@ -160,6 +160,26 @@ describe('the report tree mounts a window of rows (R1)', () => {
     await settle()
     expect(revealing()).toEqual(['r:t900'])
   })
+
+  it('P9: a reveal that has played, or was cut short, leaves its row', async () => {
+    stubLevels({ '': [group('Web')], Web: leaves(3, 'Web') }, { Web: 5 })
+    await mountTree('none')
+    row('Web').click()
+    await settle()
+    const revealing = () => [...document.querySelectorAll<HTMLElement>('.tree-rows .tor-tree-reveal')]
+    expect(revealing().length, 'three leaves and the load-more row').toBe(4)
+
+    // an animation inside a row is not the row's
+    for (const el of revealing()) el.firstElementChild!.dispatchEvent(new Event('animationend', { bubbles: true }))
+    await settle()
+    expect(revealing().length).toBe(4)
+
+    const [first, second, third, more] = revealing()
+    for (const el of [first!, second!, more!]) el.dispatchEvent(new Event('animationend'))
+    third!.dispatchEvent(new Event('animationcancel'))
+    await settle()
+    expect(revealing()).toEqual([])
+  })
 })
 
 describe('the live dot\'s ring repaints nothing (R5, P11)', () => {
