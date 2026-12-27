@@ -4934,7 +4934,7 @@ const durationText = computed(() => {
               :filter="treeFilter"
               :show-hidden="showHidden"
               :defect-states="caseDefectMap"
-              :initial-expansion="hasFailures ? 'first-failure' : 'level-1'"
+              initial-expansion="first-failure"
               :offer-flat="true"
               :fold-head-compact="true"
               :order="orderKey"
