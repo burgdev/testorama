@@ -1006,12 +1006,14 @@ let ownChange = false
 function onQuickClick(e: Event) {
   clicked = (e.target as Element).closest('button[aria-pressed]')
   clickedLast = ownChange = true
+  // two turns: a saved chip writes the address one turn after its click, and
+  // the tap's blur may commit a value being edited in the field in the same
+  setTimeout(() => setTimeout(() => (ownChange = false)))
 }
-// the first change after a press is the press's own; the next one, by any
-// road (a tap, a key, Back), is another's
+// a change in those turns is the press's own; a later one, by any road (a
+// tap, a key, Back), is another's
 watch(() => route.fullPath, () => {
   clickedLast = ownChange
-  ownChange = false
 })
 /** AN ACTIVE QUICK FILTER STAYS IN SIGHT (simplify-phone-lists R2). Below
  *  1024 the grouping leads the strip and Clear narrows it, so the chip the

@@ -890,6 +890,22 @@ test.describe('phone-lists: Test cases', () => {
     }
   })
 
+  test('a pill pressed off stays under the finger when the same tap commits a value edited in the field (P7)', async ({ browser, request }) => {
+    const { page, close } = await open(browser, request, TABLET, 'light', false)
+    await page.route(/\/api\/v1\/projects\/demo\/filters(\?.*)?$/, (route) => route.fulfill({ json: { data: SEVEN } }))
+    await go(page, `${savedOn('name=="n1";milestone=="x"', 'flt_1')}&muted=1`, '[data-testid="quick-chip-flt_1"]')
+    await page.locator('.torfilter').first().tap()
+    await page.locator('.torfilter .tok-editbtn').last().tap()
+    await page.getByTestId('filter-value-edit').fill('other')
+    await page.getByTestId('pill-muted').tap()
+    await expect(page.getByTestId('pill-muted')).toHaveAttribute('aria-pressed', 'false')
+    await expect(page).toHaveURL(/other/)
+    await page.waitForTimeout(500)
+    await shotState(page, 'field-commit-muted-820-light', 'pill-muted')
+    await expectClearOfFade(page, 'pill-muted', 'cases 820 Muted pressed off, a value committed by the same tap')
+    await close()
+  })
+
   // the pair of the state above (A18), and Clear's own hit area in it
   for (const [size, theme] of [[PHONE, 'light'], [PHONE, 'dark'], [SMALL, 'light']] as const) {
     test(`a saved quick filter active at ${size.w} ${theme}: its chip whole, Clear takes a finger (P7)`, async ({ browser, request }) => {
