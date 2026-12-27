@@ -412,9 +412,10 @@ default: a card frame only where the section is a unit), and slots
 #### Scenario: No uppercase section heading
 
 - **WHEN** case detail renders its sections after its lane
-- **THEN** "Description", "Last 3 runs" and "History" render as
-  sentence-case `TorSection` headings, and no section heading carries
-  `text-transform: uppercase`
+- **THEN** "Description" and "Runs" render as sentence-case `TorSection`
+  headings, and no section heading carries `text-transform: uppercase`
+  (the strip's "Last 3 runs" is a label inside Runs, in the licensed
+  `.tor-eyebrow` form of L32)
 
 ### Requirement: Every filter renders inside its surface's TorFilterBar
 
