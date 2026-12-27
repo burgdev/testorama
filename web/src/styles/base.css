@@ -72,6 +72,19 @@ body {
   height: 100%;
 }
 
+/* NATIVE CONTROLS TAKE THE PAGE'S FONT AND INK (openspec
+ * refine-control-look, R1). A browser hands neither to a button, a field or
+ * a select: one without a rule of its own printed 13.33px Arial in pure
+ * black or white. At element specificity, so every class's own size and ink
+ * still win. */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
 /* thin scrollbars: 8px, transparent track, quiet thumb — inside panes
  * only (the body itself never scrolls). */
 * {
@@ -510,6 +523,14 @@ a:hover {
 .n-select[aria-invalid='true'] .n-base-selection:not(.n-base-selection--disabled) .n-base-selection__state-border,
 .n-input:not(.n-input--disabled):has(.n-input__input-el[aria-invalid='true']) :is(.n-input__border, .n-input__state-border) {
   border-color: var(--color-intent-danger-text);
+}
+
+/* A DISABLED SELECT HAS NO BORDER (openspec refine-control-look, R4): off is
+ * grey and borderless. Naive's theme has one border for both states, so the
+ * disabled one is cleared here; the doubled class outranks Naive's own
+ * two-class rule, whose sheet loads later. */
+.n-base-selection.n-base-selection--disabled .n-base-selection__border {
+  border-color: transparent;
 }
 
 /* Vue <Transition> presets (§6.2 reveal tier), shipped as classes so

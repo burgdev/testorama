@@ -253,9 +253,10 @@ async function onDrop(i: number) {
         </p>
       </div>
       <button
-        class="ghost small"
+        class="tor-btn ghost small"
         type="button"
         title="Reload the registry"
+        aria-label="Reload the registry"
         @click="load"
       >
         <TorIcon
@@ -428,7 +429,7 @@ async function onDrop(i: number) {
             <td class="acts">
               <button
                 v-if="k.status === 'draft' && confirmingKind !== k.kind"
-                class="ghost small"
+                class="tor-btn ghost small"
                 type="button"
                 :data-testid="`lk-confirm-${k.kind}`"
                 @click="confirmDraft(k)"
@@ -675,10 +676,5 @@ tr.dim .displayname {
 .confirm-row > td {
   padding: var(--tor-space-1) 0 var(--tor-space-2);
   border-bottom: 1px solid var(--color-border-subtle);
-}
-.ghost.small {
-  height: 24px;
-  padding: 0 10px;
-  font-size: var(--tor-text-xs);
 }
 </style>

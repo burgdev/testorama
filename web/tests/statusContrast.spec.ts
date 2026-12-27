@@ -1347,6 +1347,10 @@ interface LiveWordSite {
   /** the file carrying the surface rule when it is not the word's own
    *  (the popover panel is the primitive's: read, never edited) */
   surfaceIn?: string
+  /** refine-control-look: the surface rule's property that names the ground
+   *  (`background` unless the ground arrives through a custom property: the
+   *  live control's `--color-control-bg`) */
+  surfaceProp?: string
   /** fix-run-switcher-popover-390: the rules that win over `rule` on this
    *  site, most specific first (the cascade's sense: the one that
    *  REACHES the word is the first of them declaring a colour, else
@@ -1650,7 +1654,7 @@ function measureLiveWord(
   if (!inkToken) {
     return { label, ratio: null, note: `the rule ${site.rule} carries no colour token (its color reads: ${inkDecl ?? 'nothing'})` }
   }
-  const surfaceDecl = ruleDecl(styleOf(site.surfaceIn ?? site.file), site.surfaceRule, 'background')
+  const surfaceDecl = ruleDecl(styleOf(site.surfaceIn ?? site.file), site.surfaceRule, site.surfaceProp ?? 'background')
   const surfaceToken = soleToken(surfaceDecl)
   if (!surfaceToken) {
     return { label, ratio: null, note: `the rule ${site.surfaceRule} paints no surface token (its background reads: ${surfaceDecl ?? 'nothing'})` }
@@ -2624,6 +2628,7 @@ interface StackedWordSite {
   fallbacks: readonly string[]
   surfaceRule: string
   surfaceIn?: string
+  surfaceProp?: string
   fills: readonly FillKind[]
 }
 
@@ -2639,6 +2644,10 @@ const PILL_STACK = ['accent-subtle', 'control', 'nav-active'] as const
  *  description card's section card (TorSection.vue; bg-primary) */
 const CANVAS = { surfaceRule: 'body', surfaceIn: 'src/styles/base.css' } as const
 const CARD = { surfaceRule: '.tor-section-card', surfaceIn: 'src/components/ui/TorSection.vue' } as const
+/** refine-control-look: the live-control rule of brand.css (R2) and the
+ *  ground it gives a `.tor-btn` through the control fill's name */
+const LIVE_CONTROL = ":is(button, input, select, textarea, .tor-btn, a.ghost, .n-base-selection, .n-input, .torf-text, .rs-search, .rxf-hl, label.mode):not(:disabled, [aria-disabled='true'], .n-base-selection--disabled, .n-input--disabled)"
+const LIVE_GROUND = { surfaceRule: LIVE_CONTROL, surfaceIn: 'src/styles/brand.css', surfaceProp: '--color-control-bg' } as const
 
 const SITES_3: readonly StackedWordSite[] = [
   // S1, S2: the target row's "Set as base" verb — the accent fill over the
@@ -2686,16 +2695,17 @@ const SITES_3: readonly StackedWordSite[] = [
     rest: ['.tor-eid-tail', PRIMARY], fallbacks: ['.tor-eid-btn:hover .tor-eid-tail'],
     surfaceRule: '.tor-eid-chip.tor-eid-btn', fills: ['pressed'],
   },
-  // V1: the Attach verb's label on the picker's cursor row — the row's hover
-  // wash, then the verb's own rest wash, over the panel's overlay. The host's
-  // class declares no colour of its own (the base family paints the label),
-  // so with the step-up gone the pair SKIPS, counted, and the walk reds —
-  // never the family's secondary measured as a pass (it read 3.24:1 dark)
+  // V1: the Attach verb's label on the picker's cursor row. The verb is a
+  // live control and rests on its own opaque ground, the raised surface
+  // (refine-control-look R2), so the row's hover wash does not reach its
+  // label: no fill stack. The host's class declares no colour of its own (the
+  // base family paints the label), so with the step-up gone the pair SKIPS,
+  // counted, and the walk reds; so it does with the live rule's binding gone
   {
     id: 'V1', word: "the Attach verb's label on the picker's cursor row", file: EID_LINKS,
     winner: '.rdl-cand.active .rdl-cand-btn', token: PRIMARY,
     rest: ['.rdl-cand-btn', null], fallbacks: ['.rdl-cand-btn'],
-    ...CLASS_FILL_POPOVER, fills: ['control-hover', 'control'],
+    ...LIVE_GROUND, fills: [],
   },
   // P1, P1b: the active mode pill's label on the drag fill — the drag wash,
   // the segment control's, the pill's band — over each mount's OWN surface:
@@ -2765,6 +2775,7 @@ const stackedSite = (s: StackedWordSite): LiveWordSite => ({
   winners: s.fallbacks.length ? [s.winner, ...s.fallbacks] : undefined,
   surfaceRule: s.surfaceRule,
   surfaceIn: s.surfaceIn,
+  surfaceProp: s.surfaceProp,
   fills: s.fills,
 })
 const SITES_3_MEASURED: readonly LiveWordSite[] = SITES_3.map(stackedSite)
@@ -2774,7 +2785,7 @@ const site3 = (id: string): LiveWordSite => SITES_3_MEASURED[SITES_3.findIndex((
 const NUMBERS_3: Record<string, readonly [number, number]> = {
   T1: [12.31, 8.71],
   T2: [11.56, 7.55],
-  V1: [11.04, 5.02],
+  V1: [16.38, 13.5],
   P1: [8.91, 6.87],
   P1b: [9.69, 6.42],
   D1: [12.4, 8.24],
@@ -2790,7 +2801,7 @@ const NUMBERS_3: Record<string, readonly [number, number]> = {
 const STACK_HEX_3: Record<string, readonly [string, string]> = {
   T1: ['#dbdede', '#3b4242'],
   T2: ['#d0d8de', '#404b55'],
-  V1: ['#ced3d3', '#5d6666'],
+  V1: ['#fcfdfd', '#1b2424'],
   P1: ['#a4c3c5', '#2e5848'],
   P1b: ['#aecbcc', '#325c4d'],
   D1: ['#dae0d8', '#374a2c'],
@@ -2897,7 +2908,7 @@ describe('the third contrast batch (fix-contrast-sites-3): each site measures at
   it(`C4 (the stacks): each composite pinned by its hex per theme — ${Object.entries(STACK_HEX_3).map(([id, [l, d]]) => `${id} ${l} light, ${d} dark`).join('; ')} — the landed compositors' way, the walk's lines beside`, () => {
     for (const s of SITES_3) {
       for (const [ti, theme] of (['light', 'dark'] as const).entries()) {
-        const surfaceDecl = ruleDecl(styleOf(s.surfaceIn ?? s.file), s.surfaceRule, 'background')
+        const surfaceDecl = ruleDecl(styleOf(s.surfaceIn ?? s.file), s.surfaceRule, s.surfaceProp ?? 'background')
         const surfaceToken = soleToken(surfaceDecl)
         expect(surfaceToken, `${s.id}: ${s.surfaceRule} paints a surface token`).not.toBeNull()
         const base = parseCssColor(resolveWithTokens(surfaceToken!, theme))!
@@ -2916,8 +2927,11 @@ describe('the third contrast batch (fix-contrast-sites-3): each site measures at
     for (const s of SITES_3) {
       for (const [ti, theme] of (['light', 'dark'] as const).entries()) {
         const line = r.measured.find((l) => l.startsWith(`${theme}: ${s.id} `))!
-        const noun = s.fills.length === 1 ? 'fill' : 'fills'
-        expect(line, `${s.id} ${theme}`).toContain(`on the ${s.fills.join(' then ')} ${noun} over`)
+        // a site on an opaque ground of its own names no fill (V1)
+        if (s.fills.length) {
+          const noun = s.fills.length === 1 ? 'fill' : 'fills'
+          expect(line, `${s.id} ${theme}`).toContain(`on the ${s.fills.join(' then ')} ${noun} over`)
+        }
         expect(line, `${s.id} ${theme}`).toContain(`(${STACK_HEX_3[s.id]![ti]!})`)
       }
     }
@@ -3255,13 +3269,26 @@ describe('contrast gate mechanics (fix-contrast-gate-mechanics, items 1 to 5): o
     })
   })
 
-  it('W1: the walk names a one-layer stack in the singular (eight lines: S1, S2, T1, T2 in both themes) and a multi-layer stack in the plural (sixteen lines; three layers for P1 and P1b)', () => {
+  it('V1 (the opaque ground, refine-control-look): the Attach verb is measured on the live rule\'s ground, and with that binding dropped or unreadable the pair skips, is counted, and the walk reds', () => {
+    const v1 = site3('V1')
+    for (const raw of ['oklch(0.9 0.01 200)', 'none']) {
+      const r = sites3Report(driftSlot('--color-bg-raised', raw))
+      expect(r.skipped.filter((l) => l.includes(' V1 ')), `--color-bg-raised reads ${raw}`).toHaveLength(2)
+      expect(r.measured.filter((l) => l.includes(' V1 '))).toEqual([])
+    }
+    const unbound = { ...v1, surfaceRule: `${v1.surfaceRule}.gone` }
+    for (const theme of ['light', 'dark'] as const) {
+      expect(measureLiveWord(unbound, theme).ratio, `${theme}: a rule that is not there measures nothing`).toBeNull()
+    }
+  })
+
+  it('W1: the walk names a one-layer stack in the singular (eight lines: S1, S2, T1, T2 in both themes) and a multi-layer stack in the plural (fourteen lines; three layers for P1 and P1b)', () => {
     const r = sites3Report()
     expect(r.measured).toHaveLength(24)
     const oneLayer = SITES_3.filter((s) => s.fills.length === 1)
     const multiLayer = SITES_3.filter((s) => s.fills.length > 1)
     expect(oneLayer.map((s) => s.id)).toEqual(['S1', 'S2', 'T1', 'T2'])
-    expect(multiLayer.map((s) => s.id)).toEqual(['S3', 'V1', 'P1', 'P1b', 'D1', 'D2', 'K1', 'K2'])
+    expect(multiLayer.map((s) => s.id)).toEqual(['S3', 'P1', 'P1b', 'D1', 'D2', 'K1', 'K2'])
     for (const theme of ['light', 'dark'] as const) {
       for (const s of oneLayer) {
         const line = r.measured.find((l) => l.startsWith(`${theme}: ${s.id} `))!
@@ -3605,6 +3632,106 @@ describe('the compare shell history contrast batch (fix-compare-shell-contrast; 
       expect(r.skipped, 'unknown token/literal skips H3–H5 in both themes (6 pairs)').toHaveLength(6)
       for (const l of r.skipped) expect(l).toContain('.cmv-hist-row:hover declares no known fill token')
       expect(r.measured, 'only H1 and H2 remain measured (4 pairs)').toHaveLength(4)
+    }
+  })
+})
+
+// ── refine-control-look, U3: THE TOKEN PAIRS OF THE CONTROL LOOKS. Each
+// pair is read from the shared rules of brand.css (ink, fill, opacity), so a
+// rule that names another token moves the number here; the four surfaces in
+// both themes. The off floors are the house's own: 4.5:1 for a solid off
+// control, 3:1 for a dimmed one. THE MUTANT M12: muted ink in the solid rule.
+describe('the control looks\' token pairs (refine-control-look, U3): live, off solid, off dimmed, off chosen, on the four surfaces in both themes', () => {
+  const SURFACES = ['--color-bg-canvas', '--color-bg-primary', '--color-bg-raised', '--color-bg-overlay'] as const
+  const THEMES = ['light', 'dark'] as const
+  const brand = styleOf('src/styles/brand.css')
+  const shared = (): RuleText[] => ruleTexts(brand).filter((r) => r.selector.includes(':disabled:disabled'))
+  const ruleOf = (what: string, test: (r: RuleText) => boolean): RuleText => {
+    const found = shared().filter(test)
+    expect(found.length, `one shared ${what} rule in brand.css`).toBe(1)
+    return found[0]!
+  }
+  const solid = (): RuleText => ruleOf('solid', (r) => /background\s*:/.test(r.body))
+  const dimmed = (): RuleText => ruleOf('dimmed', (r) => /opacity\s*:\s*0\.7/.test(r.body))
+  const chosen = (): RuleText => ruleOf('chosen', (r) => r.selector.includes("[aria-pressed='true']") && /opacity\s*:\s*1\b/.test(r.body) && !/background\s*:/.test(r.body))
+  const token = (rule: RuleText, prop: string): string => {
+    const found = soleToken(ruleDecl(rule.body.length ? `.x {${rule.body}}` : '', '.x', prop))
+    expect(found, `${prop} of ${rule.selector.slice(0, 60)}… names one token`).not.toBeNull()
+    return found!
+  }
+  const colour = (name: string, theme: Theme): Rgba => {
+    const c = parseCssColor(resolveWithTokens(name, theme))
+    expect(c, `${name} resolves in ${theme}`).not.toBeNull()
+    return c!
+  }
+  /** a wash token over an opaque surface */
+  const washed = (slot: string, surface: string, theme: Theme): Rgba => {
+    const kind = (Object.keys(FILL_SLOT) as FillKind[]).find((k) => FILL_SLOT[k] === slot)
+    expect(kind, `${slot} is a measured fill`).toBeDefined()
+    const out = compositeFill(theme, kind!, colour(surface, theme))
+    expect(out, `${slot} composites over ${surface} in ${theme}`).not.toBeNull()
+    return out!
+  }
+  const near = (got: number, want: number, what: string) => expect(got, `${what}: ${got.toFixed(2)}`).toBeCloseTo(want, 1)
+
+  it('live: secondary ink on the raised surface reads 8.08 light and 8.70 dark, and the live rule names that surface for both fill names', () => {
+    const live = ruleTexts(brand).find((r) => ruleHolds(r, LIVE_CONTROL))
+    expect(live, 'the live-control rule stands in brand.css').toBeDefined()
+    expect(token(live!, '--color-control-bg')).toBe('--color-bg-raised')
+    expect(token(live!, '--tor-chip-bg')).toBe('--color-bg-raised')
+    for (const [ti, theme] of THEMES.entries()) {
+      near(contrast(colour(SECONDARY, theme), colour('--color-bg-raised', theme)), [8.08, 8.7][ti]!, `${theme}: live`)
+    }
+  })
+
+  it('off, solid: the ink on the grey fill reads at least 4.5:1 on every surface (about 5.94 to 6.91 light, 5.26 to 7.07 dark)', () => {
+    const want = { light: [5.94, 6.56, 6.88, 6.91], dark: [7.07, 6.48, 5.83, 5.26] }
+    const rule = solid()
+    const ink = token(rule, 'color')
+    const fill = token(rule, 'background')
+    for (const theme of THEMES) {
+      SURFACES.forEach((surface, i) => {
+        const got = contrast(colour(ink, theme), washed(fill, surface, theme))
+        expect(got, `${theme}: ${ink} on ${fill} over ${surface} reads ${got.toFixed(2)}`).toBeGreaterThanOrEqual(AA_TEXT)
+        near(got, want[theme][i]!, `${theme}: off solid over ${surface}`)
+      })
+    }
+  })
+
+  it('off, dimmed: the ink at the rule\'s opacity reads at least 3:1 on every surface, bare and on the grey fill', () => {
+    const rule = dimmed()
+    const ink = token(rule, 'color')
+    const opacity = Number(ruleDecl(`.x {${rule.body}}`, '.x', 'opacity'))
+    expect(opacity).toBe(0.7)
+    const blend = (top: Rgba, under: Rgba): Rgba => [0, 1, 2].map((k) => under[k]! + opacity * (top[k]! - under[k]!)).concat(1) as unknown as Rgba
+    for (const theme of THEMES) {
+      for (const surface of SURFACES) {
+        const under = colour(surface, theme)
+        const grey = washed('--color-control-bg', surface, theme)
+        for (const [what, ground] of [['bare', under], ['grey', grey]] as const) {
+          // the whole control dims: its ink and its ground both blend with the surface under it
+          const got = contrast(blend(colour(ink, theme), under), blend(ground, under))
+          expect(got, `${theme}: dimmed, ${what}, over ${surface} reads ${got.toFixed(2)}`).toBeGreaterThanOrEqual(3)
+        }
+      }
+    }
+  })
+
+  it('off and chosen: the ink on the chosen fills reads at least 4.5:1 on every surface', () => {
+    const ink = token(chosen(), 'color')
+    for (const theme of THEMES) {
+      for (const fill of ['--color-nav-item-bg-active', '--color-accent-bg-subtle']) {
+        for (const surface of SURFACES) {
+          const got = contrast(colour(ink, theme), washed(fill, surface, theme))
+          expect(got, `${theme}: ${ink} on ${fill} over ${surface} reads ${got.toFixed(2)}`).toBeGreaterThanOrEqual(AA_TEXT)
+        }
+      }
+    }
+  })
+
+  it('a count inside a live control: secondary on its grey capsule reads 6.33 light and 5.01 dark', () => {
+    for (const [ti, theme] of THEMES.entries()) {
+      near(contrast(colour(SECONDARY, theme), washed('--color-control-bg-hover', '--color-bg-raised', theme)), [6.33, 5.01][ti]!, `${theme}: the count`)
     }
   })
 })

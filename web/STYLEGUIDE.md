@@ -147,6 +147,7 @@ adds files and edits no shared one.
   visible consequences confirm in place; a dialog is for global,
   off-screen or irreversible ones. `window.confirm`, `alert` and
   `prompt` are banned (L18).
+- **The control looks** (live, off solid, off dimmed, off chosen; what grey means): DESIGN.md's "Control looks" section; the shared rules dress a control, its component needs no off rule of its own.
 - **The pager**: `TorLoadMore` — one copy everywhere.
 - **The fact line**: `TorMetaLine` — a typed "·" is a violation. The separator rides inside the fact it follows and the `wbr` comes after it (`styleguide/TorMetaLine.md`): a wrapped line never starts with a dot, and a host that hides an item hides its `.tor-meta-fact` (through `:deep`), never the content alone.
 - **The split**: `TorSplitDivider` (the one split; S7 relocated it
