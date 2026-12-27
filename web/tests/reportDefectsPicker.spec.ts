@@ -13,7 +13,7 @@
  * Also the honest loading (report 2): the defects feed and the
  * occurrence walk render shape-matched skeletons while deferred.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
@@ -48,6 +48,14 @@ vi.mock('@/lib/dashboardCharts', () => ({ verdictTrendOption: () => ({}) }))
 vi.spyOn(console, 'error').mockImplementation(() => {})
 
 import type { ResultItem, TestRunDetail, TreeNode, TreeResult } from '@/api/types'
+import { LateDefectView, LateRegistryLane } from '@/components/late/parts'
+
+// these cells read the part as a second visit does, its code already here
+// (the held and failed frames are latePart.spec's and the journey's)
+beforeAll(async () => {
+  await LateDefectView.preload()
+  await LateRegistryLane.preload()
+})
 const apiMock = vi.mocked((await import('@/api/client')).api)
 
 const { createRouter, createMemoryHistory } = await import('vue-router')

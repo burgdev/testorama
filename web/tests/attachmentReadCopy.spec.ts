@@ -19,7 +19,7 @@
  *
  * Mutant: the chip's line replaced by a literal reds both legs.
  */
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 
 vi.mock('@/composables/useTheme', async () => {
@@ -66,6 +66,13 @@ const AttachmentChip = (await import('@/components/report/AttachmentChip.vue')).
 const { ImageDiff } = await import('@allurereport/web-components/core')
 const { PreactIsland } = await import('@/lib/preactIsland')
 import type { ViewerAttachmentLink } from '@/api/types'
+import { LateAttachmentChart } from '@/components/late/parts'
+
+// these cells read the part as a second visit does, its code already here
+// (the held and failed frames are latePart.spec's and the journey's)
+beforeAll(async () => {
+  await LateAttachmentChart.preload()
+})
 
 /** the server's two answers, verbatim (the writer's envelope; the placeholder's four keys) */
 const SLOW = new ApiError(

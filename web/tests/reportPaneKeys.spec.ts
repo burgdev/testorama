@@ -47,7 +47,7 @@
  * press read the body). So the cells WAIT for the focus (the shared helper)
  * after each step and never read it behind a fixed number of hops.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { waitForFact } from './helpers/stableFact'
@@ -85,6 +85,14 @@ vi.spyOn(console, 'error').mockImplementation(() => {})
 
 import { createMemoryHistory, createRouter, type RouterHistory } from 'vue-router'
 import { routes } from '@/router/routes'
+import { LateDefectView, LateRegistryLane } from '@/components/late/parts'
+
+// these cells read the part as a second visit does, its code already here
+// (the held and failed frames are latePart.spec's and the journey's)
+beforeAll(async () => {
+  await LateDefectView.preload()
+  await LateRegistryLane.preload()
+})
 await import('@/views/TestRunsView.vue')
 await import('@/views/ReportExternalView.vue')
 

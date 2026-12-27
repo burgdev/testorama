@@ -32,7 +32,7 @@
  * geometry is the journey's, and the summary row's "never fires" cell reads
  * the sheet's OPEN and the inert attribute, never a click's refusal.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
@@ -70,6 +70,14 @@ vi.spyOn(console, 'error').mockImplementation(() => {})
 import { createMemoryHistory, createRouter, type RouterHistory } from 'vue-router'
 import { dropPickHash, parseReportHash, pickReportHash, selectionReportHash, summaryReportHash, tabReportHash } from '@/lib/reportHash'
 import { routes } from '@/router/routes'
+import { LateDefectView, LateRegistryLane } from '@/components/late/parts'
+
+// these cells read the part as a second visit does, its code already here
+// (the held and failed frames are latePart.spec's and the journey's)
+beforeAll(async () => {
+  await LateDefectView.preload()
+  await LateRegistryLane.preload()
+})
 await import('@/views/TestRunsView.vue')
 await import('@/views/ReportExternalView.vue')
 

@@ -21,6 +21,11 @@
  * codes; a test without a message shows its name alone.
  *
  * The row pattern is CaseOverview's (glyph slot, row, hover).
+ *
+ * `hold` (openspec improve-web-performance, R10): where the card stands above
+ * content, its list's room is taken before the list is read: as many quiet
+ * rows as the counters promise, and "Show all"'s when there are more, so
+ * nothing under the card moves when they land.
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
@@ -48,6 +53,8 @@ const props = defineProps<{
   rows: number
   /** the card's heading level under its host (h3 under the overview's h2) */
   headingLevel: 2 | 3
+  /** the list's room is held while it is read */
+  hold?: boolean
 }>()
 
 const route = useRoute()
@@ -132,6 +139,11 @@ const items = computed(() =>
 )
 const shown = computed(() => (expanded.value ? items.value : items.value.slice(0, props.rows)))
 const hasMore = computed(() => !expanded.value && items.value.length > props.rows)
+/** the rows to hold a place for: what the counters promise, while none is
+ *  listed and the read has neither answered nor failed */
+const heldRows = computed(() =>
+  props.hold && !answered.value && !error.value && !items.value.length ? Math.min(count.value, props.rows) : 0,
+)
 
 /** the tree's own write: the rid, with the hash's tab and pick segments and
  *  the session flags kept; what belonged to another test stays behind */
@@ -217,6 +229,30 @@ async function retry() {
         </RouterLink>
       </li>
     </ul>
+    <template v-else-if="heldRows">
+      <p class="attn-sr">
+        Loading the failed tests…
+      </p>
+      <ul
+        class="attn-list"
+        aria-hidden="true"
+      >
+        <li
+          v-for="i in heldRows"
+          :key="i"
+        >
+          <span class="attn-row attn-held">
+            <span class="attn-sicon"><span class="attn-block dot tor-shimmer" /></span>
+            <span class="attn-block name tor-shimmer" />
+          </span>
+        </li>
+      </ul>
+      <span
+        v-if="count > rows"
+        class="attn-more attn-held-more"
+        aria-hidden="true"
+      ><span class="attn-block all tor-shimmer" /></span>
+    </template>
     <p
       v-else-if="!error"
       ref="stateEl"
@@ -337,6 +373,32 @@ async function retry() {
 .attn-msg {
   color: var(--color-text-secondary);
   font-size: var(--tor-text-xs);
+}
+/* the held rows: the row's and "Show all"'s own boxes, a quiet block in each */
+.attn-row.attn-held:hover {
+  background: none;
+}
+.attn-held-more {
+  cursor: default;
+}
+.attn-held-more:hover {
+  text-decoration: none;
+}
+.attn-block {
+  height: 10px;
+  border-radius: var(--tor-radius-control);
+  background: var(--color-border-subtle);
+}
+.attn-block.dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+.attn-block.name {
+  width: 60%;
+}
+.attn-block.all {
+  width: 96px;
 }
 /* the status word, for the link's accessible name */
 .attn-sr {

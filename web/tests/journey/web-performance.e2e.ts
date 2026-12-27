@@ -12,32 +12,25 @@
  * place, and read no clock. Two make a run of their own in the fixture's
  * project and remove it.
  *
- * THE FIXTURE is seed-journey.sh's `--rows` block, seeded by this file into
- * a project of its own (`perf-rows`, ruling R14): one run of 600 results in
- * three suites. Every project view is measured on it, so no other journey's
- * data moves a number.
+ * THE VIEWS AND THE FIXTURE they are measured on are perfViews.ts's, which
+ * the scale family times too.
  *
  * THE BUDGETS are the spec's table ("A measured view's first load has a
  * script budget"), each moved once by what its view grew between the
  * design's base and the base this gate landed on: the report 545 to 550
  * (the failed tests of the run view and the rebuilt attachments), Defects
  * 565 to 566. A budget is never raised to make a red cell pass.
- *
- * A NAMED NUMBER is a view that stood over its budget when the gate landed
- * (the late loading is not built yet): it may not grow past that number
- * plus 5 percent, and its line goes when it is cured.
  */
+import AxeBuilder from '@axe-core/playwright'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Browser, Page, Request } from '@playwright/test'
 import { test, expect, collectFetchFailures } from './helpers'
+import { HOME, PROJECT, VIEWS, read, seedWorld, type View, type World } from './perfViews'
 
 const ROOT = resolve(fileURLToPath(new URL('../../..', import.meta.url)))
 const BASE = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
-const PROJECT = 'perf-rows'
-const REF = 'perf-rows#1'
-const HOME = `/spaces/general/projects/${PROJECT}`
 const SIZE = { width: 1440, height: 900 }
 
 /** a report row and the load-more row stand 36 px at this size (ruling R1) */
@@ -51,9 +44,6 @@ const OPEN_ROWS = 584
  *  whatever it stands for */
 const MOUNTED = 100
 
-/** what a named view may grow by: the headroom the spec gives a lowered budget */
-const NAMED_HEADROOM = 1.05
-
 /** the data requests the spec names before the first paint, once each: the
  *  identity and the projects list */
 const NAMED_REQUESTS = ['/api/v1/me', '/api/v1/projects']
@@ -62,79 +52,12 @@ const NAMED_REQUESTS = ['/api/v1/me', '/api/v1/projects']
  *  or opaque response), never a light view */
 const FLOOR_KB = 100
 
-interface World {
-  run: string
-  result: string
-  caseId: string
-}
-
-interface View {
-  name: string
-  /** KB compressed (1,024 bytes), the spec's table */
-  budget: number
-  /** NAMED: over the budget when the gate landed, measured then */
-  named?: number
-  path: (w: World) => string
-  /** the view's rows: what "shown" means for this view */
-  ready: string
-}
-
-const VIEWS: View[] = [
-  {
-    name: 'Projects overview',
-    budget: 345,
-    path: () => '/projects',
-    ready: `[data-testid="project-card-${PROJECT}"], [data-testid="project-row-${PROJECT}"]`,
-  },
-  { name: 'Storage', budget: 345, path: () => '/storage', ready: 'dd.tor-nums' },
-  { name: 'Test runs', budget: 405, path: () => `${HOME}/testruns`, ready: '[data-testid="testrun-table"] tbody tr' },
-  {
-    name: 'Test case',
-    budget: 390,
-    named: 607,
-    path: (w) => `${HOME}/testcases/${w.caseId}`,
-    ready: '[data-testid="case-head"]',
-  },
-  { name: 'Settings', budget: 430, path: () => '/settings', ready: '[data-testid^="settings-nav-"]' },
-  { name: 'Test cases', budget: 450, named: 670, path: () => `${HOME}/testcases`, ready: '[data-case-row]' },
-  {
-    name: 'Report with a test open',
-    budget: 550,
-    named: 1042,
-    path: (w) => `${HOME}/testruns/${w.run}/report#${w.result}`,
-    ready: '.rp-detail-body [data-testid]',
-  },
-  // the demo project's registry: it has defects, the fixture's project none
-  {
-    name: 'Defects',
-    budget: 566,
-    path: () => '/spaces/general/projects/demo/defects',
-    ready: '[data-testid="registry-list"] [id^="reg-name-"]',
-  },
-]
-
 let world: World
 
-async function api<T>(path: string): Promise<T> {
-  const res = await fetch(`${BASE}${path}`)
-  if (!res.ok) throw new Error(`${path}: ${res.status}`)
-  return ((await res.json()) as { data: T }).data
-}
+const api = <T>(path: string) => read<T>(BASE, path)
 
 test.beforeAll(async () => {
-  execFileSync('bash', [resolve(ROOT, 'web/tests/journey/seed-journey.sh'), BASE, '--rows'], {
-    cwd: ROOT,
-    stdio: 'inherit',
-  })
-  const runs = await api<Array<{ id: string; externalRef?: string }>>(`/api/v1/projects/${PROJECT}/testruns?limit=10`)
-  const run = runs.find((r) => r.externalRef === REF)?.id
-  if (!run) throw new Error(`${REF} is not on the server after its seed`)
-  const results = await api<Array<{ id: string; caseId: string; status: string }>>(
-    `/api/v1/projects/${PROJECT}/testruns/${run}/results?limit=200`,
-  )
-  const failed = results.find((r) => r.status === 'failed')
-  if (!failed) throw new Error(`${REF} has no failed result`)
-  world = { run, result: failed.id, caseId: failed.caseId }
+  world = await seedWorld(BASE)
 })
 
 /** waits until no request is under way and none has started for a second.
@@ -255,11 +178,9 @@ test.describe('the script a first visit asks for', () => {
         if (at >= 0) unnamed.splice(at, 1)
       }
       const measured = kb(scripts.reduce((sum, s) => sum + s.bytes, 0))
-      const limit = view.named ? Math.ceil(view.named * NAMED_HEADROOM) : view.budget
-      const named = view.named ? `, named at ${view.named} KB: its limit is ${limit}` : ''
       const line =
         `${view.name}: ${measured.toFixed(1)} KB of script in ${scripts.length} files, ` +
-        `budget ${view.budget} KB${named}; ${asked.length} data requests before the first paint`
+        `budget ${view.budget} KB; ${asked.length} data requests before the first paint`
       console.log(`perf · ${line}`)
       const largest = scripts
         .slice(0, 5)
@@ -267,7 +188,7 @@ test.describe('the script a first visit asks for', () => {
         .join('\n  ')
 
       expect(measured, `${view.name}: the sizes were read`).toBeGreaterThan(FLOOR_KB)
-      expect.soft(measured, `${line}\nthe five largest files:\n  ${largest}`).toBeLessThanOrEqual(limit)
+      expect.soft(measured, `${line}\nthe five largest files:\n  ${largest}`).toBeLessThanOrEqual(view.budget)
       expect(asked, `${view.name}: the requests were seen`).toContain('/api/v1/me')
       expect
         .soft(unnamed, `${view.name}: data requests before the first paint beyond ${NAMED_REQUESTS.join(' and ')}`)
@@ -369,7 +290,7 @@ const focused = (page: Page) =>
 /** a run of this file's own in the fixture's project: `count` results in
  *  one suite, the first `failed` of them failed, leaves in start order.
  *  `wave` adds more that start before every one of them */
-async function ownRun(count: number, failed: number) {
+async function ownRun(count: number, failed: number, title = 'Rows, its own', about = '') {
   const stamp = Date.now()
   const post = async (path: string, body: unknown) => {
     const res = await fetch(`${BASE}/api/v1/projects/${PROJECT}/testruns${path}`, {
@@ -378,9 +299,9 @@ async function ownRun(count: number, failed: number) {
       body: JSON.stringify(body),
     })
     if (!res.ok) throw new Error(`POST ${path}: ${res.status}`)
-    return (await res.json()) as { data?: { id: string }; id?: string }
+    return (res.status === 204 ? {} : await res.json()) as { data?: { id: string }; id?: string }
   }
-  const made = await post('', { external_ref: `perf-rows#own-${stamp}`, title: 'Rows, its own', started_at: stamp })
+  const made = await post('', { external_ref: `perf-rows#own-${stamp}${about}`, title, started_at: stamp })
   const id = (made.data ?? made).id!
   let serial = 0
   const results = (n: number, from: number, failing: number) =>
@@ -402,12 +323,39 @@ async function ownRun(count: number, failed: number) {
       }
     })
   await post(`/${id}/results`, results(count, stamp, failed))
+  let finished = false
+  let milestoneId = ''
+  const finish = async (reason: 'explicit' | 'timeout') => {
+    await post(`/${id}/finish`, { finish_reason: reason })
+    finished = true
+  }
+  const milestones = async (method: string, path: string, body?: unknown) => {
+    const res = await fetch(`${BASE}/api/v1/projects/${PROJECT}/milestones${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (!res.ok) throw new Error(`${method} milestones${path}: ${res.status}`)
+    return res.status === 204 ? undefined : ((await res.json()) as { data?: { id: string }; id?: string })
+  }
   return {
     id,
+    finish,
+    /** assigned to a milestone of its own, which `remove` takes away */
+    async milestone(name: string) {
+      const made = (await milestones('POST', '', { name }))!
+      milestoneId = (made.data ?? made).id!
+      await post(`/${id}/milestone`, { milestoneId })
+    },
     wave: (n: number) => post(`/${id}/results`, results(n, stamp - 100_000, 0)),
     /** finished and removed, whether the cell passed or not */
     async remove() {
-      await post(`/${id}/finish`, { finish_reason: 'explicit' })
+      if (!finished) await finish('explicit')
+      // a milestone is deleted only once no run is assigned to it
+      if (milestoneId) {
+        await post(`/${id}/milestone`, { milestoneId: '' })
+        await milestones('DELETE', `/${milestoneId}`)
+      }
       const res = await fetch(`${BASE}/api/v1/projects/${PROJECT}/testruns/${id}`, { method: 'DELETE' })
       if (!res.ok) throw new Error(`DELETE ${id}: ${res.status}`)
     },
@@ -766,5 +714,505 @@ test.describe('the report tree of 600 results', () => {
     await expect(list.locator('.trow').last()).toBeInViewport()
     expect(await list.locator('.trow').count()).toBeLessThan(MOUNTED)
     clean('the compare view\'s tree')
+  })
+})
+
+// ── THE ARRIVAL (rulings R6 to R8 and R10; pins P12 to P14, P18, P23) ──
+
+/** a string only the chart engine's file holds */
+const CHART_ENGINE = '_echarts_instance_'
+/** a string only the markdown renderer's file holds (a rule name of its parser) */
+const MARKDOWN_RENDERER = 'balance_pairs'
+
+/** every script the page is answered with, by its path, with its text */
+function scriptsOf(page: Page) {
+  const seen = new Map<string, Promise<string>>()
+  page.on('response', (r) => {
+    const path = new URL(r.url()).pathname
+    if (path.endsWith('.js')) seen.set(path, r.text().catch(() => ''))
+  })
+  /** the files that hold `marker` */
+  return async (marker: string) => {
+    const found: string[] = []
+    for (const [path, text] of seen) if ((await text).includes(marker)) found.push(path)
+    return found
+  }
+}
+
+const rootStatistic = /\/report\/awesome\/widgets\/statistic\.json/
+const searchIndexFile = /\/report\/awesome\/widgets\/default\/search-index\.json/
+
+/** the report mount's two reads, as the page asks for them; `early` holds
+ *  what was asked before the first paint */
+function mountReads(page: Page) {
+  const asked = { index: [] as string[], statistic: [] as string[] }
+  page.on('request', (r) => {
+    if (searchIndexFile.test(r.url())) asked.index.push(r.url())
+    if (rootStatistic.test(r.url())) asked.statistic.push(r.url())
+  })
+  return asked
+}
+
+/** a run of the demo project, by its ref, and one of its results */
+async function demoResult(ref: string, name?: string) {
+  const runs = await api<Array<{ id: string; externalRef?: string }>>('/api/v1/projects/demo/testruns?limit=200')
+  const run = runs.find((r) => r.externalRef === ref)?.id
+  if (!run) throw new Error(`${ref} is not seeded`)
+  const results = await api<Array<{ id: string; name: string }>>(`/api/v1/projects/demo/testruns/${run}/results?limit=200`)
+  const result = name ? results.find((r) => r.name === name) : results[0]
+  if (!result) throw new Error(`${ref} has no result ${name}`)
+  return { run, result: result.id }
+}
+const DEMO = '/spaces/general/projects/demo'
+
+/** the test view fixture's viewed run (seeded here: its own project) */
+async function testview() {
+  execFileSync('bash', [resolve(ROOT, 'web/tests/journey/seed-journey.sh'), BASE, '--testview'], { cwd: ROOT, stdio: 'inherit' })
+  const runs = await api<Array<{ id: string; externalRef?: string }>>('/api/v1/projects/testview/testruns?limit=20')
+  const run = runs.find((r) => r.externalRef === 'journey-testview#2')!.id
+  const results = await api<Array<{ id: string; name: string }>>(`/api/v1/projects/testview/testruns/${run}/results?limit=200`)
+  const of = (name: string) => results.find((r) => r.name === name)!.id
+  const report = (name?: string) => `/spaces/general/projects/testview/testruns/${run}/report${name ? `#${of(name)}` : ''}`
+  return { run, results, of, report }
+}
+
+test.describe('the late parts', () => {
+  test('a test without a chart or markdown, and its case page: neither engine among the files', async ({ page, clean }) => {
+    await page.setViewportSize(SIZE)
+    const holding = scriptsOf(page)
+    const quiet = quietNetwork(page)
+    await page.goto(`${reportOf(world.run)}#${world.result}`)
+    await expect(page.locator('.rp-detail-body [data-testid]').first()).toBeVisible()
+    await quiet()
+    expect(await holding(CHART_ENGINE), 'the report: no chart engine').toEqual([])
+    expect(await holding(MARKDOWN_RENDERER), 'the report: no markdown renderer').toEqual([])
+    await page.goto(`${HOME}/testcases/${world.caseId}`)
+    await expect(page.getByTestId('case-head')).toBeVisible()
+    await quiet()
+    expect(await holding(CHART_ENGINE), 'the test case: no chart engine').toEqual([])
+    expect(await holding(MARKDOWN_RENDERER), 'the test case: no markdown renderer').toEqual([])
+    clean('a test without a chart')
+  })
+
+  test('a description and a Markdown file ask the renderer once; a failed fetch offers Retry', async ({ page }) => {
+    test.setTimeout(120_000)
+    const { report } = await testview()
+    await page.setViewportSize(SIZE)
+    let refuse = true
+    const renderer: string[] = []
+    await page.route('**/*.js', async (route) => {
+      const response = await route.fetch()
+      const body = await response.text()
+      if (!body.includes(MARKDOWN_RENDERER)) return route.fulfill({ response, body })
+      renderer.push(new URL(route.request().url()).pathname)
+      if (refuse) return route.abort()
+      await route.fulfill({ response, body })
+    })
+
+    await page.goto(report('applies the discount'))
+    await page.getByTestId('detail-tab-metadata').click()
+    const description = page.getByTestId('result-description')
+    await expect(description.getByRole('alert')).toContainText('did not load')
+    refuse = false
+    await description.getByRole('button', { name: 'Retry' }).click()
+    // the package draws the document in a frame
+    await expect(description.frameLocator('iframe').locator('body')).toContainText('Last line of the description.')
+    // and the held shape leaves once the frame has sized itself: the document is SEEN
+    await expect(description.locator('.md-text')).not.toHaveClass(/sizing/)
+    await expect(description.locator('.md-text-doc')).toBeVisible()
+
+    renderer.length = 0
+    await page.goto(report('reads the export files'))
+    await page.getByTestId('detail-tab-attachments').click()
+    const chip = page.getByTestId('composed-attachments').locator('[data-testid^="att-chip-"]', { hasText: 'notes.md' }).first()
+    await chip.click()
+    await expect(page.getByTestId('att-preview-md').frameLocator('iframe').locator('body')).toContainText('Export notes')
+    await expect(page.getByTestId('att-preview-md').locator('.md-text')).not.toHaveClass(/sizing/)
+    expect(renderer.length, 'the renderer is asked once').toBe(1)
+  })
+
+  test('a chart attachment: the engine is asked once, the rows under it stand, a failed fetch offers Retry', async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize(SIZE)
+    const chart = await demoResult('journey-charts#1')
+    // the engine's file is held, then refused once
+    let release: (how: 'continue' | 'abort') => void = () => {}
+    let held = new Promise<'continue' | 'abort'>((r) => (release = r))
+    const engine: string[] = []
+    await page.route('**/*.js', async (route) => {
+      const response = await route.fetch()
+      const body = await response.text()
+      if (!body.includes(CHART_ENGINE)) return route.fulfill({ response, body })
+      engine.push(new URL(route.request().url()).pathname)
+      if ((await held) === 'abort') return route.abort()
+      await route.fulfill({ response, body })
+    })
+    await page.goto(`${DEMO}/testruns/${chart.run}/report#${chart.result}`)
+    await page.getByTestId('detail-tab-attachments').click()
+    const panel = page.getByTestId('composed-attachments')
+    await panel.locator('[data-testid^="att-chip-"]').first().click()
+    const strip = panel.getByTestId('att-preview-echarts')
+    await expect.poll(() => engine.length, { message: 'the engine is asked for' }).toBe(1)
+    /** where the strip ends: everything under it stands from here */
+    const end = async () => Math.round((await strip.boundingBox())!.height)
+    await expect(strip).toBeVisible()
+    await expect(strip.locator('.att-echarts-frame')).toBeVisible()
+    const before = await end()
+
+    // refused: the section's own error, with Retry, and the report stays
+    release('abort')
+    await expect(strip.getByRole('alert')).toContainText('did not load')
+    expect(await end(), 'the error stands in the held place').toBe(before)
+    const [worn, danger] = await strip.locator('.late-failed-text').evaluate((el) => {
+      const probe = el.appendChild(document.createElement('i'))
+      probe.style.color = 'var(--color-intent-danger-text)'
+      const colours = [getComputedStyle(el).color, getComputedStyle(probe).color]
+      probe.remove()
+      return colours
+    })
+    expect(worn, 'a failure wears the danger text, never a hint').toBe(danger)
+    await expect(page.getByTestId('detail-tab-attachments')).toBeVisible()
+
+    held = new Promise((r) => (release = r))
+    release('continue')
+    await strip.getByRole('button', { name: 'Retry' }).click()
+    await expect(strip.locator('canvas').first()).toBeVisible()
+    expect(await end(), 'the rows under the chart do not move when it lands').toBe(before)
+  })
+
+  test('the Defects tab while its code is on the way: the pane\'s rows stand, never the table skeleton', async ({ page, clean }) => {
+    await page.setViewportSize(SIZE)
+    let release = () => {}
+    const held = new Promise<void>((r) => (release = r))
+    await page.route(/\/assets\/RegistryLane-[^/]+\.js$/, async (route) => {
+      await held
+      await route.continue()
+    })
+    await page.goto(reportOf(world.run))
+    await expect(treeRows(page).first()).toBeVisible()
+    await page.getByTestId('pane-tab-defects').click()
+    const body = page.getByTestId('run-defects-body')
+    await expect(body.locator('.held-rows .held-row')).toHaveCount(6)
+    await expect(body.locator('.skel'), 'no table where a list lands').toHaveCount(0)
+    release()
+    await expect(body.locator('.held-rows')).toHaveCount(0)
+    await expect(body.locator('li').first()).toBeVisible()
+    clean('the Defects tab held')
+  })
+
+  test('the search index: none on arrival, one small read after the paint; one on the tag menu; a run switch', async ({ page, clean }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize(SIZE)
+    const asked = mountReads(page)
+    const quiet = quietNetwork(page)
+    await page.goto(reportOf(world.run))
+    await expect(treeRows(page).first()).toBeVisible()
+    await quiet()
+    expect(asked.index, 'no search index on arrival').toEqual([])
+    expect(asked.statistic.length, 'one small read of the mount').toBe(1)
+    // the page's own clock orders the read: a probe from here would race it
+    const order = await page.evaluate(() => {
+      const res = performance.getEntriesByType('resource') as PerformanceResourceTiming[]
+      const own = res.filter((e) => /\/api\/v1\/projects\/[^/]+\/testruns\/[^/?]+(\/results)?(\?|$)/.test(e.name))
+      return {
+        paint: performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? Infinity,
+        read: res.find((e) => /\/report\/awesome\/widgets\/statistic\.json/.test(e.name))?.startTime ?? -1,
+        own: own.map((e) => e.responseEnd),
+      }
+    })
+    expect(order.read, 'the read comes after the first paint').toBeGreaterThan(order.paint)
+    expect(order.own.length, 'the run and its results').toBeGreaterThanOrEqual(2)
+    expect(order.read, 'and behind the report\'s own reads').toBeGreaterThanOrEqual(Math.max(...order.own))
+
+    await page.getByTestId('report-tags-btn').click()
+    await expect(page.locator('.rp-pop-tag').first()).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.getByTestId('report-tags-btn').click()
+    await expect(page.locator('.rp-pop-tag').first()).toBeVisible()
+    await quiet()
+    expect(asked.index.length, 'one index request for two openings').toBe(1)
+    await page.keyboard.press('Escape')
+
+    // a switch to another run is an arrival
+    const chart = await demoResult('journey-charts#1')
+    await page.evaluate((to) => {
+      const router = (document.querySelector('#app') as unknown as { __vue_app__: { config: { globalProperties: { $router: { push(p: string): void } } } } }).__vue_app__.config.globalProperties.$router
+      router.push(to)
+    }, `${DEMO}/testruns/${chart.run}/report`)
+    await expect.poll(() => asked.statistic.filter((u) => u.includes(chart.run)).length, { message: 'the switch reads the new mount once' }).toBe(1)
+    await quiet()
+    expect(asked.statistic.length).toBe(2)
+    expect(asked.index.length, 'the switch asks no index').toBe(1)
+    clean('the search index on demand')
+  })
+
+  test('a label filter before the menu was opened: one index request, the server\'s rows while it is held, the filter\'s after it', async ({ page, clean }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize(SIZE)
+    const view = await testview()
+    const asked = mountReads(page)
+    let release = () => {}
+    const held = new Promise<void>((r) => (release = r))
+    await page.route(searchIndexFile, async (route) => {
+      await held
+      await route.continue()
+    })
+    await page.goto(view.report())
+    await expect(treeRows(page).first()).toBeVisible()
+    const input = page.locator('.rp-torfilter [data-testid="filter-input"]')
+    await input.fill('suite:Cart')
+    await input.press('Enter')
+    await expect.poll(() => asked.index.length, { message: 'the filter asks the index' }).toBe(1)
+    const inCart = ['shows the cart', 'keeps the order history'].map(view.of)
+    /** the mounted flat rows that are no Cart result, and how many are mounted */
+    const rows = () =>
+      page.locator('.rp-flat .trow').evaluateAll((els, ids) => {
+        const keys = els.map((el) => (el as HTMLElement).dataset.treeKey!.replace(/^r:/, ''))
+        return { mounted: keys.length, others: keys.filter((k) => !ids.includes(k)).length }
+      }, inCart)
+    await expect.poll(async () => (await rows()).mounted, { message: 'the server\'s rows, never an empty list' }).toBeGreaterThan(inCart.length)
+    expect((await rows()).others, 'the server\'s rows are not narrowed yet').toBeGreaterThan(0)
+    release()
+    await expect.poll(async () => (await rows()).others, { message: 'the filter\'s rows after the index' }).toBe(0)
+    expect((await rows()).mounted).toBe(inCart.length)
+    expect(asked.index.length, 'one index request').toBe(1)
+    clean('a label filter')
+  })
+
+  test('the tag menu says it is loading, then that it could not load, with Retry', async ({ page }) => {
+    await page.setViewportSize(SIZE)
+    let release: (how: 'continue' | 'abort') => void = () => {}
+    let held = new Promise<'continue' | 'abort'>((r) => (release = r))
+    await page.route(searchIndexFile, async (route) => {
+      if ((await held) === 'abort') return route.abort()
+      await route.continue()
+    })
+    await page.goto(reportOf(world.run))
+    await expect(treeRows(page).first()).toBeVisible()
+    await page.getByTestId('report-tags-btn').click()
+    const menu = page.locator('.rp-pop-tags')
+    await expect(menu).toContainText('Loading tags')
+    await expect(menu).not.toContainText('no tags')
+    // a menu holds menu items: its loading and failed lines too
+    const menuFaults = async () => {
+      let faults: string[] = []
+      // a popover still being placed is hidden, and axe reads nothing of it
+      const readMenus = async () => {
+        const read = await new AxeBuilder({ page }).include('[role="menu"][aria-label="Tags"]').withRules(['aria-required-children']).analyze()
+        faults = read.violations.map((v) => v.id)
+        return read.passes.length + read.violations.length
+      }
+      await expect.poll(readMenus, { message: 'axe reads the open menu' }).toBeGreaterThan(0)
+      return faults
+    }
+    expect(await menuFaults(), 'while the tags load').toEqual([])
+    release('abort')
+    await expect(menu).toContainText('The tags did not load')
+    await expect(menu).not.toContainText('no tags')
+    expect(await menuFaults(), 'when they did not').toEqual([])
+    held = new Promise((r) => (release = r))
+    release('continue')
+    await menu.getByRole('menuitem', { name: 'Retry' }).click()
+    await expect(page.locator('.rp-pop-tag').first()).toBeVisible()
+  })
+})
+
+test.describe('a phone head holds its height', () => {
+  /** every place the tabs take, frame by frame, and the layout shift */
+  async function watchHead(page: Page, strip: string, under = '') {
+    await page.addInitScript(([strip, under]) => {
+      const w = window as unknown as { tabTops: number[]; underTops: number[]; cls: number }
+      w.tabTops = []
+      w.underTops = []
+      w.cls = 0
+      new PerformanceObserver((l) => {
+        for (const e of l.getEntries() as unknown as Array<{ value: number; hadRecentInput: boolean }>) if (!e.hadRecentInput) w.cls += e.value
+      }).observe({ type: 'layout-shift', buffered: true })
+      const tick = () => {
+        const el = document.querySelector(strip)
+        if (el && el.getClientRects().length) {
+          const top = Math.round(el.getBoundingClientRect().top)
+          if (w.tabTops.at(-1) !== top) w.tabTops.push(top)
+        }
+        // every place it is SEEN at, on the page's own frames
+        const below = under ? document.querySelector(under) : null
+        if (below && below.getClientRects().length && getComputedStyle(below).visibility === 'visible') {
+          const top = Math.round(below.getBoundingClientRect().top)
+          if (w.underTops.at(-1) !== top) w.underTops.push(top)
+        }
+        requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    }, [strip, under] as const)
+    return () => page.evaluate(() => window as unknown as { tabTops: number[]; cls: number }).then(() =>
+      page.evaluate(() => {
+        const w = window as unknown as { tabTops: number[]; underTops: number[]; cls: number }
+        return { tops: w.tabTops, under: w.underTops, cls: w.cls }
+      }),
+    )
+  }
+
+  /** the run's facts arrive after the tabs: its read is held until they stand */
+  for (const [what, ref] of [
+    ['a short title', 'perf-rows#1'],
+    ['a title that takes its own line', 'journey-v3#1'],
+  ] as const) {
+    test(`the report at 390, ${what}: the tabs do not move`, async ({ browser }) => {
+      const context = await browser.newContext({ baseURL: BASE, ...PHONE })
+      try {
+        const page = await context.newPage()
+        const failures = collectFetchFailures(page)
+        const quiet = quietNetwork(page)
+        const run = ref === 'perf-rows#1' ? world.run : (await demoResult(ref)).run
+        const project = ref === 'perf-rows#1' ? HOME : DEMO
+        const read = await watchHead(page, '.rp-pane-head')
+        let release = () => {}
+        const held = new Promise<void>((r) => (release = r))
+        await page.route(`**/api/v1/projects/*/testruns/${run}`, async (route) => {
+          await held
+          await route.continue()
+        })
+        await page.goto(`${project}/testruns/${run}/report`)
+        await expect(page.locator('.rp-pane-head')).toBeVisible()
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+        release()
+        await expect(page.getByTestId('run-time-fact')).toBeVisible()
+        await quiet()
+        const seen = await read()
+        console.log(`perf · ${ref} report head at 390: the tabs stood at ${seen.tops.join(', ')}; layout shift ${seen.cls.toFixed(3)}`)
+        expect(seen.tops, 'the tabs do not move').toHaveLength(1)
+        expect(seen.cls, 'layout shift').toBeLessThan(0.1)
+        expect(failures).toEqual([])
+      } finally {
+        await context.close()
+      }
+    })
+  }
+
+  /** below the wide tier, under a long title, ref and milestone name. A
+   *  failing run's list is held until the run has answered and the pane is
+   *  seen, so its landing is a moment of its own. The timed-out run wears the
+   *  widest facts a phone meets: an old start, a long duration, a build and a
+   *  commit */
+  for (const [what, width, count, failed, timedOut] of [
+    ['a passing run', 820, 3, 0, false],
+    ['a failing run', 820, 8, 5, false],
+    ['a failing run', 641, 8, 5, false],
+    ['a failing run', 390, 8, 5, false],
+    ['a timed-out run', 390, 8, 5, true],
+  ] as const) {
+    test(`the report at ${width}, ${what} under a long title, ref and milestone: nothing moves`, async ({ browser }) => {
+      const title = 'Nightly regression suite on the payments service with the new settlement adapter and the retry semantics change'
+      const about = '-nightly/payments-service/settlement-adapter/retry-semantics/linux-amd64/postgres-16/shard-07-of-12/attempt-3'
+      const milestone = `Payments settlement adapter hardening and retry semantics release train ${Date.now()}`
+      const own = await ownRun(count, failed, title, about)
+      const context = await browser.newContext({ baseURL: BASE, ...(width === 390 ? PHONE : { viewport: { width, height: 900 } }) })
+      try {
+        await own.milestone(milestone)
+        if (timedOut) await own.finish('timeout')
+        const page = await context.newPage()
+        const failures = collectFetchFailures(page)
+        const quiet = quietNetwork(page)
+        const read = await watchHead(page, '.rp-pane-head', '.rp-controls')
+        let release = () => {}
+        const held = new Promise<void>((r) => (release = r))
+        await page.route(`**/api/v1/projects/*/testruns/${own.id}`, async (route) => {
+          await held
+          if (!timedOut) return route.continue()
+          const response = await route.fetch()
+          const body = await response.json()
+          const startedAt = Date.now() - 340 * 86_400_000
+          Object.assign(body.data, {
+            startedAt,
+            endedAt: startedAt + 45_296_000,
+            properties: { ...body.data.properties, 'build.order': '4815162' },
+            links: [{ name: 'commit', value: '0123456789abcdef', url: 'https://git.example.org/c/0123456' }],
+          })
+          await route.fulfill({ response, json: body })
+        })
+        let land = () => {}
+        const listed = new Promise<void>((r) => (land = r))
+        await page.route(
+          (url) => url.pathname.endsWith(`/testruns/${own.id}/results`) && (url.searchParams.get('filter') ?? '').includes('status=in='),
+          async (route) => {
+            await listed
+            await route.continue()
+          },
+        )
+        const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+        await page.goto(reportOf(own.id))
+        await expect(page.locator('.rp-pane-head')).toBeVisible()
+        await frames()
+        const head = async () => Math.round((await page.locator('.rp-head').boundingBox())!.height)
+        const before = await head()
+        release()
+        await expect(page.locator('.rp-panehead .tor-pane-header-title')).toHaveText(title)
+        await expect(page.getByTestId('run-time-fact')).toBeAttached()
+        await expect(page.locator('.rp-controls')).toBeVisible()
+        const card = page.getByTestId('run-attention')
+        const height = async () => (failed ? Math.round((await card.boundingBox())!.height) : 0)
+        if (failed) {
+          await expect(card).toBeVisible()
+          await expect(card.getByTestId('run-attention-row'), 'the list is not in yet').toHaveCount(0)
+        } else await expect(card, 'no failure, no card and no hole').toHaveCount(0)
+        await frames()
+        const room = await height()
+        land()
+        if (failed) await expect(card.getByTestId('run-attention-row')).toHaveCount(3)
+        await quiet()
+        expect(await height(), 'the card arrived in its own room').toBe(room)
+        const seen = await read()
+        const after = await head()
+        // the fixed facts stand whole; the long ones are cut, each with its
+        // full text in its own title
+        const rows = await page.evaluate(() => {
+          const line = document.querySelector('p.rp-meta')!.getBoundingClientRect()
+          const status = document.querySelector<HTMLElement>('.rp-sub')!
+          const cut = (e: Element) => e.scrollWidth > e.clientWidth
+          const fixed = [...document.querySelectorAll('p.rp-meta .tor-meta-item')].filter((e) => /^(started|finished|ran) /.test(e.textContent!.trim()))
+          return {
+            status: Math.round(status.getBoundingClientRect().height),
+            past: status.scrollWidth - status.clientWidth,
+            fixed: fixed.length,
+            fixedCut: fixed.filter((e) => cut(e) || e.getBoundingClientRect().right > line.right + 0.5).map((e) => e.textContent!.trim()),
+            refCut: cut(document.querySelector('p.rp-meta .rp-xref')!),
+            nameCut: cut(status.querySelector('.mst-name')!),
+          }
+        })
+        expect(rows, 'time and duration whole, the ref and the milestone cut').toEqual({ status: 22, past: 0, fixed: 2, fixedCut: [], refCut: true, nameCut: true })
+        await expect(page.locator('.rp-xref')).toHaveAttribute('title', new RegExp(`${about}$`))
+        await expect(page.locator('.rp-sub .mst-trigger')).toHaveAttribute('title', new RegExp(milestone))
+        if (timedOut) await expect(page.locator('.rp-finished')).toHaveAttribute('title', 'finished by timeout')
+        console.log(`perf · report head at ${width}, ${what}: ${before} to ${after} px; the tabs stood at ${seen.tops.join(', ')}; the filter at ${seen.under.join(', ')}; card ${room} px; layout shift ${seen.cls.toFixed(3)}`)
+        expect(after, 'the head does not grow').toBe(before)
+        expect(seen.tops, 'the tabs do not move').toHaveLength(1)
+        expect(seen.under, 'from its first seen frame the content under the card stands').toHaveLength(1)
+        expect(seen.cls, 'layout shift').toBeLessThan(0.1)
+        expect(failures).toEqual([])
+      } finally {
+        await context.close()
+        await own.remove()
+      }
+    })
+  }
+
+  test('the test case at 390: the tabs do not move', async ({ browser }) => {
+    const context = await browser.newContext({ baseURL: BASE, ...PHONE })
+    try {
+      const page = await context.newPage()
+      const failures = collectFetchFailures(page)
+      const quiet = quietNetwork(page)
+      const read = await watchHead(page, '.tor-detail-header-tabs')
+      await page.goto(`${HOME}/testcases/${world.caseId}`)
+      await expect(page.getByTestId('case-head')).toBeVisible()
+      await quiet()
+      const seen = await read()
+      console.log(`perf · test case head at 390: the tabs stood at ${seen.tops.join(', ')}; layout shift ${seen.cls.toFixed(3)}`)
+      expect(seen.tops, 'the tabs do not move').toHaveLength(1)
+      expect(seen.cls, 'layout shift').toBeLessThan(0.1)
+      expect(failures).toEqual([])
+    } finally {
+      await context.close()
+    }
   })
 })

@@ -952,7 +952,14 @@ are pinned in two places:
   the styleguide's motion probe (`web/tests/visual/perf.vis.ts`). Its
   legs on the report of the 10,000 result run: each input answered within
   200 ms on a 4 times slower processor, and fewer than five frames dropped
-  in two seconds of scrolling the tree and the flat list.
+  in two seconds of scrolling the tree and the flat list. Its largest paint
+  legs open every view the journey gate counts, and the report of the 10,000
+  result run, with an empty cache: within 2.5 s on the desktop profile
+  (1440 by 900, 4 times slower) and on the phone profile (390 by 844, 4 times
+  slower, 165 ms and 8 Mbit/s). A view that was over when the budget landed
+  stands named with its number in `scale.e2e.ts` and may not pass it by a
+  tenth. A slow phone's numbers (562 ms, 1.4 Mbit/s, 6 times slower) are
+  printed and gate nothing.
 
 ### The reference
 

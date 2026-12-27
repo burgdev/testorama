@@ -9,8 +9,8 @@ many tests"), DESIGN.md's motion system, the design-system laws, hard rule 6.
 
 Base `acc352f3`, the seeded journey world plus the 10,000 result run, one
 production build, Chromium, medians of three visits with an empty cache. "After"
-is a throwaway prototype of the rulings below, measured by the same scripts. It
-is not the implementation. The profiles:
+is a throwaway prototype of the rulings below (not the implementation), measured
+by the same scripts. The profiles:
 
 | Profile | Screen | Processor | Line |
 |---|---|---|---|
@@ -18,10 +18,9 @@ is not the implementation. The profiles:
 | Phone | 390 by 844 | 4 times slower | 165 ms, 8 Mbit/s |
 | Slow phone | 390 by 844 | 6 times slower | 562 ms, 1.4 Mbit/s |
 
-The box is shared. The pairs below were taken in one hour with the idle floor
-clean (16.5 ms at full speed, 16.7 at 4 times slower), which R13 shows is no
-proof of a quiet box. Earlier runs on a busy
-box were two to three times slower; the measurements file keeps them apart.
+The box is shared: the pairs below were taken in one hour with a clean idle
+floor (16.5 ms, 16.7 at 4 times slower), no proof of a quiet box (R13). Busy
+runs were two to three times slower; the measurements file keeps them apart.
 
 ### The report tree of 10,000 results, desktop screen
 
@@ -42,20 +41,19 @@ The tree arrives opened to the first failure: 2,703 rows and 36,320 elements.
 The detail sheet on a phone, 6 times slower: opening 4,280 ms before and 240
 after, closing 2,616 and 184.
 
-Four causes. The tree is recursive and mounts every open row. Each leaf's
-number is counted by walking its siblings, so a level of 200 costs 200 times
-200 reactive reads. Every row carries Preact islands that paint twice on mount.
-At rest, the live dot animates a shadow, which repaints the page each frame.
+Four causes. The tree is recursive and mounts every open row. Each leaf's number
+walks its siblings: a level of 200 costs 200 times 200 reactive reads. Every
+row's Preact islands paint twice on mount. At rest, the live dot's animated
+shadow repaints the page each frame.
 
 A live run (600 results, six waves of 20, 4 times slower): one wave costs 1,106
 to 2,006 ms of main thread before and 139 to 419 after, median 1,191 and 148.
 
 ### The arrival
 
-Script asked for on the first visit, KB compressed, and the time until the
-view's rows are shown, in seconds. The time to the rows is used rather than the
-largest paint, because on the report the largest paint is a late code block in
-some visits and the head in others.
+Script on the first visit (KB compressed) and seconds until the view's rows are
+shown: the rows, not the largest paint, which on the report is a late code block
+in some visits and the head in others.
 
 | View | Script | After | Phone | After | Slow phone | After |
 |---|---|---|---|---|---|---|
@@ -67,11 +65,9 @@ some visits and the head in others.
 | Storage | 324 | not run | not run | | 9.6, busy box | |
 | Settings | 410 | not run | not run | | 11.3, busy box | |
 
-The test cases page was not loaded: its budget of 450 comes from the build's
-graph with R6 (417 KB, and the page asks for about 4 percent more). Today's
-median is 410 KB. On the slow phone the two causes were told apart by a
-prototype with R6 and R7 alone: the report 12.7, the test case 9.7. The rest is
-the early request (R9).
+The test cases page was not loaded: its budget of 450 is the build's graph with
+R6 (417 KB) and about 4 percent (today's median is 410). On the slow phone a
+prototype of R6 and R7 alone (report 12.7, test case 9.7) leaves the rest to R9.
 
 **On the desktop profile the gain is small, except on the largest run.** Five
 rounds, the three builds in turn, median and range of the time to the rows:
@@ -83,8 +79,7 @@ rounds, the three builds in turn, median and range of the time to the rows:
 | Test case | 1,508 (960-1,926) | 1,305 (1,216-1,749) | 1,396 (1,207-1,702) |
 | First paint, the three pages | 672 to 788 | 696 to 724 | 884 to 960 |
 
-The small report and the test case stay inside the spread. The early request
-delays the first paint by about 0.2 s where there is no line to wait for.
+The small report and the test case stay inside the spread (the first paint: R9).
 
 The five biggest files, compressed: `metricCharts` with the chart engine 224 KB
 (report, test case, test cases, dashboards), `ComposedResultDetail` with the
@@ -94,8 +89,6 @@ markdown renderer 223 (report), `vendor` 209 (every view), `TorCodeEditor` 146
 - The report loads two engines that a test without a chart and without markdown
   never uses. A comment in `ReportDetailBody.vue` says the chart engine must
   stay out; `AttachmentChip`, `MetricPlot` and `metricCharts` import it anyway.
-- `fetchSearchIndex` runs on every arrival: 1,128 KB compressed on the 10,000
-  result run. Only the tag menu and label filters read it.
 - A view's files are asked for after the shell has run. On the slow phone that
   is about 5 s in, then 30 to 90 files share six connections.
 - On a phone the report's head grows from 35 to 84 px when the run lands and
@@ -105,13 +98,11 @@ markdown renderer 223 (report), `vendor` 209 (every view), `TorCodeEditor` 146
 ### The probe that is red at the base
 
 `perf.vis.ts` measures three motions on the styleguide at 4 times slower. On a
-quiet box it is red for one frame, counted twice: while the card opens, one
-frame takes 87.5 ms at 4 times slower, 21.9 of budget time against 16.7 (script,
-no style or layout), and the dropped-frame check counts the same moment again as
-66.7 ms wall. That is the product: the whole card mounts in one frame. The probe
-has faults of its own that show on a busy box, where it counted 20 dropped
-frames: that check reads the whole run and not the interactions, it holds a wall
-time at 4 times slower against a 25 ms limit, and no idle floor is measured.
+quiet box it is red for one frame, counted twice: the whole card mounts in one
+frame (87.5 ms wall, 21.9 of budget time against 16.7, script alone), and the
+dropped-frame check counts the same moment again as 66.7 ms wall. The probe's
+own faults show on a busy box (20 dropped frames): that check reads the whole
+run, it holds a slowed wall time against 25 ms, and no idle floor is measured.
 
 ## Rulings
 
@@ -133,30 +124,27 @@ reader. *What is lost*: the browser's own find no longer sees rows out of view,
 as on the test cases list today. The filter field finds them.
 
 **R2. What a reader does to a row survives the window.** The keyboard walks the
-flat list, not the document. The focused row stays mounted outside the window.
-The reveal belongs to the expand act, so rows that the scroll mounts do not
-animate. The report's flat list, up to 500 rows a page, gets the same window. Rows that a
-live wave adds above the window do not move the reader: the row at the top of
-the scrollport keeps its place. Below 1024 the failed tests of `improve-run-view`
+flat list, not the document. The focused row stays mounted outside the window. The
+reveal belongs to the expand act, so rows that the scroll mounts do not animate.
+The report's flat list, up to 500 rows a page, gets the same window. Rows that a
+live wave adds above the window do not move the reader: the row at the top of the
+scrollport keeps its place. Below 1024 the failed tests of `improve-run-view`
 stand above the tree in the same scroller, and come, grow and leave without the
-tree's size changing. The helper reads the tree's place again only when the
-rows, the tree's size or the scroller's change, so it learns to follow what
-stands above it.
+tree's size changing. The helper reads the tree's place again only when the rows,
+the tree's size or the scroller's change, so it also follows what stands above it.
 
 **R3. The helper never mounts the whole set.** Today `useVirtualList` answers
 "no scroller yet" and "no box" with every row. The report hits both: a detail
 link renders the tree before its scroller is known, and a search hides the tree
-with `v-show`. The first windowed prototype took 880 ms to commit a filter for
-that reason. *In the unit world*, which has no layout, the helper's old answer
+with `v-show`. *In the unit world*, which has no layout, the helper's old answer
 keeps the existing specs true; how the two worlds are told apart is the
-implementer's, but a browser never gets the old answer. The unit cells of P5
-and P6 stage the browser's world and assert its answer.
+implementer's, but a browser never gets the old answer. The unit cells of P5 and
+P6 stage the browser's world and assert its answer.
 
 **R4. An island paints once per change.** `PreactIsland` paints on mount and
 again from its watcher. One of the two leaves. The mount's effects run with its
 paint: the design system may finish a view in one (`CodeViewer` highlights
-there), and held to the next frame the reader sees a frame of the unfinished
-view.
+there), and held to the next frame the reader sees it unfinished.
 
 **R5. The live dot's ring moves by transform and opacity**, as the motion system
 says and as the keyframes' own comment describes. The ring is the same size at
@@ -168,8 +156,10 @@ reads it at both themes, and under reduced motion the dot is as today.
 markdown renderer sit behind the parts that draw them; the pure option check
 leaves `metricCharts` for a module without the engine; the Defects tab's views
 and the metric history load with their tab or section. *Place is held*, so the
-late part moves nothing. *Not taken*: splitting `TestRunReportView` itself. It
-is 7,758 lines but 26 KB compressed; a split buys the reader nothing.
+late part moves nothing. A Markdown document's held box keeps its source text's
+shape; its landing may move what stands under it by the difference between the
+source's and the drawn document's height, once — the frame's 150 px first stand
+is gone. A box the host sizes, like the chart's, moves nothing.
 
 **R7. The search index is asked for by its readers**: the tag menu when it
 opens, a label filter when one is active. The rows' own data carries the full
@@ -179,22 +169,22 @@ filter shows what the server returned for it.
 **R8. One small read of the mount stays on arrival** (the master's ruling). The
 index was the only thing the report asked of the report mount, so without it a
 mount that refuses a live session would go unseen. After the first paint, behind
-the report's own reads, the page asks once for the mount's `statistic.json`, with
-the address's `show=hidden` as the index has it today. A refusal takes the
+the report's own reads, the page asks once for the mount's `statistic.json`,
+with the address's `show=hidden` as the index has it today. A refusal takes the
 standing path: the state replaces the page. Any other failure is silent, as
 today. Retry repeats this read, and the index's only if a reader had asked for
 it. The standing requirement "A refused session shows the state, never a second
 redirect" is untouched and not in the delta; `viewerCookieLoop.e2e.ts` stays as
-it is and pins this. No settled screen changes, so R8 owes no UI read. *Its cost*
-on the 10,000 result run: 69 bytes for 1,128 KB; 24 to 80 ms of server time, or
-0.4 to 1.2 s when it is the first to build the report's data, as the index is
-today (0.6 to 1.1). Five visits each on the desktop profile, on a box that was
-not quiet: first paint 504 without and 512 with, rows 3,466 (3,416 to 3,573) and
-3,677 (3,370 to 4,080). The ranges overlap; a small delay is not ruled out. That probe sent the read at
-the first paint itself; R8 sends it once the report's own reads have answered or
-failed. The "After" columns and the ranked table come from prototypes without
-it. A switch to another run is an arrival: it reads that run's mount once, as
-the index does today.
+it is and pins this. No settled screen changes, so R8 owes no UI read. *Its
+cost* on the 10,000 result run: 69 bytes for 1,128 KB; 24 to 80 ms of server
+time, or 0.4 to 1.2 s when it is the first to build the report's data, as the
+index is today (0.6 to 1.1). Five visits each on the desktop profile, on a box
+that was not quiet: first paint 504 without and 512 with, rows 3,466 (3,416 to
+3,573) and 3,677 (3,370 to 4,080). The ranges overlap; a small delay is not
+ruled out. That probe sent the read at the first paint itself; R8 sends it once
+the report's own reads have answered or failed. The "After" columns and the
+ranked table come from prototypes without it. A switch to another run is an
+arrival: it reads that run's mount once, like the index today.
 
 **R9. The build names each view's files, and the document asks for them.** A
 build step writes the list from the bundle's own graph into a small script in
@@ -210,10 +200,22 @@ profiles, no later than the slowest of lot 2's five; otherwise it moves to the s
 would need the router's table; the list belongs to the build. It is an own file,
 not an inline script, so the content policy stays as it is.
 
-**R10. The phone heads hold their height.** The report's status and fact rows
-and the test case's fact line get their final height before the facts arrive.
-Not prototyped. Reading the viewport tier at setup changed nothing (0.204 after)
-and is not part of this change.
+**R10. The phone heads hold their height.** The report's status and fact rows and
+the test case's fact line stand at their final height before the facts. Below the
+wide tier the title takes its own line, and it and the two rows under it are one
+line each (the fact line's `wbr` hidden: it breaks `nowrap`): wrapped, each grew
+the head on arrival. Time and duration never shrink; the external reference and
+the milestone's name yield with an ellipsis, each full in its title ("finished by"
+and the build's number only after them), and the status row wraps only when the
+least widths do not fit (a pinned or hidden run on a phone). *Ruled* (the master,
+December 27): the title's clamp is the phone tier's, extended, with the full name
+on hover, and a tablet's head stands 119 px where it stood 96, the requirement's
+price; two reserved lines were not taken. The attention card's list holds its room
+from the run's answer, as many rows as the counters say. Below the wide tier the
+tests pane's body waits for the run's own read before it shows: a failed run's
+attention card above the tree has a height no earlier read can know, and a
+standing skeleton would move when it lands. The tree's and the flat list's
+skeletons show from the run's answer; the blank window is the run's read alone.
 
 **R11. A count gates, a clock is asked on a quiet box.** The same click took 504
 ms on a quiet box and 1,336 on a busy one. So bytes, files, rows and requests
@@ -238,9 +240,8 @@ Settings, the test cases and the largest run have no number on this profile yet:
 task 1.1 takes them, and one that is over joins the list.
 
 **R12. The probe judges its windows.** It reads the frames inside an
-interaction, takes the reference first (R13), and compares wall with wall. The card's
-opening stays over budget at 22 ms and is named; its cure is in the second
-change.
+interaction, takes the reference first (R13), and compares wall with wall. The
+card's opening stays over budget at 22 ms, named; the second change cures it.
 
 **R13. A timed cell never reds for the box** (the master's ruling). Before it
 judges, it times a fixed piece of work: a map of 60,000 counted strings filled
@@ -289,13 +290,11 @@ the prototype 25. It costs three posts, 175 KB and 0.4 to 0.7 s.
 
 ### A conflict with the brief, for the master
 
-The brief asks for a largest paint under 2.5 s "on the mobile profile" without
-fixing the line. On the slow phone no work on the views can reach it: the shell
-alone is about 340 KB with its styles, 1.9 s of transfer, plus three round trips
-of 562 ms, before the processor runs any of it. The first paint is at 4.1 to 4.8
-s today. The spec therefore gates the 2.5 s on the desktop and phone profiles
-and keeps the slow phone as a recorded goal. The other reading, a gate on the
-slow line, would need a much smaller shell first; how small was not measured.
+The brief's 2.5 s "on the mobile profile" fixes no line. On the slow phone no
+view work reaches it: the shell alone (about 340 KB with its styles, 1.9 s, and
+three round trips of 562 ms) puts the first paint at 4.1 to 4.8 s today. So the
+spec gates 2.5 s on the desktop and phone profiles and keeps the slow phone as a
+recorded goal; a gate there needs a much smaller shell first (not measured).
 
 ## Ranked by the reader's gain for its cost
 
@@ -330,17 +329,17 @@ named. "Scale" is the timed family, on the 10,000 result run. Every pin's mutant
 | P10 | Unit: one paint per mount, one per change | Restore the mount paint |
 | P11 | Source scan: the pulse names transform and opacity only | Restore the shadow |
 | P12 | A test without chart or markdown: neither engine among the files | A static import of either |
-| P13 | A late part's failure shows Retry; its landing moves no row | Drop the held height |
+| P13 | A late part's failure shows Retry in the danger text; the Defects pane holds in rows, never a table; a landing moves no row | Drop the held height; the muted text; the table skeleton |
 | P14 | On arrival no index request and one small read of the mount, after the first paint; one index request on the tag menu, none on its second opening; a switch to another run reads that run's mount once | Fetch the index on arrival; send the small read at setup; leave it out of the switch |
 | P15 | `viewerCookieLoop.e2e.ts` as it stands: a refusing mount, no filter in the address: the state replaces the page, and again after Retry | Drop the small read; leave it out of Retry |
 | P16 | Every file in the build's list exists, every static dependency is in it | Drop one file from the list |
 | P17 | The report's script is asked for before the shell's has run | Remove the head's script |
-| P18 | 390 px: the tabs do not move, layout shift under 0.1, report and test case | The empty head |
+| P18 | 390 px, report and test case, and a passing and a failing run at 820 and 641 under a long title and fact line: head, tabs and what follows the card stand, layout shift under 0.1 | The empty head; the title or the fact line wrapping; the card's room not held |
 | P19 | Scale: the budgets for input, scroll and largest paint | The unwindowed tree |
 | P20 | Bytes per view within the spec's table; two requests before the first paint | A static chart import on the report |
 | P21 | The probe ignores a slow frame outside its windows and reds one inside | Read the whole run |
 | P22 | A live wave adds rows above the scrollport: its top row is the same row at the same place | Leave the scroll position when rows land above |
-| P23 | An address with a label filter: one index request on arrival; the server's rows show while it is held back, and after it | Filter against the empty index |
+| P23 | A label filter committed before the tag menu was opened: one index request; the server's rows show while it is held back, and the filter's after it | Filter against the empty index |
 | P24 | An address the list does not know: no early request, the page works | Ask for the report's files on every address |
 | P25 | Unit: the judge's table: a slow reference before or after drops the visit; the limit follows the ratio up, never down; unsteady; no record; one judgement over and the next within is no red | Red at the first judgement; skip the reference after the visit; judge without the ratio; tighten on a fast box |
 | P26 | Scale, its record halved: the plain run stops at its first reference, says "not measured: busy box" and exits 0; the quiet-box run exits 1 naming every timed cell | Judge anyway; pass a missing measurement in the quiet-box run |
@@ -398,4 +397,4 @@ measurement:
 | A windowed tree without R3 | Commit a filter 880 ms, clear 616, on a busy box | R3 added |
 | The idle floor or the load average as the verdict | The floor read 16.7 ms while the page took 2.1 times as long | R13 |
 | Shell script by the server | Not measured | R9 says why |
-| Splitting `TestRunReportView` | 26 KB compressed in all | Not tried, no gain to find |
+| Splitting `TestRunReportView` | 7,758 lines, 26 KB compressed in all | Not tried, no gain to find |

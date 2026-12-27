@@ -48,10 +48,17 @@
  * 4 times slower processor, and fewer than five frames dropped in two
  * seconds of scroll at 128 px a frame, of the tree and of the flat list.
  * The mounted rows are counted beside the clock: those fail on any box.
+ *
+ * THE LARGEST PAINT OF EVERY MEASURED VIEW (P19; ruling R11), on a first
+ * visit with an empty cache: within 2.5 s on the desktop profile and on the
+ * phone profile. A view that was over when this landed stands named with its
+ * number and may not pass it by a tenth. A slow phone's numbers are printed
+ * and gate nothing.
  */
 import type { Browser, Page } from '@playwright/test'
 import { test, expect, appReady } from './helpers'
 import { settle, timedCell, type CellReport } from './timedCell'
+import { VIEWS, seedWorld, type World } from './perfViews'
 
 // no trace here: a recorded trace would time every reference under the
 // recording, and the record (reference-cli.ts) is taken without one
@@ -621,5 +628,145 @@ test.describe('the report of the 10k run (improve-web-performance)', () => {
       )
     }
     settle(reports)
+  })
+})
+
+// ── the largest paint by profile (improve-web-performance, P19) ─────
+
+/** the budget, ms, from the navigation to the largest paint */
+const PAINT_MS = 2500
+
+interface Profile {
+  name: string
+  viewport: { width: number; height: number }
+  touch?: boolean
+  /** how much slower the processor runs */
+  rate: 4 | 6
+  /** the line, when the profile has one: latency in ms, bytes a second */
+  line?: { latency: number; down: number; up: number }
+}
+const DESKTOP: Profile = { name: 'desktop', viewport: { width: 1440, height: 900 }, rate: 4 }
+const PHONE: Profile = {
+  name: 'phone',
+  viewport: { width: 390, height: 844 },
+  touch: true,
+  rate: 4,
+  line: { latency: 165, down: 1_012_500, up: 168_750 },
+}
+const SLOW_PHONE: Profile = { ...PHONE, name: 'slow phone', rate: 6, line: { latency: 562.5, down: 180_000, up: 84_375 } }
+
+/** THE NAMED VIEWS (R11): over the budget when this landed, by profile and
+ *  view, with the measured largest paint in ms (the median of three rounds).
+ *  Each may not pass its number by more than a tenth, and leaves the list when
+ *  it is cured. Measured on a shared box (load 5 to 13) with no reference
+ *  record: a quiet box reads lower, and its first run re-takes them */
+const NAMED_PAINT: Record<string, number> = {
+  'phone · Test runs': 3592,
+  'phone · Test case': 3344,
+  'phone · Settings': 2740,
+  'phone · Test cases': 4452,
+  'phone · Report with a test open': 5048,
+  'phone · Defects': 5352,
+  'phone · Report of the largest run': 5300,
+}
+
+interface Painted {
+  name: string
+  path: () => Promise<string>
+  ready: string
+}
+
+let painted: World
+const PAINTED: Painted[] = [
+  ...VIEWS.map((v) => ({ name: v.name, path: async () => v.path(painted), ready: v.ready })),
+  { name: 'Report of the largest run', path: hugeReport, ready: '[data-testid="results-tree"] .trow' },
+]
+
+/** the largest paint of one visit, ms: the last the page reported once its
+ *  rows stood and it had been quiet for a second and a half */
+async function largestPaint(page: Page, profile: Profile, view: Painted, slow: () => Promise<void>): Promise<number> {
+  if (profile.line) {
+    const session = await page.context().newCDPSession(page)
+    await session.send('Network.enable')
+    await session.send('Network.emulateNetworkConditions', {
+      offline: false,
+      latency: profile.line.latency,
+      downloadThroughput: profile.line.down,
+      uploadThroughput: profile.line.up,
+    })
+  }
+  await slow()
+  await page.addInitScript(() => {
+    const w = window as unknown as { largest: number; largestAt: number }
+    w.largest = 0
+    w.largestAt = performance.now()
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        w.largest = e.startTime
+        w.largestAt = performance.now()
+      }
+    }).observe({ type: 'largest-contentful-paint', buffered: true })
+  })
+  await page.goto(await view.path(), { timeout: 120_000 })
+  await page.locator(view.ready).first().waitFor({ timeout: 120_000 })
+  await page.waitForFunction(
+    () => {
+      const w = window as unknown as { largest: number; largestAt: number }
+      return w.largest > 0 && performance.now() - w.largestAt > 1500
+    },
+    undefined,
+    { timeout: 120_000 },
+  )
+  return page.evaluate(() => (window as unknown as { largest: number }).largest)
+}
+
+test.describe('the largest paint by profile (improve-web-performance)', () => {
+  test.beforeAll(async () => {
+    painted = await seedWorld(process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891')
+  })
+
+  for (const profile of [DESKTOP, PHONE]) {
+    test(`on the ${profile.name} profile every view paints its largest within ${PAINT_MS / 1000} s`, async ({ browser }) => {
+      test.setTimeout(LEG_MS)
+      const reports: CellReport[] = []
+      for (const view of PAINTED) {
+        const named = NAMED_PAINT[`${profile.name} · ${view.name}`]
+        const metric = named ? `largest paint, ms (named ${named})` : 'largest paint, ms'
+        reports.push(
+          await timedCell(browser, {
+            name: `${profile.name} · ${view.name}`,
+            rate: profile.rate,
+            viewport: profile.viewport,
+            touch: profile.touch,
+            limits: { [metric]: named ? Math.round(named * 1.1) : PAINT_MS },
+            visit: async (page, slow) => ({ [metric]: await largestPaint(page, profile, view, slow) }),
+          }),
+        )
+      }
+      settle(reports)
+    })
+  }
+
+  test('on a slow phone the numbers are printed, and gate nothing', async ({ browser }) => {
+    test.setTimeout(LEG_MS)
+    for (const view of PAINTED) {
+      const context = await browser.newContext({
+        baseURL: process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891',
+        viewport: SLOW_PHONE.viewport,
+        hasTouch: true,
+        isMobile: true,
+      })
+      try {
+        const page = await context.newPage()
+        const slow = async () => {
+          const session = await context.newCDPSession(page)
+          await session.send('Emulation.setCPUThrottlingRate', { rate: SLOW_PHONE.rate })
+        }
+        const ms = await largestPaint(page, SLOW_PHONE, view, slow)
+        console.log(`timed · slow phone · ${view.name}: largest paint ${Math.round(ms)} ms (a goal of ${PAINT_MS}, no gate)`)
+      } finally {
+        await context.close()
+      }
+    }
   })
 })

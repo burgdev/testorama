@@ -31,7 +31,7 @@ import TorMetaLine from '@/components/ui/TorMetaLine.vue'
 import TorSection from '@/components/ui/TorSection.vue'
 import type { MetaLineItem } from '@/components/ui/torPageHeader.types'
 import type { TorStatusKey } from '@/components/ui/torStatusCount.types'
-import MetricHistoryPanel from '@/components/MetricHistoryPanel.vue'
+import { LateMetricHistoryPanel } from '@/components/late/parts'
 import PaneTabStrip from '@/components/report/PaneTabStrip.vue'
 import TorToolbarMore from '@/components/ui/TorToolbarMore.vue'
 import type { TorToolbarMoreItem } from '@/components/ui/torToolbarMore.types'
@@ -899,7 +899,7 @@ onBeforeUnmount(() => seq++)
             />
           </router-link>
         </p>
-        <MetricHistoryPanel
+        <LateMetricHistoryPanel
           :project="project"
           :case-id="caseId"
           data-testid="case-metrics-tab"
