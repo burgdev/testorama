@@ -3,7 +3,8 @@
 ### Requirement: The shell answers a finger without growing
 
 The shell's controls SHALL each answer a finger over at least 44 px of height on a coarse
-pointer: the rail's items, the brand mark, the build info button, the theme switch, the
+pointer: the rail's items, the brand mark, the build info button, the rail's space button
+(drawn only with a second space), the theme switch, the
 account chip, the section crumb and the run's crumb on compare; and those that show an icon alone over 44 px of width. A rail item keeps its own width: its label is there, hidden for the eye only. The
 top bar SHALL stay 48 px tall while its trail fits one line. Where the trail wraps, the
 first line's hit area SHALL NOT be cut by the window's edge. On a phone a long section

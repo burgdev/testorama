@@ -82,8 +82,7 @@ took 824; at 45 a little more. The first row stays at 242 px. The virtual lists'
 (42 and 44) stay: measured rows replace them.
 The floor reaches every non-tall li host of the primitive, named or not: the
 milestones' narrow rows (below 1024, no stretched link of their own) and the storage
-list's rows wear it too — their rows are not themselves controls, and no host sets a
-height (L30). This extends the standing `TorListRow`
+list's rows wear it too — their rows are not themselves controls. This extends the standing `TorListRow`
 heights for a coarse pointer alone; the primitive owns the rule, no host sets a height (L30).
 
 **R8. The sort menus.** `RunSortMenu` and `RegistryLane`: Ascending and Descending

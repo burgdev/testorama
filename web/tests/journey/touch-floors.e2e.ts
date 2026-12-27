@@ -723,6 +723,20 @@ for (const size of WIDTHS) {
           await expect(button).toBeHidden()
           await page.getByTestId('bottom-bar').getByRole('button', { name: /more/i }).click()
           await expect(page.getByTestId('bottombar-space-switcher')).toBeVisible()
+          // the phone's space switching is this selector: it answers the floor
+          const selectorHit = await page.getByTestId('bottombar-space-switcher').evaluate((el) => {
+            const r = el.getBoundingClientRect()
+            const own = (dy: number): boolean => {
+              const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2 + dy)
+              return !!h && (h === el || el.contains(h))
+            }
+            let up = 0
+            let down = 0
+            while (up < 40 && own(-up)) up++
+            while (down < 40 && own(down)) down++
+            return up + down - 1
+          })
+          expect.soft(selectorHit, 'the More sheet\'s space selector answers the floor').toBeGreaterThanOrEqual(44)
           await settle(page, 400)
           await keep(page, `rail-space-${theme}-${size.width}`)
           clean('the second space on a phone')
