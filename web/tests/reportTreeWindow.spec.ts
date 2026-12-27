@@ -61,7 +61,7 @@ const settle = async () => {
 }
 
 let wrapper: VueWrapper | null = null
-async function mountTree(mode: 'none' | 'level-1' = 'level-1') {
+async function mountTree(mode: 'none' | 'level-1' | 'first-failure' = 'level-1') {
   wrapper = mount(ResultsTreeSidebar, {
     props: { project: 'demo', testrunId: 'run', initialExpansion: mode },
     attachTo: document.body,
@@ -179,6 +179,25 @@ describe('the report tree mounts a window of rows (R1)', () => {
     third!.dispatchEvent(new Event('animationcancel'))
     await settle()
     expect(revealing()).toEqual([])
+  })
+})
+
+describe('the tree decides how far to open from its own counts (fix-loading-states R7)', () => {
+  it('U1: a run without failures, asked for its first failure, opens level 1 only', async () => {
+    stubLevels({
+      '': [group('Web'), group('Api')],
+      Web: [group('Login', 'Web/Login'), leaf('t001', 'Web')],
+      'Web/Login': [leaf('t002', 'Web/Login')],
+      Api: [group('Users', 'Api/Users')],
+    })
+    await mountTree('first-failure')
+    expect(rows().map((r) => [r.dataset.treeKey, r.getAttribute('aria-expanded')])).toEqual([
+      ['Web', 'true'],
+      ['Web/Login', 'false'],
+      ['r:t001', null],
+      ['Api', 'true'],
+      ['Api/Users', 'false'],
+    ])
   })
 })
 
