@@ -19,7 +19,10 @@
  *       fix-contrast-sites-3 closes that return: the verb's label reads the
  *       PRIMARY tier on the cursor's row (the row's hover state), so NO node
  *       fires at all and the label measures at least 4.5:1 on its wash over
- *       the row's hover wash (dark about 5.02; it read 3.23:1 dark);
+ *       the row's hover wash (it read 3.23:1 dark). Since
+ *       refine-control-look the live verb rests on the raised surface, so
+ *       the wash stands on that and the row no longer shows through: dark
+ *       about 13.50, light about 16.38;
  *   (b) the computed pair on the cursor row: the prefix's colour is the
  *       secondary token's, at least 4.5:1 on the painted fill (dark about
  *       4.56), the tail the primary token's;
@@ -657,8 +660,8 @@ for (const theme of ['light', 'dark'] as const) {
         expect(label.colorRaw, `${cell} (a): the Attach verb's label reads the PRIMARY token's color on the cursor's row`).toBe(label.token)
         expect(label.ratio, `${cell} (a): ${label.note}`).not.toBeNull()
         expect(label.ratio!, `${cell} (a): the Attach verb's label measures at least 4.5:1 (${label.ratio}:1)`).toBeGreaterThanOrEqual(AA)
-        if (theme === 'dark') expect(label.ratio!, `${cell} (a): dark about 5.02`).toBeCloseTo(5.02, 1)
-        if (theme === 'light') expect(label.ratio!, `${cell} (a): light about 11.04`).toBeCloseTo(11.04, 1)
+        if (theme === 'dark') expect(label.ratio!, `${cell} (a): dark about 13.50`).toBeCloseTo(13.5, 1)
+        if (theme === 'light') expect(label.ratio!, `${cell} (a): light about 16.38`).toBeCloseTo(16.38, 1)
         expect(eidWithheld, `${cell}: axe withholds its ${RULE} verdict on a rendered id (a pass by omission is no pass)`).toEqual([])
         expect(pfxRead, `${cell}: axe read the cursor row's prefix as a pass`).toBe(true)
         expect(tailRead, `${cell}: axe read the cursor row's tail as a pass`).toBe(true)
@@ -923,14 +926,14 @@ for (const theme of ['light', 'dark'] as const) {
               const surface = (window as unknown as { __eidExtra: EidExtraTools }).__eidExtra.surfaceHex(el)
               return { colorRaw: p.colorRaw, ratio: p.ratio, note: p.note, surface, chain: p.chain.slice(-4), text: (el.textContent ?? '').trim() }
             })
-          // AT REST on the keyboard's cursor row (the pointer off it): the control — unchanged by the ruling
+          // AT REST on the keyboard's cursor row (the pointer off it): the control — unchanged by the hover ruling
           const box = (await verb.boundingBox())!
           await page.mouse.move(2, 2)
           const rest = await read(verb)
           console.log(`eid-prefix ${cell} (g): "${rest.text}" at rest on the cursor row: ${rest.colorRaw} over ${rest.surface} reads ${rest.ratio ?? 'UNMEASURED'}:1 over ${rest.chain.join(' < ')}${rest.note ? ` — ${rest.note}` : ''}`)
           expect(rest.ratio, `${cell} (g) at rest: ${rest.note}`).not.toBeNull()
-          if (theme === 'dark') expect(rest.ratio!, `${cell} (g): dark about 5.02 at rest (the control)`).toBeCloseTo(5.02, 1)
-          if (theme === 'light') expect(rest.ratio!, `${cell} (g): light about 11.04 at rest (the control)`).toBeCloseTo(11.04, 1)
+          if (theme === 'dark') expect(rest.ratio!, `${cell} (g): dark about 13.50 at rest (the control)`).toBeCloseTo(13.5, 1)
+          if (theme === 'light') expect(rest.ratio!, `${cell} (g): light about 16.38 at rest (the control)`).toBeCloseTo(16.38, 1)
           // THE POINTER ON THE VERB: its own hover on the cursor row's hover wash
           await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 })
           expect(await verb.evaluate((el) => el.matches(':hover')), `${cell} (g): the pointer rests on the verb`).toBe(true)
@@ -962,9 +965,9 @@ for (const theme of ['light', 'dark'] as const) {
           expect(canvasHover.ratio, `${cell} (g) canvas hovered: ${canvasHover.note}`).not.toBeNull()
           expect(canvasHover.ratio!, `${cell} (g): "Show archived" under the pointer measures at least 7:1`).toBeGreaterThanOrEqual(7)
           expect(canvasHover.surface?.toLowerCase(), `${cell} (g): "Show archived" under the pointer on the canvas reads its ruled ground`).toBe(theme === 'dark' ? '#465050' : '#ced4d5')
-          // at rest the canvas ghost is the family's rest wash (14 per cent of the ink in dark) over the canvas: #2d3332 dark, #d6dcdd light,
-          // on the tip and after alike (the ruling moves the HOVER alone; the tip's hovered dark box read #373d3c, 5.02:1)
-          expect(canvasRest.surface?.toLowerCase(), `${cell} (g): at rest the canvas ghost keeps its rest box`).toBe(theme === 'dark' ? '#2d3332' : '#d6dcdd')
+          // at rest the canvas ghost is a live neutral control (refine-control-look, R2): the raised surface, #1b2424 dark,
+          // #fcfdfd light (the hover ruling above moves the HOVER alone, and its two grounds stay)
+          expect(canvasRest.surface?.toLowerCase(), `${cell} (g): at rest the canvas ghost keeps its rest box`).toBe(theme === 'dark' ? '#1b2424' : '#fcfdfd')
           expect(canvasRest.ratio!, `${cell} (g): at rest the canvas ghost reads the secondary tier`).toBeGreaterThan(4.5)
           await page.mouse.move(2, 2)
           clean(`${cell} (g): zero failed fetches`)

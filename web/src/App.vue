@@ -707,6 +707,30 @@ const overrides = computed<GlobalThemeOverrides>(() => {
     infoColor: brand.primary,
     focusColor: brand.primary,
   },
+  // THE SELECT follows the control looks (openspec refine-control-look, R4):
+  // live it is raised (inputColor above, through brand.css) with the house
+  // border in both themes (Naive's dark theme makes its own transparent);
+  // off it is the grey fill (base.css clears its border); the chevron and
+  // the off words read the secondary ink. Naive writes these into CSS as
+  // they stand, so tokens pass.
+  Select: {
+    peers: {
+      InternalSelection: {
+        border: '1px solid var(--color-border-default)',
+        colorDisabled: 'var(--color-control-bg)',
+        arrowColor: 'var(--color-text-secondary)',
+        arrowColorDisabled: 'var(--color-text-secondary)',
+        textColorDisabled: 'var(--color-text-secondary)',
+        placeholderColorDisabled: 'var(--color-text-secondary)',
+      },
+    },
+  },
+  // The one Naive text field (the custom grouping's label key,
+  // NAutoComplete) takes the same border: the dark theme's own is
+  // transparent. The product never disables it.
+  Input: {
+    border: '1px solid var(--color-border-default)',
+  },
   }
 })
 

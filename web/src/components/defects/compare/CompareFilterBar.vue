@@ -139,6 +139,8 @@ function chipTitle(c: FilterChip): string {
 }
 .cfb-slash {
   position: absolute;
+  /* over the field: its raised ground is opaque and would cover the hint */
+  z-index: 1;
   right: 24px;
   pointer-events: none;
   padding: 0 4px;

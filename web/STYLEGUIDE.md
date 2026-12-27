@@ -147,6 +147,7 @@ adds files and edits no shared one.
   visible consequences confirm in place; a dialog is for global,
   off-screen or irreversible ones. `window.confirm`, `alert` and
   `prompt` are banned (L18).
+- **The control looks** (live, off solid, off dimmed, off chosen; what grey means): DESIGN.md's "Control looks" section; the shared rules dress a control, its component needs no off rule of its own.
 - **The pager**: `TorLoadMore` — one copy everywhere.
 - **A long list is windowed** (`lib/virtualList.ts`): it mounts the rows
   in view and stands a spacer for the rest, in every state a reader can

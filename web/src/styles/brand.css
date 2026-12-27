@@ -452,3 +452,71 @@
 .code-toolbar > .toolbar {
   display: none;
 }
+
+/* ── THE CONTROL LOOKS (openspec refine-control-look; DESIGN.md "Control
+ * looks") ──────────────────────────────────────────────────────────────
+ *
+ * A live control looks live: a neutral one is the raised surface with a
+ * border. An off control looks off, and can be read. Grey means off,
+ * chosen, a trough, a static chip or the pointer; never a live control.
+ *
+ * LIVE. The component sheets paint `--color-control-bg` or `--tor-chip-bg`
+ * as their control's ground, so both names take the raised value ON a live
+ * control and each sheet's own declaration resolves to it. The order of the
+ * three rules decides between them (one specificity): inside a live control
+ * a count or badge keeps a grey capsule; a control's own ground is raised,
+ * a field inside a framed box included; under the pointer `--tor-chip-bg`
+ * inherits again, because the bare row buttons paint it as their hover
+ * wash. */
+:is(button, input, select, textarea, .tor-btn, a.ghost, .n-base-selection, .n-input, .torf-text, .rs-search, .rxf-hl, label.mode):not(:disabled, [aria-disabled='true'], .n-base-selection--disabled, .n-input--disabled) > * {
+  --color-control-bg: var(--color-control-bg-hover);
+  --tor-chip-bg: var(--color-control-bg-hover);
+}
+:is(button, input, select, textarea, .tor-btn, a.ghost, .n-base-selection, .n-input, .torf-text, .rs-search, .rxf-hl, label.mode):not(:disabled, [aria-disabled='true'], .n-base-selection--disabled, .n-input--disabled) {
+  --color-control-bg: var(--color-bg-raised);
+  --tor-chip-bg: var(--color-bg-raised);
+}
+button:not(:disabled, [aria-disabled='true']):hover {
+  --tor-chip-bg: inherit;
+}
+
+/* OFF, in two forms, and a chosen control keeps its fill. `:disabled` four
+ * times over gives (0,5,1), above the strongest scoped `:disabled` rule of
+ * the component sheets. These stand HERE, not in base.css: the fill law
+ * (designSystemLaw L21) reads base.css and splits a selector at every
+ * comma, so the lists below would name bare classes as fills there.
+ * The floors are the house's own (WCAG exempts inactive components from
+ * 1.4.3 and 1.4.11): 4.5:1 solid, 3:1 dimmed. Left to their own rules:
+ * checkboxes, radios, Naive's inner fields, the read-only text form of
+ * `.tor-input` and `.det-input`, and every `aria-disabled` element.
+ *
+ * SOLID, the default: grey, borderless, secondary ink, no opacity; a
+ * disabled primary button too. A control missing from the dimmed list gets
+ * this box: louder than needed, never mistaken for live. */
+:is(button, input, select, textarea):disabled:disabled:disabled:disabled:not([role='tab'], [role='menuitem'], [role='option'], .iconbtn, .rp-iconbtn, .lt-iconbtn, .lks-iconbtn, .tbtn, .info-pager-btn, .tor-pane-header-verb, .tor-copy, .mini, .mremove, .s-open, .seg, .msw-btn, .lks-typebtn, .lt-typebtn, .menu-item, .rp-menu-item, .tabs-more-item, .fact, .chipbtn, .cfb-chip, .rp-sbtn, .action.quiet, .vp-quiet, [aria-pressed='true'], [aria-checked='true'], .on, [type='checkbox'], [type='radio'], .tor-input, .det-input, .n-base-selection-input, .n-input__input-el) {
+  background: var(--color-control-bg);
+  border-color: transparent;
+  color: var(--color-text-secondary);
+  opacity: 1;
+  cursor: default;
+}
+/* DIMMED, for a control without a box of its own and for a count chip: it
+ * dims whole and gains no box */
+button:disabled:disabled:disabled:disabled:is([role='tab'], [role='menuitem'], [role='option'], .iconbtn, .rp-iconbtn, .lt-iconbtn, .lks-iconbtn, .tbtn, .info-pager-btn, .tor-pane-header-verb, .tor-copy, .mini, .mremove, .s-open, .seg, .msw-btn, .lks-typebtn, .lt-typebtn, .menu-item, .rp-menu-item, .tabs-more-item, .fact, .chipbtn, .cfb-chip, .rp-sbtn, .action.quiet, .vp-quiet) {
+  color: var(--color-text-secondary);
+  opacity: 0.75;
+}
+/* CHOSEN AND OFF: the pressed or checked one keeps its own fill and border,
+ * so a reader who may not edit still sees the choice. A count chip is the
+ * exception: it dims whole, its coloured badge with it */
+button:disabled:disabled:disabled:disabled:is([aria-pressed='true'], [aria-checked='true'], .on):not(.chipbtn, .cfb-chip, .rp-sbtn) {
+  color: var(--color-text-secondary);
+  opacity: 1;
+  cursor: default;
+}
+/* a dimmed control's PARTS take its ink and no opacity of their own: two
+ * dimmings multiply to an unreadable word */
+button:disabled:disabled:disabled:disabled :is(.fk, .fv, .tab-icon, .rp-pane-tab-icon) {
+  color: inherit;
+  opacity: 1;
+}

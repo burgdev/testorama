@@ -867,6 +867,34 @@ there: the chips hold the lane glyph beside the count, the link's aria-label
 carries both meanings, and the mini dots split corners (open top-right,
 suggested bottom-right).
 
+## Control looks (normative)
+
+A reader tells a live control from a dead one by its fill and its edge (openspec
+refine-control-look). The shared rules stand in `web/src/styles/brand.css`; a
+component sheet gets the looks by painting `--color-control-bg` or `--tor-chip-bg`,
+and needs no off rule of its own: the shared ones outrank a sheet's `:disabled`.
+
+| Look | Who | Fill and edge | Ink |
+|---|---|---|---|
+| Live | a neutral control that paints a box | `--color-bg-raised`, `--color-border-default` (or the quieter or dashed border its class sets) | as its class sets |
+| Off, solid | a disabled control with a box, a disabled primary button included | `--color-control-bg`, border transparent | `--color-text-secondary`, no opacity |
+| Off, dimmed | a disabled tab, menu item, icon button, count chip or bare Cancel or Edit verb | no box added | `--color-text-secondary` at opacity 0.75, its parts too |
+| Off, chosen | a disabled control that is pressed or checked | its chosen fill and border stay | `--color-text-secondary`, no opacity |
+
+- Floors: live and solid ink at 4.5:1 or more on every surface, both themes; dimmed
+  ink at 3:1 or more; a select's chevron at 3:1 or more.
+- Grey (`--color-control-bg`) is never the resting fill of a live control. It keeps
+  four other meanings: pressed or selected (the accent fills), the trough of a
+  segmented control, a static chip (`Group by: None`), and the pointer's hover wash.
+- A count or badge inside a live control keeps the grey capsule.
+- A new disabled control with no box joins the dimmed list in `brand.css`; left off
+  it, it reads as a grey box, louder than needed and never mistaken for live.
+- Native `button`, `input`, `select` and `textarea` inherit font and ink
+  (`base.css`). Naive's select follows through `App.vue`'s overrides.
+- Outside these looks: native checkboxes and radios, the read-only text form of
+  `TorInput` and the detector editor, `aria-disabled` elements, and a field, chip or
+  card whose own sheet paints a page surface.
+
 ## Iconography
 
 **Primary: `allureIcons`** (the ~85-icon set shipped by `@allurereport/web-components`:

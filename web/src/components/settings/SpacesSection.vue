@@ -618,6 +618,11 @@ export default { name: 'SpacesSection' }
   font-size: var(--tor-text-sm);
   cursor: pointer;
 }
+/* live: the raised surface (design-system "A live neutral control is raised
+ * and bordered"); a ghost keeps the card's own ground */
+.btn:not(.ghost) {
+  background: var(--color-control-bg);
+}
 .btn:hover {
   background: var(--color-accent-bg-subtle);
 }

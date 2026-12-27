@@ -362,7 +362,7 @@ onMounted(() => {
       </p>
       <div class="actions">
         <button
-          class="btn ghost"
+          class="btn ghost vp-quiet"
           type="button"
           :disabled="saving"
           data-testid="vp-form-cancel"
@@ -426,7 +426,7 @@ onMounted(() => {
         <span class="count">{{ vp.members.length }} member{{ vp.members.length === 1 ? '' : 's' }}</span>
         <span class="spacer" />
         <button
-          class="btn ghost"
+          class="btn ghost vp-quiet"
           type="button"
           :data-testid="`vp-edit-${vp.id}`"
           :disabled="editingId !== '' || !projectsReady"
@@ -558,6 +558,11 @@ export default { name: 'VirtualProjectsSection' }
   font-size: var(--tor-text-sm);
   cursor: pointer;
   align-self: flex-start;
+}
+/* live: the raised surface (design-system "A live neutral control is raised
+ * and bordered"); a ghost keeps the card's own ground, a primary its accent */
+.btn:not(.ghost, .primary) {
+  background: var(--color-control-bg);
 }
 .btn:hover:not(:disabled) {
   background: var(--color-row-bg-hover);
