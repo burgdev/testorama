@@ -20,7 +20,9 @@
  * three at once, two for a plain text file) and the fullscreen header's
  * three take the names; the VIEWER mounts (MarkdownPreview, CodeViewer,
  * the image comparison: they stand in the one view, AttachmentPreview.vue,
- * since openspec fix-attachment-viewer-ux) are no verbs and carry neither. (b) The four floor
+ * since openspec fix-attachment-viewer-ux; the Markdown one is drawn by the
+ * late part late/MarkdownText.vue since openspec improve-web-performance, R6)
+ * are no verbs and carry neither. (b) The four floor
  * declarations move under `@media (pointer: coarse)`; `.att-mime`'s
  * `max-width: 12ch` stays on the width line.
  *
@@ -51,6 +53,9 @@ type Node = { type: number; tag?: string; props?: Prop[]; children?: Node[]; loc
 /** the one view of a file, where the viewers mount */
 const VIEW = 'src/components/report/AttachmentPreview.vue'
 const viewDescriptor = parse(readFileSync(join(import.meta.dirname, '..', VIEW), 'utf8'), { filename: VIEW }).descriptor
+/** the late part the view's Markdown document is drawn by */
+const LATE = 'src/components/late/MarkdownText.vue'
+const lateDescriptor = parse(readFileSync(join(import.meta.dirname, '..', LATE), 'utf8'), { filename: LATE }).descriptor
 
 /** every element with its ancestors (the root first) */
 const elementsOf = (from: unknown) => {
@@ -128,7 +133,7 @@ interface Island {
   wrapperTitle: string | null
 }
 const islands: Island[] = []
-for (const { node, ancestors } of [...elements, ...elementsOf(viewDescriptor.template!.ast)]) {
+for (const { node, ancestors } of [...elements, ...elementsOf(viewDescriptor.template!.ast), ...elementsOf(lateDescriptor.template!.ast)]) {
   if (node.tag !== 'PreactIsland') continue
   const comp = bind(node, 'comp') ?? ''
   const props = bind(node, 'island-props')

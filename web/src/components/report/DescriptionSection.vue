@@ -8,8 +8,7 @@
  * offers the fullscreen reading column.
  */
 import { computed, inject, ref } from 'vue'
-import { PreactIsland } from '@/lib/preactIsland'
-import { MarkdownPreview } from '@allurereport/web-components'
+import { LateMarkdownText } from '@/components/late/parts'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import { useOverlayRoute } from '@/composables/useOverlayRoute'
 import TorFullscreen from '@/components/ui/TorFullscreen.vue'
@@ -69,10 +68,7 @@ const isLong = computed(
       </button>
     </div>
     <div class="desc-body">
-      <PreactIsland
-        :comp="MarkdownPreview"
-        :island-props="{ attachment: { text: props.description } }"
-      />
+      <LateMarkdownText :text="props.description" />
     </div>
 
     <!-- fullscreen (S6, §7.8 rung 5): a TorFullscreen artifact over the
@@ -84,10 +80,7 @@ const isLong = computed(
       @close="overlay.closeOverlay()"
     >
       <div class="desc-full-body">
-        <PreactIsland
-          :comp="MarkdownPreview"
-          :island-props="{ attachment: { text: props.description } }"
-        />
+        <LateMarkdownText :text="props.description" />
       </div>
     </TorFullscreen>
   </section>

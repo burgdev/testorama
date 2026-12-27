@@ -105,8 +105,7 @@ import AttachmentChip from '@/components/report/AttachmentChip.vue'
 import MetadataSection from '@/components/report/MetadataSection.vue'
 import ResultsTreeSidebar from '@/components/report/ResultsTreeSidebar.vue'
 import RunAttention from '@/components/report/RunAttention.vue'
-import DefectView from '@/components/defects/DefectView.vue'
-import RegistryLane from '@/components/defects/RegistryLane.vue'
+import { LateDefectView, LateRegistryLane } from '@/components/late/parts'
 import {
   buildUnifiedRows,
   defectBucket,
@@ -284,10 +283,11 @@ async function retryRefused() {
     return
   }
   // the page's failed loads re-run: the boot fetch AND the report
-  // mount's data path (the search index — the swallowed 401 that
-  // latched the state in the first place)
+  // mount's data path (the small read, whose 401 latched the state; the
+  // search index only if a reader had asked for it)
   await fetchRun()
-  void fetchSearchIndex()
+  void readMount()
+  if (indexState.value !== 'idle') void fetchSearchIndex()
 }
 
 /** Sign out: the logout route, then the login door explicitly (the
@@ -557,8 +557,10 @@ async function fetchResults(mode: 'boot' | 'live' = 'boot') {
     // the tree and the flat list never rebuild on a no-op true-up
     const next = mode === 'live' ? settleLive(env.data) : env.data
     if (!sameResults(results.value, next)) {
-      if (mode === 'live') waveIn(next)
-      else results.value = next
+      if (mode === 'live') {
+        waveIn(next)
+        invalidateSearchIndex()
+      } else results.value = next
     }
     resultsTotal.value = env.page?.total ?? env.data.length
     // the flat set is now HONESTLY this run's — the run-scoped tab data
@@ -605,18 +607,25 @@ function retryRefresh() {
 }
 
 // --- the search index (labels for tag tokens — the SAME data the
-//     vendored viewer's own search consumes; one fetch under the
-//     awesome data mount, joined by result id) -----------------------------------
+//     vendored viewer's own search consumes; joined by result id). Asked
+//     for by its readers alone (openspec improve-web-performance, R7): the
+//     tag menu when it opens, a filter on a label when one is active ---------
 
 interface IndexEntry {
   labels: string
   fullName: string
 }
 const searchIndex = ref(new Map<string, IndexEntry>())
+const indexState = ref<'idle' | 'loading' | 'ready' | 'failed'>('idle')
+/** true while the held (or coming) index answers for the run's results:
+ *  one fetch for a run until its results change */
+let indexFresh = false
 let iseq = 0
 
 async function fetchSearchIndex() {
   const mySeq = ++iseq
+  indexFresh = true
+  indexState.value = 'loading' // a map already held keeps answering
   try {
     const env = await api<Array<{ id: string; labels?: string; fullName?: string }>>(
       // the synthesizer's contract path (golden-fetch-paths.json): the
@@ -631,10 +640,44 @@ async function fetchSearchIndex() {
       map.set(row.id, { labels: row.labels ?? '', fullName: row.fullName ?? '' })
     }
     searchIndex.value = map
+    indexState.value = 'ready'
   } catch {
-    searchIndex.value = new Map() // search still works over names (list wire)
+    if (mySeq !== iseq) return
+    indexFresh = false // the next ask asks again, and so does Retry
+    indexState.value = 'failed'
   }
 }
+
+// --- the one small read of the report mount (R8) --------------------------------
+//     the index was the only thing an arrival asked of the mount, so a mount
+//     that refuses a live session would go unseen without this
+let mseq = 0
+
+async function readMount() {
+  try {
+    await api(`/testruns/${encodeURIComponent(testrunId.value)}/report/awesome/widgets/statistic.json`, {
+      params: { ...showParams.value },
+    })
+  } catch {
+    // a refusal has latched the standing state inside api(); any other
+    // failure of this read shows nothing
+  }
+}
+
+/** once per arrival, behind the report's own reads and after their paint */
+function readMountBehind(reads: Promise<unknown>[]) {
+  const mySeq = ++mseq
+  void Promise.allSettled(reads).then(() => {
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        if (mySeq === mseq) void readMount()
+      }),
+    )
+  })
+}
+onBeforeUnmount(() => {
+  mseq++ // the reader left: no read for a report nobody is on
+})
 
 // --- the run-summary TAB vocabulary (the hash grammar's keys) ------------------
 // ITEM 2 (report-v3): v2's collapsible sections became a tab strip.
@@ -1444,6 +1487,29 @@ const searchActive = computed(
   () => !!(searchTokens.value.words.length || searchTokens.value.tags.length || searchTokens.value.messages.length),
 )
 
+/** THE INDEX'S TWO READERS (R7): the tag menu while it is open, and a
+ *  filter on a label. Each asks as it starts reading */
+const labelFiltered = computed(() => searchTokens.value.tags.length > 0)
+function askSearchIndex() {
+  if (!indexFresh) void fetchSearchIndex()
+}
+watch([tagMenuOpen, labelFiltered], ([open, filtered], [wasOpen, wasFiltered]) => {
+  if ((open && !wasOpen) || (filtered && !wasFiltered)) askSearchIndex()
+})
+/** the run's results changed: the held index no longer covers them. A
+ *  reader at it now gets the new one; else the next ask fetches it */
+function invalidateSearchIndex() {
+  if (!indexFresh) return
+  indexFresh = false
+  if (tagMenuOpen.value || labelFiltered.value) void fetchSearchIndex()
+}
+watch(
+  () => [run.value?.id, run.value?.counters?.total] as const,
+  ([id, total], [wasId, wasTotal]) => {
+    if (id === wasId && total !== wasTotal) invalidateSearchIndex()
+  },
+)
+
 /** RSQL-quoting for the wire filter (the grammar's quoted-string
  *  escapes: backslash and the quote itself). */
 function rsqlQuote(term: string): string {
@@ -1676,7 +1742,11 @@ function chipMatches(r: ResultItem, t: FilterToken): boolean {
     default: {
       if (t.key.startsWith('label.')) {
         if (!v) return true
-        const labels = searchIndex.value.get(r.id)?.labels.toLowerCase() ?? ''
+        const entry = searchIndex.value.get(r.id)
+        // until the index has this row's labels, the server's row stands
+        // (R7: never an empty list while it loads or cannot be fetched)
+        if (!entry && indexState.value !== 'ready') return true
+        const labels = entry?.labels.toLowerCase() ?? ''
         return labels.includes(`${t.key.slice('label.'.length)}:${v}`.toLowerCase())
       }
       return true // wire-resolved (start/stop/created, testrun.*)
@@ -3674,6 +3744,11 @@ watch(
       transition.value = ''
       defectOnly.value = false
       resultsFilter.value = ''
+      // the index is the old run's: dropped, asked again by the next reader
+      iseq++
+      indexFresh = false
+      indexState.value = 'idle'
+      searchIndex.value = new Map()
       transitionMap.value = new Map()
       hideConfirm.value = false
       // §8.5: the pill's held rows belong to the OLD run's stream —
@@ -3713,9 +3788,7 @@ watch(
       // the URL (switchRun's push drops the old hash; the new run's own
       // counters answer the fresh-run law)
     }
-    void fetchRun()
-    void fetchResults()
-    void fetchSearchIndex()
+    readMountBehind([fetchRun(), fetchResults()])
     // defects/attachments ride the [run, results] watcher (their owner)
     // — the boot calls raced empty anyway (run+results not yet landed)
     // ITEM 7: the SSE consumer is scoped to THIS run — re-scope on every
@@ -3784,6 +3857,9 @@ watch(
   (t) => {
     paneVisited.add(t)
     if (t === 'defects') {
+      // the tab's two views load with it (improve-web-performance, R6): the
+      // list mounts now, the detail's code is asked for before a row is picked
+      void LateDefectView.preload()
       flushTabData()
       // the case-defect marks ride the defect surface's engagement
       // (task 3): the walk reads the FRESH defects feed (the feeds
@@ -4400,6 +4476,15 @@ const durationText = computed(() => {
             </template>
             </TorMetaLine>
           </p>
+          <!-- the fact line's room before the facts arrive (R10: below the
+               wide tier the head holds its height, so the tabs never move) -->
+          <p
+            v-else
+            class="rp-meta rp-meta-held"
+            aria-hidden="true"
+          >
+            <span>&nbsp;</span>
+          </p>
         </div>
       </header>
 
@@ -4446,6 +4531,7 @@ const durationText = computed(() => {
           id="pane-panel-tests"
           ref="testsPaneEl"
           class="rp-tabpane rp-tests"
+          :class="{ 'rp-tests-held': !run }"
           role="tabpanel"
           data-testid="pane-panel-tests"
           aria-labelledby="pane-tab-tests"
@@ -4542,8 +4628,45 @@ const durationText = computed(() => {
                         <span class="tor-mono rp-pop-tag">{{ t.value }}</span>
                         <span class="rp-dim tor-nums">{{ t.n }}</span>
                       </button>
+                      <!-- the index on its way or lost (R7): never "no tags"
+                   before it has answered. A menu holds menu items, so the
+                   loading line is a disabled one and the failure's words
+                   describe its Retry -->
+                      <button
+                        v-if="indexState === 'loading' && !tagOptions.length"
+                        type="button"
+                        class="rp-pop-item rp-pop-wait tor-ring-inset"
+                        role="menuitem"
+                        aria-disabled="true"
+                      >
+                        Loading tags…
+                      </button>
+                      <div
+                        v-else-if="indexState === 'failed'"
+                        class="rp-pop-tags-failed"
+                      >
+                        <p
+                          id="rp-tags-failed"
+                          class="rp-pop-hint"
+                        >
+                          The tags did not load
+                        </p>
+                        <button
+                          type="button"
+                          class="rp-pop-item tor-ring-inset"
+                          role="menuitem"
+                          aria-describedby="rp-tags-failed"
+                          @click="fetchSearchIndex()"
+                        >
+                          <TorIcon
+                            name="refresh"
+                            :size="12"
+                          />
+                          Retry
+                        </button>
+                      </div>
                       <p
-                        v-if="!tagOptions.length"
+                        v-else-if="indexState === 'ready' && !tagOptions.length"
                         class="rp-pop-hint"
                       >
                         no tags in this run
@@ -4572,7 +4695,7 @@ const durationText = computed(() => {
                         </button>
                       </template>
                       <p
-                        v-else-if="!tagOptions.length && !messageOptions.length"
+                        v-else-if="indexState === 'ready' && !tagOptions.length && !messageOptions.length"
                         class="rp-pop-hint"
                       >
                         no tags or failure messages in this run
@@ -5317,7 +5440,7 @@ const durationText = computed(() => {
               </ul>
             </div>
             <template v-else>
-              <RegistryLane
+              <LateRegistryLane
                 :project="project"
                 :rows="defectListRows"
                 :titled="false"
@@ -5751,7 +5874,7 @@ const durationText = computed(() => {
           </p>
         </section>
 
-        <DefectView
+        <LateDefectView
           :project="project"
           :run-id="testrunId"
           :defect-id="selectedDefectId"
@@ -5996,7 +6119,7 @@ const durationText = computed(() => {
           </p>
         </section>
 
-        <DefectView
+        <LateDefectView
           :project="project"
           :run-id="testrunId"
           :defect-id="selectedDefectId"
@@ -6517,6 +6640,12 @@ const durationText = computed(() => {
 .rp-dt-row.sel .rp-dim {
   color: var(--color-text-secondary);
 }
+.rp-pop-item.rp-pop-wait,
+.rp-pop-item.rp-pop-wait:hover {
+  background: none;
+  color: var(--color-text-muted);
+  cursor: default;
+}
 .rp-hidden-tag {
   color: var(--color-status-broken-text);
   font-size: var(--tor-text-xs);
@@ -6543,6 +6672,28 @@ const durationText = computed(() => {
   margin: 0;
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
+}
+/* THE HEAD'S HEIGHT BEFORE THE FACTS (improve-web-performance, R10), below
+ * the wide tier: the status row keeps the room of its chip and milestone
+ * control, and the empty fact line stands at the text's own line height */
+.rp-meta-held span {
+  font-size: var(--tor-text-sm);
+}
+@media (min-width: 1024px) {
+  .rp-meta-held {
+    display: none;
+  }
+}
+@media (max-width: 1023px) {
+  .rp-sub {
+    min-height: 22px;
+  }
+  /* and the pane under the tabs shows once the run is here: its attention
+   * card (which only a failed run has) would else push the filter and the
+   * tree down after they stood */
+  .rp-tests-held > * {
+    visibility: hidden;
+  }
 }
 .rp-ref {
   color: var(--color-text-secondary);
@@ -7874,6 +8025,12 @@ const durationText = computed(() => {
     font-size: var(--tor-text-sm);
     margin-bottom: 2px;
     -webkit-line-clamp: 1;
+  }
+  /* THE TITLE TAKES ITS OWN LINE here (improve-web-performance, R10): beside
+   * the verbs it wrapped them only once a long title had arrived, and the
+   * tabs jumped. One class heavier than the primitive's wrapping-row rule */
+  .rp-panehead.tor-pane-header:not(.tor-pane-header-l2) :deep(.tor-pane-header-title) {
+    flex-basis: 100%;
   }
   .rp-meta {
     white-space: nowrap;

@@ -15,7 +15,7 @@
  */
 import { readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createRouter, createMemoryHistory, type Router } from 'vue-router'
 
@@ -46,6 +46,13 @@ const AttachmentChip = (await import('@/components/report/AttachmentChip.vue')).
 const AttachmentPreview = (await import('@/components/report/AttachmentPreview.vue')).default
 import { COLOURED_LANGUAGES } from '@/lib/attachmentTypes'
 import type { ViewerAttachmentLink } from '@/api/types'
+import { LateMarkdownText } from '@/components/late/parts'
+
+// these cells read the part as a second visit does, its code already here
+// (the held and failed frames are latePart.spec's and the journey's)
+beforeAll(async () => {
+  await LateMarkdownText.preload()
+})
 
 const textBlob = (text: string): Blob => Object.assign(new Blob([text]), { text: () => Promise.resolve(text) })
 
@@ -65,6 +72,8 @@ const link = (f: File): ViewerAttachmentLink => ({
 const flush = async () => {
   await flushPromises()
   await flushPromises()
+  // a Markdown frame stays held until it has loaded and sized
+  await vi.waitFor(() => expect(document.querySelector('.md-text.sizing')).toBeNull())
 }
 
 let mounted: VueWrapper[] = []

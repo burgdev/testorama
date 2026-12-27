@@ -20,7 +20,7 @@
  *       emptyImage:// bypass surfaces (declared + shape-probed) refused via
  *       OptionUnsafeError; vector path:// symbols stay allowed
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref, watch } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { CATEGORICAL_PALETTE } from '@/styles/statusPalette'
@@ -90,8 +90,9 @@ vi.mock('@/lib/echartsCore', () => {
   }
 })
 
-vi.mock('@/lib/metricCharts', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/metricCharts')>()
+// the option check the chip runs (chartOption: the part without the engine)
+vi.mock('@/lib/chartOption', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/chartOption')>()
   return {
     ...actual,
     sanitizeOption: vi.fn(actual.sanitizeOption),
@@ -101,7 +102,14 @@ vi.mock('@/lib/metricCharts', async (importOriginal) => {
 vi.spyOn(console, 'error').mockImplementation(() => {})
 
 import type { ViewerAttachmentLink } from '@/api/types'
-import { sanitizeOption } from '@/lib/metricCharts'
+import { sanitizeOption } from '@/lib/chartOption'
+import { LateAttachmentChart } from '@/components/late/parts'
+
+// these cells read the part as a second visit does, its code already here
+// (the held and failed frames are latePart.spec's and the journey's)
+beforeAll(async () => {
+  await LateAttachmentChart.preload()
+})
 
 const sanitizeSpy = vi.mocked(sanitizeOption)
 const apiBlobMock = vi.mocked((await import('@/api/client')).apiBlob)

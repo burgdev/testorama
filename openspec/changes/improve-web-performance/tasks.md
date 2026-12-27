@@ -39,11 +39,19 @@ open, its deltas unapplied, until the last lot lands or leaves.
       `scale-p19-base.log`, every value within its limit at the tip
       `scale-p19-tip.log` (no record, so no timed verdict). Logs:
       `~/.tmp-ci/perf-impl-1b-logs/`.
+      Lot 2: the late-part, search, small-read and phone-head cells written and
+      red on the base `red-e2e-lot2-base.log` (the test case's head already
+      held there); the largest paint legs written, desktop and phone, base and
+      tip in turn `paint-ab-final.log`, the slow phone `paint-slow-base.log`
+      and `paint-slow-tip.log`. Logs: `~/.tmp-ci/perf-impl-lot2-logs/`.
 - [ ] 1.2 Write the unit cells for P5, P6, P9, P10, P13 and P16 and see them
       red.
       Lot 1b: P5, P6, P9, P10 and P11 red on the base
       `red-unit-p5-p6-p10-base.log`, `red-unit-tree-base.log`; P13 and P16 are
       lots 2 and 3.
+      Lot 2: P13 in `latePart.spec.ts` (the base has no such module, so it is
+      seen red under `mutant-p13-held-without-attrs.log`) and in the chart cell
+      of `web-performance.e2e.ts`.
 - [ ] 1.3 Shoot the base's report at 1440 and 390, both themes: the tree at
       rest, a level opened, a capped level, the flat list, a test open, the tag
       menu, a chart attachment, the Defects tab. The after side uses the same
@@ -52,6 +60,9 @@ open, its deltas unapplied, until the last lot lands or leaves.
       run: 64 pairs, no pixel differs (`evidence.log`; the manifest under
       `_work/shots/improve-web-performance/`). The tag menu and a chart
       attachment are lot 2's surfaces and are not shot.
+      Lot 2: `web/tests/journey/late-parts-capture.mjs`, both sides by one run
+      (`capture-final.log`; the manifest under
+      `_work/shots/improve-web-performance/`).
 
 ## 2. Lot 1: the tree and what repaints
 
@@ -84,15 +95,23 @@ open, its deltas unapplied, until the last lot lands or leaves.
 
 ## 3. Lot 2: the arrival
 
-- [ ] 3.1 The chart engine, the markdown renderer, the Defects tab's views and
+- [x] 3.1 The chart engine, the markdown renderer, the Defects tab's views and
       the metric history load when needed, with their place held and an error
       with Retry (R6; P12, P13).
-- [ ] 3.2 The search index on demand; the tag menu's loading and failure lines;
+      `web-performance.e2e.ts` and `latePart.spec.ts`; red
+      `red-e2e-lot2-base.log`, green `perf-tip-final.log`.
+- [x] 3.2 The search index on demand; the tag menu's loading and failure lines;
       the label filter's rows (R7; P14, P23).
-- [ ] 3.2a The small read of the mount after the first paint, and in Retry (R8;
+      `web-performance.e2e.ts`; `perf-tip-final.log`; the menu's loading and
+      failed lines held to the menu's own items (`tagmenu-axe-red.log`).
+- [x] 3.2a The small read of the mount after the first paint, and in Retry (R8;
       P15). `viewerCookieLoop.e2e.ts` is not edited: `just
       journey-viewer-cookie` runs it green, and red under both mutants of P15.
-- [ ] 3.3 The phone heads hold their height (R10; P18).
+      `viewer-cookie-final.log` (3 of 3); `mutant-p15-no-small-read.log`,
+      `mutant-p15-not-on-retry.log`.
+- [x] 3.3 The phone heads hold their height (R10; P18).
+      `web-performance.e2e.ts`; red `red-e2e-lot2-base.log`, green
+      `perf-tip-final.log`.
 
 ## 4. Lot 3: the early request
 
@@ -131,6 +150,12 @@ open, its deltas unapplied, until the last lot lands or leaves.
       Lot 1b: the input legs and the scroll of the tree and the flat list of
       the 10,000 result report done (`scale-p19-tip.log`,
       `scale-p19-base.log`); the largest paint is lot 2's.
+      Lot 2: the largest paint legs and the named numbers over 2.5 s
+      (`paint-ab-final.log`). OWED to a quiet box: the record, and the named
+      numbers taken again against it. P19's mutant does not move the largest
+      paint: the largest run arrives with 59 open rows
+      (`mutant-p19-unwindowed-paint.log`, `p19-tip-phone-1.log`,
+      `p19-mutant-phone-1.log`).
 - [x] 5.3 `seed-journey.sh --rows`: the 600 result run in a project of its own,
       idempotent by its ref, called by `web-performance.e2e.ts` in its own setup
       as `--testview` is (R14; P27). Its cost: three posts, 175 KB, under a
@@ -151,6 +176,8 @@ open, its deltas unapplied, until the last lot lands or leaves.
       Lot 1b: the styleguide's windowed list, `DESIGN.md`'s ring, the scale
       family's report legs in `test-strategy.md` and the runs guide's note on
       the browser's find done; the late part is lot 2's.
+      Lot 2: the styleguide's late part and the largest paint legs in
+      `test-strategy.md` done.
 
 ## 7. The checks
 
@@ -159,6 +186,8 @@ open, its deltas unapplied, until the last lot lands or leaves.
       Lot 1a: `vitest-final.log`, `land-check-final.log`.
       Lot 1b: `unit-related.log` (89 files, the three law specs among them),
       `token-lint.log`.
+      Lot 2: the whole web unit suite `unit-all.log` and the one pin it moved
+      `unit-chipverbs.log`; `land-check.log` (the law specs and token lint).
 - [ ] 7.2 `web-performance.e2e.ts` and every journey file that reads the
       report's tree green on the built tip.
       Lot 1a: the whole journey battery, `journey-full.log` (822 passed, 7
@@ -166,6 +195,10 @@ open, its deltas unapplied, until the last lot lands or leaves.
       Lot 1b: the whole battery on a fresh world, `journey-all.log` (875
       passed, 8 skipped, 0 failed); `e2e-perf-tip.log` again on the final
       tree.
+      Lot 2: the whole battery `battery.log` (1019 passed, 19 skipped, 2
+      failed: the lane's own left-over viewer-cookie world; without it they
+      skip `viewer-skip.log` and pass under their recipe
+      `viewer-cookie-final.log`).
 - [ ] 7.3 `just scale quiet-box` three times on a quiet box: every timed cell
       measured and green, the reference and its record in the log. `just scale`
       once on a busy box: exit 0, and no cell red.
@@ -179,6 +212,10 @@ open, its deltas unapplied, until the last lot lands or leaves.
       `mutant-p19-unwindowed-journey.log`, `mutant-p22-leave-scroll-journey.log`,
       `mutant-p22-flat-leave-scroll-journey.log` (the flat list's place)
       (each restored byte for byte, its sha256 in the log).
+      Lot 2: red, `mutant-p12-*`, `mutant-p13-*`, `mutant-p14-*`,
+      `mutant-p15-*`, `mutant-p18-*`, `mutant-p23-*` (the P20 mutant is
+      `mutant-p12-static-chart.log`: 766 KB against 550). NOT red:
+      `mutant-p19-unwindowed-paint.log` (see 5.2).
 - [ ] 7.5 The after shots; the pair, axe and the numbers in the handoff. The
       cheap-form UI read is owed where a pixel moves: the live dot (R5), a late
       part's held place (R6), the tag menu's loading and failure lines (R7), the
@@ -186,9 +223,15 @@ open, its deltas unapplied, until the last lot lands or leaves.
       change whose number does not beat the base's spread is taken out, and
       named.
       Lot 1b: the pair and axe in `evidence.log`; the numbers in the handoff.
+      Lot 2: the pair, the held and failed frames and axe in
+      `capture-final.log`; the numbers in the handoff.
 - [ ] 7.6 Each lot's handoff names its bundle delta: the script per view of the
       budget's table, before and after, in KB compressed.
       Lot 1a: zero, no product file.
       Lot 1b: the report with a test open 1,043.4 to 1,047.0 KB, test runs
       385.8 to 386.6, test cases 671.4 to 672.3, the other five views the
       same.
+      Lot 2: the report with a test open 1,047.5 to 536.2 KB, test cases 673.7
+      to 441.6, test case 608.4 to 375.1, Defects 539.9 to 544.2, test runs
+      389.2 to 390.2, projects 328.2 to 328.5, storage 326.0 to 326.4, settings
+      411.3 to 411.7.

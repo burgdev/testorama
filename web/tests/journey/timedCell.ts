@@ -35,6 +35,8 @@ export interface TimedCell {
   visit: (page: Page, slow: () => Promise<void>) => Promise<Values>
   /** a visit takes a fresh context at this size */
   viewport?: { width: number; height: number }
+  /** a phone: the context has a touch screen */
+  touch?: boolean
 }
 
 export interface CellReport {
@@ -68,6 +70,8 @@ export async function timedCell(browser: Browser, cell: TimedCell): Promise<Cell
       const context = await browser.newContext({
         baseURL: BASE,
         viewport: cell.viewport ?? { width: 1440, height: 900 },
+        hasTouch: cell.touch,
+        isMobile: cell.touch,
       })
       try {
         const page = await context.newPage()

@@ -23,7 +23,7 @@
  *              project and lands on the project-scoped URL (hash
  *              preserved; ?layout=single maps to the external view).
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -75,6 +75,12 @@ const apiMock = vi.mocked((await import('@/api/client')).api)
 
 const { createRouter, createMemoryHistory } = await import('vue-router')
 const { routes } = await import('@/router/routes')
+const parts = await import('@/components/late/parts')
+// these cells read a late part as a second visit does, its code already here
+// (the held and failed frames are latePart.spec's and the journey's)
+beforeAll(async () => {
+  for (const part of Object.values(parts)) await part.preload()
+}, 60_000)
 // PRE-LOAD the lazy route targets: navigating onto a lazy route from a
 // click needs the module chain resolved (cached = instant navigation)
 await import('@/views/TestRunsView.vue')

@@ -15,9 +15,8 @@
 import { type Directive } from 'vue'
 import { ImageDiff } from '@allurereport/web-components/core'
 import { CodeViewer } from '@allurereport/web-components/CodeViewer'
-import { MarkdownPreview } from '@allurereport/web-components'
 import { PreactIsland } from '@/lib/preactIsland'
-import { VChart, useChartTheme } from '@/lib/echartsCore'
+import { LateAttachmentChart, LateMarkdownText } from '@/components/late/parts'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import type { AttachmentViewKind } from '@/lib/attachmentTypes'
 
@@ -53,10 +52,6 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{ (e: 'retry'): void; (e: 'chart-error'): void }>()
-
-/** every VChart here reads the registered tor theme (§6.2): axis/legend
- *  text follows the scheme and re-pixels on flips */
-const { chartTheme } = useChartTheme()
 
 /** THE COMPARISON'S PICTURES ARE NAMED: the package draws them with no
  *  `alt` and takes none as a prop, so each takes the side its source
@@ -224,11 +219,9 @@ const STRIP: Record<string, string> = {
       <p>No chart data in this attachment</p>
     </div>
     <template v-else-if="view === 'chart' && chart">
-      <VChart
+      <LateAttachmentChart
         v-if="room === 'row'"
         :option="chart"
-        :theme="chartTheme"
-        autoresize
         class="att-echarts-frame"
         @error="emit('chart-error')"
       />
@@ -237,10 +230,8 @@ const STRIP: Record<string, string> = {
         class="att-modal-echarts"
       >
         <div class="att-modal-echarts-frame">
-          <VChart
+          <LateAttachmentChart
             :option="chart"
-            :theme="chartTheme"
-            autoresize
             style="width: 100%; height: 100%"
             @error="emit('chart-error')"
           />
@@ -253,10 +244,7 @@ const STRIP: Record<string, string> = {
       v-else-if="view === 'markdown'"
       class="att-md"
     >
-      <PreactIsland
-        :comp="MarkdownPreview"
-        :island-props="{ attachment: { text: markdown } }"
-      />
+      <LateMarkdownText :text="markdown" />
     </div>
     <template v-else-if="view === 'code'">
       <PreactIsland
