@@ -124,7 +124,11 @@ flag, so the content under them does not move when the number lands. When the fi
 FAILS the line stays held, empty (`unread`, the word `TorStatusCount` uses), so the error
 state lands where the rows go and nothing above it moves. Manage dashboards sits under the
 dashboard tab strip, which holds the height of its tabs while the boards are unread
-(`DashboardTabs`: a reserved box, nothing painted). *Not taken*: leaving
+(`DashboardTabs`: a reserved box, nothing painted). The board count is not known before
+its read: a project with no boards settles its strip shorter than the reserved box, so its
+page moves up 6 px at 1440 and 19 px at 390 (a coarse pointer) when the read answers — the
+ruling's known price; the alternative, keeping the height after settling, would change every
+boardless project's settled screen. *Not taken*: leaving
 the line out, as Test runs does today. It costs the 26 px.
 
 **R3. A placeholder has the shape of what comes.** `TorSkeleton` gets `shape`:
