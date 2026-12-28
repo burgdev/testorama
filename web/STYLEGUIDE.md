@@ -104,7 +104,7 @@ tables do not clear it; they wait for a third real use.
 | `ui/TorEmptyState.vue` | [TorEmptyState](styleguide/TorEmptyState.md) | the page state ladder's EMPTY rung; `block` (off by default) lets the body span the state's width for a create flow in the slot (the dashboards landing) |
 | `ui/TorErrorState.vue` | [TorErrorState](styleguide/TorErrorState.md) | the page state ladder's ERROR rung |
 | `ui/TorResourceState.vue` | [TorResourceState](styleguide/TorResourceState.md) | the page state ladder's TOP rung — absent/errored resource pages |
-| `ui/TorSkeleton.vue` | [TorSkeleton](styleguide/TorSkeleton.md) | the page state ladder's LOADING rung (the `.tor-shimmer` carrier) |
+| `ui/TorSkeleton.vue` | [TorSkeleton](styleguide/TorSkeleton.md) | the page state ladder's LOADING rung: a placeholder in the shape of what comes (the `.tor-shimmer` carrier) |
 | `ui/TorStatusChip.vue` | [TorStatusChip](styleguide/TorStatusChip.md) | the filled status capsule (word inside) |
 | `ui/TorStatusLabel.vue` | [TorStatusLabel](styleguide/TorStatusLabel.md) | the quiet status word (tone, no fill) |
 | `ui/TorStatusLetter.vue` | [TorStatusLetter](styleguide/TorStatusLetter.md) | the compact tier's status glyph (letter + hue + aria word) |
@@ -140,6 +140,13 @@ adds files and edits no shared one.
   `TorSkeleton` > `TorEmptyState` > `.tor-empty-note`. The note is
   the rung BELOW a page state: a quiet fact inside a panel, never an
   action, never a centered pane.
+- **Loading** (openspec fix-loading-states): nothing is said before it
+  is read (no count, no "0", no "No … yet"; a failed first read is the
+  error state, never a zero). The head stands from the first frame: its
+  count line is held by the header's `counting`, a status pill's number
+  by `TorStatusCount` without a `count`, the rows by `TorSkeleton` in
+  the shape of what comes. One class, `.tor-shimmer`, owns a
+  placeholder's fill and loop. A second read keeps what stands.
 - **The list row**: `.tor-row-on` for activation, hover = background
   only, hairline separators, no zebra. A row that navigates carries
   `action="none"` ids inside it (the row is the link).

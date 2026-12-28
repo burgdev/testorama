@@ -127,6 +127,17 @@ const TEST_RUNS = { name: 'testruns', params: { spaceId: 'general', project: 'de
       </TorPaneHeader>
     </div>
 
+    <h3>Counting: the count not read yet, its line held at its own height</h3>
+    <div class="split">
+      <div class="pane pane-head">
+        <TorPaneHeader
+          title="Test cases"
+          :level="1"
+          counting
+        />
+      </div>
+    </div>
+
     <h3>Level 2: the one title row (the right pane, a Settings topic), and the live dot only when set</h3>
     <div class="split">
       <div class="pane pane-head">

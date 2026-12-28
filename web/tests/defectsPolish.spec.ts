@@ -438,7 +438,9 @@ describe('m4/m5/m6: the registry controls', () => {
     // the word dropped and passes the label-in-name law (openspec
     // unify-defects-runs-anatomy: the finding left the a11y known list)
     const tmpl = css.slice(css.indexOf('<template>'))
-    expect(tmpl).toContain(':aria-label="`Total ${totalCount}`"')
+    // … and before the count is read it says so, or "Total" after a failed
+    // read (fix-loading-states R1): never a 0
+    expect(tmpl).toContain(`:aria-label="pending ? 'Total, loading' : unread ? 'Total' : \`Total \${totalCount}\`"`)
   })
 
   it('m6: the sort trigger always shows its label (never icon-only at wide viewports)', async () => {

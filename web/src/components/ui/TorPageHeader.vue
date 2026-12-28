@@ -70,8 +70,13 @@ const props = withDefaults(
     level?: 1 | 2
     /** below 1024 the title and the actions share one row, the count under both */
     oneRow?: boolean
+    /** the count is not read yet (openspec fix-loading-states, R2): the
+     *  count line's place is held by one block of its own height. A
+     *  count passed is drawn all the same: the host passes none until
+     *  its read has answered */
+    counting?: boolean
   }>(),
-  { count: undefined, meta: undefined, level: 1, oneRow: false },
+  { count: undefined, meta: undefined, level: 1, oneRow: false, counting: false },
 )
 
 const descOpen = ref(false)
@@ -143,8 +148,17 @@ const descCut = useTruncated(descEl)
         >
           {{ title }}
         </component>
+        <!-- the held line has a name of its own: it is no count line -->
         <p
-          v-if="hasCountLine"
+          v-if="counting && !count"
+          class="tor-page-header-count tor-page-header-counting"
+          data-testid="tor-page-header-counting"
+          aria-hidden="true"
+        >
+          &nbsp;<span class="tor-page-header-block tor-shimmer" />
+        </p>
+        <p
+          v-else-if="hasCountLine"
           class="tor-page-header-count tor-nums"
           data-testid="tor-page-header-count"
         >
@@ -250,6 +264,14 @@ const descCut = useTruncated(descEl)
   margin: 2px 0 0;
   font-size: var(--tor-text-sm);
   color: var(--color-text-secondary);
+}
+/* the held count line: the line's own box (the text's line height), the
+ * block inside it */
+.tor-page-header-block {
+  display: inline-block;
+  width: 12ch;
+  height: 10px;
+  border-radius: var(--tor-radius-control);
 }
 /* the description: ONE line at a readable measure under the title row,
  * the header's full width; the rest behind the "?" trigger (measured) */

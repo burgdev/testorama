@@ -50,7 +50,6 @@ defineOptions({ inheritAttrs: false })
 .held-block {
   height: 10px;
   border-radius: var(--tor-radius-control);
-  background: var(--color-border-subtle);
 }
 .held-block.sq {
   flex: none;

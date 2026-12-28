@@ -69,6 +69,10 @@ const loading = ref(false)
  *  R1 and R2) */
 const { failure: error, copy: errorCopy } = useErrorCopy('Milestones unavailable')
 const showArchived = ref(false)
+/** the project whose list has answered ('' = none yet): until then no count
+ *  stands, in the head or on the tab (openspec fix-loading-states, R1) */
+const answeredFor = ref('')
+const answered = computed(() => answeredFor.value === project.value)
 
 const visible = computed(() => milestones.value.filter((m) => showArchived.value || m.status !== 'archived'))
 
@@ -97,7 +101,9 @@ async function load() {
   loading.value = true
   error.value = null
   try {
-    milestones.value = await fetchMilestones(project.value, { includeArchived: true })
+    const asked = project.value
+    milestones.value = await fetchMilestones(asked, { includeArchived: true })
+    answeredFor.value = asked
   } catch (err) {
     error.value = err
   } finally {
@@ -187,7 +193,8 @@ async function commitCreate() {
          last, at the right), the description on one line under both -->
     <TorPageHeader
       title="Milestones"
-      :count="{ n: milestones.length, noun: 'milestone' }"
+      :count="answered ? { n: milestones.length, noun: 'milestone' } : undefined"
+      :counting="!answered && !error"
       :meta="statusBreakdown"
     >
       <template #actions>
@@ -257,8 +264,8 @@ async function commitCreate() {
         Milestones
         <span
           class="tab-count tor-nums"
-          :class="{ zero: !visible.length }"
-        >{{ visible.length }}</span>
+          :class="{ zero: !answered || !visible.length }"
+        >{{ answered ? visible.length : '·' }}</span>
       </button>
       <button
         type="button"

@@ -40,6 +40,19 @@ import TorStatusCount from '@/components/ui/TorStatusCount.vue'
         />
       </div>
     </div>
+
+    <h3>Not read yet ("Failed, loading"), and a failed read (no block)</h3>
+    <div class="pane">
+      <div class="row">
+        <TorStatusCount status="failed" />
+        <TorStatusCount status="passed" />
+        <TorStatusCount status="total" />
+        <TorStatusCount
+          status="failed"
+          unread
+        />
+      </div>
+    </div>
   </section>
 </template>
 <style scoped>

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * The TorSkeleton section: the loading rung — the shimmer carrier
- * rides base.css's `.tor-shimmer` (no private keyframes, L12).
+ * The TorSkeleton section: the loading rung in its five shapes — the
+ * fill and the shimmer are base.css's `.tor-shimmer` (no private
+ * keyframes, L12).
  */
 import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 </script>
@@ -13,10 +14,10 @@ import TorSkeleton from '@/components/ui/TorSkeleton.vue'
   >
     <h2>TorSkeleton</h2>
     <p class="sec-note">
-      The page state ladder's LOADING rung — aria-hidden (it never announces itself), the shimmer is the one ambient carrier.
+      The page state ladder's LOADING rung, in the shape of what comes: the blocks are aria-hidden beside the word "Loading…", the shimmer is the one ambient carrier.
     </p>
 
-    <h3>Default (8 rows)</h3>
+    <h3>Table, the default (8 rows; below 1024 it draws the rows form)</h3>
     <div class="pane">
       <TorSkeleton />
     </div>
@@ -24,6 +25,32 @@ import TorSkeleton from '@/components/ui/TorSkeleton.vue'
     <h3>Three rows (a short panel)</h3>
     <div class="pane">
       <TorSkeleton :rows="3" />
+    </div>
+
+    <h3>Rows (a list in a pane)</h3>
+    <div class="pane">
+      <TorSkeleton
+        shape="rows"
+        :rows="3"
+      />
+    </div>
+
+    <h3>Detail</h3>
+    <div class="pane">
+      <TorSkeleton shape="detail" />
+    </div>
+
+    <h3>Lines (6)</h3>
+    <div class="pane">
+      <TorSkeleton
+        shape="lines"
+        :rows="6"
+      />
+    </div>
+
+    <h3>Board</h3>
+    <div class="pane">
+      <TorSkeleton shape="board" />
     </div>
   </section>
 </template>

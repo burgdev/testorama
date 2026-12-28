@@ -34,6 +34,8 @@ import DashboardNewPopover from '@/components/dashboards/DashboardNewPopover.vue
 import TorPageHeader from '@/components/ui/TorPageHeader.vue'
 import TorListRow from '@/components/ui/TorListRow.vue'
 import TorSkeleton from '@/components/ui/TorSkeleton.vue'
+import TorErrorState from '@/components/ui/TorErrorState.vue'
+import { loadFailureCopy } from '@/lib/errorText'
 import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import type { Dashboard, DashboardTemplate } from '@/api/types'
 
@@ -44,8 +46,14 @@ const store = useDashboardsStore()
 const toast = useToastStore()
 
 const project = computed(() => (route.params.project as string) ?? '')
-const loading = computed(() => store.projects[project.value]?.loading ?? false)
 const dashboards = computed(() => store.projects[project.value]?.list ?? [])
+/** the board list has answered (a later read keeps what stands): until then
+ *  no count and no "No dashboards yet" (openspec fix-loading-states, R1) */
+const answered = computed(() => !!store.projects[project.value]?.loaded || dashboards.value.length > 0)
+const failure = computed(() => store.projects[project.value]?.error ?? '')
+const errorCopy = computed(() =>
+  !answered.value && failure.value ? loadFailureCopy(failure.value, 'Dashboards unavailable') : null)
+const counting = computed(() => !answered.value && !errorCopy.value)
 const templates = computed<DashboardTemplate[]>(() => store.projects[project.value]?.templates ?? [])
 const defaultId = computed(() => store.projects[project.value]?.projectDefault ?? '')
 
@@ -178,7 +186,8 @@ function rowMeta(d: Dashboard): string[] {
          §2.5 scope chooser) as the one primary action -->
     <TorPageHeader
       title="Dashboards"
-      :count="{ n: dashboards.length, noun: 'dashboard' }"
+      :count="answered ? { n: dashboards.length, noun: 'dashboard' } : undefined"
+      :counting="counting"
     >
       <template #actions>
         <DashboardNewPopover :project="project" />
@@ -189,7 +198,14 @@ function rowMeta(d: Dashboard): string[] {
       </template>
     </TorPageHeader>
 
-    <TorSkeleton v-if="loading" />
+    <TorSkeleton v-if="counting" />
+    <TorErrorState
+      v-else-if="errorCopy"
+      :message="errorCopy.message"
+      :guidance="errorCopy.guidance"
+      :correlation-id="errorCopy.correlationId"
+      @retry="store.load(project, true)"
+    />
 
     <!-- EMPTY STATE: the template picker (shared with the shell landing)
          as the one TorEmptyState's body (L35); `block` lets it span the
@@ -413,8 +429,10 @@ function rowMeta(d: Dashboard): string[] {
    * under the strip's */
 }
 /* the header owns the space below it (TorPageHeader: --tor-space-4); the
-   page's gap starts with the first group */
-.dashboards > :deep(.tor-page-header) + .grp {
+   page's gap starts with the first group, and its placeholder stands
+   where that group will (fix-loading-states R2) */
+.dashboards > :deep(.tor-page-header) + .grp,
+.dashboards > :deep(.tor-page-header) + .tor-skeleton {
   margin-top: calc(-1 * var(--tor-space-4));
 }
 /* the group's "none yet" line: `.notice`, never `.state` (the

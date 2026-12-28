@@ -56,6 +56,9 @@ import type { PickerGroup } from '@/lib/filterContexts'
 import TorToolbarMore from '@/components/ui/TorToolbarMore.vue'
 import type { TorToolbarMoreItem } from '@/components/ui/torToolbarMore.types'
 import TorEmptyState from '@/components/ui/TorEmptyState.vue'
+import TorErrorState from '@/components/ui/TorErrorState.vue'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
+import type { FailureCopy } from '@/lib/errorText'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import Breadcrumbs from '@/components/nav/Breadcrumbs.vue'
 import type { CrumbSegment } from '@/components/nav/breadcrumbs.types'
@@ -133,6 +136,14 @@ const props = withDefaults(defineProps<{
    *  While it stands the lane shows NO LIST (openspec
    *  simplify-defects-list, R4) */
   filterError: string
+  /** the reads have not answered yet (openspec fix-loading-states, R1 to
+   *  R3): the head and the filter stand, no count and no chip states a
+   *  number, and the placeholder stands where the rows go */
+  pending?: boolean
+  /** no number because the first load FAILED (nothing is being read) */
+  unread?: boolean
+  /** the failed load's copy: the error state stands where the rows would */
+  loadError?: FailureCopy | null
   /** Custom patterns' first read, started by the host with its own (R6);
    *  a host that passes none has the section ask on its mount */
   takePatternsRead?: InstanceType<typeof CustomPatternsSection>['$props']['takeFirstRead']
@@ -219,6 +230,7 @@ const props = withDefaults(defineProps<{
   selecting: undefined,
   titled: true,
   takePatternsRead: undefined,
+  loadError: null,
 })
 
 const emit = defineEmits<{
@@ -312,6 +324,9 @@ const crumbSegments = computed<CrumbSegment[]>(() => [
  *  report's tab keeps its old rows in its feed: the lane does not show
  *  them) */
 const refused = computed(() => !!props.filterError)
+/** no list is on screen (a refused filter, or a failed load): nothing that
+ *  reads the rows stands beside it */
+const unlisted = computed(() => refused.value || !!props.loadError)
 /** is there a row a selection may hold (R3)? "All shown" is disabled
  *  without one */
 const anySelectable = computed(() => props.rows.some(rowSelectable))
@@ -1178,7 +1193,8 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
         :title="titled ? 'Defects' : ''"
         :level="1"
         size="xl"
-        :count="{ n: totalCount, noun: 'defect' }"
+        :count="pending || unread ? undefined : { n: totalCount, noun: 'defect' }"
+        :counting="pending"
         :meta="countMeta"
       >
         <!-- M8 (unify-defects-runs-anatomy): THE OVERVIEW IS A VERB, never
@@ -1357,7 +1373,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
             :data-scroll="rlQuickFade"
           >
             <label
-              v-if="laneBody === 'list' && rows.length && !selectAllInBar && !refused"
+              v-if="laneBody === 'list' && rows.length && !selectAllInBar && !unlisted"
               class="rl-bulk tor-hit tor-hit-box"
             >
               <input
@@ -1572,18 +1588,20 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
           <div
             v-if="!statusLevel"
             ref="chipRowEl"
-            class="chiprow"
+            class="chiprow tor-ring-inset"
             role="group"
             aria-label="Filter by status"
             data-testid="registry-chips"
             :data-scroll="chipRowFade"
+            :tabindex="pending ? 0 : undefined"
           >
             <button
               type="button"
               class="chipbtn tor-hit"
               :class="{ on: !chips.size }"
               :aria-pressed="!chips.size"
-              :aria-label="`Total ${totalCount}`"
+              :aria-label="pending ? 'Total, loading' : unread ? 'Total' : `Total ${totalCount}`"
+              :disabled="pending"
               data-testid="status-total"
               title="Every defect, suggestion and mute in one list"
               @click="emit('chip-clear')"
@@ -1598,7 +1616,14 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
                    law (axe label-content-name-mismatch: the finding left
                    the a11y known list, unify-defects-runs-anatomy); the
                    sentence stays in the tooltip -->
-              <span class="chip-word">Total</span> <b class="chipbadge tor-nums total">{{ totalCount }}</b>
+              <span class="chip-word">Total</span> <span
+                v-if="pending"
+                class="chip-wait tor-shimmer"
+                aria-hidden="true"
+              /><b
+                v-else-if="!unread"
+                class="chipbadge tor-nums total"
+              >{{ totalCount }}</b>
             </button>
             <button
               v-for="c in REGISTRY_CHIPS"
@@ -1607,11 +1632,19 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
               class="chipbtn tor-hit"
               :class="[c, { on: chips.has(c) }]"
               :aria-pressed="chips.has(c)"
-              :disabled="!chipCounts[c] && !chips.has(c)"
+              :aria-label="pending ? `${CHIP_LABELS[c]}, loading` : undefined"
+              :disabled="pending || (!chipCounts[c] && !chips.has(c))"
               :data-testid="`status-${c}`"
               @click="emit('chip', c)"
             >
-              {{ CHIP_LABELS[c] }} <b class="chipbadge tor-nums">{{ chipCounts[c] }}</b>
+              {{ CHIP_LABELS[c] }} <span
+                v-if="pending"
+                class="chip-wait tor-shimmer"
+                aria-hidden="true"
+              /><b
+                v-else-if="!unread"
+                class="chipbadge tor-nums"
+              >{{ chipCounts[c] }}</b>
             </button>
           </div>
           <!-- the review round's MUST 3: under Status grouping the chips
@@ -1641,7 +1674,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
     <!-- the bulk bar (§1.3), kind-aware: defect verbs / queue verbs / a
          mixed selection by kind (openspec simplify-defects-list, R2) -->
     <div
-      v-if="(selectedIds.size || selecting) && !refused"
+      v-if="(selectedIds.size || selecting) && !unlisted"
       class="bulkbar"
       data-testid="bulk-bar"
     >
@@ -1848,7 +1881,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
 
     <!-- Category… (T0): immediate bulk reassignment, a row of four -->
     <div
-      v-if="catOpen && selectedIds.size && !mixedSelection && selectedDefects.length && !refused"
+      v-if="catOpen && selectedIds.size && !mixedSelection && selectedDefects.length && !unlisted"
       class="catrow"
       data-testid="bulk-category-row"
     >
@@ -2036,7 +2069,10 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
            toolbar clips taller bodies under the pane's overflow:hidden —
            the editor's confirm strips were unreachable; here the whole
            section scrolls with the rows) -->
+      <!-- not under a failed load: the page's one error state says it, and
+           the section reads afresh when the load is retried -->
       <CustomPatternsSection
+        v-if="!loadError"
         ref="patternsSection"
         :project="project"
         :take-first-read="takePatternsRead"
@@ -2047,7 +2083,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
            arrivals from a background refresh wait here until the user
            asks; never a row shifted under anyone -->
       <TorNewItemsPill
-        :count="refused ? 0 : (pendingCount ?? 0)"
+        :count="unlisted ? 0 : (pendingCount ?? 0)"
         noun="defects"
         testid="registry-new-items"
         @reveal="emit('reveal-pending')"
@@ -2061,8 +2097,23 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
            explainer lives in the ? sheet). The right pane's overview
            carries NO state of its own: this is the one empty state of
            the page (the UI review's P1-3) -->
+      <!-- the rows' place (openspec fix-loading-states, R2 and R3): the
+           rows' shape until the first answer, the error state of a failed
+           load -->
+      <TorSkeleton
+        v-if="pending"
+        class="lane-wait"
+        shape="rows"
+      />
+      <TorErrorState
+        v-else-if="loadError"
+        :message="loadError.message"
+        :guidance="loadError.guidance"
+        :correlation-id="loadError.correlationId"
+        @retry="emit('retry')"
+      />
       <TorEmptyState
-        v-if="refused || !rows.length"
+        v-else-if="refused || !rows.length"
         data-testid="defect-lane-empty"
         :title="emptyState.title"
         :hint="emptyState.hint"
@@ -2317,14 +2368,14 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
            (the report's Defects tab: `pageTotals`, no `walked`) keeps
            the first-page note -->
       <p
-        v-if="rows.length && pageNote && !walked && !refused"
+        v-if="rows.length && pageNote && !walked && !unlisted"
         class="lane-note tor-nums"
         data-testid="registry-page-note"
       >
         showing the first page ({{ pageNote }}); refine the search to narrow within them
       </p>
       <p
-        v-if="walkFailed && !refused"
+        v-if="walkFailed && !unlisted"
         class="lane-note"
         data-testid="registry-walk-note"
       >
@@ -2792,6 +2843,8 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
  * the touch strip everywhere, its fades only while it can scroll (the
  * owner's fade law, as the quick row's), the wheel sideways on a fine
  * pointer; the snap stays a touch-tier property */
+/* while its chips wait they are all disabled, so the row itself takes the
+ * focus: a keyboard still reaches the chips off screen (tabindex) */
 .chiprow {
   display: flex;
   align-items: center;
@@ -2909,6 +2962,13 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
   font-size: var(--tor-text-min);
   font-weight: 600;
   line-height: 1;
+}
+/* a chip's number that is being read: a short block in its place */
+.chip-wait {
+  display: inline-block;
+  width: 20px;
+  height: 8px;
+  border-radius: var(--tor-radius-control);
 }
 .chipbadge.total {
   background: var(--color-control-bg);
@@ -3050,6 +3110,11 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
   overflow-y: auto;
   overflow-x: hidden;
   padding: var(--tor-space-1) var(--tor-space-2) var(--tor-space-3);
+}
+/* the placeholder's first row stands where the first defect will: the
+   scroller's inset is the rows' own (fix-loading-states R2) */
+.lane-wait :deep(.skel-rows) {
+  padding-top: 0;
 }
 /* the loading line (the bulk Mute… strip's "loading linked cases"):
  * a muted inline note wearing aria-busy; the pane's EMPTY state is

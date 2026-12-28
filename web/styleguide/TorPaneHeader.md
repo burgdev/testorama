@@ -31,6 +31,7 @@ with an empty title in the sheet, whose bar already says it.
 | `level` | `1 \| 2` | required | 1: the page h1, two rows from 1024 and one wrapping row below it; 2: an h2 at the same size, the one title row |
 | `size` | `'md' \| 'xl'` | `'md'` | the title's size (openspec unify-defects-runs-look, Q1 (a), RULED by the owner's word of 2026-12-07): `md` is the pane's own rule and every host but one reads it; `xl` at LEVEL 1 reads TorPageHeader's own rule (`--tor-text-xl` / 600 / tight, one line, an ellipsis), so a Workspace member's head reads beside the List's h1 (Defects). Level 2 ignores it: an h2 is never larger than the level-1 title |
 | `count` | `{ n: number; noun: string }` | none | the total through `pluralize`; level 2 never repeats level 1's count |
+| `counting` | `boolean` | `false` | the count is not read yet: one block holds the count line's height, the meta waits with it. The host passes no `count` until its read has answered (a passed one is drawn); a failed read sets neither |
 | `meta` | `MetaLineItem[]` | none | the facts after the count ("2 open", "2 suggested"), a `TorMetaLine` pass-through |
 | `back` | `{ label: string; to: RouteLocationRaw }` | none | "‹ Run report": a `RouterLink` leading the top row (the compare modes) |
 | `live` | `boolean` | `false` | the one `TorLiveDot` (spring pulse) before the actions |

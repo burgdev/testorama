@@ -28,6 +28,7 @@ A view never writes its own page-title rule (L27).
 | `count` | `{ n: number; noun: string }` | none | "7 test runs": the SINGULAR noun, pluralized by the one helper `pluralize(n, noun)` (`lib/plural.ts`) |
 | `meta` | `MetaLineItem[]` | none | the facts after the count (a `TorMetaLine` pass-through: "2 open", "2 suggested"), separated by the separator law |
 | `level` | `1 \| 2` | `1` | h1 by default; 2 changes the element only (the rule stays the page-title rule) |
+| `counting` | `boolean` | `false` | the count is not read yet: one block holds the count line's height, so nothing under the header moves when the number lands. The host passes no `count` until its read has answered (a passed one is drawn); a failed read sets neither |
 | `oneRow` | `boolean` | `false` | below 1024 the title and the actions share one row and the count line stands under both (see "One row below 1024") |
 
 | Slot | Meaning |

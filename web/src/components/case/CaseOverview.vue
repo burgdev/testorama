@@ -24,6 +24,7 @@ import StatusDonut from '@/components/report/StatusDonut.vue'
 import TorCounterBar from '@/components/ui/TorCounterBar.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 import type { MetaLineItem } from '@/components/ui/torPageHeader.types'
 
 const props = withDefaults(
@@ -38,8 +39,11 @@ const props = withDefaults(
      *  the list — the ring's window says so honestly ("matching
      *  cases only"), never a silent percentage over a subset */
     filtered?: boolean
+    /** the list has not answered yet: the cards keep their place and say
+     *  nothing (openspec fix-loading-states, R1) */
+    pending?: boolean
   }>(),
-  { filtered: false },
+  { filtered: false, pending: false },
 )
 
 const emit = defineEmits<{ (e: 'select', id: string): void }>()
@@ -136,7 +140,14 @@ function open(id: string) {
         <!-- h3 under the pane's h2 "Overview" (the fix round's P2-13,
              lane finding 10: the card headings sit one level down) -->
         <h3>Case health</h3>
+        <TorSkeleton
+          v-if="pending"
+          class="ov-wait"
+          shape="lines"
+          :rows="6"
+        />
         <StatusDonut
+          v-else
           :passed="counts.passed"
           :failed="counts.failed"
           :broken="counts.broken"
@@ -173,7 +184,7 @@ function open(id: string) {
           /> stale <b class="tor-nums">{{ staleCount.toLocaleString() }}</b></span>
         </div>
         <p
-          v-if="!cases.length"
+          v-if="!pending && !cases.length"
           class="state"
         >
           No cases in this window yet.
@@ -185,8 +196,13 @@ function open(id: string) {
            surface, like the run overview's trend) -->
       <div class="ov-card ov-attention">
         <h3>Needs attention</h3>
+        <TorSkeleton
+          v-if="pending"
+          shape="lines"
+          :rows="6"
+        />
         <p
-          v-if="total > cases.length"
+          v-else-if="total > cases.length"
           class="ov-dim tor-nums"
         >
           The first {{ cases.length.toLocaleString() }} cases, newest failures first.
@@ -228,7 +244,7 @@ function open(id: string) {
           </li>
         </ul>
         <p
-          v-else
+          v-else-if="!pending"
           class="state"
         >
           {{ cases.length ? 'Every case in this window passed its latest run.' : 'Nothing to show yet.' }}
@@ -283,6 +299,10 @@ function open(id: string) {
 }
 .ov-summary h3 {
   align-self: flex-start;
+}
+/* the summary card centres its ring; the held lines take its width */
+.ov-wait {
+  align-self: stretch;
 }
 .state {
   margin: 0;

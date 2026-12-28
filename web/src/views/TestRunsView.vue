@@ -1010,6 +1010,9 @@ const countPending = computed(
   () => !items.value.length && !groups.value && (loading.value || !!error.value),
 )
 const headerCount = computed(() => (countPending.value ? undefined : count.value))
+/** while that load runs the count line's place is held (openspec
+ *  fix-loading-states, R2); a failed load holds none */
+const counting = computed(() => countPending.value && loading.value)
 
 /** the facts after the count: the walk's honesty (add-web-scale: while
  *  the fetch-all walk still pulls pages, the line says so; a walk that
@@ -1155,6 +1158,7 @@ onBeforeUnmount(() => loadSeq++)
     <TorPageHeader
       title="Test runs"
       :count="headerCount"
+      :counting="counting"
       :meta="meta"
       one-row
     >

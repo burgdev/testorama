@@ -387,7 +387,6 @@ async function retry() {
 .attn-block {
   height: 10px;
   border-radius: var(--tor-radius-control);
-  background: var(--color-border-subtle);
 }
 .attn-block.dot {
   width: 16px;

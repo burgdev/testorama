@@ -96,6 +96,14 @@ const SHORT = 'Every test run of this project, newest first.'
       </TorPageHeader>
     </div>
 
+    <h3>Counting: the count not read yet, its line held at its own height</h3>
+    <div class="pane pane-wide">
+      <TorPageHeader
+        title="Test runs"
+        counting
+      />
+    </div>
+
     <h3>A short description fits: no "?"; the count stays at 0 ("0 dashboards")</h3>
     <div class="pane pane-wide">
       <TorPageHeader

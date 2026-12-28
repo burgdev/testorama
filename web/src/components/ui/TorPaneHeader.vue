@@ -80,6 +80,11 @@ const props = defineProps<{
   size?: 'md' | 'xl'
   /** "42 test cases": level 2 never repeats level 1's count */
   count?: CountSpec
+  /** the count is not read yet (openspec fix-loading-states, R2): the
+   *  count line's place is held by one block of its own height. A count
+   *  passed is drawn all the same: the host passes none until its read
+   *  has answered */
+  counting?: boolean
   /** the breakdown after the count ("2 open", "2 suggested") */
   meta?: MetaLineItem[]
   /** "‹ Run report": a RouterLink leading the top row */
@@ -103,7 +108,8 @@ const countItems = computed<MetaLineItem[]>(() => {
   if (props.meta) items.push(...props.meta)
   return items
 })
-const hasCountLine = computed(() => countItems.value.some(present))
+const held = computed(() => !!props.counting && !props.count)
+const hasCountLine = computed(() => !held.value && countItems.value.some(present))
 
 /** the top row holds the back link, the verb and the controls; at
  *  level 1 the live dot rides it too (the master's form), at level 2
@@ -167,13 +173,22 @@ const xl = computed(() => props.size === 'xl' && props.level === 1)
           :is="level === 1 ? 'h1' : 'h2'"
           class="tor-pane-header-title"
           v-if="title"
-          :class="{ 'has-count': hasCountLine, 'tor-pane-header-title-xl': xl }"
+          :class="{ 'has-count': hasCountLine || held, 'tor-pane-header-title-xl': xl }"
           :title="title"
         >
           {{ title }}
         </component>
+        <!-- the held line has a name of its own: it is no count line -->
         <p
-          v-if="hasCountLine"
+          v-if="held"
+          class="tor-pane-header-count"
+          data-testid="tor-pane-header-counting"
+          aria-hidden="true"
+        >
+          &nbsp;<span class="tor-pane-header-block tor-shimmer" />
+        </p>
+        <p
+          v-else-if="hasCountLine"
           class="tor-pane-header-count tor-nums"
           data-testid="tor-pane-header-count"
         >
@@ -269,6 +284,13 @@ const xl = computed(() => props.size === 'xl' && props.level === 1)
   margin: 0 0 3px;
   font-size: var(--tor-text-sm);
   color: var(--color-text-secondary);
+}
+/* the held count line: the line's own box, the block inside it */
+.tor-pane-header-block {
+  display: inline-block;
+  width: 12ch;
+  height: 10px;
+  border-radius: var(--tor-radius-control);
 }
 /* THE VERB RULE (the report's .rp-back): the back link, and any nav
  * verb a host marks with the class */

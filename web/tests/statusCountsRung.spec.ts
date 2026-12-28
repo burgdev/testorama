@@ -168,3 +168,34 @@ describe('the compact rung never drops a count (fix-mobile-parity-2)', () => {
     w.unmount()
   })
 })
+
+/** U4 (openspec fix-loading-states, R1 and R4): a number that is not
+ *  read is never a zero */
+describe('TorStatusCount without a number (U4)', () => {
+  it.each(['chip', 'stat'] as const)('%s: the icon, a block, and the name "Failed, loading"', (variant) => {
+    const w = mount(TorStatusCount, { props: { status: 'failed', variant } })
+    expect(w.find(variant === 'chip' ? '.glyph' : '.disc').exists(), 'the icon').toBe(true)
+    expect(w.find('.tsc-wait.tor-shimmer').exists(), 'the block').toBe(true)
+    expect(w.find('.tsc-count').exists(), 'no figure').toBe(false)
+    expect(w.find('.tor-sr').text()).toBe('Failed, loading')
+    expect(w.find('.tsc').attributes('title')).toBe('Failed, loading')
+    expect(w.find('.tsc-name').attributes('aria-hidden'), 'the name is said once').toBe('true')
+    expect(w.text()).not.toMatch(/\d/)
+  })
+
+  it.each(['chip', 'stat'] as const)('%s: with 0 it says "0"', (variant) => {
+    const w = mount(TorStatusCount, { props: { status: 'failed', count: 0, variant } })
+    expect(w.find('.tsc-full').text()).toBe('0')
+    expect(w.find('.tsc-wait').exists()).toBe(false)
+    expect(w.find('.tsc').attributes('title')).toBe('0 failed')
+    expect(w.find('.tor-sr').exists()).toBe(false)
+  })
+
+  it.each(['chip', 'stat'] as const)('%s: a failed read draws no block and says no "loading"', (variant) => {
+    const w = mount(TorStatusCount, { props: { status: 'failed', variant, unread: true } })
+    expect(w.find('.tsc-wait').exists()).toBe(false)
+    expect(w.find('.tsc-count').exists()).toBe(false)
+    expect(w.find('.tor-sr').text()).toBe('Failed')
+    expect(w.find('.tsc').attributes('title')).toBe('Failed')
+  })
+})
