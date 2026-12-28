@@ -1,1 +1,11 @@
-{}
+{
+  "12th Gen Intel(R) Core(TM) i7-1280P": {
+    "160.0.8195.19": {
+      "turbo off, governor performance, 20 cores": {
+        "1": 56.4,
+        "4": 231.7,
+        "6": 348.7
+      }
+    }
+  }
+}
