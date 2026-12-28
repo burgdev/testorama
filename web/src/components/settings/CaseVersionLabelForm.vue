@@ -31,9 +31,14 @@
  * it re-checks the shape law inside the callback (the sonnet code review
  * of round 1, item 2: a gate held only when the write is enqueued let a
  * key typed meanwhile be written).
+ *
+ * THE UNREAD GLOBAL VALUE (openspec fix-version-label-scope-view): only the
+ * instance plane may read the global row. A refused or failed read is
+ * unknown, never "not set": it seeds nothing, so the Manual switch writes
+ * nothing until a value is picked.
  */
 import { computed, onMounted, ref, watch } from 'vue'
-import { api } from '@/api/client'
+import { api, ApiError } from '@/api/client'
 import { failText } from '@/lib/errorText'
 import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
 import { useToastStore } from '@/stores/toast'
@@ -49,15 +54,18 @@ const queue = useWriteQueue()
 /** the last refused write's error, under the key (the field keeps the user's text) */
 const saveError = ref('')
 /** Manual picked while nothing is stored yet: keeps the editor open; the
- *  switch itself writes at once, so the flag outlives only a refused write
- *  or a seeded value the shape law refuses */
+ *  switch itself writes at once, so the flag outlives only a refused write,
+ *  a seeded value the shape law refuses, or an unread global value (nothing
+ *  is written until a value is picked) */
 const manualDraft = ref(false)
 
 const SETTING_KEY = 'cases.version_label'
 
-/** what each plane stores (null = no row / unreadable) */
+/** what each plane stores (null = no row, or a global row that was not read) */
 const globalRaw = ref<string | null>(null)
 const projectRaw = ref<string | null>(null)
+/** why the global value is unknown ('' = the read answered) */
+const globalUnread = ref('')
 
 /** the editor's working copy: '' = off, else the QUALIFIED key */
 const qualified = ref('')
@@ -65,6 +73,8 @@ const qualified = ref('')
 const isProject = computed(() => props.scope === 'project')
 const hasStored = computed(() => (isProject.value ? projectRaw.value !== null : globalRaw.value !== null))
 const mode = computed<InheritMode>(() => (hasStored.value || manualDraft.value ? 'manual' : 'inherit'))
+/** nothing stored here and the global value unread: no value is known or picked */
+const unknown = computed(() => globalUnread.value !== '' && !hasStored.value)
 
 // ── the qualified key's two halves ────────────────────────────────────────
 
@@ -96,10 +106,12 @@ function setQualifier(q: Qualifier) {
 function setKey(k: string) {
   qualified.value = `${qualifier.value}:${k}`
 }
-/** Off is a change too */
+/** Off is a change too. Where nothing was seeded it is the reader's pick of
+ *  the empty value, which commit() would read as unchanged */
 function setOff() {
   qualified.value = ''
-  commit()
+  if (isProject.value && unknown.value) write()
+  else commit()
 }
 
 /** the save body's value: '' when the editor holds no usable key */
@@ -127,6 +139,7 @@ function displayValue(v: string | null | undefined): string {
  *  field's error tells; the note used to announce an invalid key as
  *  effective: fix round 2, found in the item 2 pair) */
 function effectiveNote(): string {
+  if (globalUnread.value) return globalUnread.value
   const v = keyError.value || saveError.value ? globalRaw.value : saveValue()
   return displayValue(v) || 'off · revisions untagged'
 }
@@ -135,13 +148,23 @@ const layers = computed<InheritLayer[]>(() => {
   const chain: InheritLayer[] = [
     { plane: 'default', set: true, value: '', display: 'off · revisions untagged' },
   ]
-  if (globalRaw.value !== null) {
+  if (globalUnread.value) {
+    // set, so the inherited preview answers with the phrase, never the built-in default
+    chain.push({ plane: 'global', set: true, value: '', display: globalUnread.value })
+  } else if (globalRaw.value !== null) {
     chain.push({ plane: 'global', set: true, value: '', display: displayValue(globalRaw.value) })
   } else {
     chain.push({ plane: 'global', set: false, value: '' })
   }
   if (isProject.value) {
-    chain.push({ plane: 'project', set: projectRaw.value !== null, value: '', display: displayValue(projectRaw.value) })
+    chain.push({
+      plane: 'project',
+      set: projectRaw.value !== null,
+      value: '',
+      display: displayValue(projectRaw.value),
+      // Manual with nothing picked: the preview keeps the inherited answer
+      inheritsWhenEmpty: unknown.value,
+    })
   }
   return chain
 })
@@ -173,9 +196,11 @@ async function load(seed = true) {
       .then((res) => {
         const row = res.data?.find((e) => e.name === SETTING_KEY)
         globalRaw.value = row && row.value !== undefined ? unwrapGlobal(row.value) : null
+        globalUnread.value = ''
       })
-      .catch(() => {
+      .catch((err) => {
         globalRaw.value = null // the admin plane is unreadable to project editors
+        globalUnread.value = err instanceof ApiError && err.status === 403 ? 'not visible to this role' : 'could not be read'
       })
     let proj: Promise<void> = Promise.resolve()
     if (isProject.value && props.project) {
@@ -264,13 +289,15 @@ async function resetToInherit() {
  *  (the UI review of round 1, item 3: through commit() the seeded ''
  *  equalled the absent stored '', nothing was written, and a reload
  *  flipped the row back to Inherit). With a stored row the switch has
- *  nothing new to send; the editor opens on the stored key */
+ *  nothing new to send; the editor opens on the stored key. The one
+ *  exception is an unread global value (the guard below) */
 function onMode(m: InheritMode) {
   if (m !== 'manual') return
   manualDraft.value = true
   if (!hasStored.value) {
     qualified.value = globalRaw.value ?? ''
-    write()
+    // an unread global value seeds nothing: writing '' here would turn the global label off
+    if (!globalUnread.value) write()
   }
 }
 </script>
@@ -328,7 +355,7 @@ function onMode(m: InheritMode) {
             type="button"
             role="radio"
             class="qual"
-            :class="{ on: qualifier === q.value, off: !qualified }"
+            :class="{ on: qualifier === q.value && (!!qualified || !unknown), off: !qualified }"
             :aria-checked="qualifier === q.value && !!qualified"
             :title="q.hint"
             :data-qual="q.value"
@@ -341,8 +368,8 @@ function onMode(m: InheritMode) {
             type="button"
             role="radio"
             class="qual"
-            :class="{ on: !qualified }"
-            :aria-checked="!qualified"
+            :class="{ on: !qualified && !unknown }"
+            :aria-checked="!qualified && !unknown"
             title="No tag: revisions carry only their increment"
             data-qual="off"
             data-testid="cvl-qual-off"
@@ -378,7 +405,7 @@ function onMode(m: InheritMode) {
           v-else
           class="key-hint"
         >
-          {{ QUALIFIERS.find((q) => q.value === qualifier)?.hint }}
+          {{ unknown && !qualified ? 'Nothing is saved until you pick a value.' : QUALIFIERS.find((q) => q.value === qualifier)?.hint }}
         </p>
         <p
           v-if="saveError"
@@ -407,7 +434,7 @@ function onMode(m: InheritMode) {
           type="button"
           role="radio"
           class="qual"
-          :class="{ on: qualifier === q.value, off: !qualified }"
+          :class="{ on: qualifier === q.value && (!!qualified || !unknown), off: !qualified }"
           :aria-checked="qualifier === q.value && !!qualified"
           :title="q.hint"
           :data-qual="q.value"
@@ -420,8 +447,8 @@ function onMode(m: InheritMode) {
           type="button"
           role="radio"
           class="qual"
-          :class="{ on: !qualified }"
-          :aria-checked="!qualified"
+          :class="{ on: !qualified && !unknown }"
+          :aria-checked="!qualified && !unknown"
           title="No tag: revisions carry only their increment"
           data-qual="off"
           data-testid="cvl-qual-off"
