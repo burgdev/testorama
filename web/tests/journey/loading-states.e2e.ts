@@ -501,6 +501,10 @@ for (const pose of POSES) {
         }
         if (phone && list.sheet) await sheetClaimsNothing(page, list, `j2-${list.name}-switched-overview-${pose.tag}`)
         reads.release()
+        // and the screen is reached: the answer takes the placeholder's place
+        // (the phone's overview sheet, opened above, covers the list: the
+        // count is of the document, not of what is visible)
+        await expect(page.locator(`${list.column} .skel`), 'the answered list, no placeholder').toHaveCount(0)
         clean(`${list.name} switched`)
       })
     }

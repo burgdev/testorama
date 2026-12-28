@@ -1365,3 +1365,48 @@ test.describe('touch floors, a mouse at 1440', () => {
     clean('D1')
   })
 })
+
+// ── the History row holds its words (openspec
+// fix-small-2026-12-28-late-answers-and-rows, item 4) ────────────────
+//
+// With three chips and the "+1": nothing of a row stands past its right
+// edge, and the row's run label (the current run's "this testrun", the
+// prior run's link) is drawn on one line, inside its own box.
+
+for (const size of WIDTHS) {
+  test.describe(`the History row at ${size.width}`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+      test(`H @pair history-row ${theme} ${size.width}`, async ({ page, clean }) => {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await pinClock(page)
+        await openManyDefects(page)
+        await coarse(page)
+        // THE SHOT COMES FIRST: the base's cell reds
+        await keep(page, `history-row-${theme}-${size.width}`)
+        for (const [who, run] of [['current', world.run], ['prior', world.prior]] as const) {
+          const read = await page.getByTestId(`history-run-${run}`).evaluate((row) => {
+            const edge = Math.min(row.getBoundingClientRect().right, row.parentElement!.getBoundingClientRect().right)
+            const past = [...row.querySelectorAll('*')]
+              .map((el) => ({ el, r: el.getBoundingClientRect() }))
+              .filter(({ r }) => r.width > 0 && r.right > edge + 0.5)
+              .map(({ el, r }) => `${el.tagName.toLowerCase()}.${el.getAttribute('class')} by ${Math.round(r.right - edge)}`)
+            const label = row.querySelector('.row-link')!
+            const range = document.createRange()
+            range.selectNodeContents(label)
+            const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size
+            // a label squeezed under its words would draw over its neighbour
+            const spill = Math.max(0, Math.round(label.getBoundingClientRect().right - row.querySelector('.row-main')!.getBoundingClientRect().right))
+            return { past, lines, spill, label: Math.round(label.getBoundingClientRect().width) }
+          })
+          console.log(`history row ${size.width} ${who}: ${JSON.stringify(read)}`)
+          expect.soft(read.past, `the ${who} run's row: past its right edge`).toEqual([])
+          expect.soft(read.lines, `the ${who} run's row: the lines of its run label`).toBe(1)
+          expect.soft(read.spill, `the ${who} run's row: its run label past its own box`).toBe(0)
+        }
+        clean(`the History row ${size.width}`)
+      })
+    }
+  })
+}

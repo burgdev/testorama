@@ -96,18 +96,22 @@ const statusBreakdown = computed(() =>
  *  hidden by the toggle (its verb turns the toggle on) */
 const allArchived = computed(() => !visible.value.length && milestones.value.length > 0)
 
+/** an answer for a project the reader has since left is dropped: it says
+ *  nothing about this one, whether it landed or failed */
 async function load() {
   if (!project.value) return
   loading.value = true
   error.value = null
+  const asked = project.value
   try {
-    const asked = project.value
-    milestones.value = await fetchMilestones(asked, { includeArchived: true })
+    const list = await fetchMilestones(asked, { includeArchived: true })
+    if (asked !== project.value) return
+    milestones.value = list
     answeredFor.value = asked
   } catch (err) {
-    error.value = err
+    if (asked === project.value) error.value = err
   } finally {
-    loading.value = false
+    if (asked === project.value) loading.value = false
   }
 }
 
@@ -133,9 +137,11 @@ async function refreshUnassignedTotal() {
   const asked = project.value
   try {
     const env = await fetchUnassignedRuns(asked, { limit: 1 })
+    // a late answer of a former project must not take this one's badge
+    if (asked !== project.value) return
     unassigned.value = { project: asked, total: env.page?.total ?? env.data.length }
   } catch {
-    unassigned.value = null
+    if (asked === project.value) unassigned.value = null
   }
 }
 
@@ -424,8 +430,11 @@ async function commitCreate() {
           </button>
         </TorEmptyState>
       </template>
+      <!-- keyed: the lane loads on mount, so a project switch gives a fresh
+           one, holding no row of the former project -->
       <UnassignedRunsLane
         v-else
+        :key="project"
         :project="project"
         @assigned="refreshUnassignedTotal"
       />
