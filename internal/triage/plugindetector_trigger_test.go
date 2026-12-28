@@ -53,6 +53,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -561,6 +562,67 @@ func TestPluginSeedTriggerRespawnGapKeepsTheDrainingQueue(t *testing.T) {
 	// gap) — its seeded count is its three, never six
 	if m := e.svc.readSeedMarker(ctx, seeded, trDetType); m.Seeded != 3 {
 		t.Fatalf("%s's marker records one pass of three facts: %+v", seeded, m)
+	}
+}
+
+// --- T4: the return lands between the discovery and the drain -------------------
+
+// TestPluginSeedTriggerReturnBeforeTheDrainMakesNoCall — T4. One tick
+// discovers and then drains, and a respawned plugin's describe can land
+// between the two: the gap's scan queued the seeded unit (no described
+// generation is never current), the drain runs under the returned owner,
+// whose marker is current again. The drain drops the unit: the plugin is
+// not called, so a crashing plugin gains no crash or breaker count from
+// a pass that already completed, and the failure that arrived after the
+// pass stays the consumer's and the park sweep's. The two halves are
+// driven by hand (a whole tick would discover again and drop the unit
+// itself). MUTANT KILLED: the drain's marker check removed.
+func TestPluginSeedTriggerReturnBeforeTheDrainMakesNoCall(t *testing.T) {
+	e := newSeedEnv(t)
+	log := filepath.Join(t.TempDir(), "detect.log")
+	fx := startPlugins(t, e.svc, false, triagePlugin{id: trDetPlugin, slug: "failing-file", role: "primary",
+		env: map[string]string{"TESTPLUGIN_DETECT_REQUEST_LOG": log}})
+	w := &trigAbsentHost{PluginHost: fx.host}
+	e.svc.AttachPluginDetectors(w) // the server's call, over the wrapper
+	trigBookGeneration(t, e, trDetProducer, "1")
+	e.setPolicy(t, "p1", pluginPolicy(""))
+	e.seedResultInOrg(t, "p1", "l1", "g0", "g0c", "failed", "boom drain", "at Drain.Code (d.ts:0)")
+	e.seedDiscoverOnly(t)
+	e.trigDrainWindows(t, trDetType)
+	e.seedTick(t) // the unit seeds under the owner
+	if leg := e.trigMarkerLeg(t, "p1", trDetType); leg != trDetProducer+"@p1.g0" {
+		t.Fatalf("harness: the unit seeds under the owner: marker leg %q", leg)
+	}
+	// a failure after the pass: a factless result the seed scan would find
+	e.seedResultInOrg(t, "p1", "l1", "g1", "g1c", "failed", "boom later", "at Drain.Code (d.ts:1)")
+	calls := func() int {
+		raw, err := os.ReadFile(log) //nolint:gosec // G304: the test's own request log under its t.TempDir
+		if err != nil {
+			t.Fatalf("read the plugin's request log: %v", err)
+		}
+		return strings.Count(string(raw), "\n")
+	}
+	before := calls()
+
+	// the discovery half runs in the gap
+	w.setAbsent(trDetPlugin, true)
+	e.seedDiscoverOnly(t)
+	if !e.trigQueueHas("p1", trDetType) {
+		t.Fatalf("harness: the gap's scan queues the seeded unit: queue %s", e.trigQueueNames())
+	}
+	// the describe lands, then the drain half of the same tick
+	w.setAbsent(trDetPlugin, false)
+	for {
+		unit, ok := e.svc.seedNextUnit()
+		if !ok {
+			break
+		}
+		if err := e.svc.seedUnit(context.Background(), unit.project, unit.fpType); err != nil {
+			t.Fatalf("drain %s/%s: %v", unit.project, unit.fpType, err)
+		}
+	}
+	if n := calls(); n != before {
+		t.Fatalf("a unit whose marker is current under the pinned identity calls no plugin: %d calls before the drain, %d after", before, n)
 	}
 }
 

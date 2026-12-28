@@ -607,6 +607,21 @@ func (e *detEnv) waitProducerCount(t *testing.T, org string, n int) triage.Plugi
 	return got
 }
 
+// waitRespawned waits for the plugin's n-th respawned process: the
+// status row reads running AND n restarts (the host counts a restart in
+// the step that publishes running, the describe already set). "running"
+// alone is also what a crashed plugin still reads until the host has
+// published the death, and a failure ingested in the respawn's gap after
+// such a read parks past every wait here (the park's retry is minutes).
+func (e *detEnv) waitRespawned(t *testing.T, n int) {
+	t.Helper()
+	pollFor(t, 30*time.Second, fmt.Sprintf("the plugin's respawn %d", n), func() bool {
+		code, out := e.call(http.MethodGet, "/api/v1/plugins/"+detPluginID, nil, "")
+		data, _ := out["data"].(map[string]any)
+		return code == http.StatusOK && data["state"] == "running" && data["restarts"] == float64(n)
+	})
+}
+
 // waitSeedMarkerComplete waits until the seed job's pass over the
 // project's plugin type completed: from then on the unit is current under
 // the same config and generation, and the seed job makes no call of its
@@ -2005,7 +2020,7 @@ func TestPluginDetectorEnableResetsTheProducerRecords(t *testing.T) {
 	e.uploadFailure(t, "rr-1", "rr_1", "boom rr")
 	e.waitResultOf(t, "rr-1")
 	first := e.waitProducerCount(t, orgA, 1)
-	e.waitPluginState(detPluginID, "running")
+	e.waitRespawned(t, 1)
 	// A CRASH RESPAWN KEEPS THE COUNT: read right after the respawn
 	if got := e.producerRecords(t)[orgA]; got.Consecutive != 1 || got.Outcome != first.Outcome {
 		t.Fatalf("a crash respawn keeps the org's count and outcome for the plugin: before the respawn %+v, after it %+v", first, got)
@@ -2013,7 +2028,7 @@ func TestPluginDetectorEnableResetsTheProducerRecords(t *testing.T) {
 	e.uploadFailure(t, "rr-2", "rr_2", "boom rr")
 	e.waitResultOf(t, "rr-2")
 	before := e.waitProducerCount(t, orgA, 2)
-	e.waitPluginState(detPluginID, "running")
+	e.waitRespawned(t, 2)
 	if before.Outcome != "error" || before.Open {
 		t.Fatalf("two crashes read as two consecutive failures under a closed circuit, got %+v", before)
 	}
