@@ -188,6 +188,7 @@ function rowMeta(d: Dashboard): string[] {
       title="Dashboards"
       :count="answered ? { n: dashboards.length, noun: 'dashboard' } : undefined"
       :counting="counting"
+      :unread="!!errorCopy"
     >
       <template #actions>
         <DashboardNewPopover :project="project" />
@@ -201,6 +202,7 @@ function rowMeta(d: Dashboard): string[] {
     <TorSkeleton v-if="counting" />
     <TorErrorState
       v-else-if="errorCopy"
+      class="unread-state"
       :message="errorCopy.message"
       :guidance="errorCopy.guidance"
       :correlation-id="errorCopy.correlationId"
@@ -429,10 +431,11 @@ function rowMeta(d: Dashboard): string[] {
    * under the strip's */
 }
 /* the header owns the space below it (TorPageHeader: --tor-space-4); the
-   page's gap starts with the first group, and its placeholder stands
-   where that group will (fix-loading-states R2) */
+   page's gap starts with the first group, and its placeholder and its
+   failed read's state stand where that group will (fix-loading-states R2) */
 .dashboards > :deep(.tor-page-header) + .grp,
-.dashboards > :deep(.tor-page-header) + .tor-skeleton {
+.dashboards > :deep(.tor-page-header) + .tor-skeleton,
+.dashboards > :deep(.tor-page-header) + .unread-state {
   margin-top: calc(-1 * var(--tor-space-4));
 }
 /* the group's "none yet" line: `.notice`, never `.state` (the

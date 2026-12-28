@@ -1195,6 +1195,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
         size="xl"
         :count="pending || unread ? undefined : { n: totalCount, noun: 'defect' }"
         :counting="pending"
+        :unread="unread"
         :meta="countMeta"
       >
         <!-- M8 (unify-defects-runs-anatomy): THE OVERVIEW IS A VERB, never

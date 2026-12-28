@@ -161,10 +161,13 @@ const compactSheet = computed(() => belowWide.value && !!selectionId.value)
  *  actions that hand work back to mounted components, e.g. the split
  *  flow's Review jump) */
 const loadedOnce = ref(false)
-/** the registry's reads have answered at least once. Until then no number,
- *  no chip count and no sentence stands (openspec fix-loading-states, R1);
+/** the project whose registry reads have answered ('' = none yet). Until
+ *  they have for THIS project, no number, no chip count and no sentence
+ *  stands (openspec fix-loading-states, R1): a project switch keeps the
+ *  view, and the former project's rows are not this one's answer.
  *  `loadedOnce` is not it: a failed load settles that one too */
-const answered = ref(false)
+const answeredFor = ref('')
+const answered = computed(() => answeredFor.value === project.value)
 /** the load error, kept as THROWN (an ApiError carries its status): an
  *  outage never reads as an empty registry (ux-overhaul #6 — the four feeds
  *  used to .catch to empty envelopes, so a dead server showed "Nothing here
@@ -687,6 +690,8 @@ async function load(live = false) {
   const mySeq = ++loadSeq
   loadInFlight = true
   const inputs = inputsOf()
+  // the project this load asks for: the one its answer answers for
+  const askedProject = project.value
   // A REFRESH (over unchanged inputs: the manual verb, a mutation's
   // settle, Retry) holds the RENDERED rows until the walk settles and
   // swaps once; an INPUT CHANGE (the first load, a search, the
@@ -783,7 +788,7 @@ async function load(live = false) {
     // the placeholder gives way to the first pages: the walk runs behind a
     // rendered registry, never behind a loading state
     loadedOnce.value = true
-    answered.value = true
+    answeredFor.value = askedProject
     // Custom patterns' early read is for the lane this answer mounts: a lane
     // that does not mount now (full width) reads afresh when it does (R6)
     void nextTick(() => {

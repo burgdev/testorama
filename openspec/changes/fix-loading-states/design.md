@@ -120,7 +120,11 @@ puts the placeholder, and the error state of a failed first read, where the rows
 lane then mounts before the page's first load: Custom patterns' early read (`readPatterns`,
 `takePatternsRead`) starts before the lane mounts, or it is asked twice. The count line is
 held by one block of its own height: `TorPageHeader` and `TorPaneHeader` take a `counting`
-flag, so the content under them does not move when the number lands. *Not taken*: leaving
+flag, so the content under them does not move when the number lands. When the first read
+FAILS the line stays held, empty (`unread`, the word `TorStatusCount` uses), so the error
+state lands where the rows go and nothing above it moves. Manage dashboards sits under the
+dashboard tab strip, which holds the height of its tabs while the boards are unread
+(`DashboardTabs`: a reserved box, nothing painted). *Not taken*: leaving
 the line out, as Test runs does today. It costs the 26 px.
 
 **R3. A placeholder has the shape of what comes.** `TorSkeleton` gets `shape`:
@@ -132,19 +136,23 @@ the line out, as Test runs does today. It costs the 26 px.
 | `detail` | a title, a line of facts, three sections of lines | the test case page, a defect, the run overview |
 | `lines` | text lines | the description, a policy form, the metric panel |
 | `board` | a title and four cards | a dashboard |
+| `cards` | a grid of card frames in the cards' columns, three bars each | the Projects cards from 1024 up |
 
 A placeholder is still hidden from assistive technology; how many rows it draws is its
 host's constant, eight by default, so it states no number; beside it stands the hidden word
 "Loading…" and the region says `aria-busy`. It is no live region: it announces nothing by
 itself. The report's own three placeholders (tree, row, detail) have the right shape and
-keep their markup. *Not taken*: one placeholder drawn from each page's real markup; five
+keep their markup. *Not taken*: one placeholder drawn from each page's real markup; six
 shapes cover every surface of the table.
 
 **R4. A placeholder can be seen, and one class owns it.** `.tor-shimmer` in `base.css`
 carries the fill `--color-border-default` with the loop. The private copies of the loop in
 `TestRunReportView`, `ResultsTreeSidebar` and `ComposedResultDetail` wear the class instead
 (lot 2), and `TorSkeleton`'s blocks, `EntityCard`'s bars and the styleguide's `FixtureCard`
-lose their own fill (lot 1): a scoped fill beats the class. `BoardBareHeader`'s live dot
+lose their own fill (lot 1): a scoped fill beats the class. U3's scan finds two wearers more
+with a fill of their own, outside lot 1's list: `report/RunAttention.vue`'s and
+`late/HeldRows.vue`'s blocks lose it too (1a), so the report's held failed tests and its Defects
+lane grow darker: the UI review reads them. `BoardBareHeader`'s live dot
 borrows the loop by name, not the class, and keeps its colour. No new token. A status pill
 that waits keeps its hue and its icon, dims as a disabled pill does today, and has a short
 block for its number; its name reads "Failed, loading".
@@ -210,7 +218,7 @@ is run once and seen red.
 | 1 | J4 | the run's detail held, then answered 500: no text and no accessible name in the shell or a selector holds a full run id; the switcher has no dot | the raw fallback; the dot on "unknown" |
 | 1 | J5 | one member of a space held: no counter bar, and the roll-up counts it in no row; released: the whole sum | the bar on the partial sum |
 | 1 | J6 | the project list held: Settings says "No projects yet" neither in the select nor in the guidance; an empty list: both do; the space list held: no "No spaces visible" | the placeholder text by length alone |
-| 1 | U2 | the five shapes; eight rows whatever total the host holds; `table` in rows below 1024; blocks hidden, the word there, `aria-busy` | a shape's branch dropped; the rows taken from a total; the word inside the hidden block |
+| 1 | U2 | the six shapes; eight rows whatever total the host holds; `table` in rows below 1024; blocks hidden, the word there, `aria-busy` | a shape's branch dropped; the rows taken from a total; the word inside the hidden block |
 | 1 | U3 | source scan: `.tor-shimmer` carries the fill, no wearer sets its own, and `base.css` stills it under reduced motion | the old token; one private fill back; the class left out of the reduce block |
 | 1 | U4 | `TorStatusCount` without a number: icon, block, name "Failed, loading"; with 0: "0" | the missing number read as 0 |
 | 2 | J7 | the trend held: the overview's title, verdict and totals stand, its card waits | the whole view gated on the trend |
@@ -242,7 +250,10 @@ The pair is the lane's, by the committed recipe: `loading-states.e2e.ts` shoots 
 state before it asserts, at 390 and 1440 in both themes, the before at the lot's base. By
 lot: 0, in its own change; 1, each list, the test case page, Settings, the trail; 2, the overview,
 the failed tests, the defect, a test by its address; 3, both comparisons and the board. One
-reduced-motion shot per shape. Axe runs on every state of the after side.
+reduced-motion shot per shape. Axe runs on every state of the after side. 1a moves two classes of
+loading pixels beyond its lists: the report's held failed tests and Defects lane (their blocks'
+fill) and every default-shape host below 1024 (the rows form): its UI review reads one held shot
+of each class at the tip, in both themes.
 
 This spec's own shots show today's state: 304 files at `e5f32288`, sums in
 `before-shots.sha256` (two of them, `proto-skel-*`, show R4's fill), under
@@ -260,6 +271,8 @@ section and the two headers' sections gain a form each.
 | 1 | `App.vue` | R5, the comparison's trail | the same two |
 | 1 | `ui/TorPageHeader.vue`, `defects/RegistryLane.vue` | R2; one line of R8 | `fix-touch-floors` lot 1 |
 | 1 | `ui/TorSkeleton.vue`, `ui/TorPaneHeader.vue`, `ui/TorStatusCount.vue`, `case/CaseOverview.vue` | R1 to R4 | none |
+| 1a | `report/RunAttention.vue`, `late/HeldRows.vue` | R4: their blocks take the class's fill (U3's scan) | `improve-web-performance` lot 2 (landed) |
+| 1a | `dashboards/DashboardTabs.vue` | R2: the strip's height held while the boards are unread | none |
 | 1 | `report/RunSwitcher.vue`, `entity/EntityCard.vue` | R5; R4 | `fix-touch-floors` lot 2 |
 | 1 | views: `TestRunsView`, `CasesView`, `DefectsView`, `MilestonesView`, `DashboardView`, `DashboardsManage`, `SpaceView`, `CaseDetailView`, `SettingsView` | R1, R2, R3 | `CaseDetailView`: `improve-web-performance` lot 2, `fix-touch-floors` lot 3; `TestRunsView`, `CasesView`, `DashboardView`, `SettingsView`: the latter |
 | 1 | `DetectionPolicyForm`, `ResolutionPolicyForm`, `CaseDescriptionCard`, `MetricHistoryPanel` | the shape, one attribute each | `CaseDescriptionCard`: `fix-touch-floors` lot 3 |
@@ -281,13 +294,15 @@ otherwise lot 2 here swaps them.
 ## Size
 
 Product files: 1, 23, 7 and 23. With docs, styleguide sections and tests lot 1 is about 40 and
-lot 3 about 30, so LOT 1 LANDS IN TWO. **1a**, the lists, 14 product files, about 29 in all:
+lot 3 about 30, so LOT 1 LANDS IN TWO. **1a**, the lists, 18 product files, about 34 in all:
 `base.css`, `TorSkeleton`, `TorPageHeader`, `TorPaneHeader`, `TorStatusCount`, `EntityCard`,
 `RegistryLane`, `CaseOverview`, `TestRunsView`, `CasesView`, `DefectsView`, `MilestonesView`,
-`DashboardView`, `DashboardsManage`; J2, J3, U2 to U4; the docs. **1b**, the shell and the detail
-pages, 9 product files, 11 in all: `App.vue`, `RunSwitcher`, `SpaceView`, `SettingsView`,
-`CaseDetailView` and the four one-attribute files; J4 to J6. 1a is whole without 1b, whose hosts
-show the `table` shape until then.
+`DashboardView`, `DashboardsManage`, `DashboardTabs`, `torSkeleton.types`, `RunAttention`,
+`HeldRows` (the last two by R4); J2, J3,
+U2 to U4; the docs. **1b**, the shell and the detail pages, 9 product files, 11 in all: `App.vue`,
+`RunSwitcher`, `SpaceView`, `SettingsView`, `CaseDetailView` and the four one-attribute files; J4
+to J6. 1a is whole without 1b, whose hosts show the `table` shape until then: below 1024, in its
+rows form, as R3's rule draws it for every host.
 
 A20's small class (ten files, tests counted) does not fit
 lots 1 to 3, though nothing else of it is broken: no migration, route, field, permission or

@@ -2,9 +2,10 @@
 
 ### Requirement: A placeholder has the shape of what it stands for
 
-`TorSkeleton` SHALL draw one of five shapes, chosen by its host: `table` (columns under a
+`TorSkeleton` SHALL draw one of six shapes, chosen by its host: `table` (columns under a
 head row), `rows` (two-line list rows), `detail` (a title, a line of facts, sections),
-`lines` (text) and `board` (a title and cards). A host SHALL choose the shape of the
+`lines` (text), `board` (a title and cards) and `cards` (a grid of cards in the columns of
+the cards to come: Projects from 1024 up). A host SHALL choose the shape of the
 content that follows. Below 1024, where a List shows two-line rows, the `table` shape
 SHALL draw the `rows` form by itself. How many rows a placeholder draws SHALL be its host's
 constant, eight by default, and SHALL NOT follow or suggest the length of the list to come.

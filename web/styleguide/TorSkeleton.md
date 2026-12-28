@@ -19,8 +19,8 @@ number (the headers' `counting` and `TorStatusCount` hold those).
 
 | Prop | Type | Default | Meaning |
 |---|---|---|---|
-| `shape` | `'table' \| 'rows' \| 'detail' \| 'lines' \| 'board'` | `table` | what comes |
-| `rows` | `number` | `8` | the row or line count of `table`, `rows` and `lines`: the host's constant (short panels pass 3 or 6), never a total read from the data to come |
+| `shape` | `'table' \| 'rows' \| 'detail' \| 'lines' \| 'board' \| 'cards'` | `table` | what comes |
+| `rows` | `number` | `8` | the row, line or card count of `table`, `rows`, `lines` and `cards`: the host's constant (short panels pass 3 or 6), never a total read from the data to come |
 
 | Shape | Draws | For |
 |---|---|---|
@@ -29,6 +29,7 @@ number (the headers' `counting` and `TorStatusCount` hold those).
 | `detail` | a title, a line of facts, three sections of lines | a test case page, a defect |
 | `lines` | text lines | a card, a description, a form |
 | `board` | a title and four cards | a dashboard |
+| `cards` | a grid of card frames in the cards' columns (280px floor), each with three bars | the Projects cards from 1024 up (the host passes `table` below, which draws rows) |
 
 ## The contract
 

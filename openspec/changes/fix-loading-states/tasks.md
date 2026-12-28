@@ -21,15 +21,20 @@ once, at the end of each lot.
       manifest of commit and sha256; J2 and J3 red at the base (J4 to J6 with 1b). U2 to U4 red.
       1a: J2 and J3 red at the base (`03-j2j3-base.log`), U2 to U4 red (`09-u234-base.log`); J2 on
       Test runs is green at the base (it shows no count while loading) and its mutant reds it.
-- [x] 1.3 `TorSkeleton`'s five shapes, the fill on the shared class (R3, R4).
-      U2 and U3 green (`36-specs.log`).
+- [x] 1.3 `TorSkeleton`'s six shapes, the fill on the shared class (R3, R4).
+      U2 and U3 green (`36-specs.log`). U3's scan found two wearers with a fill of their own outside
+      1a's list, `report/RunAttention.vue` and `late/HeldRows.vue`: their fills went with R4, and the
+      UI review reads their darker blocks on the report.
 - [x] 1.4 The two headers' `counting` block and `TorStatusCount` without a number (R2, R4).
       U4 green (`36-specs.log`).
 - [x] 1.5 The lists: Test runs, Test cases with its overview, Defects with its lane,
       Milestones, Projects, Manage dashboards (R1, R2).
-      J2 and J3 green (`15-after-shots.log`). J3 on Manage dashboards reads from the page header:
-      the tab strip above it has no held height while the boards load (6 px at 1440, 19 px at
-      390), outside this lot's zone.
+      J2 and J3 green (`fix/17-after-shots.log`). THE FIX ROUND (the code and UI reviews, the master's
+      rulings of 2026-12-28): a project switch keeps no number and no row of the former project
+      (keyed by project: Test runs, Test cases with its overview, Defects, Milestones); Projects'
+      retry keeps its placeholder; a failed first read holds the count line empty (`unread`); the
+      dashboard tab strip holds its height while the boards are unread, and J3 on Manage dashboards
+      reads from the strip's top; Projects from 1024 up draws the `cards` shape.
 - [ ] 1.5a Lot 1b, after 1a and lot 2 of `improve-web-performance`: J4 to J6 red at the base;
       Space, Settings (R1).
 - [ ] 1.6 The test case page and the four one-attribute files (R3).

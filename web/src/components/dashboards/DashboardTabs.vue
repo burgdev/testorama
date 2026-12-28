@@ -85,6 +85,10 @@ const boards = computed(() => {
   for (const d of store.projects[props.project]?.list ?? []) map.set(d.id, d)
   return map
 })
+/** the board list has not been read (still loading, or its read failed): the
+ *  strip holds the height its tabs will give it (openspec
+ *  fix-loading-states, R2), so nothing under it moves when they land */
+const unread = computed(() => !store.projects[props.project]?.loaded)
 const tabIds = computed(() => store.tabs(props.project))
 const defaultId = computed(() => store.defaultId(props.project))
 const activeId = computed(() => (route.params.dashboardId as string) ?? '')
@@ -894,7 +898,10 @@ defineExpose({
 </script>
 
 <template>
-  <div class="dtabs-wrap">
+  <div
+    class="dtabs-wrap"
+    :class="{ 'is-unread': unread }"
+  >
     <!-- COMPACT (R4, §2.4): the 24px chip strip (the picker's narrow
          variant) + the ONE More trigger (the shell's grammar) — the
          34px underline strip and its right cluster never render at
@@ -1658,6 +1665,24 @@ defineExpose({
   opacity: 0.75;
 }
 /* the compact row's More trigger rides the shared .more-trigger below */
+
+/* WHILE THE BOARDS ARE UNREAD (openspec fix-loading-states, R2): the box of
+ * one tab, or of one chip and its row's padding, reserved and unpainted. A
+ * coarse pointer's floor is 44 (base.css's [role='tab']) */
+.is-unread .dtabs-list {
+  min-height: 34px;
+}
+.is-unread .dchips {
+  min-height: calc(var(--tor-filter-token-h) + 3px);
+}
+@media (pointer: coarse) {
+  .is-unread .dtabs-list {
+    min-height: 44px;
+  }
+  .is-unread .dchips {
+    min-height: 47px;
+  }
+}
 
 .dtab-slot {
   position: relative;

@@ -276,7 +276,7 @@ drives a `<ul>` of two-line rows with the tier's height as its
 `estimate`, design 2) → `TorNewItemsPill` (top) and `TorLoadMore`
 (bottom). States: `TorSkeleton` in the shape of what comes, under the
 head, which stands from the first frame with its count line held
-(`counting`) and no number before the read; `TorEmptyState` (one per
+(`counting`; `unread`, empty, after a failed read) and no number before the read; `TorEmptyState` (one per
 page; the count line stays and reads "0 noun"), `TorErrorState` where
 the rows would stand. Master:
 Test runs. Members: Milestones, Projects, Dashboards-manage, the

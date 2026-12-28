@@ -94,13 +94,15 @@ const freshest = computed(() => {
  *  is the window's OWN honesty: the FILTERED qualifier (A5) and the
  *  "over the first N of M" line (the LastRunsStrip pattern), then the
  *  freshest seen time */
-const headMeta = computed<MetaLineItem[]>(() => [
-  props.filtered ? 'matching cases only' : false,
-  props.total > props.cases.length
-    ? `over the first ${props.cases.length.toLocaleString()} of ${props.total.toLocaleString()}`
-    : false,
-  freshest.value ? `freshest ${relTime(freshest.value)}` : false,
-])
+const headMeta = computed<MetaLineItem[]>(() => props.pending
+  ? []
+  : [
+      props.filtered ? 'matching cases only' : false,
+      props.total > props.cases.length
+        ? `over the first ${props.cases.length.toLocaleString()} of ${props.total.toLocaleString()}`
+        : false,
+      freshest.value ? `freshest ${relTime(freshest.value)}` : false,
+    ])
 
 /** the donut's accessible sentence — the FILTERED qualifier rides it
  *  when the window is a subset (A5), and it names every count the ring

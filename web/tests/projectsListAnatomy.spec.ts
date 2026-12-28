@@ -325,6 +325,22 @@ describe('the error state: the copy by failure kind', () => {
     expect(w.find('[data-testid="projects-cards"]').exists()).toBe(true)
     w.unmount()
   })
+
+  // openspec fix-loading-states R1: the retry of a failed first read is
+  // still before the first answer
+  it('a retry after a failed first read, the listing held: the placeholder and the held count line, never "No projects yet"', async () => {
+    failProjects(apiError(500, 'internal', SENTENCE))
+    const { w } = await mountLanding([proj('alpha')])
+    expect(w.findComponent(TorErrorState).exists()).toBe(true)
+    apiMock.mockImplementation(() => new Promise(() => {}))
+    await w.findComponent(TorErrorState).vm.$emit('retry')
+    await flushPromises()
+    await nextTick()
+    expect(w.text()).not.toContain('No projects yet')
+    expect(w.find('.skel').exists(), 'the placeholder stands').toBe(true)
+    expect(w.find('[data-testid="tor-page-header-counting"] .tor-shimmer').exists(), 'the count line is held').toBe(true)
+    w.unmount()
+  })
 })
 
 // ── openspec fix-false-facts R10 and R11: a rate names its run, and "no

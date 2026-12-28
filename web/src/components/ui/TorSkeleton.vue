@@ -4,8 +4,10 @@
  *  under a head row; below 1024, where a List shows two-line rows, the
  *  rows form by CSS alone), `rows` (two-line list rows, flush in a
  *  pane), `detail` (a title, a line of facts, three sections), `lines`
- *  (text) and `board` (a title and four cards). How many rows or lines
- *  stand is the host's constant, never read from the data to come.
+ *  (text), `board` (a title and four cards) and `cards` (the card grid of
+ *  the Projects overview from 1024 up: a frame a card, the entity card's
+ *  three bars in it). How many rows, lines or cards stand is the host's
+ *  constant, never read from the data to come.
  *
  *  The blocks are hidden from assistive technology; beside them stands
  *  the word "Loading…" in a region that is busy and not live. The fill
@@ -85,9 +87,20 @@ const LENGTHS = ['w25', 'w20', 'w12'] as const
           :class="LENGTHS[(r - 1) % LENGTHS.length]"
         />
       </template>
+      <template v-else-if="shape === 'cards'">
+        <div
+          v-for="r in rows"
+          :key="r"
+          class="skel-row"
+        >
+          <div class="skel-block skel-bar tor-shimmer" />
+          <div class="skel-block skel-bar tor-shimmer" />
+          <div class="skel-block skel-bar skel-bar-w tor-shimmer" />
+        </div>
+      </template>
       <template v-else-if="shape === 'board'">
         <div class="skel-block skel-title tor-shimmer" />
-        <div class="skel-cards">
+        <div class="skel-board-cards">
           <div
             v-for="c in 4"
             :key="c"
@@ -170,6 +183,28 @@ const LENGTHS = ['w25', 'w20', 'w12'] as const
   width: 40%;
 }
 
+/* CARDS: the columns and the gap of the grid that lands (the Projects
+ * cards), each card a frame round the entity card's three bars */
+.skel-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--tor-space-3);
+}
+.skel-cards .skel-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tor-space-2);
+  padding: var(--tor-space-4);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--tor-radius-card);
+}
+.skel-bar {
+  height: 12px;
+}
+.skel-bar-w {
+  width: 60%;
+}
+
 /* TEXT, DETAIL, BOARD */
 .skel-detail,
 .skel-lines,
@@ -190,7 +225,7 @@ const LENGTHS = ['w25', 'w20', 'w12'] as const
 .skel-head {
   width: 20%;
 }
-.skel-cards {
+.skel-board-cards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--tor-space-4);
@@ -235,7 +270,7 @@ const LENGTHS = ['w25', 'w20', 'w12'] as const
     grid-column: 2;
     width: 40%;
   }
-  .skel-cards {
+  .skel-board-cards {
     grid-template-columns: minmax(0, 1fr);
   }
 }

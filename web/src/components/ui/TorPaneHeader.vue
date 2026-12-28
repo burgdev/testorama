@@ -85,6 +85,9 @@ const props = defineProps<{
    *  passed is drawn all the same: the host passes none until its read
    *  has answered */
   counting?: boolean
+  /** no count because the first read FAILED: the line's place stays
+   *  held, empty (no block), so the error state lands where the rows go */
+  unread?: boolean
   /** the breakdown after the count ("2 open", "2 suggested") */
   meta?: MetaLineItem[]
   /** "‹ Run report": a RouterLink leading the top row */
@@ -108,7 +111,7 @@ const countItems = computed<MetaLineItem[]>(() => {
   if (props.meta) items.push(...props.meta)
   return items
 })
-const held = computed(() => !!props.counting && !props.count)
+const held = computed(() => (!!props.counting || !!props.unread) && !props.count)
 const hasCountLine = computed(() => !held.value && countItems.value.some(present))
 
 /** the top row holds the back link, the verb and the controls; at
@@ -185,7 +188,10 @@ const xl = computed(() => props.size === 'xl' && props.level === 1)
           data-testid="tor-pane-header-counting"
           aria-hidden="true"
         >
-          &nbsp;<span class="tor-pane-header-block tor-shimmer" />
+          &nbsp;<span
+            v-if="!unread"
+            class="tor-pane-header-block tor-shimmer"
+          />
         </p>
         <p
           v-else-if="hasCountLine"

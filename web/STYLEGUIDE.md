@@ -143,7 +143,8 @@ adds files and edits no shared one.
 - **Loading** (openspec fix-loading-states): nothing is said before it
   is read (no count, no "0", no "No … yet"; a failed first read is the
   error state, never a zero). The head stands from the first frame: its
-  count line is held by the header's `counting`, a status pill's number
+  count line is held by the header's `counting`, and held empty by
+  `unread` when that read fails; a status pill's number
   by `TorStatusCount` without a `count`, the rows by `TorSkeleton` in
   the shape of what comes. One class, `.tor-shimmer`, owns a
   placeholder's fill and loop. A second read keeps what stands.

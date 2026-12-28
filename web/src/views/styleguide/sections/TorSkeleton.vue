@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The TorSkeleton section: the loading rung in its five shapes — the
+ * The TorSkeleton section: the loading rung in its six shapes — the
  * fill and the shimmer are base.css's `.tor-shimmer` (no private
  * keyframes, L12).
  */
@@ -51,6 +51,14 @@ import TorSkeleton from '@/components/ui/TorSkeleton.vue'
     <h3>Board</h3>
     <div class="pane">
       <TorSkeleton shape="board" />
+    </div>
+
+    <h3>Cards (the Projects overview from 1024 up)</h3>
+    <div class="pane">
+      <TorSkeleton
+        shape="cards"
+        :rows="4"
+      />
     </div>
   </section>
 </template>

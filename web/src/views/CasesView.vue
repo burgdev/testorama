@@ -565,17 +565,21 @@ function clearStatus() {
  *  fetch carries base+pills WITHOUT the status quick-pick (the badges
  *  stay meaningful while a status is selected); until it lands, the
  *  loaded window's tally is the honest fallback. */
-const serverCounts = ref<Record<string, number> | null>(null)
+/** the histogram and the project it counts: after a switch the former
+ *  project's numbers are not this one's */
+const counted = ref<{ project: string; data: Record<string, number> } | null>(null)
+const serverCounts = computed(() => (counted.value?.project === project.value ? counted.value.data : null))
 let countsSeq = 0
 
 async function fetchStatusCounts() {
   const mySeq = ++countsSeq
+  const asked = project.value
   try {
     const params: Record<string, string | undefined> = {}
     if (countsFilter.value) params.filter = countsFilter.value
     if (showHidden.value) params.show = 'hidden'
     const env = await api<{ data: Record<string, number> }>(
-      `/api/v1/projects/${project.value}/testcases/counters`,
+      `/api/v1/projects/${asked}/testcases/counters`,
       { params },
     )
     if (mySeq !== countsSeq) return
@@ -589,7 +593,7 @@ async function fetchStatusCounts() {
       !Array.isArray(d) &&
       typeof (d as { total?: unknown }).total === 'number'
     ) {
-      serverCounts.value = d as Record<string, number>
+      counted.value = { project: asked, data: d as Record<string, number> }
     }
   } catch {
     // the honest degrade: keep the loaded-window tally (the badges'
@@ -1104,6 +1108,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
           title="Test cases"
           :count="refused || !answered ? undefined : { n: total, noun: 'test case' }"
           :counting="counting"
+          :unread="!answered && !!error"
           :meta="countMeta"
           data-testid="cases-head"
         >
@@ -1312,7 +1317,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
       <!-- the list surface: rows directly on the pane (the report's
            browser law — no card wrapper), per-pane scroll -->
       <TorSkeleton
-        v-if="loading && !cases.length"
+        v-if="loading && (!cases.length || !answered)"
         shape="rows"
       />
       <TorErrorState
@@ -1794,8 +1799,8 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
         <CaseOverview
           v-else
           :pending="!answered"
-          :cases="healthSorted"
-          :total="total"
+          :cases="answered ? healthSorted : []"
+          :total="answered ? total : 0"
           :stale-days="staleDays"
           :filtered="anyFilterActive"
           @select="openCase"
@@ -1830,8 +1835,8 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
       <CaseOverview
         v-else
         :pending="!answered"
-        :cases="healthSorted"
-        :total="total"
+        :cases="answered ? healthSorted : []"
+        :total="answered ? total : 0"
         :stale-days="staleDays"
         :filtered="anyFilterActive"
         @select="openCase"

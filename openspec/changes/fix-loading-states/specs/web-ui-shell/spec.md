@@ -9,7 +9,10 @@ cases, Defects, Milestones, Projects, Manage dashboards and a space, for the sta
 Test cases and the report, for the overview beside Test cases, for the pager over an open
 defect, for the chips of the comparisons and for the project and space selects of Settings
 with the guidance under them. A status pill that waits SHALL keep its icon and SHALL say
-that it is loading; it SHALL NOT take a click.
+that it is loading; it SHALL NOT take a click. The first read is the first of what the page
+shows: after a switch to another project, no number and no row of the former project SHALL
+stand while the new project is read. A retry of a failed first read is still before the
+first answer.
 
 A first read that fails SHALL show the error state, never a zero. A number that sums several
 reads SHALL wait for all of them: a space's counter bar SHALL stand only when the latest run
@@ -22,6 +25,12 @@ it comes from"). A later read of the same thing SHALL leave what stands until it
 - **THEN** no "0 test cases" and no pill with a number is on the page, and the overview
   does not say "No cases in this window yet."; passing the count while the list loads
   reds the cell
+
+#### Scenario: Another project is picked
+- **WHEN** Test runs, Test cases, Defects or Milestones has answered and the reader switches
+  to another project whose reads are held back
+- **THEN** no number and no row of the former project is on the page, and the placeholder and
+  the held count line stand; a state not keyed by project reds the cell
 
 #### Scenario: A list that is empty
 - **WHEN** the first read answers with nothing
@@ -42,7 +51,9 @@ it comes from"). A later read of the same thing SHALL leave what stands until it
 Test runs, Test cases, Defects, Milestones, Projects and Manage dashboards SHALL draw
 their title, their verbs and their filter bar before the list has answered, and the
 filter SHALL take input. They SHALL stay when that read fails, the error state standing where
-the rows would. The count line's place SHALL be held at its own height, so the list's first
+the rows would, and the count line's place SHALL stay held, empty, so nothing above the
+error state moves. While the board list is unread, the dashboard tab strip above Manage
+dashboards SHALL hold the height its tabs will give it. The count line's place SHALL be held at its own height, so the list's first
 line (a row, or a group's heading where the list opens with one) SHALL stand where the
 placeholder's first row stood, within 2 px. On Defects this is read on a project without
 Custom patterns: that section takes its place above the rows when its own read answers, as

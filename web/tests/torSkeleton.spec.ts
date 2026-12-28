@@ -38,7 +38,7 @@ const { createRouter, createMemoryHistory } = await import('vue-router')
 const SRC = join(import.meta.dirname, '..', 'src')
 const read = (...path: string[]) => readFileSync(join(SRC, ...path), 'utf8')
 
-const SHAPES: TorSkeletonShape[] = ['table', 'rows', 'detail', 'lines', 'board']
+const SHAPES: TorSkeletonShape[] = ['table', 'rows', 'detail', 'lines', 'board', 'cards']
 
 /** the body of the first block that opens with `head`, braces matched */
 function blockAt(css: string, head: string): string {
@@ -96,6 +96,14 @@ describe('TorSkeleton: the shape of what comes (U2)', () => {
     expect(w.findAll('.skel-board .skel-card')).toHaveLength(4)
   })
 
+  it('cards: a frame a card with three bars, eight cards, as many as the host says', () => {
+    const w = mount(TorSkeleton, { props: { shape: 'cards' } })
+    const cards = w.findAll('.skel-cards > .skel-row')
+    expect(cards).toHaveLength(8)
+    expect(cards[0].findAll('.skel-block.skel-bar')).toHaveLength(3)
+    expect(mount(TorSkeleton, { props: { shape: 'cards', rows: 4 } }).findAll('.skel-cards > .skel-row')).toHaveLength(4)
+  })
+
   it.each(SHAPES)('%s: the blocks are hidden, the word is there, the region is busy and not live', (shape) => {
     const w = mount(TorSkeleton, { props: { shape } })
     expect(w.attributes('aria-busy')).toBe('true')
@@ -147,6 +155,11 @@ describe('TorSkeleton: the shape of what comes (U2)', () => {
     // … and its placeholder does not read it
     expect(w.findAll('.skel-rows .skel-row')).toHaveLength(8)
     w.unmount()
+  })
+
+  it('the spec walks the union itself: a shape added to the type reds here until it is listed, and then draws a block above', () => {
+    expect(read('components', 'ui', 'torSkeleton.types.ts')).toMatch(/TorSkeletonShape = 'table' \| 'rows' \| 'detail' \| 'lines' \| 'board' \| 'cards'\s*$/m)
+    expect([...SHAPES].sort()).toEqual(['board', 'cards', 'detail', 'lines', 'rows', 'table'])
   })
 })
 

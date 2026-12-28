@@ -75,8 +75,11 @@ const props = withDefaults(
      *  count passed is drawn all the same: the host passes none until
      *  its read has answered */
     counting?: boolean
+    /** no count because the first read FAILED: the line's place stays
+     *  held, empty (no block), so the error state lands where the rows go */
+    unread?: boolean
   }>(),
-  { count: undefined, meta: undefined, level: 1, oneRow: false, counting: false },
+  { count: undefined, meta: undefined, level: 1, oneRow: false, counting: false, unread: false },
 )
 
 const descOpen = ref(false)
@@ -150,12 +153,15 @@ const descCut = useTruncated(descEl)
         </component>
         <!-- the held line has a name of its own: it is no count line -->
         <p
-          v-if="counting && !count"
+          v-if="(counting || unread) && !count"
           class="tor-page-header-count tor-page-header-counting"
           data-testid="tor-page-header-counting"
           aria-hidden="true"
         >
-          &nbsp;<span class="tor-page-header-block tor-shimmer" />
+          &nbsp;<span
+            v-if="!unread"
+            class="tor-page-header-block tor-shimmer"
+          />
         </p>
         <p
           v-else-if="hasCountLine"
