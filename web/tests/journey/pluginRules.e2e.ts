@@ -54,7 +54,8 @@ import { test, appReady, expect } from './helpers'
 test.setTimeout(120_000)
 
 const ROOT = resolve(fileURLToPath(new URL('../../..', import.meta.url)))
-const JOURNEY = join(ROOT, '.journey')
+// a shard of `just journey-shards` serves a world of its own
+const JOURNEY = join(ROOT, process.env.TOR_JOURNEY_DIR ?? '.journey')
 const PROJECT = 'demo'
 
 interface WirePattern {

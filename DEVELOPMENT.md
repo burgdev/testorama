@@ -219,6 +219,36 @@ those, or of the Vue compiler options, makes the first check a full one. A
 changed source file costs that file and what imports it. A stale seed is
 slower, never wrong; with no seed `apply` says why and succeeds.
 
+**A journey world can be copied too.** `just journey-world-seed make`
+seeds one world in a clone that has none and keeps its database and blobs;
+`just journey-world-seed apply <clone>` copies them into that clone's
+`.journey/`, and the next journey recipe finds every run present. The
+snapshot is keyed by the clone's two seed scripts, the fixtures they
+upload, the migrations, the test plugin and the serve recipe, and is
+refused when any of them differs or when it is more than 24 hours old (the
+seed's runs and milestones age with it). **A lane that needs a fresh
+world** (a migration, a fixture change, a change to what ingest or triage
+stores) applies nothing: `just journey-clean`, then the journey recipe
+seeds as always. The key refuses the first two by itself; it cannot see
+the third. Snapshots live under `$TMPDIR/testorama-journey-world-seed/`
+(`TESTORAMA_JOURNEY_WORLD_SEED_DIR`).
+
+**Journey files on local shards.** `just journey-shards <N> <file>...`
+runs the named files on N servers and N worlds at once, one Playwright
+process each, and adds their counts into one summary; a red shard reds the
+run. Apply needs a current snapshot (`JOURNEY_SHARDS_FRESH=1` makes each
+shard seed its own instead). Shard when the box has 8 GB available as a
+whole and no measurement lane runs; the script's own cap is 2 GB a shard,
+and it lowers N and says so. With at least N files each shard runs whole
+files, dealt largest first. With fewer, the cells of a file are split, so a
+cell that relies on an earlier cell of its file can red at a cut
+(`JOURNEY_SHARDS_SPLIT=file` keeps files whole and lowers N to the file
+count). One run at a time goes in a clone; the next run stops the servers a
+killed one left, and `just journey-clean` refuses while a run is going.
+Ports 8901 up (`JOURNEY_SHARD_PORT`). Logs and artifacts go to
+`$TMPDIR/journey-shards/<run>/`. Not for evidence pairs: the shards would
+share one shots directory.
+
 ### Database dialect floor
 
 SQLite is the default and zero-config backend. The optional Postgres

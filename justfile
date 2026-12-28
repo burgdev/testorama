@@ -2321,6 +2321,9 @@ dogfood-clean:
 
 journey_port := env_var_or_default("JOURNEY_PORT", "8891")
 journey_base := "http://127.0.0.1:" + journey_port
+# The scratch world's directory, relative to the repo root. journey-shards
+# gives each shard its own (with its own JOURNEY_PORT).
+journey_dir := env_var_or_default("JOURNEY_DIR", ".journey")
 
 # Build + start the journey scratch server (idempotent: reuses a live
 # one), then seed: the product demo data (web/scripts/demo-seed.sh —
@@ -2343,29 +2346,29 @@ journey_base := "http://127.0.0.1:" + journey_port
 # recipe before a seed writes into another run's server.
 [group('verify')]
 _journey-serve:
-    @mkdir -p .journey
-    @if [ -f .journey/serve.pid ] && kill -0 $(cat .journey/serve.pid) 2>/dev/null; then \
-        echo "journey: server already running (pid $(cat .journey/serve.pid)) at {{ journey_base }}"; \
+    @mkdir -p {{ journey_dir }}
+    @if [ -f {{ journey_dir }}/serve.pid ] && kill -0 $(cat {{ journey_dir }}/serve.pid) 2>/dev/null; then \
+        echo "journey: server already running (pid $(cat {{ journey_dir }}/serve.pid)) at {{ journey_base }}"; \
         echo "journey: WARNING — reusing the RUNNING binary; a Go/seed change since it started is NOT in it (visual baselines and pairs would capture a stale build). Run 'just journey-clean' first to rebuild from the current tree" >&2; \
     else \
         go build -ldflags="-X github.com/burgdev/testorama/internal/version.Version=edge-$(git rev-parse --short HEAD)" \
-            -o .journey/testorama ./cmd/testorama; \
-        mkdir -p .journey/conf .journey/plugins/testorama.journey.detector; \
-        go build -o .journey/plugins/testorama.journey.detector/testplugin ./internal/plugin/testplugin; \
-        printf '%s\n' 'id: testorama.journey.detector' 'name: Journey detector plugin' 'version: 1.0.0' 'api: ">=1.2.0 <2.0.0"' 'entrypoint: ./testplugin' 'capabilities: [provider:triage.detector]' 'detectors:' '  - id: failing-file' '    types:' '      - {name: plugin:failing-file, role: primary}' > .journey/plugins/testorama.journey.detector/plugin.yaml; \
-        printf '%s\n' 'enabled: true' 'dir: '"$(pwd)"'/.journey/plugins' 'defaults:' '  timeout: 2s' '  fail: fail-open' 'plugins:' '  - id: testorama.journey.detector' '    env:' '      TESTORAMA_TESTPLUGIN_DETECTOR_MODE: ok' '      TESTPLUGIN_DETECTOR_TYPE: failing-file' '      TESTPLUGIN_DETECTOR_ROLE: primary' > .journey/conf/plugins.yaml; \
-        echo "journey: starting scratch server at {{ journey_base }}: auth=none (loopback only), sqlite+fs under .journey/, log .journey/serve.log, one detector plugin (testorama.journey.detector)"; \
+            -o {{ journey_dir }}/testorama ./cmd/testorama; \
+        mkdir -p {{ journey_dir }}/conf {{ journey_dir }}/plugins/testorama.journey.detector; \
+        go build -o {{ journey_dir }}/plugins/testorama.journey.detector/testplugin ./internal/plugin/testplugin; \
+        printf '%s\n' 'id: testorama.journey.detector' 'name: Journey detector plugin' 'version: 1.0.0' 'api: ">=1.2.0 <2.0.0"' 'entrypoint: ./testplugin' 'capabilities: [provider:triage.detector]' 'detectors:' '  - id: failing-file' '    types:' '      - {name: plugin:failing-file, role: primary}' > {{ journey_dir }}/plugins/testorama.journey.detector/plugin.yaml; \
+        printf '%s\n' 'enabled: true' 'dir: '"$(pwd)"'/{{ journey_dir }}/plugins' 'defaults:' '  timeout: 2s' '  fail: fail-open' 'plugins:' '  - id: testorama.journey.detector' '    env:' '      TESTORAMA_TESTPLUGIN_DETECTOR_MODE: ok' '      TESTPLUGIN_DETECTOR_TYPE: failing-file' '      TESTPLUGIN_DETECTOR_ROLE: primary' > {{ journey_dir }}/conf/plugins.yaml; \
+        echo "journey: starting scratch server at {{ journey_base }}: auth=none (loopback only), sqlite+fs under {{ journey_dir }}/, log {{ journey_dir }}/serve.log, one detector plugin (testorama.journey.detector)"; \
         (TESTORAMA_ADDR=127.0.0.1:{{ journey_port }} \
-        TESTORAMA_CONFIG_DIR=$(pwd)/.journey/conf \
-        TESTORAMA_DB=sqlite://.journey/testorama.db \
-        TESTORAMA_STORAGE=fs://.journey/data \
+        TESTORAMA_CONFIG_DIR=$(pwd)/{{ journey_dir }}/conf \
+        TESTORAMA_DB=sqlite://{{ journey_dir }}/testorama.db \
+        TESTORAMA_STORAGE=fs://{{ journey_dir }}/data \
         TESTORAMA_AUTH=none \
         TESTORAMA_RATE_READ=6000 \
         TESTORAMA_IP_RATE_PER_MIN=-1 \
-        ./.journey/testorama serve >> .journey/serve.log 2>&1 & echo $! > .journey/serve.pid); \
+        ./{{ journey_dir }}/testorama serve >> {{ journey_dir }}/serve.log 2>&1 & echo $! > {{ journey_dir }}/serve.pid); \
     fi
-    @bash scripts/wait-own-server.sh .journey/serve.pid "$(pwd)/.journey/testorama" {{ journey_port }} \
-        || { echo "journey: see .journey/serve.log" >&2; exit 1; }
+    @bash scripts/wait-own-server.sh {{ journey_dir }}/serve.pid "$(pwd)/{{ journey_dir }}/testorama" {{ journey_port }} \
+        || { echo "journey: see {{ journey_dir }}/serve.log" >&2; exit 1; }
     @echo "journey: server ready ({{ journey_base }}/healthz)"
     # DEMO_FORCE=1 (design 6.5, RULING R9): .journey/ is THIS recipe's own
     # scratch state (law L5: the fixture owns its resources), recreated by
@@ -2373,7 +2376,7 @@ _journey-serve:
     # owner data can be in it. The seed's guard is written for the
     # OWNER'S .demo/ and would otherwise refuse the scratch seed once the
     # scratch directory grew past the guard's sizes.
-    @DEMO_FORCE=1 DEMO_BASE={{ journey_base }} DEMO_DB=.journey/testorama.db DEMO_DIR=.journey bash web/scripts/demo-seed.sh
+    @DEMO_FORCE=1 DEMO_BASE={{ journey_base }} DEMO_DB={{ journey_dir }}/testorama.db DEMO_DIR={{ journey_dir }} bash web/scripts/demo-seed.sh
     @bash web/tests/journey/seed-journey.sh {{ journey_base }}
 
 # The journey suite (layer 1, hard gate): ~15 user journeys against the
@@ -2414,28 +2417,61 @@ _journey-stop:
     # foreign process, which is NEVER killed (design 6.4, RULING R11;
     # the old cmdline substring matched every worktree's server, since
     # the server runs as ./.journey/testorama).
-    bash scripts/stop-recorded-pid.sh .journey/serve.pid "$(pwd)/.journey/testorama" serve
+    bash scripts/stop-recorded-pid.sh {{ journey_dir }}/serve.pid "$(pwd)/{{ journey_dir }}/testorama" serve
     holder=$(ss -tlnp 2>/dev/null | grep ':{{ journey_port }} ' | grep -oP 'pid=\K[0-9]+' | head -1 || true)
     if [ -n "$holder" ]; then
         echo "journey: port {{ journey_port }} is still held by pid $holder after the pidfile's verdict: checking the holder the same way"
-        bash scripts/stop-recorded-pid.sh --pid "$holder" "$(pwd)/.journey/testorama" serve
+        bash scripts/stop-recorded-pid.sh --pid "$holder" "$(pwd)/{{ journey_dir }}/testorama" serve
         holder=$(ss -tlnp 2>/dev/null | grep ':{{ journey_port }} ' | grep -oP 'pid=\K[0-9]+' | head -1 || true)
         if [ -n "$holder" ]; then
             echo "journey: port {{ journey_port }} is held by pid $holder, which is not our journey server (the line above says what it runs): leaving it alone" >&2
             exit 1
         fi
         echo "journey: stopped the stale server that held port {{ journey_port }} (the pidfile did not name it)"
-    elif [ -f .journey/serve.pid ]; then
-        echo "journey: stop done as the pidfile's line above says (data kept, .journey/)"
+    elif [ -f {{ journey_dir }}/serve.pid ]; then
+        echo "journey: stop done as the pidfile's line above says (data kept, {{ journey_dir }}/)"
     else
-        echo "journey: no server running (data kept, .journey/)"
+        echo "journey: no server running (data kept, {{ journey_dir }}/)"
     fi
-    rm -f .journey/serve.pid
+    rm -f {{ journey_dir }}/serve.pid
 
+# A shard run that is going keeps its worlds (refused); the servers a
+# killed run left are stopped before their pidfiles go.
 [group('verify')]
 journey-clean: _journey-stop
-    @rm -rf .journey
-    @echo "journey: removed .journey/"
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -f .journey/shards.lock ] && ! flock -n .journey/shards.lock true; then
+        echo "journey: a shard run is going in this clone: .journey/ is left as it is, wait for the run to end" >&2
+        exit 1
+    fi
+    for p in .journey/shards/*/serve.pid; do
+        [ -f "$p" ] || continue
+        bash scripts/stop-recorded-pid.sh "$p" "$(pwd)/${p%/serve.pid}/testorama" serve
+    done
+    rm -rf .journey
+    echo "journey: removed .journey/"
+
+# THE SEEDED WORLD SNAPSHOT (openspec improve-lane-resources): `make` seeds
+# one world on a quiet box and keeps its database and blobs; `apply <clone>`
+# copies it into a clone's .journey/, so the journey recipes' seeds find
+# every run present. A LANE THAT NEEDS A FRESH WORLD (a migration, a fixture
+# change, a change to what ingest or triage stores) applies nothing: `just
+# journey-clean`, then the journey recipe seeds as always. The script's
+# header holds the key and the age bound.
+[doc('a seeded journey world, made once and copied into clones: make | apply <clone>')]
+[group('verify')]
+journey-world-seed *args:
+    @bash scripts/journey-world-seed.sh {{ args }}
+
+# Journey files on N servers and N worlds at once (openspec
+# improve-lane-resources): `just journey-shards 3 touch-floors.e2e.ts`. N is
+# lowered to the available memory (2 GB a shard); a shard's red reds the run.
+# The split and the variables: the script's header.
+[doc('journey files on N servers and N worlds at once: <N> <files...>')]
+[group('verify')]
+journey-shards n *args: _web-check-linked-modules
+    @bash scripts/journey-shards.sh {{ n }} {{ args }}
 
 # THE VIEWER-COOKIE CELLS' OWN WORLD (openspec fix-viewer-cookie-journey-world):
 # the three cells of the P0 (fix-report-viewer-session-cookie:

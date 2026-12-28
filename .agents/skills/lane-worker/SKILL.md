@@ -53,7 +53,11 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   `just check`, `just test`: every vitest run through the justfile
   reads `TESTORAMA_WEB_WORKERS`, half the cores by default — `dev
   --uncapped` does not lift it; a lane running vitest BY HAND passes
-  `--maxWorkers` itself, and the journey keeps one worker); the heavy
+  `--maxWorkers` itself, and the journey keeps one worker per server;
+  `just journey-shards` runs several servers, and a lane may use it when
+  the box has 8 GB available and no measurement lane runs (the script
+  itself caps at 2 GB a shard: it lowers N and says so); the lander's
+  journey runs by zone may shard on the same terms); the heavy
   whole-package runs (triage, ops,
   query, the server) are the master's quiet-window job, never yours
   beyond the touched families.

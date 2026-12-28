@@ -548,8 +548,11 @@ async function resultAttachments(page: Page, run: string, resultName: string, pr
  *  characters>/<hash>` — the layout the missed fixture's recipe reads; the
  *  pluginRules cells read the same `.journey/` for their plugins */
 const ROOT = resolve(fileURLToPath(new URL('../../..', import.meta.url)))
-const JOURNEY_DATA = join(ROOT, '.journey', 'data')
-const MOVED_BLOBS = join(ROOT, '.journey', 'moved-blobs')
+// a shard of `just journey-shards` serves a world of its own: every read,
+// write and job here goes to that server's world
+const JOURNEY_DIR = process.env.TOR_JOURNEY_DIR ?? '.journey'
+const JOURNEY_DATA = join(ROOT, JOURNEY_DIR, 'data')
+const MOVED_BLOBS = join(ROOT, JOURNEY_DIR, 'moved-blobs')
 
 /** the paths at which a blob is stored, over every org's directory */
 function storedBlobPaths(hash: string): string[] {
@@ -596,11 +599,11 @@ async function clip(target: Locator | Page, name: string): Promise<void> {
 /** the journey world's own binary and the recipe's three variables
  *  (justfile `_journey-serve`): the DB and storage URLs are RELATIVE to the
  *  repository root, the recipe's working directory and the child's */
-const JOURNEY_BINARY = join(ROOT, '.journey', 'testorama')
+const JOURNEY_BINARY = join(ROOT, JOURNEY_DIR, 'testorama')
 const JOURNEY_JOB_ENV = {
-  TESTORAMA_DB: 'sqlite://.journey/testorama.db',
-  TESTORAMA_STORAGE: 'fs://.journey/data',
-  TESTORAMA_CONFIG_DIR: join(ROOT, '.journey', 'conf'),
+  TESTORAMA_DB: `sqlite://${JOURNEY_DIR}/testorama.db`,
+  TESTORAMA_STORAGE: `fs://${JOURNEY_DIR}/data`,
+  TESTORAMA_CONFIG_DIR: join(ROOT, JOURNEY_DIR, 'conf'),
 }
 /** the sweep's allowance: the WHOLE job over the journey world (the guard
  *  projection, the ladder, the orphan links, the blob sweep, the verify — it
@@ -1808,7 +1811,7 @@ async function stagePackedTombstoneFixture(page: Page): Promise<string> {
   if (made) expect(before, `${PACKED_REF}: (before the door) the API lists the attachment not missed (the tombstone has not happened)`).toBe(false)
 
   // 4. THE CEILING: the project's settings file in the journey config dir
-  const confDir = join(ROOT, '.journey', 'conf', 'projects')
+  const confDir = join(ROOT, JOURNEY_DIR, 'conf', 'projects')
   mkdirSync(confDir, { recursive: true })
   const ceilingFile = join(confDir, `${PACKED_PROJECT}.yaml`)
   writeFileSync(ceilingFile, 'storage:\n  quota_bytes: 1\n')
