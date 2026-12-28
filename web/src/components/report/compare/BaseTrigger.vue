@@ -40,7 +40,7 @@ defineExpose({ close: () => (open.value = false) })
         <button
           v-bind="tp"
           type="button"
-          class="bt-trigger"
+          class="bt-trigger tor-hit"
           :title="title ?? 'The pinned comparison base — every target in the rail compares against it'"
           data-testid="cmp-base-trigger"
         >

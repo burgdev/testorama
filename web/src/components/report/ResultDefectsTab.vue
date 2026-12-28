@@ -410,7 +410,7 @@ async function onDismissAskDone() {
             <div class="rdt-actions">
               <button
                 type="button"
-                class="rdt-btn"
+                class="rdt-btn tor-hit"
                 data-testid="result-defects-add-issue"
                 title="Link an issue from the tracker"
                 @click="composerOpen = true"
@@ -422,7 +422,7 @@ async function onDismissAskDone() {
                 Add issue
               </button>
               <router-link
-                class="rdt-open"
+                class="rdt-open tor-hit"
                 :to="{ name: 'defect-detail', params: { ...projectParams(project), defectId: d.id } }"
                 title="Open in Defects"
                 :data-testid="`result-defects-open-${d.id}`"
@@ -492,7 +492,7 @@ async function onDismissAskDone() {
           </button>
           <button
             type="button"
-            class="rdt-btn primary rdt-confirm"
+            class="rdt-btn primary rdt-confirm tor-hit"
             :disabled="confirming || draftInvalidFor(suggestion)"
             data-testid="result-defects-confirm"
             :title="draftInvalidFor(suggestion)
@@ -529,7 +529,7 @@ async function onDismissAskDone() {
             <div class="rdt-actions">
               <button
                 type="button"
-                class="rdt-btn"
+                class="rdt-btn tor-hit"
                 :disabled="dismissing || dismissAskId === suggestion.id"
                 :aria-expanded="dismissAskId === suggestion.id"
                 data-testid="result-defects-dismiss"
@@ -539,7 +539,7 @@ async function onDismissAskDone() {
                 {{ dismissing ? 'Dismissing…' : 'Dismiss' }}
               </button>
               <router-link
-                class="rdt-open"
+                class="rdt-open tor-hit"
                 :to="{ name: 'defects', params: projectParams(project), query: { status: 'queue', s: suggestion.id } }"
                 :title="needsStrip(suggestion) ? 'Open in Defects (the confirm strip states the consequence first)' : 'Open in Defects'"
                 data-testid="result-defects-open-suggestion"

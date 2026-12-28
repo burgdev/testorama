@@ -151,7 +151,7 @@ watch(open, (on) => {
       <template #trigger="{ props: tp }">
         <button
           v-bind="tp"
-          class="hkp-btn"
+          class="hkp-btn tor-hit"
           type="button"
           :title="`Choose which labels and properties each attempt shows (a personal preference, remembered per project)${chosenCount ? ` — ${chosenCount} chosen` : ''}`"
           data-testid="history-key-picker-toggle"

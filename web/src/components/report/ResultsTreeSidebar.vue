@@ -1451,7 +1451,7 @@ function select(node: TreeNode) {
           <template #trigger="{ props: tp }">
             <button
               type="button"
-              class="tree-menu-btn"
+              class="tree-menu-btn tor-hit"
               data-testid="tree-group-by"
               v-bind="tp"
             >
@@ -1550,7 +1550,7 @@ function select(node: TreeNode) {
           v-for="(lv, i) in treeLevels"
           :key="lv"
           type="button"
-          class="tree-rail-btn"
+          class="tree-rail-btn tor-hit"
           :class="{ on: openDepth >= Math.max(1, i) }"
           :aria-disabled="railBusy"
           :title="`Expand the tree to the ${levelLabel(lv, i)} level`"
@@ -1561,7 +1561,7 @@ function select(node: TreeNode) {
         </button>
         <button
           type="button"
-          class="tree-rail-btn"
+          class="tree-rail-btn tor-hit"
           :class="{ on: allOpen }"
           :aria-disabled="railBusy"
           :title="`Expand every level of ${currentLabel}`"
@@ -2047,6 +2047,13 @@ function select(node: TreeNode) {
 @media (prefers-reduced-motion: reduce) {
   .tree-menu-caret {
     transition: none;
+  }
+}
+/* fix-touch-floors, lot 2 (G): the rail wraps under the head, so its
+ * lines part by what two bands need. The tree's rows are not touched */
+@media (pointer: coarse) {
+  .tree-rail {
+    row-gap: var(--tor-space-5);
   }
 }
 </style>

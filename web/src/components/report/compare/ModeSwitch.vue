@@ -37,7 +37,7 @@ const emit = defineEmits<{ select: [mode: K] }>()
       v-for="s in segments"
       :key="s.key"
       type="button"
-      class="msw-btn tor-ring-inset"
+      class="msw-btn tor-ring-inset tor-hit"
       :class="{ on: s.key === active }"
       :disabled="s.disabled"
       :aria-pressed="s.key === active"
@@ -100,5 +100,19 @@ const emit = defineEmits<{ select: [mode: K] }>()
 }
 .msw-count {
   font-size: var(--tor-text-2xs);
+}
+/* fix-touch-floors, lot 2 */
+@media (pointer: coarse) {
+  /* the segmented switch: its clip box cut the bands, so it lets them
+   * through and the end segments carry the corners it rounded */
+  .msw {
+    overflow: visible;
+  }
+  .msw-btn:first-child {
+    border-radius: var(--tor-radius-control) 0 0 var(--tor-radius-control);
+  }
+  .msw-btn:last-child {
+    border-radius: 0 var(--tor-radius-control) var(--tor-radius-control) 0;
+  }
 }
 </style>

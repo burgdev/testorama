@@ -45,7 +45,7 @@ withDefaults(
 <template>
   <router-link
     v-if="to"
-    class="cmp-btn tor-ring-inset"
+    class="cmp-btn tor-ring-inset tor-hit-square"
     :to="to"
     :title="label"
     :aria-label="label"

@@ -590,7 +590,7 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
           <button
             v-if="refScope"
             type="button"
-            class="rs-mini rs-scope"
+            class="rs-mini rs-scope tor-hit"
             :aria-pressed="onlyRef"
             :title="onlyRef ? `Only runs of ref ${refScope}; toggle to list every run of the project` : `Every run of the project; toggle back to only ref ${refScope}`"
             data-testid="run-switcher-scope"

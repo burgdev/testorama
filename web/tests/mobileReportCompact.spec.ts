@@ -455,7 +455,7 @@ describe('ask 1/3: the header folds and the filter strips touch-scroll', () => {
     // filter chips (the Failures cut-off)
     expect(quickZone).not.toContain('rp-sort-pop')
     expect(REPORT).toContain('#head-tools')
-    expect(REPORT).toContain('class="rp-sortbtn rp-sortbtn-ico"')
+    expect(REPORT).toContain('class="rp-sortbtn rp-sortbtn-ico tor-hit"')
     // the flat list's fallback mount (the sidebar hides under
     // search/transition/defect filters — sorting keeps its handle)
     expect(REPORT).toContain('class="rp-flat-head"')
@@ -615,7 +615,7 @@ describe('E1 (fix-ux-escalations): the grouping row folds out of the compact too
     // flat-head renders, the icon-only sort trigger lives in both
     expect(REPORT).toContain('#head-tools')
     expect(REPORT).toContain('class="rp-flat-head"')
-    expect(REPORT).toContain('class="rp-sortbtn rp-sortbtn-ico"')
+    expect(REPORT).toContain('class="rp-sortbtn rp-sortbtn-ico tor-hit"')
   })
 
   it('Group and Sort are labeled dropdowns next to the filter, never ⋯ drills (fix-mobile-report-regressions task 3)', () => {

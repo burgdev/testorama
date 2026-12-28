@@ -1249,7 +1249,7 @@ const baseMeta = computed(() => {
             <button
               v-if="zen.capable"
               type="button"
-              class="cmv-zen"
+              class="cmv-zen tor-hit"
               data-testid="compare-zen"
               :class="{ on: zenOn }"
               :title="zenOn ? 'Exit zen (F)' : 'Zen: hide app chrome (F)'"
@@ -1336,7 +1336,7 @@ const baseMeta = computed(() => {
             </BaseTrigger>
             <button
               type="button"
-              class="cmv-swap"
+              class="cmv-swap tor-hit"
               title="Swap base and target"
               aria-label="Swap base and target"
               :disabled="!canSwap"
@@ -1359,7 +1359,7 @@ const baseMeta = computed(() => {
             >
               <button
                 type="button"
-                class="cmv-viewmode-btn tor-ring-inset"
+                class="cmv-viewmode-btn tor-ring-inset tor-hit"
                 :class="{ on: viewMode === 'diff' }"
                 :aria-pressed="viewMode === 'diff'"
                 title="The pair's content diff (d)"
@@ -1370,7 +1370,7 @@ const baseMeta = computed(() => {
               </button>
               <button
                 type="button"
-                class="cmv-viewmode-btn tor-ring-inset"
+                class="cmv-viewmode-btn tor-ring-inset tor-hit"
                 :class="{ on: viewMode === 'dual' }"
                 :aria-pressed="viewMode === 'dual'"
                 title="Both sides' test details, side by side (s)"
@@ -1532,11 +1532,11 @@ const baseMeta = computed(() => {
                 </span>
                 <span class="cmv-hist-main">
                   <router-link
-                    class="cmv-hist-run tor-mono"
+                    class="cmv-hist-run tor-mono tor-hit"
                     :to="{ path: reportRoutePath(project, h.testrun?.id ?? runParam, projectParams(project).spaceId), hash: '#' + encodeURIComponent(h.id), query: {} }"
                     :title="`Open this exact test in ${h.testrun?.title || h.testrun?.id}`"
                     @click.stop
-                  >{{ h.testrun?.title || h.testrun?.externalRef || shortId('run', h.testrun?.id) }}</router-link>
+                  ><span class="cmv-hist-run-name">{{ h.testrun?.title || h.testrun?.externalRef || shortId('run', h.testrun?.id) }}</span></router-link>
                   <span
                     v-if="h.id === resultParam"
                     class="cmv-hist-current"
@@ -2230,10 +2230,16 @@ const baseMeta = computed(() => {
   gap: 6px;
   flex: 1;
 }
+/* the link does not clip: its hit band hangs out of it, and the name's
+ * own box draws the ellipsis */
 .cmv-hist-run {
+  min-width: 0;
   color: var(--color-link-text);
   text-decoration: none;
   font-size: var(--tor-text-xs);
+}
+.cmv-hist-run-name {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2451,6 +2457,60 @@ const baseMeta = computed(() => {
   }
   .cmv-hist-dims {
     flex-wrap: wrap;
+  }
+}
+/* ── fix-touch-floors, lot 2: the head's and the rail's room ───────
+ * The controls wear `.tor-hit`. The head's lines part until no band
+ * takes a neighbour's tap (R3); the history rows and the base picker's
+ * options are controls and stand 44 tall (R10, X). */
+@media (pointer: coarse) {
+  .cmv-zen,
+  .cmv-swap {
+    min-width: 44px;
+  }
+  .cmv-pane-head.tor-pane-header :deep(.tor-pane-header-top) {
+    row-gap: var(--tor-space-4);
+  }
+  .cmv-actions {
+    row-gap: var(--tor-space-5);
+  }
+  .cmv-row2 {
+    padding-top: var(--tor-space-2);
+  }
+  .cmv-filters {
+    gap: var(--tor-space-5);
+  }
+  .cmv-hist-row,
+  .cmv-baseopt {
+    min-height: 44px;
+  }
+  /* the run link's line: the cell clips it, so the clip box takes the
+   * band in as padding and gives it back as margin */
+  .cmv-hist-main {
+    padding-block: var(--tor-space-3);
+    margin-block: calc(-1 * var(--tor-space-3));
+  }
+  /* the segmented switch: its clip box cut the bands, so it lets them
+   * through and the end segments carry the corners it rounded */
+  .cmv-viewmode {
+    overflow: visible;
+  }
+  .cmv-viewmode-btn:first-child {
+    border-radius: var(--tor-radius-control) 0 0 var(--tor-radius-control);
+  }
+  .cmv-viewmode-btn:last-child {
+    border-radius: 0 var(--tor-radius-control) var(--tor-radius-control) 0;
+  }
+}
+/* the first row's band reaches above it, into the rail's clip */
+@media (pointer: coarse) and (max-width: 640px) {
+  .cmv-hist-row:first-child {
+    padding-top: var(--tor-space-3);
+  }
+}
+@media (pointer: coarse) and (min-width: 641px) and (max-width: 1023px) {
+  .cmv-head > .cmv-pane-head.tor-pane-header:not(.tor-pane-header-l2) {
+    padding-top: var(--tor-space-3);
   }
 }
 </style>

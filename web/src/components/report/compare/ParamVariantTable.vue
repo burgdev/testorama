@@ -635,4 +635,10 @@ function onRowClick(v: MatrixVariant, e: Event) {
   white-space: nowrap;
   border: 0;
 }
+/* fix-touch-floors, lot 2 (R10, X): a variant's row is a control */
+@media (pointer: coarse) {
+  .pvt-row {
+    height: 44px;
+  }
+}
 </style>

@@ -252,7 +252,7 @@ function dl(side: 'base' | 'current') {
       <button
         v-if="open && pair.family === 'image' && pair.base && pair.current"
         type="button"
-        class="pair-togglebtn"
+        class="pair-togglebtn tor-hit"
         :aria-pressed="imageMode === 'onion'"
         data-testid="pair-onion-toggle"
         @click="toggleOnion"
@@ -767,6 +767,12 @@ function dl(side: 'base' | 'current') {
   .pair-fold.open,
   .pair-chev :deep(svg) {
     transition: none;
+  }
+}
+/* fix-touch-floors, lot 2 (R10, X): the pair's head row is a control */
+@media (pointer: coarse) {
+  .pair-toggle {
+    min-height: 44px;
   }
 }
 </style>

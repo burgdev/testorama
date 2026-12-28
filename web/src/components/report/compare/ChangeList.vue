@@ -511,4 +511,12 @@ function select(p: ComparePairW) {
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
 }
+/* fix-touch-floors, lot 2 (R10, X): the rows and the group heads are
+ * controls */
+@media (pointer: coarse) {
+  .clist-ghead,
+  .clist-row {
+    min-height: 44px;
+  }
+}
 </style>

@@ -461,6 +461,15 @@ section for the living FLIP / expand / reveal demos.
   control wears `tor-hit`. A clipping box cuts a band: the cut goes on
   an inner label, never on the control that wears it (the section crumb,
   the run's crumb).
+- **A box that clips its CHILDREN's bands lets them through**: a
+  sideways scroller or an ellipsis cell takes the reach in as
+  `padding-block` and gives it back as `margin-block` (the report's
+  status row and quick strip, the history's run cell); a segmented
+  switch drops its clip under the coarse pointer and its end segments
+  carry the corners (`ModeSwitch.vue`, the compare views' two
+  switches).
+- **A lone glyph is an icon** (`‹`, `›`, `×`): 44 wide as well as tall,
+  though it is a text node.
 - **The square, `tor-hit-square`**: the band in both directions (44 by
   44) for an icon-only control with nothing to press beside it (the
   theme switch, a dialog's close, the copy icon). Where another control

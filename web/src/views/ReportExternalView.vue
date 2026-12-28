@@ -76,7 +76,7 @@ const title = computed(() => result.value?.name || result.value?.fullName || res
     <header class="ext-head">
       <span class="ext-title">{{ title }}</span>
       <a
-        class="ext-open"
+        class="ext-open tor-hit"
         :href="`/projects/${encodeURIComponent(project)}/testruns/${encodeURIComponent(testrunId)}/report/#${encodeURIComponent(resultId)}`"
         title="Open the full two-panel report with this test selected"
       ><TorIcon
