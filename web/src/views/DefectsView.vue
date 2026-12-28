@@ -1535,6 +1535,14 @@ onBeforeUnmount(() => {
   liveUnsub = null
   uninstallKeys()
 })
+// a project switch keeps this view: the former project's held arrivals go
+// (the pill states no number of it), and the new one is read in full — only
+// load() marks a project answered, the live true-up never does
+watch(project, (p, old) => {
+  if (!p || p === old) return
+  liveList.clear()
+  void load()
+})
 // project switches re-scope the SSE consumer (a different topic set)
 watch(project, (p, old) => {
   if (p === old || !liveUnsub) return

@@ -3682,7 +3682,8 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  flex: none;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   min-width: 0;
 }
 .row-defects-more {
@@ -3839,6 +3840,18 @@ button.dimchip.quick.active {
   font-size: var(--tor-text-xs);
   white-space: nowrap;
 }
+/* a row with defect chips yields when its pane is too narrow for one
+ * line: the later items take the next, and the run's label keeps its own
+ * width (basis auto), so its words never stack letter by letter. A long
+ * run name wraps inside the first line's room (the compare square and the
+ * status icon, 24px each, and their two gaps), never below them */
+.rows .row:has(> .row-defects) {
+  flex-wrap: wrap;
+}
+.rows .row:has(> .row-defects) > .row-main {
+  flex: 1 1 auto;
+  max-width: calc(100% - 48px - 2 * var(--tor-space-3));
+}
 /* M6 (the compare affordance): the row-hover leg of the state ladder —
  * text-secondary when the ROW hovers (the button's own hover/focus
  * states live in CompareButton and outrank this by specificity) */
@@ -3879,6 +3892,11 @@ button.dimchip.quick.active {
     text-overflow: ellipsis;
     white-space: nowrap;
     overflow-wrap: normal;
+  }
+  /* the compact line 1 keeps its title beside the compare square */
+  .rows .row:has(> .row-defects) > .row-main {
+    flex: 1 1 50%;
+    max-width: none;
   }
   .row-meta {
     flex-basis: 100%;
@@ -3959,6 +3977,10 @@ button.dimchip.quick.active {
   /* no columns chosen: the empty dims' own line would take one gap more */
   .rows .row:has(> .row-defects) > .row-dims:empty {
     display: none;
+  }
+  /* chips that wrap among themselves: each line keeps its 44px band */
+  .row-defects {
+    row-gap: calc(var(--tor-space-6) + var(--tor-space-1));
   }
   .steps-head,
   .body-error-head,

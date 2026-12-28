@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper, RouterLinkStub } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { NSelect } from 'naive-ui'
+import { reactive } from 'vue'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { openLayers, popLayer } from '@/components/ui/layers'
@@ -45,7 +46,7 @@ vi.mock('@/api/client', () => ({
 
 // the view reads its project from the route; specs mount it without a
 // router (a static route object is the whole contract it needs)
-const routeMock = { params: { project: 'demo' }, query: {} as Record<string, string> }
+const routeMock = reactive({ params: { project: 'demo' }, query: {} as Record<string, string> })
 vi.mock('vue-router', async () => {
   const actual = await vi.importActual('vue-router')
   return { ...actual, useRoute: () => routeMock }
@@ -1825,6 +1826,104 @@ describe('UnassignedRunsLane: the tap beside an open picker (simplify-phone-list
     press()
     click()
     expect(push).toHaveBeenCalledTimes(1)
+    w.unmount()
+  })
+})
+
+// ── a project switch (openspec fix-small-2026-12-28-late-answers-and-rows,
+// items 1 and 3): the view keeps its instance, so an answer and a row are
+// their own project's alone
+describe('MilestonesView: a project switch', () => {
+  afterEach(() => {
+    routeMock.params.project = 'demo'
+  })
+
+  const run = (id: string, title: string): TestRunItem => ({
+    id,
+    projectId: 'demo',
+    title,
+    lifecycle: 'finished',
+    createdAt: 5,
+    counters: { passed: 1, failed: 0, broken: 0, skipped: 0, unknown: 0, total: 1, flaky: 0 },
+    resultSeq: 1,
+  })
+  const mountView = () =>
+    mount(MilestonesView, { global: { stubs: { RouterLink: RouterLinkStub, teleport: true } } })
+  /** an answer the test lands, or fails, when it chooses */
+  function held() {
+    let land!: (v: unknown) => void
+    let fail!: (e: unknown) => void
+    const answer = new Promise((res, rej) => {
+      land = res
+      fail = rej
+    })
+    return { answer, land, fail }
+  }
+
+  it('the former project\'s list and badge, landing after the new one\'s, are dropped', async () => {
+    const list = held()
+    const badge = held()
+    stubApi({
+      '/projects/demo/milestones': () => list.answer,
+      '/projects/demo/testruns': () => badge.answer,
+      '/projects/other/milestones': { data: [milestone({ id: 'mst_9', name: 'other-1' })] },
+      '/projects/other/testruns': { data: [], page: { limit: 1, total: 4 } },
+    })
+    const w = mountView()
+    await flushPromises()
+    routeMock.params.project = 'other'
+    await flushPromises()
+    list.land({ data: [milestone({ name: 'demo-1' })] })
+    badge.land({ data: [], page: { limit: 1, total: 7 } })
+    await flushPromises()
+    expect(w.find('[data-testid="milestone-row-other-1"]').exists()).toBe(true)
+    expect(w.find('[data-testid="milestone-row-demo-1"]').exists()).toBe(false)
+    expect(w.find('[data-testid="milestones-tab-unassigned"]').text()).toContain('4')
+    w.unmount()
+  })
+
+  it('the former project\'s failure, landing while the new one is read, is dropped', async () => {
+    const former = held()
+    const next = held()
+    stubApi({
+      '/projects/demo/milestones': () => former.answer,
+      '/projects/other/milestones': () => next.answer,
+    })
+    const w = mountView()
+    await flushPromises()
+    routeMock.params.project = 'other'
+    await flushPromises()
+    former.fail(Object.assign(new Error('boom'), { status: 500 }))
+    await flushPromises()
+    expect(w.find('.state[role="alert"]').exists()).toBe(false)
+    expect(w.find('.skel').exists(), 'the placeholder still stands').toBe(true)
+    next.land({ data: [milestone({ id: 'mst_9', name: 'other-1' })] })
+    await flushPromises()
+    expect(w.find('[data-testid="milestone-row-other-1"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('the Unassigned lane holds no run of the former project while the new one is read', async () => {
+    const next = held()
+    stubApi({
+      '/milestones': { data: [] },
+      '/projects/demo/testruns': { data: [run('run_demo', 'a demo run')], page: { limit: 50, total: 1 } },
+      '/projects/other/testruns': () => next.answer,
+    })
+    const w = mountView()
+    await flushPromises()
+    await w.find('[data-testid="milestones-tab-unassigned"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="unassigned-run_demo"]').exists()).toBe(true)
+    routeMock.params.project = 'other'
+    await flushPromises()
+    const lane = w.find('[data-testid="unassigned-lane"]')
+    expect(lane.exists(), 'the tab stays').toBe(true)
+    expect(lane.find('[data-testid="unassigned-run_demo"]').exists()).toBe(false)
+    expect(lane.find('.skel').exists(), 'the placeholder stands').toBe(true)
+    next.land({ data: [run('run_other', 'an other run')], page: { limit: 50, total: 1 } })
+    await flushPromises()
+    expect(w.find('[data-testid="unassigned-run_other"]').exists()).toBe(true)
     w.unmount()
   })
 })

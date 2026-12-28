@@ -35,7 +35,8 @@
  * THE UNREAD GLOBAL VALUE (openspec fix-version-label-scope-view): only the
  * instance plane may read the global row. A refused or failed read is
  * unknown, never "not set": it seeds nothing, so the Manual switch writes
- * nothing until a value is picked.
+ * nothing until a value is picked. On the global tab Off then saves nothing
+ * and says why.
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { api, ApiError } from '@/api/client'
@@ -66,6 +67,9 @@ const globalRaw = ref<string | null>(null)
 const projectRaw = ref<string | null>(null)
 /** why the global value is unknown ('' = the read answered) */
 const globalUnread = ref('')
+/** why Off, clicked on the global tab, saved nothing ('' = not refused):
+ *  the reason at the click, which a later read must not empty */
+const offRefused = ref('')
 
 /** the editor's working copy: '' = off, else the QUALIFIED key */
 const qualified = ref('')
@@ -110,8 +114,9 @@ function setKey(k: string) {
  *  the empty value, which commit() would read as unchanged */
 function setOff() {
   qualified.value = ''
-  if (isProject.value && unknown.value) write()
-  else commit()
+  if (isProject.value && unknown.value) return write()
+  offRefused.value = unknown.value ? globalUnread.value : ''
+  commit()
 }
 
 /** the save body's value: '' when the editor holds no usable key */
@@ -493,6 +498,14 @@ function onMode(m: InheritMode) {
         data-testid="cvl-save-error"
       >
         {{ saveError }}
+      </p>
+      <p
+        v-if="offRefused && !qualified"
+        class="key-err"
+        role="alert"
+        data-testid="cvl-off-refused"
+      >
+        Off was not saved: the global value {{ offRefused === 'could not be read' ? offRefused : `is ${offRefused}` }}.
       </p>
       <p class="eff-note">
         Effective in every project without its own key:

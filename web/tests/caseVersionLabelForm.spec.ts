@@ -353,4 +353,25 @@ describe('CaseVersionLabelForm: a global value the reader cannot read is unknown
     expect(w.find('.eff-note').text()).not.toContain('off')
     w.unmount()
   })
+
+  // openspec fix-small-2026-12-28-late-answers-and-rows, item 5
+  it.each([
+    [403, `Off was not saved: the global value is ${UNSEEN}.`],
+    [500, 'Off was not saved: the global value could not be read.'],
+  ])('the global tab, unread (%i): Off says why, and saves nothing', async (status, why) => {
+    routeApi(/^\/api\/v1\/settings$/, null, status)
+    const w = mount(CaseVersionLabelForm, { props: { scope: 'global' } })
+    await flushPromises()
+    const note = () => w.find('[data-testid="cvl-off-refused"]')
+    expect(note().exists(), 'nothing is said before the click').toBe(false)
+    await w.find('[data-testid="cvl-qual-off"]').trigger('click')
+    await flushPromises()
+    expect(note().text()).toBe(why)
+    expect(note().attributes('role')).toBe('alert')
+    expect(writes()).toEqual([])
+    // picking a qualifier takes the message away
+    await w.find('[data-testid="cvl-qual-label"]').trigger('click')
+    expect(note().exists()).toBe(false)
+    w.unmount()
+  })
 })

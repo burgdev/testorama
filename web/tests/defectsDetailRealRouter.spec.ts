@@ -10,6 +10,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import DefectsView from '@/views/DefectsView.vue'
+import { useLiveStore } from '@/stores/live'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
@@ -184,5 +185,62 @@ describe('defect deep links beyond the registry page caps (overhaul-test-detail)
     expect(view.attributes('data-kind')).toBe('suggestion')
     expect(w.text()).toContain('boom')
     expect(w.find('[data-testid="triage-confirm"]').exists()).toBe(true)
+  })
+})
+
+// ── a project switch (openspec fix-small-2026-12-28-late-answers-and-rows,
+// item 2): the view keeps its instance through the switcher's navigation
+describe('the registry across a project switch', () => {
+  it('the pill drops the former project\'s count, and the new project\'s rows land once its read answers', async () => {
+    const base = apiMock.getMockImplementation()!
+    let arrived = false
+    let release: () => void = () => {}
+    const held = new Promise<void>((r) => { release = r })
+    const D7 = { ...D1, id: 'd7', title: 'an arrival' }
+    const Q1 = { ...D1, id: 'd5', projectId: 'p2', title: 'the other project\'s defect' }
+    apiMock.mockImplementation((path: string, opts?: { method?: string; params?: { state?: string } }) => {
+      if (path.includes('/projects/p2/')) {
+        const rows = path.endsWith('/defects') && opts?.params?.state !== 'closed' ? [Q1] : []
+        return held.then(() => ({ data: path.endsWith('/defects/timeline') ? {} : rows, page: { total: rows.length } }))
+      }
+      if (arrived && path.endsWith('/defects') && opts?.params?.state === 'open')
+        return Promise.resolve({ data: [D7, D1, D9], page: { total: 3 } })
+      return base(path, opts)
+    })
+    // the stream is parked: the test sends its one frame by hand
+    const pinia = createPinia(); setActivePinia(pinia)
+    const live = useLiveStore(pinia)
+    live.connect = () => Promise.resolve()
+    live._startPolling = () => {}
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      { path: '/projects/:project/defects', name: 'defects', component: DefectsView },
+      { path: '/:rest(.*)*', name: 'other', component: { template: '<i/>' } },
+    ] })
+    router.push('/projects/p1/defects'); await router.isReady()
+    const w = mount({ template: '<RouterView />' }, { global: { plugins: [pinia, router] }, attachTo: document.body })
+    await flushPromises(); await flushPromises()
+
+    // a row arrives under the pointer: the pill holds it
+    await w.find('.lane-scroll').trigger('pointerenter')
+    arrived = true
+    live._dispatch({ id: '1', event: 'defect.created', data: [JSON.stringify({ project: 'p1' })] })
+    live._consumers.forEach((c) => c.onResume?.())
+    await new Promise((r) => setTimeout(r, 500))
+    await flushPromises()
+    const pill = () => w.find('[data-testid="registry-new-items"]')
+    expect(pill().text()).toContain('1')
+
+    await router.push('/projects/p2/defects')
+    await flushPromises()
+    expect(pill().exists(), 'no number of the former project').toBe(false)
+    expect(w.find('[data-defect="d1"]').exists(), 'no row of the former project').toBe(false)
+    expect(w.find('.skel').exists(), 'the placeholder stands').toBe(true)
+
+    release()
+    await flushPromises(); await flushPromises(); await flushPromises()
+    expect(w.find('[data-defect="d5"]').exists(), 'the new project\'s row').toBe(true)
+    expect(w.find('.lane-wait').exists(), 'the placeholder is gone').toBe(false)
+    expect(pill().exists()).toBe(false)
+    w.unmount()
   })
 })
