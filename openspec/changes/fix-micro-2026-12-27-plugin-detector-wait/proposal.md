@@ -32,3 +32,10 @@ No tick, deadline, backoff or retry interval moves.
 
 `internal/triage` (the seed job), its trigger oracles, and one server
 integration test. No API, schema or web change.
+
+## Acceptance
+
+`TestPluginSeedTriggerReturnBeforeTheDrainMakesNoCall` reds with the
+drain's marker check removed. The check's config leg is held by
+`TestPluginConfigChangeNeverBumpsAGeneration`, its generation leg by
+`TestPluginSeedTriggerGenerationBumpIsDiscoveredByTheNextTick`.
