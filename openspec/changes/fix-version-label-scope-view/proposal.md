@@ -31,7 +31,7 @@ The master's ruling (option B): the accidental override stops now.
 
 ## Rulings
 
-- "The Manual switch persists on the switch" (add-ui-page-anatomy, design 10)
+- The law that Manual persists on the switch (add-ui-page-anatomy, design 10)
   holds only where the form knows what it would write. An unread global value
   seeds nothing.
 - An explicit click on Off is a picked value: it writes the empty override. It is

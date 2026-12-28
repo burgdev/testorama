@@ -8,11 +8,12 @@ read". At the project scope the global layer SHALL state that phrase, so the
 inherited preview never reads "the built-in default". While the value is unknown
 and the scope edited stores nothing:
 
-- no radio of the key qualifier SHALL be checked;
-- at the project scope, Manual SHALL write nothing until a value is picked: the
-  preview keeps the inherited answer and the editor reads "Nothing is saved
-  until you pick a value."; a qualifier with an empty key writes nothing; a
-  valid key, or a click on Off, writes it;
+- no radio of the key qualifier SHALL be checked until the reader picks one;
+- at the project scope, Manual SHALL write nothing until a value is picked, and
+  the preview keeps the inherited answer until then. The editor reads "Nothing
+  is saved until you pick a value." until a qualifier is chosen, then that
+  qualifier's hint; a qualifier with an empty key writes nothing. A valid key,
+  or a click on Off, is a picked value and is written;
 - at the global scope, the effective note SHALL name the phrase, never "off".
 
 Where the global read answers, the form SHALL behave as before: Manual writes
@@ -30,7 +31,13 @@ the seeded effective value at once.
 
 #### Scenario: A picked value is written
 - **WHEN** that reader, on Manual, commits a valid key, or clicks Off
-- **THEN** exactly that value is written to the project
+- **THEN** exactly that value is written to the project (Off writes `""`); with
+  Off sent through the unchanged check the pin fails
+
+#### Scenario: A failed global read
+- **WHEN** the global read answers 500 and that reader clicks Manual
+- **THEN** the preview reads "could not be read" and no write is sent; with the
+  failure read as "not set" the pin fails
 
 #### Scenario: The instance admin is unchanged
 - **WHEN** the global read answers `label:version` and the project reader clicks

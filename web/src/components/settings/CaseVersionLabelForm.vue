@@ -54,8 +54,9 @@ const queue = useWriteQueue()
 /** the last refused write's error, under the key (the field keeps the user's text) */
 const saveError = ref('')
 /** Manual picked while nothing is stored yet: keeps the editor open; the
- *  switch itself writes at once, so the flag outlives only a refused write
- *  or a seeded value the shape law refuses */
+ *  switch itself writes at once, so the flag outlives only a refused write,
+ *  a seeded value the shape law refuses, or an unread global value (nothing
+ *  is written until a value is picked) */
 const manualDraft = ref(false)
 
 const SETTING_KEY = 'cases.version_label'
