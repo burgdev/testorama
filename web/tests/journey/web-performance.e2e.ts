@@ -858,6 +858,15 @@ test.describe('a view\'s own files are asked for with the document', () => {
         }
       }
       expect(missing, `${pathname}: needed and not named`).toEqual([])
+      // a late part is never named early (ruling R6; lot 2's P12 holds the
+      // report and the test case to it once the page asks, the budget cell
+      // every view by its bytes: this holds the list itself)
+      if (/\/testruns\/[^/]+\/report$/.test(pathname) || /\/testcases\/[^/]+$/.test(pathname)) {
+        const late = (await Promise.all(files.filter((f) => f.endsWith('.js')).map(read))).filter(
+          (code) => code.includes(CHART_ENGINE) || code.includes(MARKDOWN_RENDERER),
+        )
+        expect(late, `${pathname}: a late part is named early`).toEqual([])
+      }
     }
   })
 

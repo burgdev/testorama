@@ -139,13 +139,19 @@ open, its deltas unapplied, until the last lot lands or leaves.
       shared, so no take was on a still box. Against lot 2's build
       (`quiet-judged.txt`, load 1.8 to 4.3): later on the desktop and phone
       test case (616 against a slowest 580 ms; 1,224 against 1,212), inside on
-      the other 16. Against the same build with the early script emptied
-      (`three.json`, load 3.7 to 10.3): later on the desktop test cases (920
-      against 668 ms) and report with a test open (836 against 808), inside on
-      the other 16. Two identical builds (`aa-judged.txt`) read one row later.
-      Twenty rounds of the test case read inside (`n20-judged.txt`). The
-      desktop medians are mostly tens of ms later; the rows come 0.6 to 1.1 s
-      sooner on every phone view.
+      the other 16. Against the same build with the early script emptied, its
+      slowest of five the measure (`three.json`, load 3.7 to 10.3): later on
+      the desktop test cases (920 against 668 ms) and report with a test open
+      (836 against 808), inside on the other 16; against lot 2's slowest the
+      same take reads Test cases (920 against 892) and the phone's largest run
+      (1,716 against 1,684) later. Two identical builds (`aa-judged.txt`) read
+      one row later. Twenty rounds of the test case read inside
+      (`n20-judged.txt`). The desktop medians are mostly tens of ms later; the
+      rows come 0.45 to 1.25 s sooner on every phone view (`three.json`). On
+      the slow phone (`slow-judged.txt`, three rounds, load 1.5 to 3.8) the
+      first paint is later on five of nine views, by 296 to 608 ms, and the
+      rows sooner on nine of nine, by 983 to 1,795 ms: R9's own trade,
+      recorded, gating nothing.
 
 ## 5. The harness
 
@@ -284,8 +290,9 @@ open, its deltas unapplied, until the last lot lands or leaves.
       Lot 3 moves no pixel: `tests/journey/early-request-capture.mjs`, 36 pairs,
       35 identical, one 9 pixels of one channel step apart on a row where
       `main` against itself differs too (`capture.log`, `diffbox.txt`,
-      `capture-aa.log`; the manifest under
-      `_work/shots/improve-web-performance/lot3/`).
+      `capture-aa.log`; the manifest and the 72 shots in the lane clone's
+      `_work/shots/improve-web-performance/lot3/`, copied under the master's
+      at the landing).
 - [x] 7.6 Each lot's handoff names its bundle delta: the script per view of the
       budget's table, before and after, in KB compressed.
       Lot 1a: zero, no product file.

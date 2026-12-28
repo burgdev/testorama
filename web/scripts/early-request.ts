@@ -258,6 +258,10 @@ export function earlyRequest(options: { routes: string }): Plugin {
     apply: 'build',
     configResolved(config) {
       base = config.base
+      // the patterns are rooted at / and read the whole pathname: under
+      // another base no address would match, and every view would go
+      // unasked in silence
+      if (base !== '/') refuse(`a base other than / (${base}): the patterns read the whole pathname`)
     },
     async transform(code, id) {
       if (resolve(id) !== table) return null
