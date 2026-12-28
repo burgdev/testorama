@@ -35,10 +35,19 @@ once, at the end of each lot.
       retry keeps its placeholder; a failed first read holds the count line empty (`unread`); the
       dashboard tab strip holds its height while the boards are unread, and J3 on Manage dashboards
       reads from the strip's top; Projects from 1024 up draws the `cards` shape.
-- [ ] 1.5a Lot 1b, after 1a and lot 2 of `improve-web-performance`: J4 to J6 red at the base;
+- [x] 1.5a Lot 1b, after 1a and lot 2 of `improve-web-performance`: J4 to J6 red at the base;
       Space, Settings (R1).
-- [ ] 1.6 The test case page and the four one-attribute files (R3).
-- [ ] 1.7 `RunSwitcher` and the comparison's trail (R5); the two pins of `oneShell.spec.ts`.
+      J4 to J6 and the five shape cells red at the base (`03-j456-base.log`, 44 of 44), green at
+      the tip (`28-pair-final.log`, 48 of 48). A space's placeholder takes the `rows` shape (its members
+      have no columns) and the counter bar's place is held while a member is unread.
+- [x] 1.6 The test case page and the four one-attribute files (R3).
+      A held cell for each of the five (`R3, ...` in `loading-states.e2e.ts`).
+- [x] 1.7 `RunSwitcher` and the comparison's trail (R5); the two pins of `oneShell.spec.ts`.
+      The trail lives in `App.vue`: the run segment alone is touched. The raw id had filled the
+      trigger's and the link's caps, and the short id alone let the top bar unwrap and wrap again
+      (the two 820 cells of `web-performance.e2e.ts`): an unnamed switcher holds the 260px cap,
+      an unread trail link the 220px one (`22-j4-width-red.log`, `23-width-green.log`). A switcher
+      with no run chosen keeps its neutral dot and holds no room.
 - [x] 1.8 The docs of the design's "Zone".
       Chapters, `/_styleguide` sections, STYLEGUIDE, DESIGN.md; the eight header baselines
       regenerated (`24-visual-pair.log`).
@@ -64,14 +73,19 @@ once, at the end of each lot.
 
 - [ ] 4.1 Every mutant of the lot run once and seen red, the source restored by its sum.
       1a: eleven mutants red, each restored by sha256 (`mutant-*.log`).
+      1b: fourteen mutants red, each restored by sha256 (`mutant-*.log` in the lot's logs).
 - [ ] 4.2 The unit specs of the touched files, the law specs (`designSystemLaw`, `glyphLaw`,
       `reportTypeFloor`), `scripts/token-lint.sh`, `dev web types` once, the bundle's sizes
       by view, `openspec validate --strict`, typos, vocabulary.
       1a: `36-specs.log`, `19-token-lint.log`, `37-types.log`, `28-bundle-delta.log`.
+      1b: `20-specs.log`, `15-token-lint.log`, `11-types.log`, `13-bundle-delta.log`.
 - [ ] 4.3 A search of `web/tests/journey/` for each word the lot removes.
       1a: the lot removes no word; the whole journey suite (`25-journey.log`), then the Defects
       files on the last tree (`39-defects-journeys.log`).
+      1b: the lot removes no word; the whole journey suite (`14-journey.log`), then the files of
+      the trail, the switcher and compare on the last tree (`27-journey-final.log`).
 - [ ] 4.4 The pairs at 390 and 1440 in both themes, one reduced-motion shot per shape, axe on
       every held state; the settled screens named as equal by their sums (lot 0 excepted).
       1a: `_work/shots/fix-loading-states/` (`compare.txt`, two manifests; `41-pair.log`).
+      1b: `_work/shots/fix-loading-states/lot1b/` (`compare.txt`, two manifests; `28-pair-final.log`).
 - [ ] 4.5 The code review and the UI review in its full form.

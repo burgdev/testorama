@@ -412,3 +412,60 @@ describe('fix-codeql-spa-sweep M3 — SettingsView normalizeLegacyQuery omits pr
     w.unmount()
   })
 })
+
+// ── openspec fix-loading-states R1: nothing is said before it is read ─────
+
+describe('SettingsView — before its lists answer (fix-loading-states)', () => {
+  const select = (w: Awaited<ReturnType<typeof mountView>>, kind: 'project' | 'space') =>
+    w.get(`[data-testid="settings-${kind}-select"]`)
+  const refused = (status: number) => Object.assign(new Error('staged'), { status })
+
+  function lists(projects: () => Promise<unknown>, spaces: () => Promise<unknown>) {
+    apiMock.mockImplementation((path: string) => {
+      if (path === '/api/v1/projects') return projects()
+      if (path === '/api/v1/admin/spaces') return spaces()
+      return Promise.resolve({ data: [] })
+    })
+  }
+  const none = () => Promise.resolve({ data: [] })
+  const never = () => new Promise<never>(() => {})
+
+  for (const kind of ['project', 'space'] as const) {
+    it(`the ${kind} list unread: the select and the body say nothing of it`, async () => {
+      lists(never, never)
+      routeQuery.scope = kind
+      const w = await mountView()
+      expect(select(w, kind).text()).toBe(`Loading ${kind}s…`)
+      expect(select(w, kind).attributes('aria-busy')).toBe('true')
+      expect(w.find('[data-testid="scope-empty"]').exists()).toBe(false)
+      expect(w.find('.settings-body .tor-skeleton').attributes('data-shape')).toBe('lines')
+    })
+
+    it(`the ${kind} list failed with a 500: the error state, never "none"; its retry reads again`, async () => {
+      let reads = 0
+      const failOnce = () => (reads++ === 0 ? Promise.reject(refused(500)) : never())
+      lists(kind === 'project' ? failOnce : none, kind === 'space' ? failOnce : none)
+      routeQuery.scope = kind
+      const w = await mountView()
+      expect(select(w, kind).text()).toBe(kind === 'project' ? 'Projects unavailable' : 'Spaces unavailable')
+      expect(w.find('[data-testid="scope-empty"]').exists()).toBe(false)
+      expect(w.get('.settings-body [role="alert"]').text()).toContain('server error (500)')
+
+      await w.get('.settings-body [role="alert"] button').trigger('click')
+      await flushPromises()
+      expect(reads).toBe(2)
+      expect(w.find('.settings-body [role="alert"]').exists()).toBe(false)
+      expect(w.find('.settings-body .tor-skeleton').exists()).toBe(true)
+      expect(w.find('[data-testid="scope-empty"]').exists()).toBe(false)
+    })
+  }
+
+  it('a refused space list is an answer: none visible, the guidance stands', async () => {
+    lists(none, () => Promise.reject(refused(403)))
+    routeQuery.scope = 'space'
+    const w = await mountView()
+    expect(select(w, 'space').text()).toBe('No spaces visible')
+    expect(w.get('[data-testid="scope-empty"]').text()).toContain('No space selected')
+    expect(w.find('.settings-body [role="alert"]').exists()).toBe(false)
+  })
+})

@@ -8,6 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { reactive } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 
 const apiMock = vi.fn()
@@ -21,7 +22,7 @@ const pushMock = vi.fn()
 /** the mutable route the view reads (the spaceSelector pattern): the
  * per-test segment is the case under test — the id form, the slug
  * form (the server's canonical after heal), the reserved general */
-const routeState = { params: { spaceId: 'sp-42' } as Record<string, string>, query: {} }
+const routeState = reactive({ params: { spaceId: 'sp-42' } as Record<string, string>, query: {} })
 vi.mock('vue-router', async () => {
   const { defineComponent, h } = await import('vue')
   return {
@@ -287,6 +288,8 @@ describe('the space says only what it can sum whole (fix-false-facts)', () => {
     expect(beta).not.toContain('Latest run')
     expect(noRunsRolled(w)).toBe('0')
     expect(rolled(w)).toBe(1)
+    // no sum over the members can stand (openspec fix-loading-states, R1)
+    expect(w.find('.counters').exists()).toBe(false)
   })
 
   it('runs all hidden: counted in no roll-up row, and the line sums the rest', async () => {
@@ -320,5 +323,52 @@ describe('the space says only what it can sum whole (fix-false-facts)', () => {
       expect(member(w, id).text()).not.toContain('%')
     }
     expect(noRunsRolled(w)).toBe('2')
+  })
+})
+
+// ── openspec fix-loading-states R1 and R2 on the space's page ──────────────
+
+describe('the space says nothing before it is read (fix-loading-states)', () => {
+  const held = (w: ReturnType<typeof mount>) => w.find('[data-testid="tor-page-header-counting"]')
+
+  it('a retry of a failed first read claims no empty space, and reads the members when it answers', async () => {
+    let reads = 0
+    let answer!: (v: ListEnvelope<ProjectItem>) => void
+    apiMock.mockImplementation((url: string) => {
+      if (url === '/api/v1/projects') {
+        if (reads++ === 0) return Promise.reject(new Error('down'))
+        return new Promise((r) => (answer = r))
+      }
+      return Promise.resolve({ data: [run('r1', 'passed', { passed: 4, failed: 0 })] })
+    })
+    const w = mount(SpaceView)
+    await flushPromises()
+    // failed: the count line's place stays, empty
+    expect(held(w).exists()).toBe(true)
+    expect(held(w).find('.tor-shimmer').exists()).toBe(false)
+
+    await w.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+    expect(w.text()).not.toContain('No projects')
+    expect(w.find('.tor-skeleton').attributes('data-shape')).toBe('rows')
+    expect(held(w).find('.tor-shimmer').exists()).toBe(true)
+
+    answer({ data: [proj('alpha', 'sp-42', { testruns: 1 })] })
+    await flushPromises()
+    expect(w.find('[data-testid="tor-page-header-count"]').text()).toContain('Latest runs 100% (4 tests)')
+    expect(w.find('.counters').exists()).toBe(true)
+  })
+
+  it('another space under the same view: its members are read', async () => {
+    stubProjectsApi(
+      [proj('alpha', 'sp-42'), proj('gamma', 'sp-9')],
+      { alpha: run('r1', 'passed', { passed: 4, failed: 0 }), gamma: run('r2', 'failed', { passed: 0, failed: 5 }) },
+    )
+    const w = mount(SpaceView)
+    await flushPromises()
+    routeState.params = { spaceId: 'sp-9' }
+    await flushPromises()
+    expect(w.find('[data-testid="tor-page-header-count"]').text()).toContain('Latest runs 0% (5 tests)')
+    expect(w.find('.counters').exists()).toBe(true)
   })
 })

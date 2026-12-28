@@ -25,9 +25,9 @@ number (the headers' `counting` and `TorStatusCount` hold those).
 | Shape | Draws | For |
 |---|---|---|
 | `table` | six columns under a head row at 1024 and up; the `rows` form below, by CSS alone | the full-page Lists |
-| `rows` | a round mark, a long line over a short one, at the list row's height (45 under a coarse pointer) | a list in a pane (Test cases, Defects) |
+| `rows` | a round mark, a long line over a short one, at the list row's height (45 under a coarse pointer) | a list in a pane (Test cases, Defects), or one with no columns (a space's members) |
 | `detail` | a title, a line of facts, three sections of lines | a test case page, a defect |
-| `lines` | text lines | a card, a description, a form |
+| `lines` | text lines | a card, a description, a form, a Settings section whose project or space is unread |
 | `board` | a title and four cards | a dashboard |
 | `cards` | a grid of card frames in the cards' columns (280px floor), each with three bars | the Projects cards from 1024 up (the host passes `table` below, which draws rows) |
 

@@ -96,6 +96,8 @@ const { useProjectsStore } = await import('@/stores/projects')
 const { usePrefsStore } = await import('@/stores/prefs')
 const { ApiError } = await import('@/api/client')
 
+/** a run whose detail is never loaded: a whole wire id, so it has a short one */
+const UNREAD = 'run_01hzy0000000000000004abcdef'
 const RUN: { id: string; title: string; externalRef: string; [k: string]: unknown } = {
   id: 'r1',
   projectId: 'demo',
@@ -152,13 +154,15 @@ describe('ONE SHELL (M4) — the top-bar trail on run-scoped routes', () => {
     w.unmount()
   })
 
-  it('the badrun case: with no loaded detail the switcher honestly shows the raw id (a stale detail never renders under another URL)', async () => {
+  it('the badrun case: with no loaded detail the switcher shows the short id, the full one in its title, and no dot (a stale detail never renders under another URL)', async () => {
     useRunContextStore().setRun(RUN as never) // a DIFFERENT run's detail
-    setRoute('testrun-report', { project: 'demo', testrunId: 'run_bogus' })
+    setRoute('testrun-report', { project: 'demo', testrunId: UNREAD })
     const w = await mountApp()
     const trigger = w.find('.crumbs [data-testid="run-switcher"]')
-    expect(trigger.text()).toContain('run_bogus')
-    expect(trigger.text()).not.toContain('Nightly #141')
+    expect(trigger.text()).toBe('RUN-4ABCDEF')
+    expect(trigger.attributes('aria-label')).toBe('Switch to another test run: RUN-4ABCDEF')
+    expect(trigger.attributes('title')).toContain(UNREAD)
+    expect(trigger.find('.rs-dot').exists(), 'no verdict of a run not read').toBe(false)
     w.unmount()
   })
 
@@ -177,10 +181,12 @@ describe('ONE SHELL (M4) — the top-bar trail on run-scoped routes', () => {
     w.unmount()
   })
 
-  it('the compare trail degrades to the raw id before the detail lands', async () => {
-    setRoute('testrun-compare', { project: 'demo', testrunId: 'run_bogus' })
+  it('the compare trail names the run by its short id before the detail lands, the full id in its title', async () => {
+    setRoute('testrun-compare', { project: 'demo', testrunId: UNREAD })
     const w = await mountApp()
-    expect(w.find('.crumbs [data-testid="crumb-compare-run"]').text()).toBe('run_bogus')
+    const link = w.find('.crumbs [data-testid="crumb-compare-run"]')
+    expect(link.text()).toBe('RUN-4ABCDEF')
+    expect(link.attributes('title')).toBe(`Open the report of RUN-4ABCDEF (${UNREAD})`)
     w.unmount()
   })
 })

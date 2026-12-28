@@ -24,8 +24,14 @@
  * tier: the name and its verdict, then the figures); the per-verdict
  * roll-up is a `<dl>` of counters (never a `<ul>` of rows: this is a
  * rows file and L30 reads it).
+ *
+ * NOTHING IS SAID BEFORE IT IS READ (openspec fix-loading-states, R1):
+ * the count line's place is held from the first frame (empty after a
+ * failed first read), the counter bar, which sums the members, stands
+ * only when every member's latest run was read, and the roll-up counts
+ * each project once its own run is read.
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { useProjectsStore } from '@/stores/projects'
 import { useViewport } from '@/lib/viewport'
@@ -49,6 +55,11 @@ const router = useRouter()
 const projects = useProjectsStore()
 
 const loading = ref(true)
+/** the listing has not answered yet: a retry of a failed first read is
+ *  still before the first answer */
+const reading = computed(() => (loading.value || projects.loading) && !projects.loaded)
+/** the first read failed: the count line's place stays, empty */
+const unread = computed(() => !!projects.errorCopy && !projects.loaded)
 /** the member row's recipe (TorListRow's chapter; the List's tier
  *  switch): at 1024 and up ONE line, the name, its verdict, the facts and
  *  the run count; below, the chapter's narrow form (the verdict leads
@@ -139,20 +150,21 @@ function back() {
   void router.push({ name: 'dashboard' })
 }
 
+/** a member whose latest run is not read (yet, or its read failed): no
+ *  sum over the members can stand */
+const unreadMember = computed(() => members.value.some((m) => runsOf(m).state === 'unread'))
 /** the header's count line: "n projects" (the prop), then the space's own
  *  rate, "Latest runs 100% (10 tests)": the members' latest runs summed, and
  *  only when every one of them can be (R10: an unread member means no rate;
  *  an empty figure has no item) */
 const headerMeta = computed(() => {
-  if (members.value.some((m) => runsOf(m).state === 'unread')) return []
+  if (unreadMember.value) return []
   return passRatePct(aggregate.value) === null ? [] : [rateSentence('Latest runs', aggregate.value)]
 })
 
-onMounted(async () => {
-  await projects.load(true)
-  loading.value = false
-  // newest run per member: limit 1, newest first (bounded parallel calls,
-  // the projects overview's own pattern)
+/** newest run per member: limit 1, newest first (bounded parallel calls,
+ *  the projects overview's own pattern) */
+async function readRuns() {
   await Promise.all(
     members.value.map(async (p) => {
       try {
@@ -166,6 +178,18 @@ onMounted(async () => {
       }
     }),
   )
+}
+// the members are read whenever they change: the listing landing (at the
+// first read or a retry) and another space under this same view
+watch(
+  () => members.value.map((m) => m.id).join(' '),
+  () => void readRuns(),
+  { immediate: true },
+)
+
+onMounted(async () => {
+  await projects.load(true)
+  loading.value = false
 })
 </script>
 
@@ -176,8 +200,10 @@ onMounted(async () => {
   >
     <TorPageHeader
       :title="spaceName"
-      :count="!loading && members.length ? { n: members.length, noun: 'project' } : undefined"
-      :meta="!loading && members.length ? headerMeta : undefined"
+      :count="!reading && members.length ? { n: members.length, noun: 'project' } : undefined"
+      :meta="!reading && members.length ? headerMeta : undefined"
+      :counting="reading"
+      :unread="unread"
     >
       <template #nav>
         <button
@@ -192,8 +218,10 @@ onMounted(async () => {
       </template>
     </TorPageHeader>
 
+    <!-- rows, as the members to come are: no columns, no head row -->
     <TorSkeleton
-      v-if="loading"
+      v-if="reading"
+      shape="rows"
       :rows="4"
     />
     <TorErrorState
@@ -215,8 +243,14 @@ onMounted(async () => {
         aria-label="Space health"
         data-testid="space-aggregate"
       >
-        <div class="agg-counters">
-          <TorCounterBar :counts="aggregate" />
+        <div
+          class="agg-counters"
+          :class="{ 'is-unread': unreadMember }"
+        >
+          <TorCounterBar
+            v-if="!unreadMember"
+            :counts="aggregate"
+          />
         </div>
         <!-- the per-verdict roll-up: counters in a definition list (never a
              list of rows: TorListRow's chapter, "a counter roll-up is a <dl>") -->
@@ -333,6 +367,16 @@ onMounted(async () => {
   padding: var(--tor-space-3) var(--tor-space-4);
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-card);
+}
+
+/* the bar's place while a member is unread: one line, about the bar's
+   width, so the box wraps as it will and the members under it stay */
+.agg-counters.is-unread {
+  min-width: 10rem;
+}
+
+.agg-counters.is-unread::before {
+  content: '\00a0';
 }
 
 /* the roll-up: a definition list of counters (the term is the verdict,

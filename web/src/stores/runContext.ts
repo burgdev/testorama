@@ -9,7 +9,7 @@
  * KEYED BY RUN ID (never "the last one loaded"): `runFor(id)` answers
  * only for the id it was written under, so a stale detail can never
  * render under a different run's URL - the badrun case (fetch fails,
- * nothing written) leaves the shell honestly on the raw id.
+ * nothing written) leaves the shell on the run's short id.
  */
 import { defineStore } from 'pinia'
 import type { TestRunDetail } from '@/api/types'

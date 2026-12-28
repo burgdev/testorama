@@ -581,7 +581,10 @@ onBeforeUnmount(() => seq++)
          own h1 carry the context; a second "← Cases" trail read as a
          stacked duplicate of the shell crumb. Section navigation rides
          the nav rail and the browser history. -->
-    <TorSkeleton v-if="!loaded && !error" />
+    <TorSkeleton
+      v-if="!loaded && !error"
+      shape="detail"
+    />
     <!-- fix-one-shell C2: the ONE resource state — a missing case reads
          "Test case not found" with the way back to the section list
          (never a Retry: retrying a 404 is pointless); other failures

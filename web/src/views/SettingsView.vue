@@ -20,6 +20,12 @@
  * effective value through InheritableSetting; this view only picks
  * WHICH plane a pane edits.
  *
+ * NOTHING IS SAID BEFORE IT IS READ (openspec fix-loading-states, R1):
+ * until the project list or the space list has answered, its select and
+ * the guidance under it say nothing of what it holds ("No projects yet",
+ * "No spaces visible"): a placeholder stands where the section goes, and
+ * a first read that failed shows the error state with Retry there.
+ *
  * THE ANATOMY (add-ui-page-anatomy task 4.F, design 1): the page name
  * on TorPageHeader (the h1; the scope sentence its one-line description,
  * the rest behind the "?" trigger), the scope switch under it, the
@@ -42,6 +48,9 @@ import { usePageNamesStore } from '@/stores/pageNames'
 import ScopeEmptyState from '@/components/settings/ScopeEmptyState.vue'
 import { radioKeyNav } from '@/components/settings/rovingRadio'
 import TorPageHeader from '@/components/ui/TorPageHeader.vue'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
+import TorErrorState from '@/components/ui/TorErrorState.vue'
+import { failureKind, loadFailureCopy } from '@/lib/errorText'
 
 // section components (re-mounted by section + scope target)
 import ReportDefaultsForm from '@/components/settings/ReportDefaultsForm.vue'
@@ -155,22 +164,34 @@ const scopeKind = computed<ScopeKind>(() => {
 })
 
 const spaces = ref<SpaceRecord[]>([])
+/** the space list has answered (a refusal is an answer: none visible) */
+const spacesRead = ref(false)
+const spacesFailure = ref<unknown>(null)
 const version = ref('')
+
+/** the space picker list: admin-scoped today (P9: the read moves to
+ *  project-read with the /resolved API); a refusal degrades the Space
+ *  scope to its guidance state, never an error wall. A server or network
+ *  failure is no answer: it is the error state's */
+async function readSpaces() {
+  spacesFailure.value = null
+  try {
+    const res = await api<{ data?: SpaceRecord[] }>('/api/v1/admin/spaces')
+    spaces.value = res.data ?? []
+    spacesRead.value = true
+  } catch (err) {
+    const kind = failureKind(err)
+    if (kind === 'server' || kind === 'network') spacesFailure.value = err
+    else spacesRead.value = true
+  }
+}
 
 onMounted(async () => {
   // the legacy redirect is synchronous and FIRST: a ?tab= link must
   // never wait on the API calls below (review round: redirect timing)
   normalizeLegacyQuery()
   projects.load()
-  // the space picker list: admin-scoped today (P9: the read moves to
-  // project-read with the /resolved API); a refusal degrades the Space
-  // scope to its guidance state, never an error wall
-  try {
-    const res = await api<{ data?: SpaceRecord[] }>('/api/v1/admin/spaces')
-    spaces.value = res.data ?? []
-  } catch {
-    spaces.value = []
-  }
+  await readSpaces()
   try {
     const st = await api<{ data?: { version?: string } }>('/api/v1/status')
     version.value = st.data?.version ?? ''
@@ -265,6 +286,35 @@ const pageNames = usePageNamesStore()
 watchEffect(() => {
   pageNames.set('settings', ALL_SECTIONS.find((s) => s.key === section.value)?.label)
 })
+
+// ── before the lists answer (R1) ─────────────────────────────────────
+
+/** what the selects read while their value is unset: "none" only of a
+ *  list that was read */
+const projectPlaceholder = computed(() => {
+  if (projects.loaded) return 'No projects yet'
+  return projects.errorCopy ? 'Projects unavailable' : 'Loading projects…'
+})
+const spacePlaceholder = computed(() => {
+  if (spacesRead.value) return 'No spaces visible'
+  return spacesFailure.value ? 'Spaces unavailable' : 'Loading spaces…'
+})
+/** the list the scope's target comes from is still unread: no section and
+ *  no guidance can stand */
+const targetUnread = computed(() => {
+  if (scopeKind.value === 'project') return !projectId.value && !projects.loaded
+  return scopeKind.value === 'space' && !spaceId.value && !spacesRead.value
+})
+/** that list's failed first read, as the error state's copy */
+const targetFailure = computed(() => {
+  if (!targetUnread.value) return null
+  if (scopeKind.value === 'project') return projects.errorCopy
+  return spacesFailure.value ? loadFailureCopy(spacesFailure.value, 'Spaces unavailable') : null
+})
+function retryTarget() {
+  if (scopeKind.value === 'project') void projects.load(true)
+  else void readSpaces()
+}
 
 /** the topic-group caption: the current scope in one glance */
 const scopeCaption = computed(() => {
@@ -379,7 +429,8 @@ function onEmptyNavigate(query: Record<string, string>) {
         :value="spaceId || null"
         :options="spaces.map((s) => ({ label: s.name, value: s.id }))"
         :disabled="!spaces.length"
-        placeholder="No spaces visible"
+        :placeholder="spacePlaceholder"
+        :aria-busy="!spacesRead && !spacesFailure"
         data-testid="settings-space-select"
         class="scopesel"
         aria-label="Space"
@@ -390,7 +441,8 @@ function onEmptyNavigate(query: Record<string, string>) {
         :value="projectId || null"
         :options="projects.items.map((p) => ({ label: p.name || p.id, value: p.id }))"
         :disabled="!projects.items.length"
-        placeholder="No projects yet"
+        :placeholder="projectPlaceholder"
+        :aria-busy="!projects.loaded && !projects.errorCopy"
         data-testid="settings-project-select"
         class="scopesel"
         aria-label="Project"
@@ -451,9 +503,22 @@ function onEmptyNavigate(query: Record<string, string>) {
 
       <!-- the section pane -->
       <div class="settings-body">
+        <!-- the scope's target is not read yet: its failed read, else a
+             placeholder; never a word of what the list holds (R1) -->
+        <TorErrorState
+          v-if="targetFailure"
+          :message="targetFailure.message"
+          :guidance="targetFailure.guidance"
+          :correlation-id="targetFailure.correlationId"
+          @retry="retryTarget"
+        />
+        <TorSkeleton
+          v-else-if="targetUnread"
+          shape="lines"
+        />
         <!-- scope targets missing: the honest guidance FIRST -->
         <ScopeEmptyState
-          v-if="scopeKind === 'project' && !projectId"
+          v-else-if="scopeKind === 'project' && !projectId"
           title="No projects yet"
           body="Upload a first test run to create a project, or change the global settings."
           :action="{ label: 'Open global settings', query: { scope: 'global' } }"

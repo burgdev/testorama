@@ -19,6 +19,14 @@
  * placeholder's first row stood. THE FIXTURE is the seeded demo project (it
  * holds no Custom patterns) and a project of its own with one board,
  * `zz-loading`: Manage dashboards reads it, and the switches land on it.
+ *
+ * J4 (lot 1b, R5): a run whose detail is held, then answered 500, is named by
+ * its short id in the trail and the selectors, never by its full id, and its
+ * switcher draws no dot. J5 (R1): a space's counter bar waits for every
+ * member; its head and its error state keep their place. J6 (R1): Settings
+ * says "No projects yet" and "No spaces visible" only of a list it has read.
+ * R3: the test case page and the four parts of one attribute each draw their
+ * own shape. THE FIXTURE is the seeded demo project and its two nightly runs.
  */
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -393,7 +401,7 @@ async function claimsNothing(root: Locator, pills: string, where: string): Promi
 
 /** where the count line and the rows' place stand: the held line's height (0
  *  when none stands) and the top of the placeholder or of the error state */
-async function placeOf(page: Page, list: List, rows: '.tor-skeleton' | '[role="alert"]'): Promise<{ line: number; top: number }> {
+async function placeOf(page: Page, list: Pick<List, 'root' | 'column'>, rows: '.tor-skeleton' | '[role="alert"]'): Promise<{ line: number; top: number }> {
   const line = page.locator(list.root).locator('[data-testid="tor-page-header-counting"], [data-testid="tor-pane-header-counting"]')
   const height = (await line.count()) ? (await line.first().boundingBox())!.height : 0
   // an element the base build does not draw reads NaN, never a wait: its cell
@@ -601,6 +609,335 @@ for (const pose of POSES) {
         }
         expect(Math.abs(after! - before!), `the first line moved (${before} → ${after})`).toBeLessThanOrEqual(2)
         clean(`${list.name}'s first line`)
+      })
+    }
+  })
+}
+
+// ── the shell and the detail pages (lot 1b) ──────────────────────────────
+
+const getData = async <T>(path: string): Promise<T[]> => {
+  const res = await fetch(`${BASE}${path}`)
+  if (!res.ok) throw new Error(`${path}: ${res.status}`)
+  return ((await res.json()) as { data?: T[] }).data ?? []
+}
+
+/** the demo's two nightly runs (the comparison's sides) and one of its cases */
+async function demoWorld(): Promise<{ current: string; base: string; testcase: string }> {
+  const runs = await getData<{ id: string; externalRef?: string }>('/api/v1/projects/demo/testruns?limit=100')
+  const byRef = (ref: string) => {
+    const id = runs.find((r) => r.externalRef === ref)?.id
+    if (!id) throw new Error(`${ref} is not on the server after its seed`)
+    return id
+  }
+  const cases = await getData<{ id: string }>('/api/v1/projects/demo/testcases?limit=1&sort=name')
+  if (!cases[0]) throw new Error('demo holds no test case')
+  return { current: byRef('ci-nightly#2'), base: byRef('ci-nightly#1'), testcase: cases[0].id }
+}
+
+/** a route whose answers wait until fail(), and are then 500 */
+async function holdThenFail(page: Page, url: RegExp): Promise<() => void> {
+  let open!: () => void
+  const gate = new Promise<void>((r) => (open = r))
+  await page.route(url, async (route) => {
+    await gate
+    await route
+      .fulfill({ status: 500, contentType: 'application/json', body: '{"message":"staged failure"}' })
+      .catch(() => {})
+  })
+  return open
+}
+
+/** away from a page with reads still held: leaving first cancels them. A
+ *  route dropped while its request waits lets the request through, and its
+ *  answer would serve the next open from the cache */
+async function leave(page: Page): Promise<void> {
+  await page.goto('about:blank')
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+}
+
+/** every read of a Settings page answered and drawn */
+async function settingsSettled(page: Page): Promise<void> {
+  await page.waitForLoadState('networkidle')
+  await expect(page.locator('.settings-body .skel')).toHaveCount(0)
+}
+
+const FULL_RUN_ID = /run_[0-9a-z]{26}/i
+const shortRun = (id: string) => `RUN-${id.slice(-7).toUpperCase()}`
+const SHELL_AND_SELECTORS = 'header.topbar, [data-testid="run-switcher"]'
+
+/** every text and accessible name the shell and the selectors hold (a title
+ *  attribute is where the full id belongs, so no title is read) */
+const spoken = (page: Page) =>
+  page.locator(SHELL_AND_SELECTORS).evaluateAll((els) =>
+    els.flatMap((el) =>
+      [el, ...el.querySelectorAll('*')].flatMap((e) =>
+        [e.getAttribute('aria-label'), ...[...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent)]
+          .map((t) => (t ?? '').trim())
+          .filter(Boolean),
+      ),
+    ),
+  )
+
+/** what an unread run may say: its short id, never the full one, no dot.
+ *  `ids` are the runs the page's switchers stand for, in their order */
+async function namesUnread(page: Page, ids: string[], where: string): Promise<void> {
+  const said = await spoken(page)
+  expect.soft(said.filter((t) => FULL_RUN_ID.test(t)), `${where}: no full run id`).toEqual([])
+  const switchers = page.locator('[data-testid="run-switcher"]')
+  await expect.soft(switchers, `${where}: the switchers`).toHaveCount(ids.length)
+  for (const [i, id] of ids.entries()) {
+    const sw = switchers.nth(i)
+    await expect.soft(sw, `${where}: the short id`).toHaveText(shortRun(id), { timeout: 100 })
+    await expect.soft(sw, `${where}: the short id in the name`).toHaveAccessibleName(new RegExp(`: ${shortRun(id)}$`), { timeout: 100 })
+    await expect.soft(sw, `${where}: the full id in the title`).toHaveAttribute('title', new RegExp(id), { timeout: 100 })
+    await expect.soft(sw.locator('.rs-dot'), `${where}: no dot for a run not read`).toHaveCount(0, { timeout: 100 })
+  }
+}
+
+interface SpaceMember {
+  id: string
+  spaceId?: string
+  kind?: string
+  testruns: number
+}
+/** the members of the general space, and the sum of their latest runs */
+async function generalSpace(): Promise<{ members: number; total: number }> {
+  const projects = (await getData<SpaceMember>('/api/v1/projects')).filter((p) => !p.spaceId)
+  let total = 0
+  let counted = 0
+  for (const p of projects) {
+    const [newest] = await getData<{ counters: { total: number } }>(`/api/v1/projects/${p.id}/testruns?limit=1&order=created:desc`)
+    total += newest?.counters.total ?? 0
+    if (newest || (p.kind !== 'virtual' && p.testruns === 0)) counted++
+  }
+  return { members: counted, total }
+}
+
+const SPACE = { root: '[data-testid="space-landing"]', column: '[data-testid="space-landing"]' }
+const PROJECTS_READ = /\/api\/v1\/projects(\?.*)?$/
+const SPACES_READ = /\/api\/v1\/admin\/spaces(\?.*)?$/
+const emptyList = { status: 200, contentType: 'application/json', body: '{"data":[]}' }
+
+/** the parts that are no table, and the shape each placeholder draws */
+const SHAPED = [
+  { name: 'testcase', shape: 'detail', url: (c: string) => `${DEMO}/testcases/${c}`, reads: /\/api\/v1\/projects\/demo\/testcases\/[^/]+\/results\?/, at: '.cdetail' },
+  { name: 'description', shape: 'lines', url: (c: string) => `${DEMO}/testcases/${c}?tab=metadata`, reads: /\/api\/v1\/projects\/demo\/testcases\/[^/]+\/description(\?.*)?$/, at: '[data-testid="case-description-card"]' },
+  { name: 'metrics', shape: 'lines', url: (c: string) => `${DEMO}/testcases/${c}?tab=metrics`, reads: /\/api\/v1\/projects\/demo\/metrics(\?.*)?$/, at: '[data-testid="case-metrics-tab"]' },
+  { name: 'resolution-policy', shape: 'lines', url: () => '/settings?scope=global&section=defects', reads: /\/api\/v1\/admin\/triage\/resolution-policy(\?.*)?$/, at: '.settings-body' },
+  { name: 'detection-policy', shape: 'lines', url: () => '/settings?scope=project&project=demo&section=detection-policy', reads: /\/api\/v1\/projects\/demo\/detection-policy(\?.*)?$/, at: '.settings-body' },
+] as const
+
+for (const pose of POSES) {
+  test.describe(`lot 1b at ${pose.tag}`, () => {
+    test.use(pose.device)
+    test.beforeAll(seedBoard)
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ colorScheme: pose.scheme, reducedMotion: 'reduce' })
+      if (CLOCK) await page.clock.setFixedTime(CLOCK)
+    })
+
+    for (const route of ['report', 'compare'] as const) {
+      test(`J4, ${route}: a run that is not read is named by its short id`, async ({ page }) => {
+        const world = await demoWorld()
+        const ids = route === 'report' ? [world.current] : [world.base, world.current]
+        const detail = new RegExp(`/api/v1/projects/demo/testruns/(${ids.join('|')})(\\?.*)?$`)
+        const url =
+          route === 'report'
+            ? `${DEMO}/testruns/${world.current}/report`
+            : `${DEMO}/testruns/${world.current}/compare?base=${world.base}`
+        const switchers = page.locator('[data-testid="run-switcher"]')
+
+        for (const end of ['held', 'failed'] as const) {
+          await leave(page)
+          const fail = await holdThenFail(page, detail)
+          await page.goto(url)
+          await expect(switchers).toHaveCount(ids.length)
+          // the comparison names its base once its pairs have answered
+          await expect.poll(async () => (await switchers.allInnerTexts()).filter((t) => t.trim()).length).toBe(ids.length)
+          if (end === 'failed') {
+            const answered = page.waitForResponse((r) => detail.test(r.url()))
+            fail()
+            await answered
+            await page.waitForTimeout(500)
+          }
+          await shot(page, `j4-${route}-${end}-${pose.tag}`)
+          if (SHOTS) await axeClean(page, `${route} ${end}, ${pose.tag}`)
+          await namesUnread(page, ids, `${route} ${end}`)
+          const link = page.getByTestId('crumb-compare-run')
+          // the short id stands in the room a long name may take, so the top
+          // bar does not wrap when the name lands
+          if (pose.device.viewport.width >= WIDE_TIER) {
+            const widthOf = async (l: Locator) => (await l.boundingBox())!.width
+            expect.soft(await widthOf(switchers.last()), `${end}: the switcher's room`).toBeCloseTo(260, 0)
+            if (route === 'compare') expect.soft(await widthOf(link), `${end}: the link's room`).toBeCloseTo(220, 0)
+          }
+          if (route === 'compare' && (await link.count())) {
+            await expect.soft(link, `${end}: the trail's short id`).toHaveText(shortRun(world.current), { timeout: 100 })
+            await expect.soft(link, `${end}: the trail's title`).toHaveAttribute('title', new RegExp(world.current), { timeout: 100 })
+          }
+        }
+
+        // released, the run has its name and its dot
+        await leave(page)
+        await page.goto(url)
+        const current = switchers.last()
+        await expect(current).toHaveText('ci-nightly#2')
+        await expect(current.locator('.rs-dot')).toHaveCount(1)
+        // a live stream keeps the network busy: the screen is waited for
+        await expect(page.locator('.skel')).toHaveCount(0)
+        await expect(page.getByText('Loading run overview')).toHaveCount(0)
+        await shot(page, `j4-${route}-settled-${pose.tag}`)
+      })
+    }
+
+    test("J5: a member held, no counter bar; released, the whole sum", async ({ page, clean }) => {
+      const whole = await generalSpace()
+      const slow = await hold(page, /\/api\/v1\/projects\/demo\/testruns\?limit=1&/)
+      await page.goto('/spaces/general')
+      const space = page.getByTestId('space-landing')
+      const rolled = async () => (await space.locator('.roll-n').allInnerTexts()).reduce((n, t) => n + Number(t), 0)
+      await expect.poll(rolled, 'every other member is read').toBe(whole.members - 1)
+      expect(slow.seen(), 'the slow member was asked, and held').toBeGreaterThan(0)
+      await shot(page, `j5-member-held-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `a member held, ${pose.tag}`)
+      await expect.soft(space.locator('.counters'), 'no counter bar').toHaveCount(0, { timeout: 100 })
+      const firstMember = space.getByTestId('space-member').first()
+      const before = (await firstMember.boundingBox())!.y
+
+      slow.release()
+      await expect.poll(rolled).toBe(whole.members)
+      await expect(space.locator('.counters')).toHaveAccessibleName(new RegExp(`^Run totals: ${whole.total} total`))
+      await shot(page, `j5-settled-${pose.tag}`)
+      const after = (await firstMember.boundingBox())!.y
+      console.log(`loading · space ${pose.tag} members: ${before.toFixed(1)} → ${after.toFixed(1)}`)
+      expect(Math.abs(after - before), `the members moved when the bar landed (${before} → ${after})`).toBeLessThanOrEqual(2)
+      clean('a member released')
+    })
+
+    // a narrow window where the bar takes a line of its own and a place of no
+    // width would not
+    test('J5: at 600 px the members stay where they stood when the bar lands', async ({ page, clean }) => {
+      await page.setViewportSize({ width: 600, height: 900 })
+      const whole = await generalSpace()
+      const slow = await hold(page, /\/api\/v1\/projects\/demo\/testruns\?limit=1&/)
+      await page.goto('/spaces/general')
+      const space = page.getByTestId('space-landing')
+      const rolled = async () => (await space.locator('.roll-n').allInnerTexts()).reduce((n, t) => n + Number(t), 0)
+      await expect.poll(rolled, 'every other member is read').toBe(whole.members - 1)
+      const firstMember = space.getByTestId('space-member').first()
+      const before = (await firstMember.boundingBox())!.y
+      slow.release()
+      await expect(space.locator('.counters')).toHaveCount(1)
+      await expect.poll(rolled).toBe(whole.members)
+      const after = (await firstMember.boundingBox())!.y
+      console.log(`loading · space 600 ${pose.tag} members: ${before.toFixed(1)} → ${after.toFixed(1)}`)
+      expect(Math.abs(after - before), `the members moved when the bar landed (${before} → ${after})`).toBeLessThanOrEqual(2)
+      clean('a member released at 600')
+    })
+
+    test('J5: a space on a slow line, then unread: the head keeps its place', async ({ page }) => {
+      const fail = await holdThenFail(page, PROJECTS_READ)
+      await page.goto('/spaces/general')
+      const space = page.getByTestId('space-landing')
+      await expect(space.locator('.skel').first()).toBeVisible()
+      await page.waitForTimeout(500)
+      await shot(page, `j5-held-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `the space held, ${pose.tag}`)
+      await expect.soft(space.locator('.tor-skeleton'), 'rows, as the members are').toHaveAttribute('data-shape', 'rows', { timeout: 100 })
+      await claimsNothing(space, '.roll', 'the space held')
+      await expect.soft(space, 'no empty space claimed').not.toContainText('No projects', { timeout: 100 })
+      const held = await placeOf(page, SPACE, '.tor-skeleton')
+
+      fail()
+      const alert = space.locator('[role="alert"]').first()
+      await alert.waitFor({ timeout: 4000 }).catch(() => {})
+      await page.waitForTimeout(500)
+      await shot(page, `j5-unread-${pose.tag}`)
+      await expect(alert).toBeVisible()
+      if (SHOTS) await axeClean(page, `the space unread, ${pose.tag}`)
+      const failed = await placeOf(page, SPACE, '[role="alert"]')
+      console.log(`loading · space ${pose.tag} failed: line ${held.line} → ${failed.line}, rows' place ${held.top.toFixed(1)} → ${failed.top.toFixed(1)}`)
+      expect.soft(held.line, 'the count line is held while loading').toBeGreaterThan(0)
+      expect.soft(failed.line, 'the count line keeps its height').toBeCloseTo(held.line, 0)
+      expect.soft(Math.abs(failed.top - held.top), `the error state stands where the rows go (${held.top} → ${failed.top})`).toBeLessThanOrEqual(2)
+    })
+
+    test('J6: Settings, the project list held, then empty, then unread', async ({ page }) => {
+      const read = await hold(page, PROJECTS_READ)
+      await page.goto('/settings?scope=project')
+      const settings = page.locator('section.settings')
+      await expect(page.getByTestId('settings-project-select')).toBeVisible()
+      await page.waitForTimeout(500)
+      expect(read.seen(), 'the list was asked, and held').toBeGreaterThan(0)
+      await shot(page, `j6-projects-held-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `Settings, the projects held, ${pose.tag}`)
+      await expect.soft(settings, 'neither the select nor the guidance').not.toContainText('No projects yet', { timeout: 100 })
+      await expect.soft(settings.locator('.settings-body .skel'), "the section's place").toBeVisible({ timeout: 100 })
+      read.release()
+      await settingsSettled(page)
+      await shot(page, `j6-projects-settled-${pose.tag}`)
+
+      await leave(page)
+      await page.route(PROJECTS_READ, (route) => route.fulfill(emptyList))
+      await page.goto('/settings?scope=project')
+      await expect(page.getByTestId('settings-project-select'), 'the select says none').toContainText('No projects yet')
+      await expect(settings.locator('.settings-body'), 'the guidance says none').toContainText('No projects yet')
+
+      await leave(page)
+      const fail = await holdThenFail(page, PROJECTS_READ)
+      await page.goto('/settings?scope=project')
+      await expect(page.getByTestId('settings-project-select')).toBeVisible()
+      fail()
+      const alert = settings.locator('.settings-body [role="alert"]')
+      await alert.waitFor({ timeout: 4000 }).catch(() => {})
+      await page.waitForTimeout(500)
+      await shot(page, `j6-projects-unread-${pose.tag}`)
+      await expect.soft(alert, 'the error state, never "none"').toHaveCount(1)
+      if (SHOTS) await axeClean(page, `Settings, the projects unread, ${pose.tag}`)
+      await expect.soft(settings).not.toContainText('No projects yet', { timeout: 100 })
+    })
+
+    test('J6: Settings, the space list held, then empty', async ({ page }) => {
+      const read = await hold(page, SPACES_READ)
+      await page.goto('/settings?scope=space')
+      const settings = page.locator('section.settings')
+      await expect(page.getByTestId('settings-space-select')).toBeVisible()
+      await page.waitForTimeout(500)
+      expect(read.seen(), 'the list was asked, and held').toBeGreaterThan(0)
+      await shot(page, `j6-spaces-held-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `Settings, the spaces held, ${pose.tag}`)
+      await expect.soft(settings, 'no "No spaces visible"').not.toContainText('No spaces visible', { timeout: 100 })
+      await expect.soft(settings, 'no "No space selected"').not.toContainText('No space selected', { timeout: 100 })
+      await expect.soft(settings.locator('.settings-body .skel'), "the section's place").toBeVisible({ timeout: 100 })
+      read.release()
+      await settingsSettled(page)
+      await shot(page, `j6-spaces-settled-${pose.tag}`)
+
+      await leave(page)
+      await page.route(SPACES_READ, (route) => route.fulfill(emptyList))
+      await page.goto('/settings?scope=space')
+      await expect(page.getByTestId('settings-space-select')).toContainText('No spaces visible')
+      await expect(settings.locator('.settings-body')).toContainText('No space selected')
+    })
+
+    for (const part of SHAPED) {
+      test(`R3, ${part.name}: the placeholder has the ${part.shape} shape`, async ({ page, clean }) => {
+        const world = await demoWorld()
+        const read = await hold(page, part.reads)
+        await page.goto(part.url(world.testcase))
+        const drawn = page.locator(`${part.at} .tor-skeleton`).first()
+        await expect(drawn, 'the placeholder stands').toBeVisible()
+        expect(read.seen(), 'the read was asked, and held').toBeGreaterThan(0)
+        await shot(page, `r3-${part.name}-${pose.tag}`)
+        if (SHOTS) await axeClean(page, `${part.name} held, ${pose.tag}`)
+        await expect.soft(drawn, 'the shape of what comes').toHaveAttribute('data-shape', part.shape, { timeout: 100 })
+        await expect.soft(drawn.locator('.skel-row.head'), 'no columns').toHaveCount(0, { timeout: 100 })
+        read.release()
+        await expect(page.locator(`${part.at} .skel`)).toHaveCount(0)
+        await expect(page.locator('.skel')).toHaveCount(0)
+        await shot(page, `r3-${part.name}-settled-${pose.tag}`)
+        clean(`${part.name} released`)
       })
     }
   })

@@ -464,6 +464,21 @@ describe('item 6 — the RunSwitcher: status + labels + quick filter', () => {
 })
 
 describe('the C4 contract — role / exclude / hint', () => {
+  // a compare with no base chosen: no run is unread here, so the trigger
+  // is not dressed as one (openspec fix-loading-states R5)
+  it('with no run chosen the trigger keeps its neutral dot and holds no room', async () => {
+    const w = mount(RunSwitcher, {
+      props: { project: PROJECT, current: '', role: 'base', currentDetail: null },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const trigger = w.find('[data-testid="run-switcher"]')
+    expect(trigger.find('.rs-dot').attributes('data-status')).toBe('unknown')
+    expect(trigger.classes()).not.toContain('unnamed')
+    expect(trigger.attributes('title')).toBe('Choose the compare base run')
+    w.unmount()
+  })
+
   it('role=base relabels, exclude leaves the other side out, the C3 hint marks the resolved base', async () => {
     const w = await mountSwitcher({ current: 'r-prev', role: 'base', exclude: TESTRUN, hint: { id: 'r-old', resolved: 'default', policy: 'branch' } })
     const trigger = w.find('[data-testid="run-switcher"]')
