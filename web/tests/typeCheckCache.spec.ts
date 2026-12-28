@@ -476,4 +476,12 @@ describe('P5: the real project is incremental and goes through the wrapper', () 
     expect(scripts.check).toBe('node scripts/type-check.mjs')
     expect(scripts.build).toBe('node scripts/type-check.mjs && vite build')
   })
+
+  // An older vue-tsc takes the forced check over its memory bar (3.4.2: 3.5 GB).
+  it('vue-tsc is held at 3.4.5 or later', () => {
+    const range: string = json('package.json').devDependencies['vue-tsc']
+    const [major = 0, minor = 0, patch = 0] =
+      /^[\^~]?(\d+)\.(\d+)\.(\d+)$/.exec(range)?.slice(1).map(Number) ?? []
+    expect(major * 1_000_000 + minor * 1_000 + patch, range).toBeGreaterThanOrEqual(3_004_005)
+  })
 })
