@@ -714,7 +714,7 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
                   <button
                     v-if="step.children.length"
                     type="button"
-                    class="step-caret"
+                    class="step-caret tor-hit-square"
                     :aria-expanded="!collapsedSteps.has(step.key)"
                     :aria-label="`${collapsedSteps.has(step.key) ? 'Expand' : 'Collapse'} step ${step.name}`"
                     :data-testid="`step-caret-${step.key}`"
@@ -1602,5 +1602,21 @@ const summaryVisible = computed(() => changedCount.value > 0 && identicalRowCoun
 }
 .code-label.sameline {
   color: var(--color-text-muted);
+}
+/* fix-touch-floors, lot 2: the section's and the stage's heads and the
+ * summary are controls (R10, X). The caret wears the square: a step row
+ * with one stands 44, and the square stands above the status icon beside
+ * it, which is no control (R3 is about neighbours one can press) */
+@media (pointer: coarse) {
+  .sec-head,
+  .sec-toggle,
+  .sec-summary,
+  .stage-head,
+  .step-row:has(.step-caret) {
+    min-height: 44px;
+  }
+  .step-caret {
+    z-index: 1;
+  }
 }
 </style>

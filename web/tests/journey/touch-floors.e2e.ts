@@ -25,9 +25,10 @@
  * one exception: it reads the recipe's `demo` project, whose property kinds the
  * demo seed (`just journey`) scans from results.
  */
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { test, expect } from './helpers'
@@ -152,10 +153,71 @@ async function seed(request: APIRequestContext): Promise<World> {
   return { run, prior, rid: latest.id, caseId: latest.caseId, board }
 }
 
+// ── lot 2's fixtures: the seed script's own blocks, read only ───────────
+// `--testview` holds one result with fixtures, retries, parameters,
+// attachments and a history; `--runview` holds a failing run with a
+// pending suggestion, a confirmed defect and an external report; the long
+// trace is the demo seed's journey-v3.
+
+interface Lot2 {
+  /** runview#2, the failing run */
+  run: string
+  /** its result with a pending suggestion */
+  sugRid: string
+  /** testview#2, its rich result, the run before it */
+  tvRun: string
+  tvRid: string
+  tvPrior: string
+  tvPriorRid: string
+  /** journey-v3#1 */
+  traceRun: string
+  traceRid: string
+  /** an earlier attempt of the rich result, in the same run */
+  tvPriorTry: string
+  /** one of the touchfloors defects */
+  defect: string
+}
+
+const ROOT = resolve(import.meta.dirname, '../../..')
+
+async function seedLot2(request: APIRequestContext): Promise<Lot2> {
+  for (const block of ['--runview', '--testview']) {
+    execFileSync('bash', [join(ROOT, 'web/tests/journey/seed-journey.sh'), BASE, block], { cwd: ROOT, stdio: 'inherit' })
+  }
+  const runs = async (project: string) =>
+    (await ok<{ data: { id: string; externalRef: string }[] }>(await request.get(`/api/v1/projects/${project}/testruns?limit=40`), `runs of ${project}`)).data
+  const results = async (project: string, run: string) =>
+    (await ok<{ data: ResultRow[] }>(await request.get(`/api/v1/projects/${project}/testruns/${run}/results?limit=100`), `results of ${project}`)).data
+  const id = (rows: { id: string; externalRef: string }[], ref: string): string => rows.find((r) => r.externalRef === ref)!.id
+  const rid = (rows: ResultRow[], name: string): string => rows.find((r) => r.name === name && r.isLatest)!.id
+
+  const rv = await runs('runview')
+  const run = id(rv, 'journey-runview#2')
+  const tv = await runs('testview')
+  const tvRun = id(tv, 'journey-testview#2')
+  const tvPrior = id(tv, 'journey-testview#1')
+  const traceRun = id(await runs('demo'), 'journey-v3#1')
+  return {
+    run,
+    sugRid: rid(await results('runview', run), 'upload/large'),
+    tvRun,
+    tvRid: rid(await results('testview', tvRun), 'applies the discount'),
+    tvPrior,
+    tvPriorRid: rid(await results('testview', tvPrior), 'applies the discount'),
+    traceRun,
+    traceRid: (await results('demo', traceRun))[0]!.id,
+    tvPriorTry: (await results('testview', tvRun)).find((r) => r.name === 'applies the discount' && !r.isLatest)!.id,
+    defect: (await ok<{ data: { id: string; title: string }[] }>(await request.get(`${API}/defects?state=all&limit=100`), 'defects')).data.find((d) => d.title === DEFECT_A)!.id,
+  }
+}
+
 let world: World
+let two: Lot2
 test.beforeAll(async ({ playwright }) => {
+  test.setTimeout(180_000)
   const request = await playwright.request.newContext({ baseURL: BASE })
   world = await seed(request)
+  two = await seedLot2(request)
   await request.dispose()
 })
 
@@ -204,6 +266,9 @@ interface Reading {
   /** of the 25 points inside the paint: how many answer another control, and whose */
   stolen: number
   by: string
+  /** what answers one step past the hit's upper and lower edge */
+  above: string
+  below: string
 }
 
 /** runs in the page; `scope` a selector (the topmost match) or the document */
@@ -219,12 +284,13 @@ function readControls(arg: { sel: string; scope: string | null; owed: string[]; 
     const cls = [...e.classList].filter((c) => !/^(is-|active$|on$)/.test(c)).slice(0, 3).join('.')
     return `${e.tagName.toLowerCase()}${cls ? '.' + cls : ''} "${label.slice(0, 32)}"`
   }
-  /** a word a reader sees: not an off-screen or clipped-away label */
+  /** a word a reader sees: not an off-screen or clipped-away label, and not
+   *  a lone glyph (the pair pager's ‹ and › are icons, held 44 wide) */
   const seenWords = (el: Element): boolean => {
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
     for (let t = walker.nextNode(); t; t = walker.nextNode()) {
       const host = t.parentElement
-      if (!host || !t.textContent?.trim()) continue
+      if (!host || !/[\p{L}\p{N}]/u.test(t.textContent ?? '')) continue
       const r = host.getBoundingClientRect()
       const s = getComputedStyle(host)
       if (r.width > 2 && r.height > 2 && s.visibility !== 'hidden' && s.clipPath === 'none') return true
@@ -238,6 +304,8 @@ function readControls(arg: { sel: string; scope: string | null; owed: string[]; 
     if (el.closest('[inert],[aria-hidden=true]') && !el.matches('.n-base-selection')) continue
     const style = getComputedStyle(el)
     if (style.visibility === 'hidden' || style.pointerEvents === 'none') continue
+    // inside a closed <details> a control keeps its boxes and is not drawn
+    if (!el.checkVisibility()) continue
     // a keyboard fallback hidden by clip is no tap target
     let clipped = false
     for (let a: Element | null = el; a && !clipped; a = a.parentElement) clipped = getComputedStyle(a).clipPath === 'inset(50%)'
@@ -332,7 +400,13 @@ function readControls(arg: { sel: string; scope: string | null; owed: string[]; 
     }
     // the rail's labels are there, hidden for the eye: a rail item keeps its own width
     const words = el.matches('input,select,textarea,.n-base-selection,.nav-item') || seenWords(el)
+    const past = (y: number): string => {
+      const h = document.elementFromPoint(cx, y)
+      return h ? nameOf(h) : 'nothing'
+    }
     out.push({
+      above: reaches ? past(cy - up - 1) : past(cy),
+      below: reaches ? past(cy - up + hitH) : '',
       owed: arg.owed.filter((s) => el.matches(s)),
       pins: arg.pins.filter((s) => el.matches(s)),
       name: nameOf(el),
@@ -354,20 +428,9 @@ function readControls(arg: { sel: string; scope: string | null; owed: string[]; 
 
 // ── the owed list ───────────────────────────────────────────────────────
 
-/** what lot 1 does not cure, each with its owner (design: lots 2 and 3,
- *  and "Returned"). A selector that matches a control that passes reds J1 */
+/** what lots 1 and 2 do not cure, each with its owner (design: lot 3 and
+ *  "Returned"). A selector that matches a control that passes reds J1 */
 const OWED: { sel: string; owner: string; at: string[] }[] = [
-  // lot 2: the report, the result view, the compare views
-  ...['.rp-iconbtn', 'button.fchip', '.hkp-btn', '.cmp-btn', 'a.row-link', '.rows .tor-eid-btn'].map((sel) => ({
-    sel,
-    owner: 'lot 2',
-    at: ['history'],
-  })),
-  ...['.cv-zen', '.cv-swap', '.cv-mode-btn', '.cfb-chip', '.clist-ghead', '.clist-row', '.sec-toggle', '.rs-trigger'].map((sel) => ({
-    sel,
-    owner: 'lot 2',
-    at: ['compare'],
-  })),
   // lot 3: Milestones, the lists' heads, the section strips
   { owner: 'lot 3', sel: '.iconbtn.exp', at: ['milestones'] },
   { owner: 'lot 3', sel: '.menu-trigger', at: ['milestones'] },
@@ -382,6 +445,9 @@ const OWED: { sel: string; owner: string; at: string[] }[] = [
   { owner: 'lot 3', sel: '.vt-btn', at: ['testruns@820', 'failed-list@820'] },
   { owner: 'lot 3', sel: 'button.csv', at: ['testruns@820'] },
   { owner: 'lot 3', sel: '.quiet-toggle', at: ['testcases@820'] },
+  // the pattern editor's helper (design: lot 3, "patterns"): a suggestion's
+  // draft draws it inside the result's Defects tab
+  { owner: 'lot 3', sel: '.rxh-toggle', at: ['result-defects'] },
   // returned: the Settings forms
   ...[
     '.seg',
@@ -425,12 +491,42 @@ const PINS: { view: string; sel: string; h: number; w?: number; width?: number }
   { view: 'signin-off', sel: '.login a.ghost', h: 30 },
   { view: 'toast', sel: '.toast-close', w: 16, h: 25 },
   { view: 'zen', sel: '.tor-zen-pill', h: 32 },
+  // lot 2, read at c42c8784; a control that now stands 44 wide pins its height
+  { view: 'report', sel: '.rp-search-tags', h: 24 },
+  { view: 'report', sel: '.tree-menu-btn', h: 30, width: 820 },
+  { view: 'report', sel: '.tree-rail-btn', h: 24, width: 820 },
+  { view: 'report', sel: '.rp-sortbtn', h: 24, width: 820 },
+  { view: 'report-defects', sel: '.rp-defects-all', h: 22.5 },
+  { view: 'report-hide', sel: '.rp-btn', h: 30 },
+  { view: 'report-switcher', sel: '.rs-scope', h: 20 },
+  { view: 'report-switcher-filtered', sel: '.rs-mini:not(.rs-scope)', h: 20 },
+  { view: 'report-switcher-filtered', sel: '.rs-filter-x', w: 22, h: 22 },
+  { view: 'report-switcher-failed', sel: '.rs-mini:not(.rs-scope)', h: 20 },
+  { view: 'history', sel: 'button.fchip', h: 24.8 },
+  { view: 'history', sel: '.hkp-btn', h: 24.8 },
+  { view: 'history', sel: '.cmp-btn', w: 24, h: 24 },
+  { view: 'history', sel: 'a.row-link', h: 18 },
+  { view: 'history-many-defects', sel: '.row-defects-more', h: 18 },
+  { view: 'history-many-defects', sel: '.tor-eid-chip', h: 18 },
+  { view: 'id-card', sel: '.tor-ec-open', h: 21 },
+  { view: 'result', sel: '.shared-toggle', h: 24 },
+  { view: 'external', sel: '.ext-open', h: 18 },
+  { view: 'compare', sel: '.cv-zen', h: 26 },
+  { view: 'compare', sel: '.cv-mode-btn', h: 24 },
+  { view: 'compare', sel: '.cfb-chip', h: 24 },
+  { view: 'compare', sel: '.rs-trigger', h: 24 },
+  { view: 'compare-history', sel: '.cmv-zen', h: 26 },
+  { view: 'compare-history', sel: '.msw-btn', h: 28 },
+  { view: 'compare-history', sel: '.bt-trigger', h: 28 },
+  { view: 'compare-history', sel: '.cmv-viewmode-btn', h: 24 },
+  { view: 'compare-history', sel: '.cmv-hist-run', h: 19.5 },
+  { view: 'compare-history', sel: '.ph-pager-btn', h: 24 },
 ]
 
 // ── the reads of a view ─────────────────────────────────────────────────
 
 const short = (r: Reading): boolean => r.hitH < 44 || (r.icon && r.hitW < 44)
-const told = (r: Reading): string => `${r.name}: paints ${r.w}x${r.h}, answers ${r.hitW}x${r.hitH}${r.icon ? ' (icon only)' : ''}`
+const told = (r: Reading): string => `${r.name}: paints ${r.w}x${r.h}, answers ${r.hitW}x${r.hitH}${r.icon ? ' (icon only)' : ''}, above ${r.above}, below ${r.below}`
 
 const PAIRS = process.env.TOR_TF_PAIRS ?? ''
 const DUMP = process.env.TOR_TF_DUMP ?? ''
@@ -628,6 +724,204 @@ const VIEWS: View[] = [
     },
   },
 ]
+
+// ── lot 2: the report, the result view, compare ─────────────────────────
+
+const RV = '/spaces/general/projects/runview/testruns'
+const TV = '/spaces/general/projects/testview/testruns'
+
+const openReport = async (page: Page): Promise<void> => {
+  await visit(page, `${RV}/${two.run}/report/`, page.getByTestId('quick-failures'))
+  await expect(page.locator('[data-testid="results-tree-sidebar"] [role="treeitem"]').first()).toBeVisible()
+  await settle(page, 300)
+}
+
+/** the switcher over a failed runs read: its rows kept, Retry offered over
+ *  them (the J2 seam cell reads the first option's top rows here) */
+const openSwitcherFailed = async (page: Page): Promise<void> => {
+  await page.route(/\/testruns(\?|$)/, (route) => (route.request().resourceType() === 'fetch' ? route.fulfill(boom) : route.fallback()))
+  await openReport(page)
+  await page.getByTestId('run-switcher').first().click()
+  await expect(page.getByTestId('run-switcher-retry')).toBeVisible()
+  await settle(page, 400)
+}
+
+const openResult = async (page: Page, query = ''): Promise<void> => {
+  await visit(page, `${TV}/${two.tvRun}/report/${query}#${two.tvRid}`, page.getByTestId('report-next'))
+}
+
+const layer = '[data-tor-layer]'
+
+const openCompareHistory = async (page: Page): Promise<void> => {
+  await visit(page, `/spaces/general/projects/testview/compare/history?run=${two.tvRun}&result=${two.tvRid}#${two.tvPriorRid}`, page.getByTestId('cmp-mode-switch'))
+}
+
+/** four defects on the failing run's attempts and on the run before it,
+ *  staged on the wire (the world keeps its two): three chips and the "+1". On
+ *  a phone the chips take a line of their own: the current run's ×2 stands
+ *  under them, the prior run's compare square and run link over them */
+const openManyDefects = async (page: Page): Promise<void> => {
+  const defects = ['A', 'B', 'C', 'D'].map((c) => ({ id: `dfc_01J0000000000000000000000${c}`, state: 'open' }))
+  await page.route(/\/api\/v1\/projects\/touchfloors\/testcases\/[^/]+\/results\?/, async (route) => {
+    const res = await route.fetch()
+    const body = (await res.json()) as { data: { testrun?: { id: string } }[] }
+    await route.fulfill({ response: res, json: { ...body, data: body.data.map((h) => (h.testrun?.id === world.run || h.testrun?.id === world.prior ? { ...h, defects } : h)) } })
+  })
+  await openHistory(page)
+  const row = page.getByTestId(`history-run-${world.run}`)
+  await expect(row.getByTestId(`history-run-defects-more-${world.run}`)).toHaveText('+1')
+  await settle(page, 300)
+  if (page.viewportSize()!.width > 640) return
+  // the wrap the cell is about is there, or the cell proves nothing
+  const chip = (await row.locator('.tor-eid-btn').first().boundingBox())!
+  const toggle = (await row.locator('.row-toggle').boundingBox())!
+  expect(toggle.y, 'the ×2 stands under the chips').toBeGreaterThanOrEqual(chip.y + chip.height)
+  const before = page.getByTestId(`history-run-${world.prior}`)
+  const link = (await before.locator('a.row-link').boundingBox())!
+  const under = (await before.locator('.tor-eid-btn').first().boundingBox())!
+  expect(under.y, 'the prior run\'s chips stand under its link').toBeGreaterThanOrEqual(link.y + link.height)
+  // the gap parts lines that are drawn: the empty dims' line takes none
+  for (const r of [row, before]) {
+    const box = (await r.boundingBox())!
+    const meta = (await r.locator('.row-meta').boundingBox())!
+    expect(box.y + box.height - (meta.y + meta.height), 'no blank line under the date').toBeLessThanOrEqual(4)
+  }
+}
+
+const LOT2_VIEWS: View[] = [
+  { name: 'report', open: openReport },
+  {
+    name: 'report-filtered',
+    open: async (p) => {
+      await openReport(p)
+      // the defect filter: the flat list, its own sort trigger and Clear
+      await p.getByTestId('quick-defect').click()
+      await expect(p.getByTestId('quick-clear')).toBeVisible()
+      await settle(p, 400)
+    },
+  },
+  {
+    name: 'report-menu',
+    scope: layer,
+    open: async (p) => {
+      await openReport(p)
+      await p.getByTestId('report-menu').click()
+      await settle(p, 300)
+    },
+  },
+  {
+    name: 'report-hide',
+    scope: '[data-testid="hide-confirm-dialog"]',
+    open: async (p) => {
+      await openReport(p)
+      await p.getByTestId('report-menu').click()
+      await p.getByTestId('menu-hide').click()
+      await expect(p.getByTestId('hide-cancel')).toBeVisible()
+      await settle(p, 300)
+    },
+  },
+  {
+    name: 'report-tags',
+    scope: layer,
+    open: async (p) => {
+      await openReport(p)
+      await p.getByTestId('report-tags-btn').click()
+      await settle(p, 400)
+    },
+  },
+  {
+    name: 'report-switcher',
+    scope: layer,
+    open: async (p) => {
+      await openReport(p)
+      await p.getByTestId('run-switcher').first().click()
+      await expect(p.locator('.rs-scope')).toBeVisible()
+      await settle(p, 400)
+    },
+  },
+  {
+    // a typed filter nothing matches: the state line's Clear filter, the
+    // field's cross, and Only ref under them
+    name: 'report-switcher-filtered',
+    scope: layer,
+    open: async (p) => {
+      await openReport(p)
+      await p.getByTestId('run-switcher').first().click()
+      await p.getByTestId('run-switcher-filter').fill('nothing-matches-this')
+      await expect(p.getByTestId('run-switcher-clear')).toBeVisible()
+      await settle(p, 400)
+    },
+  },
+  {
+    // the runs list answers 500: the switcher keeps its rows and offers Retry
+    name: 'report-switcher-failed',
+    scope: layer,
+    staged: true,
+    open: openSwitcherFailed,
+  },
+  {
+    name: 'report-defects',
+    open: (p) => visit(p, `${RV}/${two.run}/report/#tab=defects`, p.getByTestId('run-defects-all')),
+  },
+  { name: 'result', open: (p) => openResult(p) },
+  { name: 'result-retries', open: (p) => visit(p, `${TV}/${two.tvRun}/report?tab=retries#${two.tvRid}`, p.locator('[data-testid^="history-run-"], .rows .row')) },
+  {
+    name: 'id-card',
+    scope: layer,
+    open: async (p) => {
+      await openHistory(p)
+      await p.locator('.rows .tor-eid-btn:visible').first().click()
+      await expect(p.locator(layer).getByText('Open in Defects').last()).toBeVisible()
+      await settle(p, 300)
+    },
+  },
+  { name: 'result-history', open: (p) => visit(p, `${TV}/${two.tvRun}/report?tab=history#${two.tvRid}`, p.locator('.cmp-btn')) },
+  {
+    name: 'result-trace',
+    open: (p) => visit(p, `/spaces/general/projects/demo/testruns/${two.traceRun}/report/#${two.traceRid}`, p.getByText(/more lines/)),
+  },
+  {
+    name: 'result-defects',
+    open: async (p) => {
+      await visit(p, `${RV}/${two.run}/report/?tab=defects#${two.sugRid}`, p.locator('.rdt-sug .rdt-row:visible'))
+      await p.locator('.rdt-sug .rdt-row:visible').click()
+      await expect(p.getByTestId('result-defects-suggestion-detail')).toBeVisible()
+      await settle(p, 300)
+    },
+  },
+  { name: 'external', open: (p) => visit(p, `${TV}/${two.tvRun}/report/external/${two.tvRid}`, p.locator('.ext-open')) },
+  { name: 'compare-run', open: (p) => visit(p, `${TV}/${two.tvRun}/compare?base=${two.tvPrior}`, p.locator('.clist-row')) },
+  { name: 'compare-history', open: openCompareHistory },
+  {
+    name: 'compare-base',
+    scope: layer,
+    open: async (p) => {
+      await openCompareHistory(p)
+      await p.getByTestId('cmp-base-trigger').click()
+      await settle(p, 400)
+    },
+  },
+  {
+    name: 'compare-attachments',
+    open: async (p) => {
+      await openCompareHistory(p)
+      await p.locator('.attsec-toggle').click()
+      await expect(p.locator('.pair-toggle').first()).toBeVisible()
+      await settle(p, 500)
+    },
+  },
+  {
+    name: 'compare-defect',
+    open: (p) => visit(p, `${HOME}/defects/${two.defect}/compare`, p.getByTestId('cmp-mode-switch')),
+  },
+  {
+    name: 'compare-matrix',
+    open: (p) => visit(p, `/spaces/general/projects/testview/compare/matrix?run=${two.tvRun}&result=${two.tvRid}`, p.getByTestId('cmp-mode-switch')),
+  },
+  { name: 'history-many-defects', open: openManyDefects },
+]
+
+VIEWS.push(...LOT2_VIEWS)
 
 // ── J1 and J2 ───────────────────────────────────────────────────────────
 
@@ -872,6 +1166,75 @@ for (const size of WIDTHS) {
       clean('the dialog closes')
     })
 
+    // the Defect chip: Failures and Retry walk open tree nodes their filter
+    // drops, which the server answers 404 (the base does the same)
+    test(`J5 ${size.width}: a tap in the report's Defect filter band filters`, async ({ page, clean }) => {
+      await openReport(page)
+      await tapBand(page, page.getByTestId('quick-defect'))
+      await expect(page.getByTestId('quick-clear')).toBeVisible()
+      clean('the filter chip filters')
+    })
+
+    test(`J5 ${size.width}: a tap in the hide dialog's Cancel band closes it`, async ({ page, clean }) => {
+      await openReport(page)
+      await page.getByTestId('report-menu').click()
+      await page.getByTestId('menu-hide').click()
+      await tapBand(page, page.getByTestId('hide-cancel'))
+      await expect(page.getByTestId('hide-confirm-dialog')).toHaveCount(0)
+      clean('the hide dialog closes')
+    })
+
+    test(`J5 ${size.width}: a tap in the compare square's band compares`, async ({ page, clean }) => {
+      await visit(page, `${TV}/${two.tvRun}/report?tab=history#${two.tvRid}`, page.locator('.cmp-btn'))
+      await coarse(page)
+      await tapBand(page, page.locator('a.cmp-btn:visible').first())
+      await expect(page).toHaveURL(/\/compare/)
+      clean('the square opens compare')
+    })
+
+    test(`J5 ${size.width}: a tap in the full report's band opens it`, async ({ page, clean }) => {
+      await visit(page, `${TV}/${two.tvRun}/report/external/${two.tvRid}`, page.locator('.ext-open'))
+      await tapBand(page, page.locator('.ext-open'))
+      await expect(page).not.toHaveURL(/\/external\//)
+      clean('the full report opens')
+    })
+
+    test(`J5 ${size.width}: a tap in Side by side's band switches the presentation`, async ({ page, clean }) => {
+      await visit(page, `${TV}/${two.tvRun}/compare?base=${two.tvPrior}`, page.locator('.clist-row'))
+      const side = page.getByRole('button', { name: 'Side by side' })
+      await tapBand(page, side)
+      await expect(side).toHaveAttribute('aria-pressed', 'true')
+      clean('side by side')
+    })
+
+    test(`J5 ${size.width}: a tap in Matrix's band switches the mode`, async ({ page, clean }) => {
+      await openCompareHistory(page)
+      await tapBand(page, page.getByRole('button', { name: /^Matrix/ }))
+      await expect(page).toHaveURL(/\/compare\/matrix/)
+      clean('the matrix mode')
+    })
+
+    // J2's 25 points are 8 percent apart: a band that takes a 2 px strip of a
+    // tall neighbour's paint stands between them. The switcher's Retry band
+    // reaches below its line, over the seam, into the first option: the
+    // option's top rows are read point by point (R3)
+    test(`J2 ${size.width}: the switcher's Retry band takes no point of the first option's paint`, async ({ page }) => {
+      await openSwitcherFailed(page)
+      await coarse(page)
+      const taken = await page.locator('.rs-opt').first().evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        let n = 0
+        for (let y = r.top + 0.5; y < r.top + 4; y += 0.5) {
+          for (let x = r.left + 1; x < r.right - 1; x += 2) {
+            const h = document.elementFromPoint(x, y)
+            if (h && !el.contains(h) && h.closest('.tor-hit')) n++
+          }
+        }
+        return n
+      })
+      expect(taken, 'points of the first option\'s top rows answer a band').toBe(0)
+    })
+
     test(`J5 ${size.width}: a tap at a run row's foot opens its report`, async ({ page }) => {
       await visit(page, RUNS, page.locator('li[data-testrun]'))
       const row = page.locator('li[data-testrun]').first()
@@ -968,12 +1331,19 @@ test.describe('touch floors, the narrow page', () => {
 })
 
 test.describe('touch floors, a mouse at 1440', () => {
-  test('D1: no band is drawn and no box differs', async ({ page, clean }) => {
+  test('D1 @pair: no band is drawn and no box differs', async ({ page, clean }) => {
+    // lot 2 adds its views; under TOR_TF_PAIRS each one's 1440 shot is kept,
+    // so the pair shows the wide tier unmoved (a staged failure is not
+    // opened here: its 500 would fail the one fetch guard at the end)
+    test.setTimeout(300_000)
     await page.emulateMedia({ reducedMotion: 'reduce' })
+    await pinClock(page)
     const bands: string[] = []
     const boxes: string[] = []
-    for (const view of VIEWS.filter((v) => ['projects', 'testruns', 'testcase', 'labels', 'history'].includes(v.name))) {
+    const lot2 = LOT2_VIEWS.filter((v) => !v.staged).map((v) => v.name)
+    for (const view of VIEWS.filter((v) => ['projects', 'testruns', 'testcase', 'labels', 'history', ...lot2].includes(v.name))) {
       await view.open(page)
+      if (lot2.includes(view.name)) await keep(page, `d1-${view.name}-1440`)
       expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)
       const found = await page.evaluate(() =>
         [...document.querySelectorAll('.tor-hit,.tor-hit-square,.tor-btn,.tor-verb,.tor-copy,.theme-toggle,.user-chip,.brand,.row-toggle')]

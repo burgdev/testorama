@@ -1867,7 +1867,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               <button
                 v-if="hasSharedStages"
                 type="button"
-                class="shared-toggle tor-ring-inset"
+                class="shared-toggle tor-ring-inset tor-hit"
                 :aria-pressed="sharedFixturesHidden"
                 :title="
                   sharedFixturesHidden
@@ -2143,7 +2143,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
               <button
                 v-if="hasSharedStages"
                 type="button"
-                class="shared-toggle tor-ring-inset"
+                class="shared-toggle tor-ring-inset tor-hit"
                 :aria-pressed="sharedFixturesHidden"
                 :title="
                   sharedFixturesHidden
@@ -2280,7 +2280,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             <button
               v-for="s in STATUS_CHIPS"
               :key="s"
-              class="fchip"
+              class="fchip tor-hit"
               type="button"
               :class="{ active: historyStatusFilter.has(s), [s]: true }"
               :aria-pressed="historyStatusFilter.has(s)"
@@ -2308,7 +2308,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
             />
             <button
               v-if="historyQuick"
-              class="hclear"
+              class="hclear tor-hit"
               type="button"
               data-testid="history-filter-clear-all"
               @click="clearClientFilter"
@@ -2402,7 +2402,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                 <span class="row-main">
                   <router-link
                     v-if="run.runId && !run.isThisRun"
-                    class="row-link tor-mono"
+                    class="row-link tor-mono tor-hit"
                     :to="{ path: reportRoutePath(project, run.runId, projectParams(project).spaceId), hash: '#' + encodeURIComponent(run.latest.id), query: sameTestQuery() }"
                     :title="`Open this exact test in ${run.latest.testrun?.title || run.latest.testrun?.externalRef || run.runId}`"
                   >{{ run.latest.testrun?.title || run.latest.testrun?.externalRef || shortId('run', run.runId) }}</router-link>
@@ -2438,7 +2438,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                   />
                   <router-link
                     v-if="runDefectPairs(run).length > RUN_BADGE_CAP"
-                    class="row-defects-more tor-nums"
+                    class="row-defects-more tor-nums tor-hit"
                     :to="{ name: 'defects', params: projectParams(project), query: { filter: `testcase==${run.latest.caseId}` } }"
                     :title="`${runDefectPairs(run).length - RUN_BADGE_CAP} more: ${runDefectPairs(run).slice(RUN_BADGE_CAP).map((d) => `${d.id} (${d.state})`).join(', ')}. Open the case's defects in the registry`"
                     :data-testid="`history-run-defects-more-${run.runId || run.latest.id}`"
@@ -2527,7 +2527,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                 <span class="row-main">
                   <router-link
                     v-if="run.runId && h.id !== result.id"
-                    class="row-link tor-mono"
+                    class="row-link tor-mono tor-hit"
                     :to="{ path: reportRoutePath(project, run.runId, projectParams(project).spaceId), hash: '#' + encodeURIComponent(h.id), query: sameTestQuery() }"
                     title="Open this exact attempt"
                   >attempt {{ attemptOrdinal(run, hi + 1) }}</router-link>
@@ -3755,15 +3755,6 @@ button.dimchip.quick.active {
   color: var(--color-link-text);
 }
 
-/* the "×2" toggle's 44px band reaches above its row: the list stands off
- * the filter bar, so the band takes no tap of the filter's field
- * (openspec fix-touch-floors R3) */
-@media (pointer: coarse) {
-  .chipbar + .rows {
-    margin-top: var(--tor-space-1);
-  }
-}
-
 /* retries / history rows */
 .rows {
   list-style: none;
@@ -3943,5 +3934,57 @@ button.dimchip.quick.active {
 }
 .detail :deep(.att-row > .att-actions) {
   margin-left: 0;
+}
+/* ── the coarse pointer (openspec fix-touch-floors) ────────────────
+ * The controls wear `.tor-hit`; these rules are the room their 44px
+ * bands need, so none takes a neighbour's tap (R3): the rows that are
+ * controls stand 44 tall, the lines of chips stand apart, and the list
+ * stands off the filter bar (the "×2" toggle's band, and the filter
+ * field's, reach into that gap). LAST in this style: the compact tier's
+ * own gaps come before and must not undo these. */
+@media (pointer: coarse) {
+  .chipbar {
+    row-gap: var(--tor-space-5);
+  }
+  .chipbar + .rows {
+    margin-top: var(--tor-space-3);
+  }
+  /* on a phone a row's defect chips wrap to a line of their own, and past
+   * two of them the ×N to the next. The chips' bands reach into the compare
+   * square's and the run link's above them, and the ×N's into the chips:
+   * the lines of a row with chips part by 24px, so each keeps its 44 (G) */
+  .rows .row:has(> .row-defects) {
+    row-gap: var(--tor-space-6);
+  }
+  /* no columns chosen: the empty dims' own line would take one gap more */
+  .rows .row:has(> .row-defects) > .row-dims:empty {
+    display: none;
+  }
+  .steps-head,
+  .body-error-head,
+  .rows .row {
+    min-height: 44px;
+  }
+  .body-error {
+    gap: var(--tor-space-2);
+  }
+  /* the run link's line: compact clips it for its ellipsis, so the clip
+   * box takes the band in as padding and gives it back as margin */
+  .row-main {
+    padding-block: var(--tor-space-3);
+    margin-block: calc(-1 * var(--tor-space-3));
+  }
+  /* the fixtures toggle and the subtree toggle stand side by side: each
+   * 44 wide (R5) */
+  .shared-toggle,
+  .stage-subtree-toggle :deep(button) {
+    min-width: 44px;
+  }
+  /* History's defect chip: the primitive's 13px is set from the padding
+   * box, 16px tall inside the chip's 1px border, so it reaches 42 (measured
+   * 43); 14px each way reaches 44 (the primitive's own cure is queued) */
+  .rows :deep(.tor-eid-chip.tor-eid-btn)::before {
+    inset: -14px -6px;
+  }
 }
 </style>

@@ -1240,7 +1240,7 @@ async function clearOverride() {
            reset-to-generated verb stays -->
       <button
         v-if="!saveArmed && !isDraft"
-        class="btn primary"
+        class="btn primary tor-hit"
         type="button"
         :disabled="!canSave"
         data-testid="pattern-save"
@@ -1259,7 +1259,7 @@ async function clearOverride() {
       </p>
       <button
         v-if="isDraft"
-        class="btn primary"
+        class="btn primary tor-hit"
         type="button"
         :disabled="draftSaving || re2Blocked || (bothEmpty && !props.draft?.draftPattern)"
         :title="bothEmpty ? 'Clears the row’s stored draft' : 'PATCHes the pair onto the row; any confirm that creates a defect uses it'"
@@ -1270,7 +1270,7 @@ async function clearOverride() {
       </button>
       <button
         v-if="customRule && !clearArmed"
-        class="btn"
+        class="btn tor-hit"
         type="button"
         :disabled="saving"
         data-testid="pattern-clear"
@@ -1280,7 +1280,7 @@ async function clearOverride() {
       </button>
       <button
         v-if="generatedRef && (draftMsg !== generatedRef.message || draftTrace !== generatedRef.trace)"
-        class="btn ghost"
+        class="btn ghost tor-hit"
         type="button"
         data-testid="pattern-reset-generated"
         @click="draftMsg = generatedRef!.message; draftTrace = generatedRef!.trace"
@@ -1617,6 +1617,13 @@ async function clearOverride() {
 @media (prefers-reduced-motion: reduce) {
   .pat-reti-fill {
     transition: none;
+  }
+}
+/* fix-touch-floors (G): the verbs wrap, so their lines part by what two
+ * 44px bands need */
+@media (pointer: coarse) {
+  .pated-actions {
+    row-gap: var(--tor-space-4);
   }
 }
 </style>

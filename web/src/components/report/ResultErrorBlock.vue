@@ -188,6 +188,11 @@ async function copyError() {
   .err-head-actions :deep(.tbv-hit)::before {
     inset: -10px;
   }
+  /* fix-touch-floors: these bands reach below the head; the message's
+   * band reaches up: they part (R3) */
+  .err-head {
+    margin-block-end: var(--tor-space-3);
+  }
 }
 .err-title {
   font-size: var(--tor-text-sm);

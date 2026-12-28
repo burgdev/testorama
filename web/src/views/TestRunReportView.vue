@@ -4853,7 +4853,7 @@ const durationText = computed(() => {
                   <button
                     v-if="anyFilter"
                     type="button"
-                    class="rp-qclear"
+                    class="rp-qclear tor-hit"
                     data-testid="quick-clear"
                     @click="clearFilters"
                   >
@@ -5091,7 +5091,7 @@ const durationText = computed(() => {
                     <button
                       v-bind="tp"
                       type="button"
-                      class="rp-sortbtn rp-sortbtn-ico"
+                      class="rp-sortbtn rp-sortbtn-ico tor-hit"
                       :aria-label="`Sort by: ${orderLabel}`"
                       :title="`Sort by: ${orderLabel}`"
                       data-testid="report-order"
@@ -5153,7 +5153,7 @@ const durationText = computed(() => {
                     <button
                       v-bind="tp"
                       type="button"
-                      class="rp-sortbtn rp-sortbtn-ico"
+                      class="rp-sortbtn rp-sortbtn-ico tor-hit"
                       :aria-label="`Sort by: ${orderLabel}`"
                       :title="`Sort by: ${orderLabel}`"
                       data-testid="report-order"
@@ -5511,7 +5511,7 @@ const durationText = computed(() => {
                 data-testid="run-defects-footer"
               >
                 <router-link
-                  class="rp-defects-all"
+                  class="rp-defects-all tor-hit"
                   data-testid="run-defects-all"
                   :to="{ name: 'defects', params: projectParams(project), query: { filter: `testrun==${testrunId}` } }"
                 >This run in Defects →</router-link>
@@ -5694,7 +5694,7 @@ const durationText = computed(() => {
           >{{ pagerContext.index >= 0 ? `${(pagerContext.index + 1).toLocaleString()} / ${pagerContext.totalText}` : `${pagerContext.totalText} tests` }}</span>
           <button
             type="button"
-            class="rp-iconbtn"
+            class="rp-iconbtn tor-hit"
             :disabled="!pagerContext.prev"
             title="Previous test (←)"
             aria-label="Previous test"
@@ -5708,7 +5708,7 @@ const durationText = computed(() => {
           </button>
           <button
             type="button"
-            class="rp-iconbtn"
+            class="rp-iconbtn tor-hit"
             :disabled="!pagerContext.next"
             title="Next test (→)"
             aria-label="Next test"
@@ -5727,7 +5727,7 @@ const durationText = computed(() => {
         />
         <button
           type="button"
-          class="rp-iconbtn"
+          class="rp-iconbtn tor-hit"
           :disabled="!selected"
           title="Full size: the details alone in a centered dialog"
           aria-label="Full size details"
@@ -5741,7 +5741,7 @@ const durationText = computed(() => {
         </button>
         <button
           type="button"
-          class="rp-iconbtn"
+          class="rp-iconbtn tor-hit"
           :disabled="!selected"
           title="Open this test standalone (chrome-free, shareable)"
           aria-label="Open external"
@@ -5756,7 +5756,7 @@ const durationText = computed(() => {
         <button
           v-if="selected"
           type="button"
-          class="rp-iconbtn"
+          class="rp-iconbtn tor-hit"
           title="Close the selection"
           aria-label="Close selection"
           data-testid="report-close-selection"
@@ -5990,7 +5990,7 @@ const durationText = computed(() => {
           >{{ pagerContext.index >= 0 ? `${(pagerContext.index + 1).toLocaleString()} / ${pagerContext.totalText}` : `${pagerContext.totalText} tests` }}</span>
           <button
             type="button"
-            class="rp-iconbtn"
+            class="rp-iconbtn tor-hit"
             :disabled="!pagerContext.prev"
             title="Previous test (←)"
             aria-label="Previous test"
@@ -6004,7 +6004,7 @@ const durationText = computed(() => {
           </button>
           <button
             type="button"
-            class="rp-iconbtn"
+            class="rp-iconbtn tor-hit"
             :disabled="!pagerContext.next"
             title="Next test (→)"
             aria-label="Next test"
@@ -6019,7 +6019,7 @@ const durationText = computed(() => {
           <span class="rp-right-sep" />
           <button
             type="button"
-            class="rp-iconbtn"
+            class="rp-iconbtn tor-hit"
             :disabled="!externalHref"
             title="Open this test standalone (chrome-free, shareable)"
             aria-label="Open external"
@@ -6183,7 +6183,7 @@ const durationText = computed(() => {
       <template #footer>
         <button
           type="button"
-          class="rp-btn"
+          class="rp-btn tor-hit"
           data-testid="hide-cancel"
           @click="hideConfirm = false"
         >
@@ -6191,7 +6191,7 @@ const durationText = computed(() => {
         </button>
         <button
           type="button"
-          class="rp-btn danger"
+          class="rp-btn danger tor-hit"
           :disabled="hideBusy"
           data-testid="hide-confirm"
           @click="confirmHide"
@@ -6216,7 +6216,7 @@ const durationText = computed(() => {
       <template #footer>
         <button
           type="button"
-          class="rp-btn"
+          class="rp-btn tor-hit"
           data-testid="pin-cancel"
           @click="pinConfirm = false"
         >
@@ -6224,7 +6224,7 @@ const durationText = computed(() => {
         </button>
         <button
           type="button"
-          class="rp-btn danger"
+          class="rp-btn danger tor-hit"
           :disabled="pinBusy"
           data-testid="pin-confirm"
           @click="confirmUnpin"
@@ -6449,12 +6449,13 @@ const durationText = computed(() => {
 /** THE COARSE FLOOR (fix-a11y-floors-and-popovers, design 5): the
  *  shared `.tor-hit` inset (base.css) gives a compact control a 44px
  *  tall hit area on a coarse pointer without a pixel of visual height.
- *  The head's two icon-only verbs (Zen, the Report
- *  menu) stand 44 WIDE as well (R8: the hit pseudo is as wide as the
- *  control, and a 30px icon button is 30 wide on a phone — TorToolbarMore's
- *  rule); their visual box keeps its height. */
+ *  The view's icon-only verbs (the head's, the pane's pager, full size,
+ *  external and close) stand 44 WIDE as well (R8: the hit pseudo is as
+ *  wide as the control, and a 30px icon button is 30 wide on a phone,
+ *  TorToolbarMore's rule; fix-touch-floors R5: another control stands
+ *  beside each); their visual box keeps its height. */
 @media (pointer: coarse) {
-  .rp-head-actions .rp-iconbtn {
+  .rp-iconbtn {
     min-width: 44px;
   }
 }
@@ -8171,6 +8172,37 @@ const durationText = computed(() => {
 }
 .rp-arrange-btn:hover:not(:disabled) .rp-arrange-val {
   color: var(--color-intent-primary-text);
+}
+/* ── fix-touch-floors, lot 2: the room the bands need ──────────────
+ * The controls wear `.tor-hit`; what follows is the width of the two
+ * icon triggers and the room between neighbours, so no band takes a
+ * neighbour's tap (R3), and the let-through of the quick strip's
+ * scroller, which clips its children's bands at its padding box (the
+ * status row's technique above: padding, cancelled by margin). */
+@media (pointer: coarse) {
+  .rp-search-tags,
+  .rp-sortbtn {
+    min-width: 44px;
+  }
+  .rp-quick-scroll {
+    padding-block: 9px;
+    margin-block: -9px;
+  }
+  .rp-controls :deep(.tor-filter-bar) {
+    gap: var(--tor-space-4);
+  }
+  .rp-flat-head {
+    padding-block: var(--tor-space-3);
+  }
+  /* a pane's head under the scroller's edge: 8px, past the primitive's 6 */
+  .rp-tabpane :deep(.tor-pane-header:not(.tor-pane-header-l2):not(.tor-pane-header-inset-none)) {
+    padding-top: var(--tor-space-2);
+  }
+}
+@media (pointer: coarse) and (min-width: 641px) {
+  .rp-controls :deep(.tor-filter-bar) {
+    gap: var(--tor-space-5);
+  }
 }
 </style>
 

@@ -464,7 +464,7 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
           <button
             v-if="filterText"
             type="button"
-            class="rs-filter-x"
+            class="rs-filter-x tor-hit tor-hit-square"
             aria-label="Clear the quick filter"
             data-testid="run-switcher-filter-clear"
             @click="filterText = ''"
@@ -491,7 +491,7 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
           Could not load runs: {{ error }}
           <button
             type="button"
-            class="rs-mini"
+            class="rs-mini tor-hit"
             data-testid="run-switcher-retry"
             @click="retry"
           >
@@ -507,7 +507,7 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
             “{{ filterText.trim() }}”
             <button
               type="button"
-              class="rs-mini"
+              class="rs-mini tor-hit"
               data-testid="run-switcher-clear"
               @click="filterText = ''"
             >
@@ -590,7 +590,7 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
           <button
             v-if="refScope"
             type="button"
-            class="rs-mini rs-scope"
+            class="rs-mini rs-scope tor-hit"
             :aria-pressed="onlyRef"
             :title="onlyRef ? `Only runs of ref ${refScope}; toggle to list every run of the project` : `Every run of the project; toggle back to only ref ${refScope}`"
             data-testid="run-switcher-scope"
@@ -904,6 +904,16 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
 @media (prefers-reduced-motion: reduce) {
   .rs-caret {
     transition: none;
+  }
+}
+/* fix-touch-floors, lot 2 (G with B and S): the state line's verb and the
+ * filter's cross wear the floor. A 20px verb's band reaches 12px past it:
+ * at the panel's 6px seam Retry's band took the first option's top 2 px
+ * and Clear filter's met the search field's edge. The seams part under a
+ * coarse pointer (the J2 seam cell reads the option's top rows) */
+@media (pointer: coarse) {
+  .rs-pop {
+    gap: var(--tor-space-4);
   }
 }
 </style>

@@ -222,7 +222,7 @@ defineExpose({ download, openFullscreen })
     <button
       v-if="props.message"
       type="button"
-      class="tbv-message tbv-message-btn"
+      class="tbv-message tbv-message-btn tor-hit"
       :class="{ 'tbv-wrap': wrap }"
       :aria-expanded="props.trace ? bodyShown : undefined"
       :data-testid="`${testid}-message`"
@@ -262,7 +262,7 @@ defineExpose({ download, openFullscreen })
       <span class="tbv-strip-actions">
         <button
           v-if="props.variant === 'inline' && clamped"
-          class="ghost"
+          class="ghost tor-hit"
           type="button"
           :data-testid="`${testid}-more`"
           @click="expanded = true; scrollToBottom()"
@@ -564,5 +564,16 @@ defineExpose({ download, openFullscreen })
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+/* fix-touch-floors, lot 2: room for the bands around the strip (the
+ * message's above, the trace's first control below), and the "more
+ * lines" row, a control, stands 44 tall (R10, X) */
+@media (pointer: coarse) {
+  .tbv-strip {
+    margin-block: var(--tor-space-3);
+  }
+  .tbv-clip {
+    min-height: 44px;
+  }
 }
 </style>

@@ -196,4 +196,11 @@ const attFoldProps = computed(() => ({
     transition: none;
   }
 }
+/* fix-touch-floors, lot 2 (R10, X): the section's head is a control */
+@media (pointer: coarse) {
+  .attsec-head,
+  .attsec-toggle {
+    min-height: 44px;
+  }
+}
 </style>

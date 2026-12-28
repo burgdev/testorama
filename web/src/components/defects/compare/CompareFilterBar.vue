@@ -102,7 +102,7 @@ function chipTitle(c: FilterChip): string {
         v-for="c in chips"
         :key="c.key"
         type="button"
-        class="cfb-chip"
+        class="cfb-chip tor-hit"
         :class="c.toneClass ? `tone-${c.toneClass}` : ''"
         :aria-pressed="c.pressed"
         :disabled="c.disabled && !c.pressed"
@@ -205,5 +205,15 @@ function chipTitle(c: FilterChip): string {
  * numeral inherits it */
 .cfb-chip.tone-diff .cfb-count {
   color: var(--tor-diff-text);
+}
+/* fix-touch-floors, lot 2 (G): the chips wrap, so their lines part by
+ * what two bands need, and the field stands off them */
+@media (pointer: coarse) {
+  .cfb {
+    row-gap: var(--tor-space-4);
+  }
+  .cfb-chips {
+    row-gap: var(--tor-space-5);
+  }
 }
 </style>

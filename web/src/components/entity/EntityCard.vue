@@ -160,7 +160,7 @@ const failLine = computed(() => {
     >
       <RouterLink
         v-if="route"
-        class="tor-ec-open"
+        class="tor-ec-open tor-hit"
         :to="route"
         :data-testid="openTestid"
       ><TorIcon
@@ -170,7 +170,7 @@ const failLine = computed(() => {
       /> Open in {{ openIn }}</RouterLink>
       <a
         v-else-if="safeOpenHref"
-        class="tor-ec-open"
+        class="tor-ec-open tor-hit"
         :href="safeOpenHref"
         target="_blank"
         rel="noopener noreferrer"

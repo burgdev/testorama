@@ -106,9 +106,11 @@ describe('B1B-02 — the compact properties stack (FABLE-DECIDED)', () => {
   it('the compact tier exists at the 640 tier line and ONLY there (the Block-0 media law)', () => {
     const medias = [...SECTION_SRC.matchAll(/@media \(([^)]+)\)/g)].map((m) => m[1])
     expect(medias).toContain('max-width: 640px')
-    // no off-tier width ever (token-lint law, pinned here for the stack)
+    // no off-tier width ever (token-lint law, pinned here for the stack);
+    // a touch floor stands on the pointer's media, which is no width line
+    // (openspec fix-touch-floors)
     for (const m of medias) {
-      expect(m).toMatch(/max-width: (640|1023)px|prefers-reduced-motion/)
+      expect(m).toMatch(/max-width: (640|1023)px|prefers-reduced-motion|pointer: coarse/)
     }
   })
 

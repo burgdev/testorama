@@ -73,13 +73,28 @@ never commits. `dev lint` once, at the end of each lot.
 
 ## 5. Lot 2: the report, the result view, compare
 
-- [ ] 5.1 The lot of `improve-web-performance` that holds `TestRunReportView.vue` is on
+- [x] 5.1 The lot of `improve-web-performance` that holds `TestRunReportView.vue` is on
       `main`, or the master names the order.
-- [ ] 5.2 The lot's CSS injected on the base and read, as lot 1's was: a cure that fails or
+      DONE: its lots 1b and 2 are on `main` (`cbf89d0c`, `1d5072dc`); the settled head's
+      cells at 390, 641 and 820 are green on the tip (journey-screens.log).
+- [x] 5.2 The lot's CSS injected on the base and read, as lot 1's was: a cure that fails or
       changes a control's look goes back to the master before the code.
-- [ ] 5.3 The controls of the design's lot 2 table (R10), their entries off the list.
-- [ ] 5.4 The compare head at 390 shot first: its height is the UI review's to rule (Q3).
-- [ ] 5.5 J1 to J5 on the lot's views, a mutant per cure (B, S, W, G, X), the pairs, 4.6.
+      DONE: logs in touchfloors-impl-lot2-logs/: inject/lot2e.css, j-inj5.log. No cure
+      failed; the pattern helper (`.rxh-toggle`) is lot 3's and stands on the list.
+- [x] 5.3 The controls of the design's lot 2 table (R10), their entries off the list.
+      DONE: j-final-a.log. No table row kept an exemption.
+- [x] 5.4 The compare head at 390 shot first: its height is the UI review's to rule (Q3).
+      DONE: _work/shots/fix-touch-floors/lot2/; measured on both binaries (base to tip):
+      run compare 175 to 215 px, history 297 to 383, matrix 274 to 360. Above Q3's
+      estimate of 45: the UI review rules.
+- [x] 5.5 J1 to J5 on the lot's views, a mutant per cure (B, S, W, G, X), the pairs, 4.6.
+      DONE: logs in touchfloors-impl-lot2-logs/: red at base pairs-before-*.log and
+      j-red-base.log, green j-final-a.log and j-final-b.log; mutants/{B,S,W,G,L,X,J3}.log;
+      pairs under _work/shots/fix-touch-floors/lot2/ (equal-by-sum.txt); token-lint.log,
+      vitest-final.log, visual-{tip,base}-all.log (70 shots equal pixel by pixel),
+      visual-tip-rest.log (`coarseFloor.vis.ts` unedited), types.log, bundle-base.log
+      against bundle-tip.log (JS +0.5 kB, CSS +4.5 kB raw), openspec.log, typos.log,
+      vocab.log, land-check.log, build.log, lint.log.
 
 ## 6. Lot 3: Milestones, the test case, a defect, the heads, the strips
 

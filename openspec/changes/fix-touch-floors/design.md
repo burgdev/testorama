@@ -147,7 +147,7 @@ defect's More (lot 3).
 | project and space rows | their lists | 40 tall | 44 to 45 | R7 |
 | board rows | Manage dashboards | 34 tall | 44 | R7 |
 | test case rows | Test cases | 43.7 tall, hit 43 | 44 | R7 |
-| "×2" (`ComposedResultDetail`) | the result's History | 47x20 | 47x45 | band; the rows stand 4 px off the filter bar (R3) |
+| "×2" (`ComposedResultDetail`) | the result's History | 47x20 | 47x45 | band; the rows stand 12 px off the filter bar (R3; lot 2: the filter field's bands reach into the gap) |
 | direction pair | Test runs' Sort | 35 tall | 44 | R8 |
 | direction pair | Defects' Sort | 31 tall | 44 | R8 |
 | Sign in | sign-in page | 34 tall | 45 | band |
@@ -171,13 +171,14 @@ lot 3's.
 | result head (`TestRunReportView`) | previous, next, open external 30x30 i, 4 px apart | W |
 | report controls (same) | Failures, Retry 85x26, wear `tor-hit`, hit 27: the scroller clips | G with the let-through |
 | same | filter by tag 24 wide i, hit 24x45 | W |
-| same | sort by 40x24 i; "This run in Defects" 22 | B |
+| same | sort by 40x24 i; "This run in Defects" 22 | W (R1's icon width: 40 is short of 44; the rail stands beside it), B |
 | same | Hide run, Cancel 30 | B |
 | tree head at 820 (`ResultsTreeSidebar`) | rail buttons 24; Group by 30 | G, B |
-| run switcher (`RunSwitcher`) | "Only ref …" 20 | B |
-| result body (`ComposedResultDetail`) | status chips 25; test body head 36; error head 29 at 820; fixtures 24x24 i; run link 18 | G, X, X, S, B |
+| run switcher (`RunSwitcher`) | "Only ref …" 20; Retry and Clear filter 20, the filter's cross 22x22 i (lot 2's review) | B, S; the panel's seams part by 16 (G) |
+| result body (`ComposedResultDetail`) | status chips 25; test body head 36; error head 29 at 820; fixtures 24x24 i; run link 18 | G, X, X, W (the subtree toggle stands beside it, R5), B |
 | same | "columns" 25 (`HistoryKeyPicker`) | G |
 | same | compare with this result 24x24 i (`CompareButton`) | S; at 390 the id chip below stands closer than the band |
+| same, the History rows | the "+1" 24x18 (4 defects or more); when the chips' line wraps: the ×2's band over a chip (lot 2's UI review), the chips' bands over the compare square (44x33) and the run link (80x34) above | B; the lines of a row with chips part by 24 (G) |
 | traceback (`TracebackView`) | "… more lines" 30 | X |
 | defects tab (`ResultDefectsTab`) | Confirm, Dismiss, Add issue 28; Open in Defects 19 | G, B |
 | id card (`EntityCard`) | Open in Defects 21 | B |
@@ -205,7 +206,7 @@ compare head stacks four lines a few px apart, and with the band alone each line
 | links (`CaseLinksTab`, `LinksTab`) | Link 28, type chips 22 | G |
 | defect head (`DefectHeader`) | More 44x44, hit 32: "Show changes" takes 12 px; last-runs cells 24x24 i | G, W |
 | defect body (`DefectCasesSection`, `OverviewTab`, `SuggestionOverview`) | case link 22, unlink 20x20 i, open signature 22 | X, S, B |
-| patterns (`SignatureTab`, `RegexHelper`, `CustomRuleControls`) | pattern head 34, helper 24, Replace and Supplement 26 | X, B, G |
+| patterns (`SignatureTab`, `RegexHelper`, `CustomRuleControls`) | pattern head 34, helper 24, Replace and Supplement 26, which lot 2 already carries on the shared editor (`PatternEditor.vue`: its verbs' bands and 16 px between wrapped lines; live on the result's Defects tab; the defect page's Signature tab draws them, ruled acceptable by the lot 2 UI review), unmeasured on this page | X, B, G; lot 3 measures the editor's verbs here |
 | issue text (`IssueComposer`) | Markdown, Plain text 26 | G |
 | defect rows (`RegistryRow`) | Select mode's checkbox 20 wide i | S |
 | Test runs, Test cases, projects heads at 820 (`TestRunsView`, `CasesView`, `DashboardView`) | table and cards 26 (their frame clips), CSV 32, Show hidden 32 | G with the let-through, B |
@@ -336,5 +337,5 @@ If the master wants less, lot 3 can become its own change without touching lots 
   the target. The first row does not move, but a phone shows about one row fewer.
 - **Q2. The result head's title loses 42 px** at 390 when its three icons stand 44 wide
   (lot 2). The alternative, one 44 px pager, changes the control.
-- **Q3. The compare head at 390 grows by about 45 px** (lot 2, an estimate).
+- **Q3. The compare head at 390 grows by about 45 px** (lot 2, an estimate). Ruled by the lot 2 UI review: the measured growth is accepted — run compare 175 to 215, history 297 to 383, matrix 274 to 360 at 390 (the pair body 180 to 93 in history), 36 to 58 at 820 — every pixel of it the W law's arithmetic (the wrapped swap, the pager's own line) or the hard part's required room; the two ways back (the chips as a sideways scroller; the pager kept on one line) are LOOK changes, rulings for a later change, never silent drift.
 - **Q4. A real finger** was not tried: this is Chromium's emulation, as in the reviews.

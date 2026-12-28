@@ -885,7 +885,7 @@ const EMPTY_DELTA: CompareEnvelope['delta'] = {
             <button
               v-if="zen.capable"
               type="button"
-              class="cv-zen"
+              class="cv-zen tor-hit"
               data-testid="compare-zen"
               :class="{ on: zenOn }"
               :title="zenOn ? 'Exit zen (F)' : 'Zen: hide app chrome (F)'"
@@ -915,7 +915,7 @@ const EMPTY_DELTA: CompareEnvelope['delta'] = {
 
             <button
               type="button"
-              class="cv-swap"
+              class="cv-swap tor-hit"
               title="Swap base and current"
               aria-label="Swap base and current run"
               :disabled="!baseId || baseId === testrunId"
@@ -954,7 +954,7 @@ const EMPTY_DELTA: CompareEnvelope['delta'] = {
             >
               <button
                 type="button"
-                class="cv-mode-btn tor-ring-inset"
+                class="cv-mode-btn tor-ring-inset tor-hit"
                 :class="{ on: mode === 'diff' }"
                 :aria-pressed="mode === 'diff'"
                 title="The selected pair's content diff"
@@ -965,7 +965,7 @@ const EMPTY_DELTA: CompareEnvelope['delta'] = {
               </button>
               <button
                 type="button"
-                class="cv-mode-btn tor-ring-inset"
+                class="cv-mode-btn tor-ring-inset tor-hit"
                 :class="{ on: mode === 'dual' }"
                 :aria-pressed="mode === 'dual'"
                 title="Both runs' test details, side by side"
@@ -1424,6 +1424,43 @@ const EMPTY_DELTA: CompareEnvelope['delta'] = {
   .cv-right {
     flex: 1 1 60%;
     min-height: 0;
+  }
+}
+/* ── fix-touch-floors, lot 2: the head's room ──────────────────────
+ * The controls wear `.tor-hit`. The head wraps into lines a few px
+ * apart, so the lines part until no band takes a neighbour's tap (R3):
+ * 16 to 20px between them. */
+@media (pointer: coarse) {
+  .cv-zen,
+  .cv-swap {
+    min-width: 44px;
+  }
+  .cv-pane-head.tor-pane-header :deep(.tor-pane-header-top) {
+    row-gap: var(--tor-space-4);
+  }
+  .cv-actions {
+    row-gap: var(--tor-space-5);
+  }
+  .cv-head > :deep(.cfb) {
+    padding-top: var(--tor-space-2);
+  }
+  /* the segmented switch: its clip box cut the bands, so it lets them
+   * through and the end segments carry the corners it rounded */
+  .cv-mode {
+    overflow: visible;
+  }
+  .cv-mode-btn:first-child {
+    border-radius: var(--tor-radius-control) 0 0 var(--tor-radius-control);
+  }
+  .cv-mode-btn:last-child {
+    border-radius: 0 var(--tor-radius-control) var(--tor-radius-control) 0;
+  }
+}
+/* between the phone and the wide tier the head is one line under the top
+ * bar, which covered the top of its bands */
+@media (pointer: coarse) and (min-width: 641px) and (max-width: 1023px) {
+  .cv-head > .cv-pane-head.tor-pane-header:not(.tor-pane-header-l2) {
+    padding-top: var(--tor-space-3);
   }
 }
 </style>

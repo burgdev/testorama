@@ -133,7 +133,7 @@ function onKeydown(e: KeyboardEvent) {
       >
         <button
           type="button"
-          class="ph-pager-btn"
+          class="ph-pager-btn tor-hit"
           :disabled="!neighbors.prev"
           title="Previous pair (←)"
           aria-label="Previous pair"
@@ -146,7 +146,7 @@ function onKeydown(e: KeyboardEvent) {
         >{{ neighbors.index }} / {{ neighbors.total }}</span>
         <button
           type="button"
-          class="ph-pager-btn"
+          class="ph-pager-btn tor-hit"
           :disabled="!neighbors.next"
           title="Next pair (→)"
           aria-label="Next pair"
@@ -289,5 +289,12 @@ function onKeydown(e: KeyboardEvent) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* fix-touch-floors, lot 2 (R5): previous and next stand side by side,
+ * each 44 wide */
+@media (pointer: coarse) {
+  .ph-pager-btn {
+    min-width: 44px;
+  }
 }
 </style>
