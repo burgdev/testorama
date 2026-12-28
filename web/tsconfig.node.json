@@ -1,5 +1,5 @@
 {
-  "include": ["vite.config.ts", "scripts/third-party-notices.ts"],
+  "include": ["vite.config.ts", "scripts/third-party-notices.ts", "scripts/early-request.ts"],
   "compilerOptions": {
     "target": "ES2023",
     "module": "ESNext",

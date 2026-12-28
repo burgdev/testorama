@@ -168,6 +168,12 @@ adds files and edits no shared one.
   shows the error with Retry in that box. A new heavy part goes through
   `latePart`; a static import of one puts it back on every route that imports
   its host, and the performance gate's budgets red on it.
+- **A view's own files are asked for with the document**
+  (`scripts/early-request.ts`): the build reads the addresses off the
+  router's table and each view's files off its own graph, so a new route
+  needs nothing said. A route record names its view as
+  `() => import('…')`; a form the step cannot read fails the build. A part
+  loaded late is not asked for early.
 - **The fact line**: `TorMetaLine` — a typed "·" is a violation. The separator rides inside the fact it follows and the `wbr` comes after it (`styleguide/TorMetaLine.md`): a wrapped line never starts with a dot, and a host that hides an item hides its `.tor-meta-fact` (through `:deep`), never the content alone.
 - **The split**: `TorSplitDivider` (the one split; S7 relocated it
   from `report/`).

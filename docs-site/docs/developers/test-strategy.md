@@ -941,8 +941,11 @@ are pinned in two places:
 - **The journey gate counts** what no box changes
   (`web/tests/journey/web-performance.e2e.ts`): the compressed bytes of
   script a first visit of each view asks for, the data requests before
-  its first paint, and how many rows the report's tree mounts and stands
-  for. Its fixture is one run of 600 results in a project of its own
+  its first paint, how many rows the report's tree mounts and stands
+  for, and that a view's own files are asked for with the document: the
+  report's before the shell's script has run, each once, every one in
+  the build with its static dependencies, and none at an address the
+  router does not know. Its fixture is one run of 600 results in a project of its own
   (`seed-journey.sh --rows`, seeded by that file). A view over its budget
   is **named** with its measured number and may not grow past it plus 5
   percent.
@@ -959,7 +962,10 @@ are pinned in two places:
   slower, 165 ms and 8 Mbit/s). A view that was over when the budget landed
   stands named with its number in `scale.e2e.ts` and may not pass it by a
   tenth. A slow phone's numbers (562 ms, 1.4 Mbit/s, 6 times slower) are
-  printed and gate nothing.
+  printed and gate nothing. The largest run's visits also count its tree,
+  which fails on every box: it mounts fewer rows than it stands for. Its
+  paint time alone would not show a tree mounted whole, since an arrival
+  opens one path and stands for a few dozen rows.
 
 ### The reference
 
@@ -973,10 +979,18 @@ the load average nor an idle page's frame rate is asked.
 
 - The quiet box's duration is recorded in
   `web/tests/journey/reference-record.json` by processor model, browser
-  version and slow-down. `just scale record` alone writes it: run it on
-  a quiet box with the processor's clock held (no boost, one kind of
-  core). It takes nine readings at 1, 4 and 6 times slower and
-  writes nothing when a set spreads more than 1.25 times.
+  version, clock state and slow-down. `just scale record` alone writes it:
+  run it on a quiet box with the processor's clock held (no boost, one
+  kind of core). It takes nine readings at 1, 4 and 6 times slower and
+  writes nothing when a set spreads more than 1.25 times, or when the
+  clock state changed while it took them.
+- The clock state is what Linux says without root: turbo on or off
+  (`/sys/devices/system/cpu/intel_pstate/no_turbo`, else
+  `cpufreq/boost`), every processor's `scaling_governor`, and the number
+  of logical cores the run may use. A run in another state than the record's
+  is not judged: its line reads **no reference for this box** and names
+  both states, "no reference for this clock state: it is …, the record
+  holds …".
 - A visit counts only with both of its readings within 1.25 times the
   record. Its limit is multiplied by the slower reading's ratio, never
   made tighter. A cell takes the median of three visits that count, of
@@ -987,7 +1001,8 @@ the load average nor an idle page's frame rate is asked.
 - A cell that cannot be judged says why: **not measured: busy box**,
   **unsteady**, or **no reference for this box**.
 
-A new machine or a new browser version has no record, so its cells judge
+A new machine, a new browser version or another clock state has no record,
+so its cells judge
 no timing until `just scale record` ran there. Their visits still run,
 once each, with what they check on the way, and the counted checks of
 every leg run: the test is listed as run and each timed line reads

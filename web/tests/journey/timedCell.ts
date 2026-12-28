@@ -13,15 +13,28 @@
 import { cpus, loadavg } from 'node:os'
 import { test, expect, type Browser, type Page } from '@playwright/test'
 import { collectFetchFailures } from './helpers'
-import { judgeCell, problems, readRecord, skipped, takeReference, type CellResult, type Rate, type Values, type Verdict } from './reference'
+import {
+  judgeCell,
+  problems,
+  readClock,
+  readRecord,
+  recordOf,
+  skipped,
+  takeReference,
+  type CellResult,
+  type Known,
+  type Rate,
+  type Values,
+  type Verdict,
+} from './reference'
 
 export const STRICT = process.env.TOR_SCALE_STRICT === '1'
 
 const BASE = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
 
-/** this box's duration of the reference in this browser at this slow-down */
-export function recordFor(browser: Browser, rate: Rate): number | undefined {
-  return readRecord()[cpus()[0]!.model.trim()]?.[browser.version()]?.[String(rate)]
+/** what the record knows of this box, in the clock state it is in now */
+function recordFor(browser: Browser): Known {
+  return recordOf(readRecord(), cpus()[0]!.model.trim(), browser.version(), readClock())
 }
 
 export interface TimedCell {
@@ -61,9 +74,11 @@ function line(cell: TimedCell, record: number | undefined, references: number[],
 }
 
 export async function timedCell(browser: Browser, cell: TimedCell): Promise<CellReport> {
-  const record = recordFor(browser, cell.rate)
+  const known = recordFor(browser)
+  const record = known.durations?.[String(cell.rate)]
   const result = await judgeCell({
     record,
+    unmatched: known.unmatched,
     limits: cell.limits,
     reference: () => takeReference(browser, cell.rate),
     visit: async () => {

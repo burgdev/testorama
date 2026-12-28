@@ -106,9 +106,14 @@ export { expect }
  *  outside <router-view> — and NOT for the routed view: the shell shows
  *  while a resolver's redirect is still pending (the flat project URLs'
  *  page reads "Opening…"), so a navigation issued right after appReady
- *  can land inside that window (fix-report-deeplink-selection-race). */
+ *  can land inside that window (fix-report-deeplink-selection-race).
+ *  On a phone a full-screen detail hides the bar (App.vue,
+ *  html.tor-detail-open): a deep link to one SETTLES with no nav, and the
+ *  shell standing under that class is its ready state. Waiting for the bar
+ *  there caught only the moment before the view's code arrived, which the
+ *  early request made shorter than the page's load. */
 export async function appReady(page: Page): Promise<void> {
-  await expect(page.locator('nav.sidenav:visible, [data-testid="bottom-bar"]:visible').first()).toBeVisible()
+  await expect(page.locator('nav.sidenav:visible, [data-testid="bottom-bar"]:visible, html.tor-detail-open .shell').first()).toBeVisible()
 }
 
 /**

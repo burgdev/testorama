@@ -12,6 +12,11 @@
  * place, and read no clock. Two make a run of their own in the fixture's
  * project and remove it.
  *
+ * THE EARLY REQUEST'S CELLS (lot 3) read what the document asks for: the
+ * view's files before the shell has run (its entry script is held), each
+ * once, every one in the build with its static dependencies, and nothing at
+ * an address the list does not know.
+ *
  * THE VIEWS AND THE FIXTURE they are measured on are perfViews.ts's, which
  * the scale family times too.
  *
@@ -717,6 +722,169 @@ test.describe('the report tree of 600 results', () => {
     await expect(list.locator('.trow').last()).toBeInViewport()
     expect(await list.locator('.trow').count()).toBeLessThan(MOUNTED)
     clean('the compare view\'s tree')
+  })
+})
+
+// ── THE EARLY REQUEST (ruling R9; pins P16, P17 and P24) ──
+
+/** the served document: its entry script, and the files it names, the early
+ *  request's script aside */
+async function servedShell(page: Page) {
+  const html = await (await page.request.get('/', { headers: { Accept: 'text/html' } })).text()
+  const all = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+\.(?:js|css))"/g)].map((m) => m[1]!)
+  const early = all.find((f) => /\/assets\/early-[\w-]+\.js$/.test(f))
+  const entry = /<script type="module"[^>]* src="([^"]+)"/.exec(html)![1]!
+  return { named: all.filter((f) => f !== early), entry, early }
+}
+
+/** the early request's script, as served */
+async function servedScript(page: Page) {
+  const { early } = await servedShell(page)
+  expect(early, 'the document names the early request\'s script').toBeTruthy()
+  return (await page.request.get(early!)).text()
+}
+
+/** what the served script asks for at an address, run as the document runs it */
+function earlyLinks(script: string, pathname: string): string[] {
+  const links: string[] = []
+  const document = {
+    createElement: () => ({ setAttribute: () => {} }),
+    head: { appendChild: (link: { href: string }) => links.push(link.href) },
+  }
+  new Function('location', 'document', script)({ pathname }, document)
+  return links
+}
+
+/** every script and stylesheet the page asks for, by path, as often as asked */
+function assetsAsked(page: Page): string[] {
+  const asked: string[] = []
+  page.on('request', (r) => {
+    const path = new URL(r.url()).pathname
+    if (/^\/assets\/.+\.(js|css)$/.test(path)) asked.push(path)
+  })
+  return asked
+}
+
+test.describe('a view\'s own files are asked for with the document', () => {
+  test('the report\'s script and styles are asked for before the shell\'s script has run', async ({ browser }) => {
+    test.setTimeout(90_000)
+    const context = await browser.newContext({ baseURL: BASE, viewport: SIZE })
+    try {
+      const page = await context.newPage()
+      const failures = collectFetchFailures(page)
+      const { entry } = await servedShell(page)
+      const asked = assetsAsked(page)
+      // the shell cannot run while its entry script is held: what is asked
+      // by then the document asked for itself. No clock decides it
+      let run = () => {}
+      const held = new Promise<void>((r) => (run = r))
+      await page.route(`**${entry}`, async (route) => {
+        await held
+        await route.continue()
+      })
+      // the server's own form: with no spaces it sends a spaced address here
+      await page.goto(`/projects/${PROJECT}/testruns/${world.run}/report#${world.result}`, { waitUntil: 'commit' })
+      for (const file of [/\/assets\/TestRunReportView-[\w-]+\.js$/, /\/assets\/TestRunReportView-[\w-]+\.css$/]) {
+        await expect.poll(() => asked.some((p) => file.test(p)), { message: `${file} before the shell has run` }).toBe(true)
+      }
+      await expect(page.locator('#app *'), 'the shell has not run').toHaveCount(0)
+      run()
+      await expect(page.locator('.rp-detail-body [data-testid]').first()).toBeVisible()
+      expect(failures, 'zero failed fetches').toEqual([])
+    } finally {
+      await context.close()
+    }
+  })
+
+  test('each view\'s files are asked for once, and the view works', async ({ browser }) => {
+    test.setTimeout(180_000)
+    for (const view of VIEWS) {
+      const context = await browser.newContext({ baseURL: BASE, viewport: SIZE })
+      try {
+        const page = await context.newPage()
+        const failures = collectFetchFailures(page)
+        const quiet = quietNetwork(page)
+        const script = await servedScript(page)
+        const asked = assetsAsked(page)
+        // the address the document was served at, not the one the router
+        // replaced it with
+        const served = await page.goto(view.path(world))
+        await expect(page.locator(view.ready).first(), `${view.name}: its rows are shown`).toBeVisible()
+        await quiet()
+        const early = earlyLinks(script, new URL(served!.url()).pathname)
+        expect(early.length, `${view.name}: its address is known`).toBeGreaterThan(0)
+        expect(early.filter((f) => !asked.includes(f)), `${view.name}: named early and asked for`).toEqual([])
+        expect(asked.filter((f, i) => asked.indexOf(f) !== i), `${view.name}: asked twice`).toEqual([])
+        expect(failures, `${view.name}: zero failed fetches`).toEqual([])
+      } finally {
+        await context.close()
+      }
+    }
+  })
+
+  test('every file the build names exists, and every static dependency of a view is named', async ({ page }) => {
+    const { named } = await servedShell(page)
+    const script = await servedScript(page)
+    const text = new Map<string, string>()
+    const read = async (file: string) => {
+      if (!text.has(file)) {
+        const res = await page.request.get(file)
+        expect(res.status(), `${file} is in the build`).toBe(200)
+        expect(res.headers()['content-type'], `${file} is in the build`).toMatch(file.endsWith('.css') ? /^text\/css/ : /^text\/javascript/)
+        text.set(file, await res.text())
+      }
+      return text.get(file)!
+    }
+    /** the files a script imports statically, by the built code itself */
+    const imports = async (file: string) =>
+      [...(await read(file)).matchAll(/(?:\bfrom|\bimport)\s*"\.\/([^"]+\.js)"/g)].map((m) => `/assets/${m[1]}`)
+    const shell = new Set<string>()
+    const stack = [...named]
+    while (stack.length > 0) {
+      const file = stack.pop()!
+      if (shell.has(file)) continue
+      shell.add(file)
+      if (file.endsWith('.js')) stack.push(...(await imports(file)))
+    }
+    const spaced = [...VIEWS.map((v) => v.path(world)), `${HOME}/dashboards/manage`, `${HOME}/testruns/${world.run}/compare`]
+    const addresses = [...new Set([...spaced, ...spaced.map((a) => a.replace('/spaces/general', ''))])]
+    for (const address of addresses) {
+      const pathname = address.split('#')[0]!
+      const files = earlyLinks(script, pathname)
+      expect(files.length, `${pathname} is known`).toBeGreaterThan(0)
+      const missing: string[] = []
+      for (const file of files) {
+        await read(file)
+        if (!file.endsWith('.js')) continue
+        for (const dependency of await imports(file)) {
+          if (!files.includes(dependency) && !shell.has(dependency)) missing.push(`${file} needs ${dependency}`)
+        }
+      }
+      expect(missing, `${pathname}: needed and not named`).toEqual([])
+      // a late part is never named early (ruling R6; lot 2's P12 holds the
+      // report and the test case to it once the page asks, the budget cell
+      // every view by its bytes: this holds the list itself)
+      if (/\/testruns\/[^/]+\/report$/.test(pathname) || /\/testcases\/[^/]+$/.test(pathname)) {
+        const late = (await Promise.all(files.filter((f) => f.endsWith('.js')).map(read))).filter(
+          (code) => code.includes(CHART_ENGINE) || code.includes(MARKDOWN_RENDERER),
+        )
+        expect(late, `${pathname}: a late part is named early`).toEqual([])
+      }
+    }
+  })
+
+  test('an address the list does not know asks for nothing early, and the page works', async ({ page, clean }) => {
+    const early = page.locator('link[data-early]')
+    // the same page does ask at an address it knows
+    await page.goto(`${HOME}/testruns`)
+    await expect(page.locator('[data-testid="testrun-table"] tbody tr').first()).toBeVisible()
+    expect(await early.count()).toBeGreaterThan(0)
+    const asked = assetsAsked(page)
+    await page.goto('/spaces/general/nowhere')
+    await expect(page.getByTestId('not-found')).toBeVisible()
+    await expect(early).toHaveCount(0)
+    expect(asked.filter((f) => /\/assets\/TestRunReportView-/.test(f)), 'no view\'s files').toEqual([])
+    clean('an unknown address')
   })
 })
 

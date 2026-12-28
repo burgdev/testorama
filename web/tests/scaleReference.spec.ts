@@ -6,7 +6,18 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Browser } from '@playwright/test'
-import { judgeCell, precondition, problems, skipped, takeReference, workload, type Values } from './journey/reference'
+import {
+  clockName,
+  judgeCell,
+  precondition,
+  problems,
+  readClock,
+  recordOf,
+  skipped,
+  takeReference,
+  workload,
+  type Values,
+} from './journey/reference'
 
 const RECORD = 100
 
@@ -171,6 +182,58 @@ describe('a box without a record', () => {
     expect(skipped([none, none])).toBe(false)
     expect(skipped([busy, busy])).toBe(true)
     expect(skipped([busy, judged])).toBe(false)
+  })
+})
+
+describe('the record is taken in one clock state', () => {
+  const files = (turbo: Record<string, string>, governors: string[]) => (path: string) => {
+    const cpu = /cpu(\d+)\/cpufreq/.exec(path)
+    if (cpu) return governors[Number(cpu[1])]
+    return Object.entries(turbo).find(([name]) => path.endsWith(name))?.[1]
+  }
+  const held = { turbo: 'off', governor: 'performance', cores: 8 } as const
+  const record = { 'a cpu': { '1.0': { [clockName(held)]: { '4': 100 } } } }
+
+  it('reads turbo, the governors and the cores, where Linux says them', () => {
+    expect(readClock(files({ no_turbo: '1' }, ['performance', 'performance']), 8)).toEqual(held)
+    expect(readClock(files({ no_turbo: '0' }, ['powersave', 'performance']), 20)).toEqual({
+      turbo: 'on',
+      governor: 'performance+powersave',
+      cores: 20,
+    })
+    expect(readClock(files({ boost: '0' }, ['schedutil']), 4).turbo, 'the generic switch').toBe('off')
+    expect(readClock(files({ boost: '1' }, []), 4)).toEqual({ turbo: 'on', governor: 'unknown', cores: 4 })
+    expect(readClock(files({}, []), 4).turbo).toBe('unknown')
+  })
+
+  it('has the durations in its own state alone', () => {
+    expect(recordOf(record, 'a cpu', '1.0', held)).toEqual({ durations: { '4': 100 } })
+    expect(recordOf(record, 'another', '1.0', held), 'no record at all').toEqual({})
+    expect(recordOf(record, 'a cpu', '2.0', held)).toEqual({})
+    for (const other of [{ ...held, turbo: 'on' as const }, { ...held, governor: 'powersave' }, { ...held, cores: 20 }]) {
+      const known = recordOf(record, 'a cpu', '1.0', other)
+      expect(known.durations, clockName(other)).toBeUndefined()
+      expect(known.unmatched).toBe(
+        `no reference for this clock state: it is "${clockName(other)}", the record holds "${clockName(held)}"`,
+      )
+    }
+  })
+
+  it('another state judges nothing, over or under, and says why: no false red, no false green', async () => {
+    for (const value of [900, 10]) {
+      const { verdicts } = await judgeCell({
+        record: undefined,
+        unmatched: 'no reference for this clock state: turbo on',
+        limits: { answer: 200 },
+        reference: async () => 100,
+        visit: async () => ({ answer: value }),
+      })
+      expect(verdicts[0]).toMatchObject({
+        outcome: 'not measured',
+        reason: 'no reference for this box',
+        note: 'no reference for this clock state: turbo on',
+      })
+    }
   })
 })
 

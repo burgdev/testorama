@@ -41,6 +41,7 @@ ALLOW=(
   'web/tests/journey/defects-surfaces-capture.mjs|chromium.launch|Playwright API call — the fix-defects-surfaces evidence capture (the popup open at both rail tiers + the filter in use; the parity-capture class)'
   'web/tests/journey/tree-window-capture.mjs|chromium.launch|Playwright API call: the evidence pair of the windowed report tree (improve-web-performance, the viewer-cookie-capture class)'
   'web/tests/journey/late-parts-capture.mjs|chromium.launch|Playwright API call: the evidence pair of the late parts (improve-web-performance lot 2, the viewer-cookie-capture class)'
+  'web/tests/journey/early-request-capture.mjs|chromium.launch|Playwright API call: the pixel-identical pair of the early request (improve-web-performance lot 3, the viewer-cookie-capture class)'
   'web/tests/journey/viewer-cookie-capture.mjs|chromium.launch|Playwright API call — the report viewer session cookie evidence capture (fix-report-viewer-session-cookie: the refused-session state and the loop before it, both sides by one recipe)'
   'web/.lane-capture.mjs|chromium.launch|Playwright API call — the run-totals lane capture harness (b107a42, committed without an entry; flagged to the orchestrator — the parity-capture class)'
   'web/.lane-zoom.mjs|chromium.launch|Playwright API call — the run-totals lane zoom harness (b107a42, same class)'
