@@ -219,6 +219,31 @@ those, or of the Vue compiler options, makes the first check a full one. A
 changed source file costs that file and what imports it. A stale seed is
 slower, never wrong; with no seed `apply` says why and succeeds.
 
+**A journey world can be copied too.** `just journey-world-seed make`
+seeds one world in a clone that has none and keeps its database and blobs;
+`just journey-world-seed apply <clone>` copies them into that clone's
+`.journey/`, and the next journey recipe finds every run present. The
+snapshot is keyed by the clone's two seed scripts, the fixtures they
+upload, the migrations, the test plugin and the serve recipe, and is
+refused when any of them differs or when it is more than 24 hours old (the
+seed's runs and milestones age with it). **A lane that needs a fresh
+world** (a migration, a fixture change, a change to what ingest or triage
+stores) applies nothing: `just journey-clean`, then the journey recipe
+seeds as always. The key refuses the first two by itself; it cannot see
+the third. Snapshots live under `$TMPDIR/testorama-journey-world-seed/`
+(`TESTORAMA_JOURNEY_WORLD_SEED_DIR`).
+
+**Journey files on local shards.** `just journey-shards <N> <file>...`
+runs the named files on N servers and N worlds at once, one Playwright
+process each, and adds their counts into one summary; a red shard reds the
+run. Apply needs a current snapshot (`JOURNEY_SHARDS_FRESH=1` makes each
+shard seed its own instead). N is lowered to 2 GB of available memory a
+shard. With fewer files than shards the cells of a file are split, so a
+cell that relies on an earlier cell of its file can red at a cut
+(`JOURNEY_SHARDS_SPLIT=file` keeps files whole). Ports 8901 up
+(`JOURNEY_SHARD_PORT`). Not for evidence pairs: the shards would share one
+shots directory.
+
 ### Database dialect floor
 
 SQLite is the default and zero-config backend. The optional Postgres
