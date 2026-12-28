@@ -695,6 +695,23 @@ async function namesUnread(page: Page, ids: string[], where: string): Promise<vo
   }
 }
 
+/** in a comparison something follows each run's name: the selectors and the
+ *  trail's link end where their words do */
+async function noHole(page: Page, where: string): Promise<void> {
+  const holes = await page.locator('[data-testid="run-switcher"], [data-testid="crumb-compare-run"]').evaluateAll((els) =>
+    els.map((el) => {
+      // the last thing drawn: the selector's caret, the link's own words
+      const words = document.createRange()
+      words.selectNodeContents(el.querySelector('.crumb-label') ?? el)
+      const drawn = el.querySelector('svg') ?? words
+      const end = drawn.getBoundingClientRect().right
+      if (!end) throw new Error('nothing measured')
+      return Math.round(el.getBoundingClientRect().right - end)
+    }),
+  )
+  expect.soft(Math.max(...holes), `${where}: no hole after a run's name (${holes.join(', ')} px)`).toBeLessThanOrEqual(10)
+}
+
 interface SpaceMember {
   id: string
   spaceId?: string
@@ -765,13 +782,12 @@ for (const pose of POSES) {
           if (SHOTS) await axeClean(page, `${route} ${end}, ${pose.tag}`)
           await namesUnread(page, ids, `${route} ${end}`)
           const link = page.getByTestId('crumb-compare-run')
-          // the short id stands in the room a long name may take, so the top
-          // bar does not wrap when the name lands
-          if (pose.device.viewport.width >= WIDE_TIER) {
-            const widthOf = async (l: Locator) => (await l.boundingBox())!.width
-            expect.soft(await widthOf(switchers.last()), `${end}: the switcher's room`).toBeCloseTo(260, 0)
-            if (route === 'compare') expect.soft(await widthOf(link), `${end}: the link's room`).toBeCloseTo(220, 0)
+          // the report's trail ends in the short id: it stands in the room a
+          // long name may take, so the top bar does not wrap when it lands
+          if (route === 'report' && pose.device.viewport.width >= WIDE_TIER) {
+            expect.soft((await switchers.last().boundingBox())!.width, `${end}: the switcher's room`).toBeCloseTo(260, 0)
           }
+          if (route === 'compare') await noHole(page, end)
           if (route === 'compare' && (await link.count())) {
             await expect.soft(link, `${end}: the trail's short id`).toHaveText(shortRun(world.current), { timeout: 100 })
             await expect.soft(link, `${end}: the trail's title`).toHaveAttribute('title', new RegExp(world.current), { timeout: 100 })
@@ -788,6 +804,25 @@ for (const pose of POSES) {
         await expect(page.locator('.skel')).toHaveCount(0)
         await expect(page.getByText('Loading run overview')).toHaveCount(0)
         await shot(page, `j4-${route}-settled-${pose.tag}`)
+      })
+    }
+
+    for (const route of ['report', 'compare'] as const) {
+      test(`J4, ${route}: a run read without a name shows its whole short id`, async ({ page }) => {
+        const world = await demoWorld()
+        await page.route(new RegExp(`/api/v1/projects/demo/testruns/(${world.current}|${world.base})(\\?.*)?$`), async (r) => {
+          const response = await r.fetch()
+          const json = await response.json()
+          Object.assign(json.data, { title: '', externalRef: '' })
+          await r.fulfill({ response, json })
+        })
+        await page.goto(`${DEMO}/testruns/${world.current}/${route === 'report' ? 'report' : `compare?base=${world.base}`}`)
+        const current = page.locator('[data-testid="run-switcher"]').last()
+        await expect(current.locator('.rs-dot'), 'the run is read').toHaveCount(1)
+        await expect(current).toHaveText(shortRun(world.current))
+        const cut = await current.locator('.rs-trigger-name').evaluate((el) => el.scrollWidth - el.clientWidth)
+        expect.soft(cut, 'the short id is cut').toBeLessThanOrEqual(0)
+        if (route === 'compare') await noHole(page, 'read without a name')
       })
     }
 

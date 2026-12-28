@@ -19,8 +19,9 @@
  * until its name is known, and when its read fails, the trigger reads the
  * short id (RUN- and 7 characters) and its title holds the full one; a
  * run not read has no status dot, for any dot would be a verdict. The
- * trigger keeps the room the longest name may take, so the bar around it
- * does not wrap when the name lands.
+ * trigger says `unnamed` for its host: the shell's trail, where nothing
+ * follows it, holds the longest name's room (App.vue); beside another
+ * control that room would be a hole.
  *
  * DATA NOTE (the HistoryItem.labels precedent): the runs LIST wire does
  * not carry per-run properties/labels yet — rows render label chips the
@@ -193,6 +194,7 @@ const visible = computed<SwitchRun[]>(() => {
         r.title ?? '',
         r.externalRef ?? '',
         r.id,
+        shortId('run', r.id),
         r.verdict ?? '',
         r.lifecycle,
         ...Object.entries(r.properties ?? []).flat(),
@@ -674,11 +676,6 @@ const triggerHover = computed(() =>
 }
 .rs-trigger:hover {
   background: var(--color-control-bg-hover);
-}
-/* no name to show: the trigger takes its whole cap (it still shrinks
-   where the bar is narrow) */
-.rs-trigger.unnamed {
-  width: 260px;
 }
 .rs-dot {
   flex: none;

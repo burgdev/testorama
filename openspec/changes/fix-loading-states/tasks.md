@@ -45,9 +45,11 @@ once, at the end of each lot.
 - [x] 1.7 `RunSwitcher` and the comparison's trail (R5); the two pins of `oneShell.spec.ts`.
       The trail lives in `App.vue`: the run segment alone is touched. The raw id had filled the
       trigger's and the link's caps, and the short id alone let the top bar unwrap and wrap again
-      (the two 820 cells of `web-performance.e2e.ts`): an unnamed switcher holds the 260px cap,
-      an unread trail link the 220px one (`22-j4-width-red.log`, `23-width-green.log`). A switcher
-      with no run chosen keeps its neutral dot and holds no room.
+      (the two 820 cells of `web-performance.e2e.ts`): the report's trail, where nothing follows,
+      holds the 260px cap of an unnamed run (`22-j4-width-red.log`, `23-width-green.log`). The
+      comparison's link and selectors hold no room: something follows each, and the room was a hole
+      of 108 and 144 px, for ever after a failed read (the UI review's fold). On a phone a short id
+      is shown whole. A switcher with no run chosen keeps its neutral dot.
 - [x] 1.8 The docs of the design's "Zone".
       Chapters, `/_styleguide` sections, STYLEGUIDE, DESIGN.md; the eight header baselines
       regenerated (`24-visual-pair.log`).

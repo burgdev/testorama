@@ -72,6 +72,8 @@ function stubProjectsApi(items: ProjectItem[], runs: Record<string, TestRunItem>
   })
 }
 
+const { useProjectsStore } = await import('@/stores/projects')
+
 beforeEach(() => {
   setActivePinia(createPinia())
   apiMock.mockReset()
@@ -369,6 +371,28 @@ describe('the space says nothing before it is read (fix-loading-states)', () => 
     routeState.params = { spaceId: 'sp-9' }
     await flushPromises()
     expect(w.find('[data-testid="tor-page-header-count"]').text()).toContain('Latest runs 0% (5 tests)')
+    expect(w.find('.counters').exists()).toBe(true)
+  })
+
+  it('a cached listing: a retry after the line failed reads the unread members too', async () => {
+    let down = true
+    apiMock.mockImplementation((url: string) => {
+      if (down) return Promise.reject(new Error('down'))
+      if (url === '/api/v1/projects') return Promise.resolve({ data: [proj('alpha', 'sp-42', { testruns: 1 })] })
+      return Promise.resolve({ data: [run('r1', 'passed', { passed: 4, failed: 0 })] })
+    })
+    const store = useProjectsStore()
+    store.items = [proj('alpha', 'sp-42', { testruns: 1 })]
+    store.loaded = true
+    const w = mount(SpaceView)
+    await flushPromises()
+    expect(w.find('[role="alert"]').exists()).toBe(true)
+
+    down = false
+    await w.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="space-member"]').exists()).toBe(true)
+    expect(w.find('[data-testid="tor-page-header-count"]').text(), 'the members were read again').toContain('Latest runs 100% (4 tests)')
     expect(w.find('.counters').exists()).toBe(true)
   })
 })

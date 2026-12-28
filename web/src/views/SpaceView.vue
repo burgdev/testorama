@@ -181,11 +181,16 @@ async function readRuns() {
 }
 // the members are read whenever they change: the listing landing (at the
 // first read or a retry) and another space under this same view
-watch(
-  () => members.value.map((m) => m.id).join(' '),
-  () => void readRuns(),
-  { immediate: true },
-)
+const memberIds = computed(() => members.value.map((m) => m.id).join(' '))
+watch(memberIds, () => void readRuns(), { immediate: true })
+
+/** the error state's Retry: a listing that lands with the same members
+ *  moves no watcher, and their reads may have failed with it */
+async function retry() {
+  const before = memberIds.value
+  await projects.load(true)
+  if (!projects.error && memberIds.value === before) void readRuns()
+}
 
 onMounted(async () => {
   await projects.load(true)
@@ -229,7 +234,7 @@ onMounted(async () => {
       :message="projects.errorCopy.message"
       :guidance="projects.errorCopy.guidance"
       :correlation-id="projects.errorCopy.correlationId"
-      @retry="projects.load(true)"
+      @retry="retry"
     />
     <TorEmptyState
       v-else-if="!members.length"

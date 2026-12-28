@@ -633,7 +633,6 @@ const reportRunDetail = computed(() => runContext.byId[reportRunId.value] ?? nul
 const compareRunName = computed(
   () => runContext.byId[reportRunId.value]?.title || runContext.byId[reportRunId.value]?.externalRef || '',
 )
-const compareRunUnread = computed(() => !runContext.byId[reportRunId.value])
 const compareRunTitle = computed(() => compareRunName.value || shortId('run', reportRunId.value))
 /** the run as a title attribute cites it: an unnamed one by its full id too */
 const compareRunCited = computed(
@@ -1257,7 +1256,6 @@ async function onUserMenu(key: string) {
               >/</span>
               <router-link
                 class="crumb-run-link tor-hit"
-                :class="{ unread: compareRunUnread }"
                 :to="{ name: 'testrun-report', params: { ...projectParams(project), testrunId: reportRunId } }"
                 :title="`Open the report of ${compareRunCited}`"
                 data-testid="crumb-compare-run"
@@ -1795,6 +1793,13 @@ async function onUserMenu(key: string) {
 .crumb-run :deep(.rs-trigger) {
   font-size: var(--tor-text-sm);
 }
+/* no name to show: the trail's last control keeps its whole cap, the room
+   a long name takes, so the bar does not wrap when it lands. Nothing
+   follows it, so no hole shows (the comparison's link and selectors hold
+   none) */
+.crumb-run :deep(.rs-trigger.unnamed) {
+  width: 260px;
+}
 .crumb-run-link {
   min-width: 0;
   max-width: 220px;
@@ -1805,12 +1810,6 @@ async function onUserMenu(key: string) {
   text-decoration: none;
   border-radius: var(--tor-radius-control);
   padding: 3px 8px;
-}
-/* the run unread: the link keeps its whole cap, the room a long name takes,
-   so the bar does not wrap when it lands. Read, it takes its own width (a
-   crumb follows it: a held gap would show) */
-.crumb-run-link.unread {
-  width: 220px;
 }
 /* the cut sits on the label: a link that clipped itself would cut its
  * own 44px band (openspec fix-touch-floors R6) */
@@ -2035,6 +2034,12 @@ async function onUserMenu(key: string) {
   }
   .crumb-run :deep(.rs-trigger) {
     max-width: 34vw;
+  }
+  /* a short id is shown whole, its dot beside it: the end is what names
+     the run. The one row never wraps here, so no room is held */
+  .crumb-run :deep(.rs-trigger.unnamed) {
+    width: auto;
+    max-width: none;
   }
   /* the compression's fold: a muted ellipsis that never grows the
    * trail (the title carries the folded labels) */
