@@ -21,7 +21,7 @@
  *
  * CasesView (B4): the same keep-the-table law.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
@@ -62,6 +62,14 @@ import type { ResultItem, TestRunDetail } from '@/api/types'
 const { useLiveStore } = await import('@/stores/live')
 const { createRouter, createMemoryHistory } = await import('vue-router')
 const { routes } = await import('@/router/routes')
+const { LateDefectView, LateRegistryLane } = await import('@/components/late/parts')
+// the Defects tab's views are late parts: their first import is real I/O that
+// the fake clock cannot advance, so a cell would read the held frame or the
+// rows by the host's speed. The cells read them as a second visit does.
+beforeAll(async () => {
+  await LateDefectView.preload()
+  await LateRegistryLane.preload()
+}, 60_000)
 
 const TESTRUN = 'l1'
 const PROJECT = 'demo'
@@ -412,9 +420,15 @@ describe('report: a live settle never blanks the defects/attachments tabs (B3)',
     // the refetch HANGS (loading stays true) — the loaded rows must
     // stay on screen instead of blanking to "Loading defects…"
     hangTabData = true
-    rows.push(mk({ id: 're', caseId: 'case-e', name: 'test_search', status: 'failed' }))
+    // a loaded row changes, as a NEW object in a NEW array: the live merge
+    // settles it in place. A row pushed into the answered array moves nothing,
+    // and an arrival is held behind the pill: neither asks the fan-out again
+    rows = rows.map((r) => (r.id === 'rb' ? { ...r, status: 'broken' } : r))
+    const asked = () => apiMock.mock.calls.filter(([u]) => String(u).endsWith(`/projects/${PROJECT}/defects`)).length
+    const before = asked()
     await liveSettle()
 
+    expect(asked()).toBeGreaterThan(before) // the hanging read is out
     expect(w.text()).toContain('Login rejects valid users')
     expect(w.text()).not.toContain('Loading defects')
 

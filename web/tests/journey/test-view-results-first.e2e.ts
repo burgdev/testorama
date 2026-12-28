@@ -537,6 +537,10 @@ async function retriedCase(page: Page): Promise<{ run: string; rid: string }> {
 for (const size of SIZES) {
   for (const scheme of ['light', 'dark'] as const) {
     test(`axe ${size.w} ${scheme}: History, Retries, Defects and the external page read zero serious`, async ({ page, clean }) => {
+      // twice the suite's 30 s: the cell is real work, six full-page axe reads
+      // (1.0 to 1.9 s each at 1440), seven settles and three page loads, 16.4
+      // to 18.3 s here and 27 to 29 s on a loaded box (2026-12-28)
+      test.setTimeout(60_000)
       await page.setViewportSize({ width: size.w, height: size.h })
       await theme(page, scheme)
       const s = await seeded(page)
