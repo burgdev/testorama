@@ -2343,6 +2343,24 @@ describe('the report’s first reads (fix-loading-states)', () => {
     w.unmount()
   })
 
+  it('a switch to a run not yet read: the Defects badge holds no number of the former run', async () => {
+    const inner = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (url, opts) =>
+      new URL(String(url), 'http://x').pathname.endsWith('/defects') ? { data: [], page: { total: 3 } } : inner(url, opts),
+    )
+    const { w, router } = await mountReport()
+    // past the tab data's trailing 250 ms: the feeds are read
+    await new Promise((r) => setTimeout(r, 320))
+    await flushPromises()
+    const badge = () => w.find('[data-testid="pane-tab-defects"]').text()
+    expect(badge(), 'the former run is read').toContain('3')
+    holdReads((u) => runRead('other')(u) || resultsRead('other')(u))
+    await router.push({ name: 'testrun-report', params: { spaceId: 'general', project: PROJECT, testrunId: 'other' } })
+    await settle()
+    expect(badge(), 'the Defects badge').not.toMatch(/\d/)
+    w.unmount()
+  })
+
   it('a test the address names: its skeleton, never a sentence, then its body in the same place', async () => {
     const release = holdReads(resultsRead(TESTRUN))
     const { w, router } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report/#ra`)
@@ -2460,6 +2478,29 @@ describe('the report’s first reads (fix-loading-states)', () => {
     expect(asked(), 'the queue is asked again').toBeGreaterThan(before)
     expect(holding(w)).toBe(false)
     release()
+    w.unmount()
+  })
+
+  // one feed late: a row of the queue is no whole answer, so neither the
+  // row nor a chip stands before the defects are read too
+  it('the queue answered and the defects held: the placeholder stands, no chip', async () => {
+    const suggestion = {
+      id: 's1', projectId: PROJECT, kind: 'fingerprint', caseId: 'case-a', resultId: 'ra', category: 'product',
+      state: 'open', sampleMessage: 'boom in the queue', occurrences: 1, firstSeenAt: 1, lastSeenAt: 2,
+    }
+    const inner = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (url, opts) =>
+      new URL(String(url), 'http://x').pathname.endsWith('/triage/queue') ? { data: [suggestion], page: { total: 1 } } : inner(url, opts),
+    )
+    const release = holdReads((u) => u.pathname.endsWith('/defects'))
+    const { w } = await mountReport(DEFECTS_TAB)
+    await fanOut()
+    claimsNothing(w, 'the defects held')
+    release()
+    await fanOut()
+    expect(holding(w)).toBe(false)
+    expect(w.find('[data-testid="pane-panel-defects"]').text()).toContain('boom in the queue')
+    expect(w.find('[data-testid="registry-chips"]').exists()).toBe(true)
     w.unmount()
   })
 })

@@ -88,6 +88,11 @@ once, at the end of each lot.
       reviewed tip and green now (`58-pair-tip.log`, `55-cells-fix.log`), thirteen mutants red
       (`mutant-f-*.log`), the proof requests (`59-proofs.log`), the pair in
       `_work/shots/fix-loading-states/lot2-fix/`.
+      The re-check's round: at full width the layout yields to the list's error too, never a blank
+      page (the J9 full width cell, red at `50ffe5d7`); the Defects placeholder holds while the run
+      or either feed is unread, rows or none (one unit cell); the run switch clears the confirmed
+      count with the other feed counts. The shots in `_work/shots/fix-loading-states/lot2-fix2/`.
+      The hazard 6 sheet cell reads the defect feed's landing from the tab's number, not a row.
 
 ## 3. Lot 3: compare, the dashboards, the words
 

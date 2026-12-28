@@ -222,8 +222,10 @@ const standalone = computed(() => zen.active.value)
  *  lets a query alias flatten the split (zen and the width key are
  *  separate facts) */
 const legacyNavFull = computed(() => route.name === 'defect-detail' && route.query.nav === '0')
+/** It yields to the list's error over a pick that list alone could name
+ *  (pickUnread), as the sheet does. */
 const fullLayout = computed(
-  () => !!selectionId.value && (full.value || legacyNavFull.value) && !belowWide.value,
+  () => !!selectionId.value && (full.value || legacyNavFull.value) && !belowWide.value && !pickUnread.value,
 )
 /** the lane's anatomy: a selection forces the two-line rows (the table
  *  cannot live in a 240px pane), and the table is OFFERED from 1024 up

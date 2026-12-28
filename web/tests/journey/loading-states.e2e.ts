@@ -1332,6 +1332,34 @@ for (const pose of POSES) {
       await expect(view.getByRole('tablist'), 'the suggestion lands').toBeVisible()
     })
 
+    // at full width the list is hidden, and it alone holds the error
+    if (!phone) {
+      test("J9, a suggestion named by the address at full width, the list's read failed: its error with Retry, never a blank page", async ({ page }) => {
+        const [first] = await getData<{ id: string }>('/api/v1/projects/demo/triage/queue?limit=1')
+        if (!first) throw new Error('demo holds no open suggestion')
+        const fail = await holdThenFail(page, REGISTRY_READS)
+        await page.goto(`${DEMO}/defects?s=${first.id}&full=1`)
+        await page.waitForTimeout(500)
+        const answered = page.waitForResponse((r) => REGISTRY_READS.test(r.url()) && r.status() === 500)
+        fail()
+        await answered
+        await page.waitForTimeout(1000)
+        await shot(page, `j9-suggestion-unread-full-${pose.tag}`)
+        if (SHOTS) await axeClean(page, `a suggestion at full width, the list unread, ${pose.tag}`)
+        await expect.soft(page.locator('[role="alert"]'), 'one failure said').toHaveCount(1, { timeout: 100 })
+        await expect.soft(page.locator('[role="alert"]').first(), 'and seen').toBeVisible({ timeout: 100 })
+        const retry = page.getByRole('button', { name: 'Retry' })
+        await expect.soft(retry, 'one Retry').toHaveCount(1, { timeout: 100 })
+        await retry.first().click({ trial: true, timeout: 2000 })
+
+        await page.unroute(REGISTRY_READS)
+        await retry.first().click()
+        await expect(page.getByTestId('defect-view').getByRole('tablist'), 'the suggestion lands').toBeVisible()
+        await expect(page.locator('.def-body'), 'the list is hidden again').toHaveCount(0)
+        await expect(page).toHaveURL(/[?&]full=1(&|$)/)
+      })
+    }
+
     test('J10, a test named by the address shows its detail skeleton from the first frame', async ({ page, clean }) => {
       const world = await demoWorld()
       const [result] = await getData<{ id: string }>(`/api/v1/projects/demo/testruns/${world.base}/results?limit=1`)

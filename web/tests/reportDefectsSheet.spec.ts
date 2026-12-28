@@ -975,7 +975,9 @@ describe('pin 8: the hand-off over BOTH feeds (design 4)', () => {
     gateQueue = new Promise<void>((res) => (release = res))
     const tracked = trackedHistory()
     const { w, router } = await mountReport(`${REPORT}#tab=defects&pick=sug_1`, tracked)
-    await vi.waitFor(() => expect(w.find('[data-row-id="dfc_1"]').exists(), 'the defect feed landed first').toBe(true))
+    // the tab's placeholder stands until both feeds are read, so the landing
+    // is read from the tab's number (openspec fix-loading-states, R1)
+    await vi.waitFor(() => expect(w.find('[data-testid="pane-tab-defects"]').text(), 'the defect feed landed first').toMatch(/\d/))
     await settle()
     // the defect rows alone do not name the pick: it is NOT "left" yet
     expect(router.currentRoute.value.hash).toBe('#tab=defects&pick=sug_1')

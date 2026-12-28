@@ -3796,6 +3796,7 @@ watch(
       // stale Defects badge under the new run's header for the fetch
       // window is a lie, even a brief one)
       defectsRows.value = []
+      defectsTotal.value = 0
       runSuggestions.value = []
       runSuggestionsTotal.value = 0
       defectsLanded = false
@@ -5474,7 +5475,7 @@ const durationText = computed(() => {
                  the registry's own components, never a fork. The DETAIL
                  rides the report's right plane (refinement 1). -->
             <div
-              v-if="!defectsLoadError && !runDefectRows.length && (defectsLoading || defectsUnread)"
+              v-if="!defectsLoadError && (defectsUnread || (defectsLoading && !runDefectRows.length))"
               class="rp-defrows-loading"
               data-testid="run-defects-loading"
               aria-busy="true"
