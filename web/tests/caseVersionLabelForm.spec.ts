@@ -11,6 +11,9 @@
  * absent stored ''), so a reload flipped the row back to Inherit: the
  * "flips back if left unsaved" grammar design 10 retires. The switch
  * now writes the seeded value directly (as ResolutionPolicyForm's does).
+ * One exception (openspec fix-version-label-scope-view): a global value
+ * the reader could not read seeds nothing, so Manual writes nothing
+ * until a value is picked (the last describe).
  *
  * Item 5 (P2): an invalid key paints its field with the house
  * invalid-border rule (`[aria-invalid='true']` → the danger border).
@@ -47,6 +50,7 @@ vi.mock('@/api/client', async (importOriginal) => {
   }
 })
 
+import { ApiError } from '@/api/client'
 import CaseVersionLabelForm from '@/components/settings/CaseVersionLabelForm.vue'
 
 type Route = { re: RegExp; resp: unknown; status?: number; method?: string }
@@ -59,7 +63,8 @@ function installApiRouter() {
     const method = opts?.method ?? 'GET'
     const r = [...routes].reverse().find((x) => x.re.test(path) && (x.method ?? 'GET') === method)
     if (!r) throw new Error(`unexpected api call: ${method} ${path}`)
-    if ((r.status ?? 200) >= 400) throw new Error('rejected by the server')
+    // a rejected promise, as the client answers: a synchronous throw would skip the caller's .catch
+    if ((r.status ?? 200) >= 400) return Promise.reject(new ApiError(r.status!, 'refused', 'rejected by the server'))
     return Promise.resolve(r.resp)
   })
 }
@@ -249,5 +254,103 @@ describe('CaseVersionLabelForm: an invalid key paints its field (item 5)', () =>
     // the form sets aria-invalid on the key (the wire test above reads it) and reaches for no rule of its own
     expect(css).toMatch(/:aria-invalid=/)
     expect(css).not.toMatch(/\[aria-invalid[^\]]*\]\s*\{/)
+  })
+})
+
+describe('CaseVersionLabelForm: a global value the reader cannot read is unknown, never unset (fix-version-label-scope-view)', () => {
+  const UNSEEN = 'not visible to this role'
+  const NOTHING_YET = 'Nothing is saved until you pick a value.'
+  const eff = (w: ReturnType<typeof mount>) => w.find('[data-testid="inherit-eff-cases.version_label"]').text()
+  const writes = () => apiMock.mock.calls.filter(([, o]) => (o as { method?: string } | undefined)?.method !== undefined)
+
+  /** a project reader with no stored row, whose global read answers `status` */
+  async function mountUnread(status = 403) {
+    routeApi(/^\/api\/v1\/settings$/, null, status)
+    routeApi(/\/projects\/p1\/settings$/, { data: [] })
+    routeApi(/\/projects\/p1\/settings$/, { data: null }, 200, 'PUT')
+    const w = mount(CaseVersionLabelForm, { props: { scope: 'project', project: 'p1' } })
+    await flushPromises()
+    return w
+  }
+  async function manual(w: ReturnType<typeof mount>) {
+    await w.find('[data-testid="manual-mode-cases.version_label"]').trigger('click')
+    await flushPromises()
+  }
+
+  it('a 403: the preview says so, from global, never the built-in default', async () => {
+    const w = await mountUnread()
+    expect(eff(w)).toContain(UNSEEN)
+    expect(eff(w)).toContain('from global')
+    expect(eff(w)).not.toContain('the built-in default')
+    w.unmount()
+  })
+
+  it('Manual with no value picked writes nothing: not on the switch, not on a qualifier with an empty key', async () => {
+    const w = await mountUnread()
+    await manual(w)
+    expect(writes(), 'the switch writes nothing').toEqual([])
+    expect(w.find('[data-testid="manual-mode-cases.version_label"]').attributes('aria-checked')).toBe('true')
+    expect(eff(w)).toContain(UNSEEN)
+    expect(w.text()).toContain(NOTHING_YET)
+    expect(w.findAll('.qual.on'), 'no qualifier reads as chosen').toHaveLength(0)
+    expect(w.find('[data-testid="cvl-qual-off"]').attributes('aria-checked')).toBe('false')
+    await w.find('[data-testid="cvl-qual-label"]').trigger('click')
+    await w.find('[data-testid="cvl-key"]').trigger('change')
+    await flushPromises()
+    expect(writes(), 'a qualifier with an empty key writes nothing').toEqual([])
+    w.unmount()
+  })
+
+  it('Manual, then a picked key, writes that key', async () => {
+    const w = await mountUnread()
+    await manual(w)
+    await w.find('[data-testid="cvl-qual-label"]').trigger('click')
+    await w.find('[data-testid="cvl-key"]').setValue('version')
+    await flushPromises()
+    expect(writes()).toEqual([[...put('label:version')]])
+    w.unmount()
+  })
+
+  it('Manual, then a click on Off, writes the empty override the reader picked', async () => {
+    const w = await mountUnread()
+    await manual(w)
+    await w.find('[data-testid="cvl-qual-off"]').trigger('click')
+    await flushPromises()
+    expect(writes()).toEqual([[...put('')]])
+    w.unmount()
+  })
+
+  it('a failed read (500) is unknown too: it could not be read, and Manual writes nothing', async () => {
+    const w = await mountUnread(500)
+    expect(eff(w)).toContain('could not be read')
+    expect(eff(w)).not.toContain(UNSEEN)
+    await manual(w)
+    expect(writes()).toEqual([])
+    w.unmount()
+  })
+
+  it('the instance admin is unchanged: the global key shows from global, and Manual writes it at once', async () => {
+    routeApi(/^\/api\/v1\/settings$/, { data: [{ name: KEY, value: '"label:version"' }] })
+    routeApi(/\/projects\/p1\/settings$/, { data: [] })
+    routeApi(/\/projects\/p1\/settings$/, { data: null }, 200, 'PUT')
+    const w = mount(CaseVersionLabelForm, { props: { scope: 'project', project: 'p1' } })
+    await flushPromises()
+    expect(eff(w)).toContain('label:version')
+    expect(eff(w)).toContain('from global')
+    await manual(w)
+    expect(writes()).toEqual([[...put('label:version')]])
+    expect(w.text()).not.toContain(NOTHING_YET)
+    w.unmount()
+  })
+
+  it('the global tab, refused: no qualifier reads as chosen and the note names the phrase, never off', async () => {
+    routeApi(/^\/api\/v1\/settings$/, null, 403)
+    const w = mount(CaseVersionLabelForm, { props: { scope: 'global' } })
+    await flushPromises()
+    expect(w.findAll('.qual.on')).toHaveLength(0)
+    expect(w.find('[data-testid="cvl-qual-off"]').attributes('aria-checked')).toBe('false')
+    expect(w.find('.eff-note').text()).toContain(UNSEEN)
+    expect(w.find('.eff-note').text()).not.toContain('off')
+    w.unmount()
   })
 })
