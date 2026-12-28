@@ -24,7 +24,7 @@
  *              preserved; ?layout=single maps to the external view).
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount, flushPromises } from '@vue/test-utils'
+import { enableAutoUnmount, mount, flushPromises } from '@vue/test-utils'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
@@ -269,6 +269,11 @@ afterEach(() => {
   // leaking into the few legacy-scenario tests that still set it
   sessionStorage.clear()
 })
+// a view left mounted (a cell that returns or fails before its own unmount)
+// keeps the live store's poll and the finished run's 45s cadence ticking, to
+// fire after jsdom is gone ("document is not defined" in onLiveResume).
+// Registered after the hook above, so it runs before it (hooks unwind).
+enableAutoUnmount(afterEach)
 
 describe('the Failures quick filter (overhaul-test-detail: the tab retired, the owner’s one-gesture equivalent)', () => {
   /** the census fetch still routes through the standard mock (the

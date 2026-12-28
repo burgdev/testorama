@@ -2336,6 +2336,11 @@ journey_base := "http://127.0.0.1:" + journey_port
 # dir that holds plugins.yaml alone (TESTORAMA_CONFIG_DIR), so the
 # candidates read lists a plugin type and the instance-plane plugin
 # routes answer. Built from the current tree on every fresh start.
+#
+# READY means THIS checkout's server answers (openspec
+# fix-small-2026-12-28-test-infra): scripts/wait-own-server.sh asks that
+# the recorded pid holds the port, so a stranger's healthz refuses the
+# recipe before a seed writes into another run's server.
 [group('verify')]
 _journey-serve:
     @mkdir -p .journey
@@ -2359,11 +2364,9 @@ _journey-serve:
         TESTORAMA_IP_RATE_PER_MIN=-1 \
         ./.journey/testorama serve >> .journey/serve.log 2>&1 & echo $! > .journey/serve.pid); \
     fi
-    @for i in $(seq 1 60); do \
-        curl -sf {{ journey_base }}/healthz >/dev/null 2>&1 && { echo "journey: server ready ({{ journey_base }}/healthz)"; exit 0; }; \
-        sleep 0.25; \
-    done; \
-    echo "journey: server did not become ready — check .journey/serve.log" >&2; exit 1
+    @bash scripts/wait-own-server.sh .journey/serve.pid "$(pwd)/.journey/testorama" {{ journey_port }} \
+        || { echo "journey: see .journey/serve.log" >&2; exit 1; }
+    @echo "journey: server ready ({{ journey_base }}/healthz)"
     # DEMO_FORCE=1 (design 6.5, RULING R9): .journey/ is THIS recipe's own
     # scratch state (law L5: the fixture owns its resources), recreated by
     # `just journey-clean` and grown by design ("data kept", below), so no
