@@ -37,7 +37,9 @@ All through `node scripts/type-check.mjs --force`, except the first two
 | `b90c7bfe` | 3.4.2's, of `2e99926e` | 3.6 | 1:13.79 | 2,539,468 |
 
 **The run over the bar is not explained.** The last row rebuilds its likely
-starting state (an older tree's 3.4.2 cache) and read 2.54 GB.
+starting state (an older tree's 3.4.2 cache) and read 2.54 GB, but did not
+reproduce its file traffic: the run over the bar read 93,760 blocks and wrote
+2,864, the rebuilt one read 8 and wrote 5,528.
 
 ## 3.4.2 on the same day
 

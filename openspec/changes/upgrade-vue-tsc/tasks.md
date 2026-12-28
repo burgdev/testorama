@@ -15,6 +15,6 @@
 
 ## 3. Owed at the landing
 
-- [ ] 3.1 `scripts/web-types-seed.sh make` on the landed tree (not yet run on
-      3.4.5).
-- [ ] 3.2 The shared install refreshed.
+- [ ] 3.1 The shared install refreshed.
+- [ ] 3.2 Then `scripts/web-types-seed.sh make` on the landed tree, in a clone
+      linked to that install (not yet run on 3.4.5).

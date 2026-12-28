@@ -35,8 +35,9 @@ What the lockfile moves besides `vue-tsc` and `@vue/language-core`:
 
 ## Impact
 
-- The seed's key names the vue-tsc version, so the old seed is refused: the
-  lander runs `scripts/web-types-seed.sh make` and refreshes the shared
-  install.
+- The seed's key names the installed vue-tsc version and the path to the
+  install, so the old seed is refused: the master refreshes the shared
+  install, then the lander runs `scripts/web-types-seed.sh make` in a clone
+  linked to it.
 - The margin under the bar is small (about 40 MB on the usual reading), and
   one run of eleven read 2.85 GB (`measurements.md`).
