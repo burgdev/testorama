@@ -499,10 +499,15 @@ const PINS: { view: string; sel: string; h: number; w?: number; width?: number }
   { view: 'report-defects', sel: '.rp-defects-all', h: 22.5 },
   { view: 'report-hide', sel: '.rp-btn', h: 30 },
   { view: 'report-switcher', sel: '.rs-scope', h: 20 },
+  { view: 'report-switcher-filtered', sel: '.rs-mini:not(.rs-scope)', h: 20 },
+  { view: 'report-switcher-filtered', sel: '.rs-filter-x', w: 22, h: 22 },
+  { view: 'report-switcher-failed', sel: '.rs-mini:not(.rs-scope)', h: 20 },
   { view: 'history', sel: 'button.fchip', h: 24.8 },
   { view: 'history', sel: '.hkp-btn', h: 24.8 },
   { view: 'history', sel: '.cmp-btn', w: 24, h: 24 },
   { view: 'history', sel: 'a.row-link', h: 18 },
+  { view: 'history-many-defects', sel: '.row-defects-more', h: 18 },
+  { view: 'history-many-defects', sel: '.tor-eid-chip', h: 18 },
   { view: 'id-card', sel: '.tor-ec-open', h: 21 },
   { view: 'result', sel: '.shared-toggle', h: 24 },
   { view: 'external', sel: '.ext-open', h: 18 },
@@ -731,6 +736,16 @@ const openReport = async (page: Page): Promise<void> => {
   await settle(page, 300)
 }
 
+/** the switcher over a failed runs read: its rows kept, Retry offered over
+ *  them (the J2 seam cell reads the first option's top rows here) */
+const openSwitcherFailed = async (page: Page): Promise<void> => {
+  await page.route(/\/testruns(\?|$)/, (route) => (route.request().resourceType() === 'fetch' ? route.fulfill(boom) : route.fallback()))
+  await openReport(page)
+  await page.getByTestId('run-switcher').first().click()
+  await expect(page.getByTestId('run-switcher-retry')).toBeVisible()
+  await settle(page, 400)
+}
+
 const openResult = async (page: Page, query = ''): Promise<void> => {
   await visit(page, `${TV}/${two.tvRun}/report/${query}#${two.tvRid}`, page.getByTestId('report-next'))
 }
@@ -739,6 +754,38 @@ const layer = '[data-tor-layer]'
 
 const openCompareHistory = async (page: Page): Promise<void> => {
   await visit(page, `/spaces/general/projects/testview/compare/history?run=${two.tvRun}&result=${two.tvRid}#${two.tvPriorRid}`, page.getByTestId('cmp-mode-switch'))
+}
+
+/** four defects on the failing run's attempts and on the run before it,
+ *  staged on the wire (the world keeps its two): three chips and the "+1". On
+ *  a phone the chips take a line of their own: the current run's ×2 stands
+ *  under them, the prior run's compare square and run link over them */
+const openManyDefects = async (page: Page): Promise<void> => {
+  const defects = ['A', 'B', 'C', 'D'].map((c) => ({ id: `dfc_01J0000000000000000000000${c}`, state: 'open' }))
+  await page.route(/\/api\/v1\/projects\/touchfloors\/testcases\/[^/]+\/results\?/, async (route) => {
+    const res = await route.fetch()
+    const body = (await res.json()) as { data: { testrun?: { id: string } }[] }
+    await route.fulfill({ response: res, json: { ...body, data: body.data.map((h) => (h.testrun?.id === world.run || h.testrun?.id === world.prior ? { ...h, defects } : h)) } })
+  })
+  await openHistory(page)
+  const row = page.getByTestId(`history-run-${world.run}`)
+  await expect(row.getByTestId(`history-run-defects-more-${world.run}`)).toHaveText('+1')
+  await settle(page, 300)
+  if (page.viewportSize()!.width > 640) return
+  // the wrap the cell is about is there, or the cell proves nothing
+  const chip = (await row.locator('.tor-eid-btn').first().boundingBox())!
+  const toggle = (await row.locator('.row-toggle').boundingBox())!
+  expect(toggle.y, 'the ×2 stands under the chips').toBeGreaterThanOrEqual(chip.y + chip.height)
+  const before = page.getByTestId(`history-run-${world.prior}`)
+  const link = (await before.locator('a.row-link').boundingBox())!
+  const under = (await before.locator('.tor-eid-btn').first().boundingBox())!
+  expect(under.y, 'the prior run\'s chips stand under its link').toBeGreaterThanOrEqual(link.y + link.height)
+  // the gap parts lines that are drawn: the empty dims' line takes none
+  for (const r of [row, before]) {
+    const box = (await r.boundingBox())!
+    const meta = (await r.locator('.row-meta').boundingBox())!
+    expect(box.y + box.height - (meta.y + meta.height), 'no blank line under the date').toBeLessThanOrEqual(4)
+  }
 }
 
 const LOT2_VIEWS: View[] = [
@@ -791,6 +838,26 @@ const LOT2_VIEWS: View[] = [
       await expect(p.locator('.rs-scope')).toBeVisible()
       await settle(p, 400)
     },
+  },
+  {
+    // a typed filter nothing matches: the state line's Clear filter, the
+    // field's cross, and Only ref under them
+    name: 'report-switcher-filtered',
+    scope: layer,
+    open: async (p) => {
+      await openReport(p)
+      await p.getByTestId('run-switcher').first().click()
+      await p.getByTestId('run-switcher-filter').fill('nothing-matches-this')
+      await expect(p.getByTestId('run-switcher-clear')).toBeVisible()
+      await settle(p, 400)
+    },
+  },
+  {
+    // the runs list answers 500: the switcher keeps its rows and offers Retry
+    name: 'report-switcher-failed',
+    scope: layer,
+    staged: true,
+    open: openSwitcherFailed,
   },
   {
     name: 'report-defects',
@@ -851,6 +918,7 @@ const LOT2_VIEWS: View[] = [
     name: 'compare-matrix',
     open: (p) => visit(p, `/spaces/general/projects/testview/compare/matrix?run=${two.tvRun}&result=${two.tvRid}`, p.getByTestId('cmp-mode-switch')),
   },
+  { name: 'history-many-defects', open: openManyDefects },
 ]
 
 VIEWS.push(...LOT2_VIEWS)
@@ -1146,6 +1214,27 @@ for (const size of WIDTHS) {
       clean('the matrix mode')
     })
 
+    // J2's 25 points are 8 percent apart: a band that takes a 2 px strip of a
+    // tall neighbour's paint stands between them. The switcher's Retry band
+    // reaches below its line, over the seam, into the first option: the
+    // option's top rows are read point by point (R3)
+    test(`J2 ${size.width}: the switcher's Retry band takes no point of the first option's paint`, async ({ page }) => {
+      await openSwitcherFailed(page)
+      await coarse(page)
+      const taken = await page.locator('.rs-opt').first().evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        let n = 0
+        for (let y = r.top + 0.5; y < r.top + 4; y += 0.5) {
+          for (let x = r.left + 1; x < r.right - 1; x += 2) {
+            const h = document.elementFromPoint(x, y)
+            if (h && !el.contains(h) && h.closest('.tor-hit')) n++
+          }
+        }
+        return n
+      })
+      expect(taken, 'points of the first option\'s top rows answer a band').toBe(0)
+    })
+
     test(`J5 ${size.width}: a tap at a run row's foot opens its report`, async ({ page }) => {
       await visit(page, RUNS, page.locator('li[data-testrun]'))
       const row = page.locator('li[data-testrun]').first()
@@ -1244,13 +1333,14 @@ test.describe('touch floors, the narrow page', () => {
 test.describe('touch floors, a mouse at 1440', () => {
   test('D1 @pair: no band is drawn and no box differs', async ({ page, clean }) => {
     // lot 2 adds its views; under TOR_TF_PAIRS each one's 1440 shot is kept,
-    // so the pair shows the wide tier unmoved
+    // so the pair shows the wide tier unmoved (a staged failure is not
+    // opened here: its 500 would fail the one fetch guard at the end)
     test.setTimeout(300_000)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await pinClock(page)
     const bands: string[] = []
     const boxes: string[] = []
-    const lot2 = LOT2_VIEWS.map((v) => v.name)
+    const lot2 = LOT2_VIEWS.filter((v) => !v.staged).map((v) => v.name)
     for (const view of VIEWS.filter((v) => ['projects', 'testruns', 'testcase', 'labels', 'history', ...lot2].includes(v.name))) {
       await view.open(page)
       if (lot2.includes(view.name)) await keep(page, `d1-${view.name}-1440`)

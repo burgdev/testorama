@@ -2438,7 +2438,7 @@ function plotOption(mh: MetricHistory): Record<string, unknown> {
                   />
                   <router-link
                     v-if="runDefectPairs(run).length > RUN_BADGE_CAP"
-                    class="row-defects-more tor-nums"
+                    class="row-defects-more tor-nums tor-hit"
                     :to="{ name: 'defects', params: projectParams(project), query: { filter: `testcase==${run.latest.caseId}` } }"
                     :title="`${runDefectPairs(run).length - RUN_BADGE_CAP} more: ${runDefectPairs(run).slice(RUN_BADGE_CAP).map((d) => `${d.id} (${d.state})`).join(', ')}. Open the case's defects in the registry`"
                     :data-testid="`history-run-defects-more-${run.runId || run.latest.id}`"
@@ -3949,6 +3949,17 @@ button.dimchip.quick.active {
   .chipbar + .rows {
     margin-top: var(--tor-space-3);
   }
+  /* on a phone a row's defect chips wrap to a line of their own, and past
+   * two of them the ×N to the next. The chips' bands reach into the compare
+   * square's and the run link's above them, and the ×N's into the chips:
+   * the lines of a row with chips part by 24px, so each keeps its 44 (G) */
+  .rows .row:has(> .row-defects) {
+    row-gap: var(--tor-space-6);
+  }
+  /* no columns chosen: the empty dims' own line would take one gap more */
+  .rows .row:has(> .row-defects) > .row-dims:empty {
+    display: none;
+  }
   .steps-head,
   .body-error-head,
   .rows .row {
@@ -3969,8 +3980,9 @@ button.dimchip.quick.active {
   .stage-subtree-toggle :deep(button) {
     min-width: 44px;
   }
-  /* History's defect chip: 18px of paint, so 14px each way, not the
-   * primitive's 13 (measured 43) */
+  /* History's defect chip: the primitive's 13px is set from the padding
+   * box, 16px tall inside the chip's 1px border, so it reaches 42 (measured
+   * 43); 14px each way reaches 44 (the primitive's own cure is queued) */
   .rows :deep(.tor-eid-chip.tor-eid-btn)::before {
     inset: -14px -6px;
   }
