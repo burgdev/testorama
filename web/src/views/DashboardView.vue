@@ -416,7 +416,9 @@ function retry() {
          1024 the body is the two-line rows whatever the pref says -->
     <TorPageHeader
       title="Projects"
-      :count="{ n: projects.items.length, noun: 'project' }"
+      :count="projects.loaded ? { n: projects.items.length, noun: 'project' } : undefined"
+      :counting="!projects.loaded && !projects.errorCopy"
+      :unread="!projects.loaded && !!projects.errorCopy"
     >
       <template #actions>
         <!-- the view toggle (item 1): cards (default) or the list table,
@@ -479,7 +481,14 @@ function retry() {
       </template>
     </TorPageHeader>
 
-    <TorSkeleton v-if="loading" />
+    <!-- a retry of a failed first read is still before the first answer:
+         the store's own loading holds the placeholder then. The shape of
+         what lands: the card grid for the cards, else the table (its rows
+         form below 1024) -->
+    <TorSkeleton
+      v-if="(loading || projects.loading) && !projects.loaded"
+      :shape="wide && view === 'cards' ? 'cards' : 'table'"
+    />
     <TorErrorState
       v-else-if="projects.errorCopy"
       :message="projects.errorCopy.message"

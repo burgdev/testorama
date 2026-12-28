@@ -69,6 +69,10 @@ const loading = ref(false)
  *  R1 and R2) */
 const { failure: error, copy: errorCopy } = useErrorCopy('Milestones unavailable')
 const showArchived = ref(false)
+/** the project whose list has answered ('' = none yet): until then no count
+ *  stands, in the head or on the tab (openspec fix-loading-states, R1) */
+const answeredFor = ref('')
+const answered = computed(() => answeredFor.value === project.value)
 
 const visible = computed(() => milestones.value.filter((m) => showArchived.value || m.status !== 'archived'))
 
@@ -97,7 +101,9 @@ async function load() {
   loading.value = true
   error.value = null
   try {
-    milestones.value = await fetchMilestones(project.value, { includeArchived: true })
+    const asked = project.value
+    milestones.value = await fetchMilestones(asked, { includeArchived: true })
+    answeredFor.value = asked
   } catch (err) {
     error.value = err
   } finally {
@@ -117,14 +123,19 @@ watch(project, () => {
 // the Unassigned tab badge count (quiet: the lane refetches its own
 // truth when opened). Loads INDEPENDENTLY of the milestones list: a
 // failed list load must never take the live Unassigned surface down
-const unassignedTotal = ref<number | null>(null)
+/** the badge is its own project's count: none after a switch until that
+ *  project's read answers */
+const unassigned = ref<{ project: string; total: number } | null>(null)
+const unassignedTotal = computed(() =>
+  unassigned.value?.project === project.value ? unassigned.value.total : null)
 
 async function refreshUnassignedTotal() {
+  const asked = project.value
   try {
-    const env = await fetchUnassignedRuns(project.value, { limit: 1 })
-    unassignedTotal.value = env.page?.total ?? env.data.length
+    const env = await fetchUnassignedRuns(asked, { limit: 1 })
+    unassigned.value = { project: asked, total: env.page?.total ?? env.data.length }
   } catch {
-    unassignedTotal.value = null
+    unassigned.value = null
   }
 }
 
@@ -187,7 +198,9 @@ async function commitCreate() {
          last, at the right), the description on one line under both -->
     <TorPageHeader
       title="Milestones"
-      :count="{ n: milestones.length, noun: 'milestone' }"
+      :count="answered ? { n: milestones.length, noun: 'milestone' } : undefined"
+      :counting="!answered && !error"
+      :unread="!answered && !!error"
       :meta="statusBreakdown"
     >
       <template #actions>
@@ -257,8 +270,8 @@ async function commitCreate() {
         Milestones
         <span
           class="tab-count tor-nums"
-          :class="{ zero: !visible.length }"
-        >{{ visible.length }}</span>
+          :class="{ zero: !answered || !visible.length }"
+        >{{ answered ? visible.length : '·' }}</span>
       </button>
       <button
         type="button"
@@ -360,7 +373,9 @@ async function commitCreate() {
       <!-- a failed LIST load degrades only the milestones tab: the tabs
            and the Unassigned lane (a LIVE surface) stay navigable, and
            its badge loaded independently above -->
-      <TorSkeleton v-if="loading && !milestones.length && tab === 'milestones'" />
+      <!-- until THIS project's list has answered (a former project's rows
+           never stand for it), and while an empty list is read again -->
+      <TorSkeleton v-if="((!answered && !errorCopy) || (loading && !milestones.length)) && tab === 'milestones'" />
       <TorErrorState
         v-else-if="errorCopy && tab === 'milestones'"
         :message="errorCopy.message"

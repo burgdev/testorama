@@ -42,7 +42,13 @@ export type { TorStatusKey } from '@/components/ui/torStatusCount.types'
 const props = withDefaults(
   defineProps<{
     status: TorStatusKey
-    count: number
+    /** absent: not read (openspec fix-loading-states, R1 and R4). The
+     *  pill keeps its hue and its icon, a short block stands where the
+     *  number comes, and its name says so: "Failed, loading". The host
+     *  disables the control around it */
+    count?: number
+    /** no number because the read FAILED: no block and no "loading" */
+    unread?: boolean
     /** chip = the capsule row anatomy; stat = Allure's stats row */
     variant?: 'chip' | 'stat'
     /** the name ladder; inside a group the GROUP decides (the prop is
@@ -57,7 +63,7 @@ const props = withDefaults(
      *  Non-interactive displays never pass it (the ring means "picked"). */
     selected?: boolean
   }>(),
-  { variant: 'chip', name: 'auto', selected: false },
+  { variant: 'chip', name: 'auto', selected: false, count: undefined, unread: false },
 )
 
 const LABELS: Record<TorStatusKey, string> = {
@@ -79,9 +85,15 @@ const label = computed(() => LABELS[props.status])
  *  owns visibility: the component default hides it, the group's
  *  rung-2 rule shows it — a standalone chip outside a group never
  *  shows two figures. */
-const compactFigure = computed(() => compactCount(props.count))
+const compactFigure = computed(() => compactCount(props.count ?? 0))
+const known = computed(() => props.count !== undefined)
+const waiting = computed(() => !known.value && !props.unread)
+/** the words of a pill without its number */
+const said = computed(() => (waiting.value ? `${label.value}, loading` : label.value))
 const title = computed(() =>
-  `${props.count.toLocaleString()} ${props.status === 'total' ? 'total' : label.value.toLowerCase()}`,
+  props.count === undefined
+    ? said.value
+    : `${props.count.toLocaleString()} ${props.status === 'total' ? 'total' : label.value.toLowerCase()}`,
 )
 </script>
 
@@ -94,7 +106,11 @@ const title = computed(() =>
     <span
       v-if="name !== 'hide'"
       class="tsc-name"
+      :aria-hidden="known ? undefined : 'true'"
     >{{ label }}</span><span
+      v-if="!known"
+      class="tor-sr"
+    >{{ said }}</span><span
       class="pill"
       :class="[status, { selected: props.selected }]"
     ><!-- the capsule (TorCounterBar's .pill law, verbatim): filled
@@ -115,7 +131,14 @@ const title = computed(() =>
     ><PreactIsland
       :comp="TreeItemIcon"
       :island-props="{ status }"
-    /></span><span class="tsc-count">
+    /></span><span
+      v-if="waiting"
+      class="tsc-wait tor-shimmer"
+      aria-hidden="true"
+    /><span
+      v-else-if="count !== undefined"
+      class="tsc-count"
+    >
       <span class="tsc-full">{{ count.toLocaleString() }}</span><span
         class="tsc-compact"
         aria-hidden="true"
@@ -132,7 +155,11 @@ const title = computed(() =>
     <span
       v-if="name !== 'hide'"
       class="tsc-name"
-    >{{ label }}</span><span class="tsc-line"><!-- the disc: the tree row's own status mark — the package's
+      :aria-hidden="known ? undefined : 'true'"
+    >{{ label }}</span><span
+      v-if="!known"
+      class="tor-sr"
+    >{{ said }}</span><span class="tsc-line"><!-- the disc: the tree row's own status mark — the package's
          default TreeItemIcon (colored disc + on-bg mark), NOT the
          bare stroke; Σ for total in text-secondary --><span
       v-if="status === 'total'"
@@ -148,7 +175,14 @@ const title = computed(() =>
     ><PreactIsland
       :comp="TreeItemIcon"
       :island-props="{ status }"
-    /></span><span class="tsc-count tor-nums">
+    /></span><span
+      v-if="waiting"
+      class="tsc-wait tor-shimmer"
+      aria-hidden="true"
+    /><span
+      v-else-if="count !== undefined"
+      class="tsc-count tor-nums"
+    >
       <span class="tsc-full">{{ count.toLocaleString() }}</span><span
         class="tsc-compact"
         aria-hidden="true"
@@ -164,6 +198,13 @@ const title = computed(() =>
  * host without a rung) the full figure stands alone, never doubled */
 .tsc-compact {
   display: none;
+}
+/* the short block where a waiting pill's number comes */
+.tsc-wait {
+  display: inline-block;
+  width: 2ch;
+  height: 8px;
+  border-radius: var(--tor-radius-control);
 }
 /* ══ THE CHIP VARIANT ══════════════════════════════════════════════
  * the name: quiet text before the capsule; the rung CSS (group-side,

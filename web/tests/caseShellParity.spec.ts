@@ -74,6 +74,7 @@ vi.mock('vue-router', () => ({
 }))
 
 import CasesView from '@/views/CasesView.vue'
+import CaseOverview from '@/components/case/CaseOverview.vue'
 import type { CaseItem } from '@/api/types'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -650,5 +651,19 @@ describe('the second fix round of the anatomy lane (the opus UI review of record
     expect(leafCounts.element.firstElementChild).toBe(leafCounts.get('.leaf-marker.flaky').element)
     expect(leafCounts.get('.leaf-marker.flaky').attributes('title')).toMatch(/^Flaky/)
     w2.unmount()
+  })
+})
+
+// openspec fix-loading-states R1: a pending overview states nothing, whatever
+// its host still holds (a project switch keeps the former project's rows)
+describe('the overview while its list is unread', () => {
+  it('pending: the head carries no filtered qualifier, no window and no age', () => {
+    const props = { cases: [caseItem('c1', 'login', { lastSeen: now })], total: 37, staleDays: 30, filtered: true }
+    const read = mount(CaseOverview, { props })
+    expect(read.get('.ov-head').text()).toContain('matching cases only')
+    read.unmount()
+    const w = mount(CaseOverview, { props: { ...props, pending: true } })
+    expect(w.get('.ov-head').text()).toBe('Overview')
+    w.unmount()
   })
 })

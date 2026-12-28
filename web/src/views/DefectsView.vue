@@ -43,8 +43,8 @@ import { useSpaceNav } from '@/lib/spaceNav'
 import { useViewport } from '@/lib/viewport'
 import { useToastStore } from '@/stores/toast'
 import TorSkeleton from '@/components/ui/TorSkeleton.vue'
+import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import TorSheet from '@/components/ui/TorSheet.vue'
-import TorErrorState from '@/components/ui/TorErrorState.vue'
 import TorSplitDivider from '@/components/ui/TorSplitDivider.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import RegistryLane from '@/components/defects/RegistryLane.vue'
@@ -156,12 +156,18 @@ const belowWide = computed(() => compact.value || narrow.value)
  *  closes with zero new state) */
 const compactSheet = computed(() => belowWide.value && !!selectionId.value)
 
-const loading = ref(true)
-/** skeleton rows only on the FIRST load: action-triggered reloads swap
- *  data in place (unmounting the panes would also kill toast actions
- *  that hand work back to mounted components, e.g. the split flow's
- *  Review jump) */
+/** a first load has settled, answered or not: later loads are refreshes,
+ *  which swap data in place (unmounting the panes would also kill toast
+ *  actions that hand work back to mounted components, e.g. the split
+ *  flow's Review jump) */
 const loadedOnce = ref(false)
+/** the project whose registry reads have answered ('' = none yet). Until
+ *  they have for THIS project, no number, no chip count and no sentence
+ *  stands (openspec fix-loading-states, R1): a project switch keeps the
+ *  view, and the former project's rows are not this one's answer.
+ *  `loadedOnce` is not it: a failed load settles that one too */
+const answeredFor = ref('')
+const answered = computed(() => answeredFor.value === project.value)
 /** the load error, kept as THROWN (an ApiError carries its status): an
  *  outage never reads as an empty registry (ux-overhaul #6 — the four feeds
  *  used to .catch to empty envelopes, so a dead server showed "Nothing here
@@ -610,10 +616,10 @@ watch(timelineIdKey, () => void loadTimelines())
 
 // --- Custom patterns' first read (openspec simplify-defects-list, R6) ----------------
 
-/** the section asks when the lane mounts, and the lane mounts once the
- *  rows have answered: its first read starts here, with the page's own,
- *  so a project with patterns never has its rows pushed down late. Taken
- *  once; a later mount reads afresh */
+/** the section asks when the lane mounts, and the lane mounts with the
+ *  page's first frame (openspec fix-loading-states, R2): its first read
+ *  starts during this setup, before that mount, or it would be asked
+ *  twice. Taken once; a later mount reads afresh */
 let patternsRead: {
   project: string
   list: ReturnType<typeof listCustomPatterns>
@@ -633,6 +639,7 @@ function takePatternsRead() {
   patternsRead = null
   return read
 }
+readPatterns()
 
 // --- the fetch (the four sources, one load) -----------------------------------------
 
@@ -683,6 +690,8 @@ async function load(live = false) {
   const mySeq = ++loadSeq
   loadInFlight = true
   const inputs = inputsOf()
+  // the project this load asks for: the one its answer answers for
+  const askedProject = project.value
   // A REFRESH (over unchanged inputs: the manual verb, a mutation's
   // settle, Retry) holds the RENDERED rows until the walk settles and
   // swaps once; an INPUT CHANGE (the first load, a search, the
@@ -694,10 +703,6 @@ async function load(live = false) {
   // switch, a confirm's refetch) renders everything it matched — the
   // pill must never hold rows the user's own action produced
   const prevRows = live && loadedOnce.value ? rows.value.slice() : null
-  if (!loadedOnce.value) loading.value = true
-  // the lane is not mounted yet (the first load, a retry over the page's
-  // error): Custom patterns' read starts now, with the page's own (R6)
-  if (!loadedOnce.value || error.value) readPatterns()
   error.value = null
   // THE REFUSAL STANDS UNTIL THE NEXT READ HAS ANSWERED (R4):
   // filterError is not cleared here
@@ -780,10 +785,10 @@ async function load(live = false) {
     walkFetched.value = rowsOfFeed(local).reduce((n, r) => n + r.length, 0)
     walkTotal.value = totals.reduce((a, b) => a + b, 0)
     staged.value = local
-    // the skeleton gives way to the first pages: the walk runs behind a
+    // the placeholder gives way to the first pages: the walk runs behind a
     // rendered registry, never behind a loading state
     loadedOnce.value = true
-    loading.value = false
+    answeredFor.value = askedProject
     // Custom patterns' early read is for the lane this answer mounts: a lane
     // that does not mount now (full width) reads afresh when it does (R6)
     void nextTick(() => {
@@ -836,14 +841,13 @@ async function load(live = false) {
     if (mySeq !== loadSeq) return
     // the filter's own 400 never lands here (`refusable`): it is inline
     // in the bar and the view stays up. Everything else is the
-    // whole-view TorErrorState law
+    // page's one TorErrorState, where the rows would stand
     filterError.value = ''
     error.value = err
   } finally {
     if (mySeq === loadSeq) {
       loadInFlight = false
       loadedOnce.value = true
-      loading.value = false
       // a live true-up that arrived while this walk owned the list
       // lands now (the reference's re-arm)
       if (liveRearm && !error.value) {
@@ -1561,19 +1565,16 @@ watch(project, (p, old) => {
       v-if="!fullLayout"
       class="def-body"
     >
-      <TorSkeleton v-if="loading" />
-      <TorErrorState
-        v-else-if="errorCopy"
-        :message="errorCopy.message"
-        :guidance="errorCopy.guidance"
-        :correlation-id="errorCopy.correlationId"
-        @retry="() => load()"
-      />
-      <!-- the ONE registry (U1): every kind, chip-filtered, one sort -->
+      <!-- the ONE registry (U1): every kind, chip-filtered, one sort. It
+           mounts with the page (openspec fix-loading-states, R2): the head
+           and the filter stand before the first read answers, and the
+           placeholder or the error state stands where the rows go -->
       <RegistryLane
-        v-else
         ref="registryLane"
         class="def-lane"
+        :pending="!answered && !errorCopy"
+        :unread="!answered && !!errorCopy"
+        :load-error="errorCopy"
         :project="project"
         :rows="rows"
         :chips="chips"
@@ -1717,7 +1718,14 @@ watch(project, (p, old) => {
         class="def-scroll"
         data-testid="defect-detail-scroll"
       >
+        <!-- the Overview's numbers are the reads' own: none before them -->
+        <TorSkeleton
+          v-if="!answered"
+          class="def-overview-wait"
+          shape="detail"
+        />
         <DefectsOverview
+          v-else
           :rows="overviewDefectRows"
           :open-rows="openRows"
           :lifecycle="chips.has('closed') && !chips.has('open') ? 'closed' : 'open'"
@@ -1745,7 +1753,18 @@ watch(project, (p, old) => {
          1024 ══ -->
     <!-- eslint-disable-next-line vue/max-attributes-per-line, vue/first-attribute-linebreak --><!-- L19: route-bound rides the tag line; view-state: Back closes it through the layer stack, never the URL (the BottomBar's own menu sheet is the precedent) -->
     <TorSheet v-if="belowWide" route-bound view-state :open="overviewOpen" back-name="Defects" label="Defects overview" data-testid="defects-overview-sheet" @close="overviewOpen = false">
+      <TorSkeleton
+        v-if="!answered && !error"
+        class="def-overview-wait"
+        shape="detail"
+      />
+      <TorEmptyState
+        v-else-if="!answered"
+        title="No overview"
+        hint="It returns when the defects can be read."
+      />
       <DefectsOverview
+        v-else
         :rows="overviewDefectRows"
         :open-rows="openRows"
         :lifecycle="chips.has('closed') && !chips.has('open') ? 'closed' : 'open'"
@@ -1932,6 +1951,10 @@ watch(project, (p, old) => {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+}
+/* the Overview's placeholder wears the pane's gutter */
+.def-overview-wait {
+  padding: var(--tor-space-3) var(--tor-space-5);
 }
 
 /* narrow screens (the report's 980px rule): one column, the browser

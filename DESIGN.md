@@ -274,8 +274,11 @@ two-line rows below 1024; never a sideways-scrolled table; a
 virtualized table keeps its window below 1024: the same `useVirtualList`
 drives a `<ul>` of two-line rows with the tier's height as its
 `estimate`, design 2) → `TorNewItemsPill` (top) and `TorLoadMore`
-(bottom). States: `TorSkeleton` rows, `TorEmptyState` (one per page;
-the count line stays and reads "0 noun"), `TorErrorState`. Master:
+(bottom). States: `TorSkeleton` in the shape of what comes, under the
+head, which stands from the first frame with its count line held
+(`counting`; `unread`, empty, after a failed read) and no number before the read; `TorEmptyState` (one per
+page; the count line stays and reads "0 noun"), `TorErrorState` where
+the rows would stand. Master:
 Test runs. Members: Milestones, Projects, Dashboards-manage, the
 dashboards landing when a project has no board and no test run (the
 zero-row List whose empty state is the create flow, design 9), Storage,

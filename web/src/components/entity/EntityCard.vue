@@ -218,7 +218,6 @@ const failLine = computed(() => {
 .tor-ec-bar {
   height: 12px;
   border-radius: var(--tor-radius-control);
-  background: var(--color-bg-secondary);
 }
 .tor-ec-bar-w {
   width: 60%;

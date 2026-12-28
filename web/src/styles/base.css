@@ -459,7 +459,8 @@ a:hover {
   }
 }
 /* the skeleton shimmer: an opacity oscillation over the ambient cycle
- * (LoadingSkeleton rides this carrier class — no private keyframes) */
+ * (every placeholder block rides this carrier class — no private
+ * keyframes) */
 @keyframes tor-shimmer {
   0%,
   100% {
@@ -501,7 +502,12 @@ a:hover {
   pointer-events: none;
   animation: tor-pulse var(--tor-motion-ambient) var(--tor-ease-out) infinite;
 }
+/* a placeholder block: its one fill and its one loop live here, and no
+ * wearer sets a fill of its own (openspec fix-loading-states, R4: a
+ * scoped fill beats the class). --color-border-default can be seen on
+ * the pane: 1.40:1 in light, 1.93:1 in dark */
 .tor-shimmer {
+  background: var(--color-border-default);
   animation: tor-shimmer var(--tor-motion-ambient) ease-in-out infinite;
 }
 .tor-spin {

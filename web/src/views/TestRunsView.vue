@@ -240,8 +240,13 @@ const staleReason = computed(() => (error.value === null || error.value === '' ?
 const propKeys = ref<PropKeyInfo[]>([])
 const exporting = ref(false)
 let loadSeq = 0
-/** the project the loaded list/groups belong to (blocker #2 ownership) */
-let loadedProject = ''
+/** the project the loaded list/groups belong to (blocker #2 ownership);
+ *  '' = none has answered yet */
+const loadedProject = ref('')
+/** nothing on screen answers for THIS project: no rows and no groups, or
+ *  only those of the project the reader switched away from (openspec
+ *  fix-loading-states, R1) */
+const blank = computed(() => loadedProject.value !== project.value || (!items.value.length && !groups.value))
 
 /** the walk's page size: the server's MaxLimit */
 const WALK_PAGE = 1000
@@ -296,7 +301,7 @@ async function fetchTestruns(keep = false) {
       setGroupBy('')
       return
     }
-    loadedProject = project.value
+    loadedProject.value = project.value
     total.value = env.page?.total ?? env.data.length
     if (groupBy.value) {
       groups.value = env.data as TestRunGroup[]
@@ -363,7 +368,7 @@ async function fetchTestruns(keep = false) {
     // list another project owns (a project switch whose fetch failed)
     // is dropped — project A's runs never sit under project B's URL
     // a refused filter drops them too: they answer another filter
-    if (loadedProject !== project.value || failureKind(err) === 'filter') {
+    if (loadedProject.value !== project.value || failureKind(err) === 'filter') {
       items.value = []
       groups.value = null
       total.value = 0
@@ -669,7 +674,7 @@ async function mergeArrivals() {
       { params },
     )
     if (mySeq !== loadSeq) return
-    loadedProject = project.value
+    loadedProject.value = project.value
     const page = env.data ?? []
     // THE LIVE VERDICT (§8.5 rows 1–2): useLiveList classifies the page
     // against the rendered list — known ids settle in place (row 1:
@@ -1006,10 +1011,12 @@ const count = computed(() => {
  *  No count until the first load resolves: the skeleton's and the
  *  error state's header carry none; "0 test runs" is the EMPTY state's
  *  sentence alone. A refresh over a loaded list keeps its count. */
-const countPending = computed(
-  () => !items.value.length && !groups.value && (loading.value || !!error.value),
-)
+const countPending = computed(() => blank.value && (loading.value || !!error.value))
 const headerCount = computed(() => (countPending.value ? undefined : count.value))
+/** while that load runs the count line's place is held by a block, and a
+ *  failed one holds it empty (openspec fix-loading-states, R2) */
+const counting = computed(() => countPending.value && loading.value)
+const unread = computed(() => countPending.value && !loading.value)
 
 /** the facts after the count: the walk's honesty (add-web-scale: while
  *  the fetch-all walk still pulls pages, the line says so; a walk that
@@ -1155,6 +1162,8 @@ onBeforeUnmount(() => loadSeq++)
     <TorPageHeader
       title="Test runs"
       :count="headerCount"
+      :counting="counting"
+      :unread="unread"
       :meta="meta"
       one-row
     >
@@ -1403,14 +1412,14 @@ onBeforeUnmount(() => loadSeq++)
          table/groups; the stale note rides above them (TorErrorState only
          when NOTHING is loaded) -->
     <RefreshStaleNote
-      v-if="errorCopy && (items.length || groups)"
+      v-if="errorCopy && !blank"
       subject="the test run list"
       :reason="staleReason"
       @retry="fetchTestruns(true)"
     />
-    <TorSkeleton v-if="loading && !items.length && !groups" />
+    <TorSkeleton v-if="loading && blank" />
     <TorErrorState
-      v-else-if="errorCopy && !items.length && !groups"
+      v-else-if="errorCopy && blank"
       :message="errorCopy.message"
       :guidance="errorCopy.guidance"
       :correlation-id="errorCopy.correlationId"

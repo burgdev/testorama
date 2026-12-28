@@ -128,7 +128,6 @@ const glyph = computed(
 .fxc-skel {
   height: 12px;
   border-radius: var(--tor-radius-control);
-  background: var(--color-bg-secondary);
 }
 .fxc-skel-w {
   width: 60%;

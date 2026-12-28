@@ -204,6 +204,13 @@ const staleReason = computed(() => (error.value === null || error.value === '' ?
 const staleDays = ref(30)
 let seq = 0
 let loadedProject = ''
+/** the project whose list has answered once ('' = none, or its rows were
+ *  dropped): until then no number and no sentence stands for the list
+ *  (openspec fix-loading-states, R1) */
+const answeredFor = ref('')
+const answered = computed(() => answeredFor.value === project.value)
+/** unread and still being read; a failed first read is the error state's */
+const counting = computed(() => !answered.value && !error.value)
 
 /** the walk's page size: the server's MaxLimit — 10k cases = 10 pages */
 const WALK_PAGE = 1000
@@ -244,6 +251,7 @@ async function fetchCases() {
     loadedProject = project.value
     cases.value = env.data ?? []
     total.value = env.page?.total ?? cases.value.length
+    answeredFor.value = project.value
     staleDays.value =
       (env.page as { stale_after_days?: number } | undefined)?.stale_after_days ?? 30
     // THE WALK: keep pulling until the whole match set is loaded. Any
@@ -271,6 +279,7 @@ async function fetchCases() {
     if (loadedProject !== project.value || failureKind(err) === 'filter') {
       cases.value = []
       total.value = 0
+      answeredFor.value = ''
     }
     error.value = err
   } finally {
@@ -556,17 +565,21 @@ function clearStatus() {
  *  fetch carries base+pills WITHOUT the status quick-pick (the badges
  *  stay meaningful while a status is selected); until it lands, the
  *  loaded window's tally is the honest fallback. */
-const serverCounts = ref<Record<string, number> | null>(null)
+/** the histogram and the project it counts: after a switch the former
+ *  project's numbers are not this one's */
+const counted = ref<{ project: string; data: Record<string, number> } | null>(null)
+const serverCounts = computed(() => (counted.value?.project === project.value ? counted.value.data : null))
 let countsSeq = 0
 
 async function fetchStatusCounts() {
   const mySeq = ++countsSeq
+  const asked = project.value
   try {
     const params: Record<string, string | undefined> = {}
     if (countsFilter.value) params.filter = countsFilter.value
     if (showHidden.value) params.show = 'hidden'
     const env = await api<{ data: Record<string, number> }>(
-      `/api/v1/projects/${project.value}/testcases/counters`,
+      `/api/v1/projects/${asked}/testcases/counters`,
       { params },
     )
     if (mySeq !== countsSeq) return
@@ -580,7 +593,7 @@ async function fetchStatusCounts() {
       !Array.isArray(d) &&
       typeof (d as { total?: unknown }).total === 'number'
     ) {
-      serverCounts.value = d as Record<string, number>
+      counted.value = { project: asked, data: d as Record<string, number> }
     }
   } catch {
     // the honest degrade: keep the loaded-window tally (the badges'
@@ -599,6 +612,11 @@ const statusCounts = computed(() => {
   }
   return c
 })
+
+/** the pills state a number once the server's counters or the list has
+ *  answered; a read that failed leaves them without one */
+const countsKnown = computed(() => !!serverCounts.value || answered.value)
+const countsUnread = computed(() => !countsKnown.value && !!error.value)
 
 /** the counts row's group counts: the row's TorStatusCounts drives
  *  its name ladder off this — the same numbers the buttons render
@@ -1088,7 +1106,9 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
         <TorPaneHeader
           :level="1"
           title="Test cases"
-          :count="refused ? undefined : { n: total, noun: 'test case' }"
+          :count="refused || !answered ? undefined : { n: total, noun: 'test case' }"
+          :counting="counting"
+          :unread="!answered && !!error"
           :meta="countMeta"
           data-testid="cases-head"
         >
@@ -1253,13 +1273,15 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                 class="rp-sbtn rp-sbtn-total tor-hit"
                 :class="{ on: !statusSet.size }"
                 :aria-pressed="!statusSet.size"
-                :title="`${(serverCounts?.total ?? total).toLocaleString()} test cases in this match set${anyFilterActive ? ' (under the active filters)' : ''}`"
+                :disabled="!countsKnown"
+                :title="!countsKnown ? (countsUnread ? 'Total' : 'Total, loading') : `${(serverCounts?.total ?? total).toLocaleString()} test cases in this match set${anyFilterActive ? ' (under the active filters)' : ''}`"
                 data-testid="case-status-total"
                 @click="clearStatus"
               >
                 <TorStatusCount
                   status="total"
-                  :count="serverCounts?.total ?? total"
+                  :count="countsKnown ? serverCounts?.total ?? total : undefined"
+                  :unread="countsUnread"
                 />
               </button>
               <button
@@ -1269,14 +1291,15 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                 class="rp-sbtn tor-hit"
                 :class="[s.key, { on: statusSet.has(s.key) }]"
                 :aria-pressed="statusSet.has(s.key)"
-                :disabled="!statusCounts[s.key]"
-                :title="`${statusCounts[s.key].toLocaleString()} test case${statusCounts[s.key] === 1 ? '' : 's'} currently ${s.label.toLowerCase()}${serverCounts ? '' : ': counting the loaded rows so far'}`"
+                :disabled="!countsKnown || !statusCounts[s.key]"
+                :title="!countsKnown ? (countsUnread ? s.label : `${s.label}, loading`) : `${statusCounts[s.key].toLocaleString()} test case${statusCounts[s.key] === 1 ? '' : 's'} currently ${s.label.toLowerCase()}${serverCounts ? '' : ': counting the loaded rows so far'}`"
                 :data-testid="`case-status-${s.key}`"
                 @click="toggleStatus(s.key)"
               >
                 <TorStatusCount
                   :status="s.key"
-                  :count="statusCounts[s.key]"
+                  :count="countsKnown ? statusCounts[s.key] : undefined"
+                  :unread="countsUnread"
                 />
               </button>
             </TorStatusCounts>
@@ -1293,7 +1316,10 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
 
       <!-- the list surface: rows directly on the pane (the report's
            browser law — no card wrapper), per-pane scroll -->
-      <TorSkeleton v-if="loading && !cases.length" />
+      <TorSkeleton
+        v-if="loading && (!cases.length || !answered)"
+        shape="rows"
+      />
       <TorErrorState
         v-else-if="errorCopy && !cases.length"
         :message="errorCopy.message"
@@ -1661,7 +1687,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
              noise — the overview already says it) -->
         <template v-if="selectedCase">
           <span
-            v-if="!refused"
+            v-if="!refused && answered"
             class="pager-pos tor-nums"
             :style="{ minWidth: `${String(pagerContext.total).length * 2 + 3}ch` }"
             data-testid="cases-pager-pos"
@@ -1761,10 +1787,20 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
             hint="It returns when the filter can be read."
           />
         </div>
+        <div
+          v-else-if="!answered && error"
+          data-testid="case-overview-unread"
+        >
+          <TorEmptyState
+            title="No overview"
+            hint="It returns when the test cases can be read."
+          />
+        </div>
         <CaseOverview
           v-else
-          :cases="healthSorted"
-          :total="total"
+          :pending="!answered"
+          :cases="answered ? healthSorted : []"
+          :total="answered ? total : 0"
           :stale-days="staleDays"
           :filtered="anyFilterActive"
           @select="openCase"
@@ -1787,10 +1823,20 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
           hint="It returns when the filter can be read."
         />
       </div>
+      <div
+        v-else-if="!answered && error"
+        data-testid="case-overview-unread"
+      >
+        <TorEmptyState
+          title="No overview"
+          hint="It returns when the test cases can be read."
+        />
+      </div>
       <CaseOverview
         v-else
-        :cases="healthSorted"
-        :total="total"
+        :pending="!answered"
+        :cases="answered ? healthSorted : []"
+        :total="answered ? total : 0"
         :stale-days="staleDays"
         :filtered="anyFilterActive"
         @select="openCase"
