@@ -2873,6 +2873,13 @@ the before clone they build may predate the bundle script. The hand
 build of the tip that the viewer-cookie recipe's header names SHALL
 bundle only too.
 
+The checker SHALL be `vue-tsc` 3.4.5 or later: the floor in
+`web/package.json` SHALL NOT fall below it. A version of the checker
+SHALL be taken only when the peak memory of a clean full check
+(`--force`, no cache in the clone) of this tree is 2.6 GB or less,
+counted as `/usr/bin/time -v`'s maximum resident set size in kbytes
+over a million.
+
 #### Scenario: Nothing changed
 - **WHEN** a lane runs the type check twice with no edit between
 - **THEN** the second run reads no source file's contents and is green
@@ -2929,6 +2936,14 @@ bundle only too.
 #### Scenario: A handoff with no type check
 - **WHEN** a lane hands off and names no log of a type check
 - **THEN** the handoff is returned
+
+#### Scenario: A floor below the checker's
+- **WHEN** `web/package.json` asks for a `vue-tsc` below 3.4.5
+- **THEN** the floor pin in `web/tests/typeCheckCache.spec.ts` reds
+
+#### Scenario: A version over the memory bar
+- **WHEN** a version's clean full check peaks above 2.6 GB
+- **THEN** it is not taken
 
 ### Requirement: A new clone starts from a seeded type check
 
