@@ -131,12 +131,21 @@ open, its deltas unapplied, until the last lot lands or leaves.
       `red-e2e-early-base.log`, green `unit-all.log` and `battery.log`. A
       project's flat address asks for the spaced form's files (the server
       answers the spaced address with the flat one).
-- [ ] 4.2 Five rounds against lot 2's build, in turn, on the desktop and phone
+- [x] 4.2 Five rounds against lot 2's build, in turn, on the desktop and phone
       profiles. A median first paint later than the slowest of lot 2's five on
       any page of either: the lot goes to the second change, and its
       requirement leaves this change's delta with P16, P17 and P24.
-      RUN, THE VERDICT IS THE MASTER'S. No record exists and the box was
-      shared, so no take was on a still box. Against lot 2's build
+      THE MASTER'S RULING (Dec 28): LOT 3 STAYS IN THIS CHANGE. The five
+      rounds read 16 of 18 inside, and the test case page later by 36 ms on
+      desktop (616 against 580) and by 12 ms on phone (1,224 against 1,212).
+      Identical builds showed a reading later by as much, and twenty rounds of
+      that page came out inside: the two readings are the box's noise, not the
+      early request's cost. The slow-phone trade below (first paint later on 5
+      of 9 views by 296 to 608 ms, rows sooner on 9 of 9 by 983 to 1,795 ms)
+      is R9's stated trade on the throttled phone, a different measure the
+      design approves.
+      THE TAKES: no record existed at these takes and the box was shared, so
+      no take was on a still box. Against lot 2's build
       (`quiet-judged.txt`, load 1.8 to 4.3): later on the desktop and phone
       test case (616 against a slowest 580 ms; 1,224 against 1,212), inside on
       the other 16. Against the same build with the early script emptied, its
@@ -171,7 +180,9 @@ open, its deltas unapplied, until the last lot lands or leaves.
       Lot 3: the record is keyed by the clock state too (turbo, governor,
       cores); another state has no reference, is named and is not judged
       (`scaleReference.spec.ts`). RE-SCOPED to the owner's hand: the take
-      itself, on a box with turbo off; `reference-record.json` stays `{}`.
+      itself, on a box with turbo off; the record was taken on Dec 28 by the
+      owner's hand with turbo off (the key names the clock state); a strict run
+      on a quiet box is owed.
 - [x] 5.0a `just scale quiet-box`: the strict form, with the motion probe. No
       workflow names it (the owner's "no nightly run (yet)").
       `p26-quiet-green.log`: exit 1 naming all 17 timed readings on a busy box.
