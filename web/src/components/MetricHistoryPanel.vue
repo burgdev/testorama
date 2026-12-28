@@ -358,7 +358,10 @@ function runStatusColor(status: string): string {
     :class="{ embed }"
     data-testid="metric-history-panel"
   >
-    <TorSkeleton v-if="loading && !series" />
+    <TorSkeleton
+      v-if="loading && !series"
+      shape="lines"
+    />
     <TorErrorState
       v-else-if="errorCopy"
       :message="errorCopy.message"

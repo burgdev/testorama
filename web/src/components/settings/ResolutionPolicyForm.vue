@@ -278,7 +278,10 @@ const globalEffText = computed(() =>
       </p>
     </div>
 
-    <TorSkeleton v-if="loading" />
+    <TorSkeleton
+      v-if="loading"
+      shape="lines"
+    />
     <template v-else>
       <p
         v-if="saveError"

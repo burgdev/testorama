@@ -496,7 +496,10 @@ const helpHref = docsHref('jsDetectors', POLICY_GUIDE_ANCHOR)
       {{ COPY.cardIntro }} Every change saves at once.
     </p>
 
-    <TorSkeleton v-if="loading" />
+    <TorSkeleton
+      v-if="loading"
+      shape="lines"
+    />
     <TorErrorState
       v-else-if="!read && loadCopy"
       :message="loadCopy.message"

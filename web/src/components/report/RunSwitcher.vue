@@ -15,6 +15,14 @@
  * in the list. The component never routes: it emits select(run) and
  * the parent owns the navigation.
  *
+ * A RUN IS NEVER NAMED BY ITS FULL ID (openspec fix-loading-states, R5):
+ * until its name is known, and when its read fails, the trigger reads the
+ * short id (RUN- and 7 characters) and its title holds the full one; a
+ * run not read has no status dot, for any dot would be a verdict. The
+ * trigger says `unnamed` for its host: the shell's trail, where nothing
+ * follows it, holds the longest name's room (App.vue); beside another
+ * control that room would be a hole.
+ *
  * DATA NOTE (the HistoryItem.labels precedent): the runs LIST wire does
  * not carry per-run properties/labels yet — rows render label chips the
  * moment the wire includes a `properties` map; until then the CURRENT
@@ -46,6 +54,7 @@ import { api } from '@/api/client'
 import type { ListEnvelope, TestRunDetail, TestRunItem } from '@/api/types'
 import { absTime, relTime } from '@/lib/format'
 import { quoteValue } from '@/lib/rsql'
+import { shortId } from '@/lib/entityId'
 import TorCounterBar from '@/components/ui/TorCounterBar.vue'
 import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
@@ -185,6 +194,7 @@ const visible = computed<SwitchRun[]>(() => {
         r.title ?? '',
         r.externalRef ?? '',
         r.id,
+        shortId('run', r.id),
         r.verdict ?? '',
         r.lifecycle,
         ...Object.entries(r.properties ?? []).flat(),
@@ -233,6 +243,10 @@ function rowLabels(r: SwitchRun): { key: string; value: string }[] {
 }
 
 function runTitle(r: SwitchRun): string {
+  return r.title || r.externalRef || shortId('run', r.id)
+}
+/** a row's hover text: the name, else the whole id */
+function runHover(r: SwitchRun): string {
   return r.title || r.externalRef || r.id
 }
 
@@ -396,6 +410,19 @@ const triggerLabel = computed(() =>
   props.role === 'base' ? 'Choose the compare base run' : 'Switch to another test run',
 )
 const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}` : ''))
+/** what the trigger reads: the current run's name, else its short id */
+const currentName = computed(() =>
+  currentRow.value ? runTitle(currentRow.value) : shortId('run', props.current),
+)
+/** the chosen run has no name to read: unread, or read without one. No
+ *  run chosen (a compare with no base yet) is neither */
+const unnamed = computed(
+  () => !!props.current && !(currentRow.value?.title || currentRow.value?.externalRef),
+)
+/** the trigger's title; an unnamed run's holds the full id its text cuts */
+const triggerHover = computed(() =>
+  unnamed.value ? `${triggerLabel.value} (${props.current})` : triggerLabel.value,
+)
 </script>
 
 <template>
@@ -413,19 +440,21 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
           v-bind="tp"
           type="button"
           class="rs-trigger tor-hit"
+          :class="{ unnamed }"
           data-testid="run-switcher"
-          :aria-label="`${triggerLabel}: ${currentRow ? runTitle(currentRow) : current}`"
-          :title="triggerLabel"
+          :aria-label="`${triggerLabel}: ${currentName}`"
+          :title="triggerHover"
           @keydown.down.prevent="pin()"
           @keydown.up.prevent="pin()"
         >
           <span
+            v-if="currentRow || !current"
             class="tor-status-dot rs-dot"
             :class="(currentRow?.verdict || 'unknown') + (currentRow?.lifecycle === 'live' ? ' live-run' : '')"
             :data-status="currentRow?.verdict || 'unknown'"
             aria-hidden="true"
           />
-          <span class="rs-trigger-name">{{ currentRow ? runTitle(currentRow) : current }}</span>
+          <span class="rs-trigger-name">{{ currentName }}</span>
           <TorIcon
             class="rs-caret"
             name="chevron-down"
@@ -549,7 +578,7 @@ const scopeLabel = computed(() => (props.refScope ? `Only ref ${props.refScope}`
               /> live</span>
               <span
                 class="rs-title"
-                :title="runTitle(r)"
+                :title="runHover(r)"
               >{{ runTitle(r) }}</span>
               <span
                 class="rs-when tor-nums"

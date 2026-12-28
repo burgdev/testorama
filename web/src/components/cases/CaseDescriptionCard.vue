@@ -407,6 +407,7 @@ onBeforeUnmount(() => {
     </p>
     <TorSkeleton
       v-else-if="loading && !desc"
+      shape="lines"
       :rows="3"
     />
   </TorSection>

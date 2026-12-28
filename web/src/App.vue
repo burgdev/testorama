@@ -44,6 +44,7 @@ import { useViewport } from '@/lib/viewport'
 import { safeNext } from '@/lib/safeUrl'
 import { unauthorizedUnderGuard } from '@/lib/refusedSession'
 import { chromeOf } from '@/lib/chromeFlags'
+import { shortId } from '@/lib/entityId'
 import { useZen } from '@/composables/useZen'
 import { replayBlockedTraversal, clearBlockedTraversal } from '@/composables/useLayerRouter'
 import { setDirtyDiscardHook, setDirtyKeepHook, openLayers } from '@/components/ui/layers'
@@ -612,7 +613,7 @@ const crumbHasTail = computed(
 const crumbEllipsisTitle = computed(() => {
   const parts: string[] = []
   if (sectionLabel.value) parts.push(sectionLabel.value)
-  if (project.value && onCompare.value && reportRunId.value) parts.push(compareRunTitle.value)
+  if (project.value && onCompare.value && reportRunId.value) parts.push(compareRunCited.value)
   return parts.join(' / ')
 })
 
@@ -621,18 +622,21 @@ const crumbEllipsisTitle = computed(() => {
 // same grammar as the project/dashboard selects beside it; the COMPARE
 // trail names the current run as a link into its report, then the
 // Compare leaf. The run's loaded detail comes from the runContext
-// store (id-keyed: the views fetch it, the shell reads it; a failed
-// fetch honestly leaves the raw id).
+// store (id-keyed: the views fetch it, the shell reads it; until it
+// lands, and when it fails, the run is named by its short id, the full
+// id in the title: openspec fix-loading-states R5).
 const onReport = computed(() => route.name === 'testrun-report')
 const onCompare = computed(() => route.name === 'testrun-compare')
 const showHiddenRoute = computed(() => (route.query.show as string) === 'hidden')
 const reportRunId = computed(() => (route.params.testrunId as string) ?? '')
 const reportRunDetail = computed(() => runContext.byId[reportRunId.value] ?? null)
-const compareRunTitle = computed(
-  () =>
-    runContext.byId[reportRunId.value]?.title ||
-    runContext.byId[reportRunId.value]?.externalRef ||
-    reportRunId.value,
+const compareRunName = computed(
+  () => runContext.byId[reportRunId.value]?.title || runContext.byId[reportRunId.value]?.externalRef || '',
+)
+const compareRunTitle = computed(() => compareRunName.value || shortId('run', reportRunId.value))
+/** the run as a title attribute cites it: an unnamed one by its full id too */
+const compareRunCited = computed(
+  () => compareRunName.value || `${compareRunTitle.value} (${reportRunId.value})`,
 )
 function switchToRun(r: SwitchRun) {
   if (r.id === reportRunId.value) return
@@ -1253,7 +1257,7 @@ async function onUserMenu(key: string) {
               <router-link
                 class="crumb-run-link tor-hit"
                 :to="{ name: 'testrun-report', params: { ...projectParams(project), testrunId: reportRunId } }"
-                :title="`Open the report of ${compareRunTitle}`"
+                :title="`Open the report of ${compareRunCited}`"
                 data-testid="crumb-compare-run"
               ><span class="crumb-label">{{ compareRunTitle }}</span></router-link>
             </template>
@@ -1789,6 +1793,13 @@ async function onUserMenu(key: string) {
 .crumb-run :deep(.rs-trigger) {
   font-size: var(--tor-text-sm);
 }
+/* no name to show: the trail's last control keeps its whole cap, the room
+   a long name takes, so the bar does not wrap when it lands. Nothing
+   follows it, so no hole shows (the comparison's link and selectors hold
+   none) */
+.crumb-run :deep(.rs-trigger.unnamed) {
+  width: 260px;
+}
 .crumb-run-link {
   min-width: 0;
   max-width: 220px;
@@ -2023,6 +2034,12 @@ async function onUserMenu(key: string) {
   }
   .crumb-run :deep(.rs-trigger) {
     max-width: 34vw;
+  }
+  /* a short id is shown whole, its dot beside it: the end is what names
+     the run. The one row never wraps here, so no room is held */
+  .crumb-run :deep(.rs-trigger.unnamed) {
+    width: auto;
+    max-width: none;
   }
   /* the compression's fold: a muted ellipsis that never grows the
    * trail (the title carries the folded labels) */
