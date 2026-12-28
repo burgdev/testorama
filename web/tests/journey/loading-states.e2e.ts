@@ -94,6 +94,23 @@ async function hold(page: Page, url: RegExp | ((url: URL) => boolean)): Promise<
   return { release: open, seen: () => seen }
 }
 
+/** as `hold`, the answer's tests each given an error line where the fixture
+ *  has none: the rows that land are two lines high */
+async function holdWithErrorLines(page: Page, url: (url: URL) => boolean): Promise<{ release: () => void; seen: () => number }> {
+  let open!: () => void
+  const gate = new Promise<void>((r) => (open = r))
+  let seen = 0
+  await page.route(url, async (route) => {
+    seen++
+    await gate
+    const response = await route.fetch()
+    const json = (await response.json()) as { data: Array<{ message?: string }> }
+    for (const row of json.data) row.message ||= 'AssertionError: expected status 200, got 500'
+    await route.fulfill({ response, json }).catch(() => {})
+  })
+  return { release: open, seen: () => seen }
+}
+
 /** the evidence shot (the page, or one element of it): nothing unless the
  *  recipe asked for one */
 async function shot(page: Page, name: string, only?: Locator): Promise<void> {
@@ -1092,9 +1109,36 @@ for (const pose of POSES) {
       })
     }
 
+    test("J7, the overview's code refused: the part's own error with Retry, never a skeleton without end", async ({ page, fetchFailures }) => {
+      const world = await demoWorld()
+      let refuse = true
+      let asked = 0
+      await page.route(/\/assets\/RunOverviewView-[^/]*\.js$/, async (route) => {
+        asked++
+        if (refuse) return route.abort()
+        await route.continue()
+      })
+      await page.goto(`${DEMO}/testruns/${world.current}/report${phone ? '#summary' : ''}`)
+      const pane = page.getByTestId('report-overview-pane').locator('visible=true')
+      await expect.poll(() => asked, "the overview's code was asked, and refused").toBeGreaterThan(0)
+      await expect(page.getByTestId('status-total'), 'the run has answered').toContainText(/\d/)
+      await page.waitForTimeout(5000)
+      await shot(page, `j7-code-refused-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `the overview's code refused, ${pose.tag}`)
+      await expect.soft(pane.getByRole('alert'), 'the error says so').toContainText('The run overview did not load', { timeout: 100 })
+      await expect.soft(pane.locator('.tor-skeleton'), 'no placeholder stands').toHaveCount(0, { timeout: 100 })
+      const retry = pane.getByRole('button', { name: 'Retry' })
+      await expect(retry, 'Retry stands').toBeVisible({ timeout: 2000 })
+
+      refuse = false
+      await retry.click()
+      await expect(pane.locator('.trend-chart canvas'), 'Retry draws the overview').toBeVisible()
+      expect(fetchFailures.filter((f) => !f.includes('/assets/RunOverviewView-')), 'the refused code alone failed').toEqual([])
+    })
+
     if (phone) {
       test('J8, the failed tests held: the tree does not move when they land', async ({ page, clean }) => {
-        const failed = await hold(page, FAILED_READ)
+        const failed = await holdWithErrorLines(page, FAILED_READ)
         await page.goto(report())
         const card = page.getByTestId('run-attention')
         await expect(card, 'the run has answered: the card stands').toBeVisible()
@@ -1113,6 +1157,7 @@ for (const pose of POSES) {
         failed.release()
         await expect(card.getByTestId('run-attention-row').first()).toBeVisible()
         await expect(card.locator('.attn-held')).toHaveCount(0)
+        await expect(card.getByTestId('run-attention-message'), 'each row has its error line').toHaveCount(3)
         await shot(page, `j8-settled-${pose.tag}`)
         const settled = { card: await geometry(page, '[data-testid="run-attention"]'), tree: await geometry(page, '[data-testid="results-tree"]') }
         console.log(`loading · ${pose.tag}: the tree at ${held.tree.top} held, ${settled.tree.top} settled; the card ${held.card.height} → ${settled.card.height}`)
@@ -1202,6 +1247,91 @@ for (const pose of POSES) {
       clean('the report released')
     })
 
+    test('J10, the Defects tab while the run, then the results, are unread: the placeholder, no "No defects", no chip', async ({ page, clean }) => {
+      const world = await demoWorld()
+      const said = await watchForWords(page, 'No defects')
+      const runRead = await hold(page, (u) => u.pathname.endsWith(`/testruns/${world.base}`))
+      const results = await hold(page, (u) => u.pathname.endsWith(`/testruns/${world.base}/results`))
+      await page.goto(`${DEMO}/testruns/${world.base}/report#tab=defects`)
+      const pane = page.getByTestId('pane-panel-defects')
+      const waits = pane.getByTestId('run-defects-loading')
+      await expect(pane, 'the Defects pane stands').toBeVisible()
+      await expect.poll(() => runRead.seen(), "the run's read was asked, and held").toBeGreaterThan(0)
+      await page.waitForTimeout(600)
+      await shot(page, `j10-defects-run-held-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `the Defects tab, the run held, ${pose.tag}`)
+      await expect.soft(waits, 'the run unread: the placeholder').toBeVisible({ timeout: 100 })
+      await expect.soft(pane.getByTestId('registry-chips'), 'the run unread: no chip').toHaveCount(0, { timeout: 100 })
+
+      runRead.release()
+      // the pills stand with the Tests pane, not mounted on this arrival
+      await expect(page.getByTestId('pane-tab-tests'), 'the run has answered').toContainText(/\d/)
+      await expect.poll(() => results.seen(), 'the results were asked, and held').toBeGreaterThan(0)
+      // past the tab data's trailing debounce
+      await page.waitForTimeout(600)
+      await shot(page, `j10-defects-results-held-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `the Defects tab, the results held, ${pose.tag}`)
+      await expect.soft(waits, 'the results unread: the placeholder').toBeVisible({ timeout: 100 })
+      await expect.soft(pane.getByTestId('registry-chips'), 'the results unread: no chip').toHaveCount(0, { timeout: 100 })
+      expect.soft(await said(), '"No defects" was never drawn').toBe(false)
+
+      results.release()
+      await expect(pane.getByTestId('registry-chips'), 'the list has landed').toBeVisible()
+      await expect(waits).toHaveCount(0)
+      await shot(page, `j10-defects-settled-${pose.tag}`)
+      clean('the Defects tab released')
+    })
+
+    test('J10, a switch to a run not yet read: neither the pills nor the Tests badge hold a number', async ({ page, clean }) => {
+      const world = await demoWorld()
+      await page.goto(`${DEMO}/testruns/${world.base}/report`)
+      const badge = page.getByTestId('pane-tab-tests')
+      await expect(badge, 'the former run is read').toContainText(/\d/)
+      await expect(treeRows(page).first()).toBeVisible()
+      const read = await hold(page, RUN_AND_RESULTS(world.current))
+      await page.getByTestId('run-switcher').locator('visible=true').first().click()
+      // the panel opens scoped to the run's own ref
+      await page.getByTestId('run-switcher-scope').click()
+      await page.getByTestId(`run-switcher-opt-${world.current}`).click()
+      await expect.poll(() => read.seen(), 'the other run was asked, and held').toBeGreaterThan(0)
+      await page.waitForTimeout(600)
+      await shot(page, `j10-switch-held-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `a switch of run held, ${pose.tag}`)
+      console.log(`loading · switch ${pose.tag}: Tests "${await badge.textContent()}", Defects "${await page.getByTestId('pane-tab-defects').textContent()}"`)
+      await expect.soft(badge, 'the Tests badge').not.toContainText(/\d/, { timeout: 100 })
+      await expect.soft(page.getByTestId('status-total'), 'the Total pill').not.toContainText(/\d/, { timeout: 100 })
+
+      read.release()
+      await expect(badge).toContainText(/\d/)
+      clean('the other run released')
+    })
+
+    test("J9, a suggestion named by the address, the list's read failed: its error with Retry, never \"Nothing selected\"", async ({ page }) => {
+      const [first] = await getData<{ id: string }>('/api/v1/projects/demo/triage/queue?limit=1')
+      if (!first) throw new Error('demo holds no open suggestion')
+      const fail = await holdThenFail(page, REGISTRY_READS)
+      await page.goto(`${DEMO}/defects?s=${first.id}`)
+      // the reads are asked, and fail
+      await page.waitForTimeout(500)
+      fail()
+      await expect(page.locator('[role="alert"]').first(), 'the failure is said').toBeAttached()
+      await page.waitForTimeout(500)
+      await shot(page, `j9-suggestion-unread-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `a suggestion, the list unread, ${pose.tag}`)
+      await expect.soft(page.locator('body'), 'no sentence').not.toContainText('Nothing selected', { timeout: 100 })
+      if (phone) await expect.soft(page.getByRole('dialog'), "the sheet yields to the list's error").toHaveCount(0, { timeout: 100 })
+      // one error state for the page, and nothing over its Retry
+      const retry = page.getByRole('button', { name: 'Retry' })
+      await expect.soft(retry, 'one Retry').toHaveCount(1, { timeout: 100 })
+      // nothing lies over it
+      await retry.first().click({ trial: true, timeout: 2000 })
+
+      await page.unroute(REGISTRY_READS)
+      await retry.first().click()
+      const view = page.getByTestId('defect-view')
+      await expect(view.getByRole('tablist'), 'the suggestion lands').toBeVisible()
+    })
+
     test('J10, a test named by the address shows its detail skeleton from the first frame', async ({ page, clean }) => {
       const world = await demoWorld()
       const [result] = await getData<{ id: string }>(`/api/v1/projects/demo/testruns/${world.base}/results?limit=1`)
@@ -1246,7 +1376,8 @@ for (const pose of POSES) {
         await page.goto(`${DEMO}/testruns/${world.base}/report${part.hash}`)
         const block = page.locator(part.block).first()
         await expect(block, 'the placeholder stands').toBeVisible()
-        expect(read.seen(), 'the read was asked, and held').toBeGreaterThan(0)
+        // the Defects tab's stands before its feeds are asked
+        await expect.poll(() => read.seen(), 'the read was asked, and held').toBeGreaterThan(0)
         await shot(page, `r4-${part.name}-${pose.tag}`)
         if (SHOTS) await axeClean(page, `the ${part.name} held, ${pose.tag}`)
         const drawn = () =>

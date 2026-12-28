@@ -19,23 +19,11 @@
  * v3 specs pin report-overview-pane / report-select-missing wherever
  * the payload renders.
  */
-import { defineAsyncComponent, h, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
 import ResultDetailSkeleton from '@/components/report/ResultDetailSkeleton.vue'
-import TorSkeleton from '@/components/ui/TorSkeleton.vue'
+import { LateRunOverview } from '@/components/late/parts'
 import type { ResultItem, TestRunDetail } from '@/api/types'
-
-/** async as in the view it moved from: the overview is the heavy
- *  (echarts) chunk and must stay out of the report's main bundle —
- *  doubly so at the non-wide tiers where it mounts only when the
- *  Overview sheet opens (§2.7's payload law). While its code is on the way
- *  the overview's own placeholder stands (openspec fix-loading-states, R6):
- *  an unread run never shows an empty pane */
-const RunOverview = defineAsyncComponent({
-  loader: () => import('@/components/report/RunOverviewView.vue'),
-  loadingComponent: () => h(TorSkeleton, { shape: 'detail' }),
-  delay: 0,
-})
 
 const props = defineProps<{
   project: string
@@ -123,7 +111,7 @@ watch(
       class="rp-overview"
       data-testid="report-overview-pane"
     >
-      <RunOverview
+      <LateRunOverview
         :project="project"
         :testrun-id="testrunId"
         :testrun="testrun"

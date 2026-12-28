@@ -66,7 +66,7 @@ once, at the end of each lot.
       `improve-web-performance` delivers it); J8 is red there on the second line and `aria-busy`.
 - [x] 2.3 The pills, the overview's cards, the failed tests, a test by its address (R1, R6).
       `14-lot2-cells-tip.log` (32 cells), `40-units-final.log`. The pills' numbers are keyed by the
-      run that was read; the Total may come from the results' answer. The trend's card alone waits.
+      run that was read, the Total and the Tests badge too. The trend's card alone waits.
       The test's placeholder is `ResultDetailSkeleton`, extracted from `ComposedResultDetail`, and
       the body that takes its place does not fade in a second time. The unread trend card woke a
       dead resize observer in `RunOverviewView` (it never attached on `main`): removed, so the
@@ -81,6 +81,13 @@ once, at the end of each lot.
 - [x] 2.5 The report's three placeholders wear the shared class (R4).
       U3's two new cells and the R4 cells (`14-lot2-cells-tip.log`, `40-units-final.log`). The held
       pane below 1024 no longer scrolls (axe `scrollable-region-focusable`, red at the base too).
+- [x] 2.6 The fix round of both reviews. The Defects tab claims nothing until the run and both
+      feeds are read, and a failed results read shows its error with Retry; the overview's refused
+      code shows the part's error with Retry (`LateRunOverview`); a failed list behind a suggestion
+      address says nothing of the pick and the sheet yields to its error. 16 new cells red at the
+      reviewed tip and green now (`58-pair-tip.log`, `55-cells-fix.log`), thirteen mutants red
+      (`mutant-f-*.log`), the proof requests (`59-proofs.log`), the pair in
+      `_work/shots/fix-loading-states/lot2-fix/`.
 
 ## 3. Lot 3: compare, the dashboards, the words
 

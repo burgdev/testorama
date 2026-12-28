@@ -89,6 +89,7 @@ import type {
 import { absTime, humanBytes, humanDuration, relTime, runTimeFact } from '@/lib/format'
 import { shortId } from '@/lib/entityId'
 import { failText } from '@/lib/errorText'
+import { useErrorCopy } from '@/composables/useErrorCopy'
 import { canPinRun } from '@/lib/collab'
 import { cloneChains, fromRsqlChains, isChip, isGroup, quoteValue, splitTopLevel, toRsqlChains, tokenToRsql, unquoteValue, walkTerms, type FilterToken } from '@/lib/rsql'
 import TorFilter from '@/components/filter/TorFilter.vue'
@@ -432,6 +433,9 @@ const resultsLoading = ref(false)
  *  the inline stale note; the flat list, the tab fan-out and the pager
  *  keep serving the last good rows */
 const resultsStale = ref('')
+/** the same failure as thrown, for the Defects tab: its feeds are never
+ *  asked over results that were not read (openspec fix-loading-states, R1) */
+const { failure: resultsFailure, copy: resultsFailureCopy } = useErrorCopy('Defects unavailable')
 let rseq = 0
 
 /** NO-FLICKER LAW (report-ux-refinements item 3.2): unchanged data
@@ -534,6 +538,7 @@ async function fetchResults(mode: 'boot' | 'live' = 'boot') {
   }
   resultsLoading.value = true
   resultsStale.value = ''
+  resultsFailure.value = null
   try {
     // THE RESULT CACHE (item 6): the frozen projection serves stale
     // instantly + revalidates behind the paint
@@ -583,6 +588,7 @@ async function fetchResults(mode: 'boot' | 'live' = 'boot') {
       resultsRun.value = ''
     }
     resultsStale.value = (err as Error).message
+    resultsFailure.value = err
   } finally {
     if (mySeq === rseq) resultsLoading.value = false
   }
@@ -2073,17 +2079,17 @@ const quickFade = useScrollFades(quickRowEl)
  * element, so the fade composable reads the group's exposed el */
 const statusGroup = ref<InstanceType<typeof TorStatusCounts> | null>(null)
 const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? null))
-/** the status row's counts — the run counters once loaded, the
- *  results-page total before that (the buttons' honest fallback) */
+/** the status row's counts, the group's width ladder: the counters of the
+ *  run this address names, zeros until it has answered */
 const statusCounts = computed<Counts>(() => {
-  const c = counters.value
+  const c = readCounters.value
   return {
     failed: c?.failed ?? 0,
     broken: c?.broken ?? 0,
     passed: c?.passed ?? 0,
     skipped: c?.skipped ?? 0,
     unknown: c?.unknown ?? 0,
-    total: c?.total ?? resultsTotal.value,
+    total: c?.total ?? 0,
     flaky: c?.flaky ?? 0,
   }
 })
@@ -2191,7 +2197,7 @@ function onPaneTabClick(key: PaneTab) {
 function paneTabCount(key: PaneTab): number {
   switch (key) {
     case 'tests':
-      return counters.value?.total ?? 0
+      return readCounters.value?.total ?? 0
     case 'meta':
       return propRows.value.env.length + propRows.value.executor.length + propRows.value.rest.length
     case 'defects':
@@ -2203,16 +2209,11 @@ function paneTabCount(key: PaneTab): number {
   }
 }
 
-const counters = computed(() => run.value?.counters ?? null)
-
-/** what the status pills may state (openspec fix-loading-states, R1): the
- *  counters of the run this address names, once it has answered; before
- *  that a pill holds no number and takes no click. The total alone may come
- *  from the results' own answer, the other read that knows it */
+/** what the status pills and the Tests badge may state (openspec
+ *  fix-loading-states, R1): the counters of the run this address names, once
+ *  it has answered; before that a pill holds no number and takes no click.
+ *  The total is the run's alone: the results' answer counts attempts */
 const readCounters = computed(() => (run.value?.id === testrunId.value ? run.value.counters : null))
-const readTotal = computed(
-  () => readCounters.value?.total ?? (resultsRun.value === testrunId.value ? resultsTotal.value : undefined),
-)
 // the pass-rate figure lives on the OVERVIEW (the right plane) since
 // the tab layout law retired the Summary panel — RunOverviewView
 // computes it through the same shared passRatePct
@@ -2315,6 +2316,26 @@ const DEFECT_FETCH_CAP = 60
 let defectsLanded = false
 let queueLanded = false
 
+/** THE RUN EACH FEED WAS READ FOR (openspec fix-loading-states, R1): the
+ *  id taken when the read was asked, set when the feed answers or fails, or
+ *  when the run's own counters say no failure. Until the run and both feeds
+ *  are this address's, the tab's placeholder stands: no "none", no chip */
+const defectsReadFor = ref('')
+const queueReadFor = ref('')
+const defectsUnread = computed(
+  () =>
+    run.value?.id !== testrunId.value ||
+    defectsReadFor.value !== testrunId.value ||
+    queueReadFor.value !== testrunId.value,
+)
+/** the failed results read that leaves the feeds unasked: the tab's error
+ *  state with Retry, never a placeholder that has no end */
+const defectsLoadError = computed(() =>
+  run.value?.id === testrunId.value && hasFailures.value && resultsRun.value !== testrunId.value
+    ? resultsFailureCopy.value
+    : null,
+)
+
 /** THE RUN-SCOPED STRUCTURED FILTER (the owner: "similar filter than
  *  on the defect page"): the SAME defects context TorFilter the
  *  registry mounts (status / category / testcase / testrun), scoped
@@ -2335,6 +2356,7 @@ const defectsWire = computed(() => {
 
 async function fetchDefects() {
   const mySeq = ++dseq
+  const asked = testrunId.value
   defectsFilterError.value = ''
   // no failures to triage, or the flat set still belongs to the
   // PREVIOUS run (an occurrence cannot exist in a run without a
@@ -2350,6 +2372,7 @@ async function fetchDefects() {
     // pick's hand-off reads it); the previous run's flat set is no landing
     if (run.value?.id === testrunId.value && !hasFailures.value) {
       defectsLanded = true
+      defectsReadFor.value = asked
       settlePick()
     }
     return
@@ -2371,9 +2394,11 @@ async function fetchDefects() {
     // pick into the refs, the hand-off over BOTH feeds, the wide pane's
     // own auto-pick — one function, read after either feed lands
     defectsLanded = true
+    defectsReadFor.value = asked
     settlePick()
   } catch (err) {
     if (mySeq !== dseq) return
+    defectsReadFor.value = asked
     const e = err as { status?: number; message?: string }
     if (e?.status === 400) {
       // the filter's own verdict: inline in the bar, the tab stays up
@@ -2469,6 +2494,7 @@ const RUN_SUGGESTION_CAP = 60
 
 async function fetchRunSuggestions() {
   const mySeq = ++rsgseq
+  const asked = testrunId.value
   // same honest early-outs as the defects feed: no failures, or a
   // flat set still belonging to the previous run — nothing can pend
   if (!hasFailures.value || resultsRun.value !== testrunId.value) {
@@ -2476,6 +2502,7 @@ async function fetchRunSuggestions() {
     runSuggestionsTotal.value = 0
     if (run.value?.id === testrunId.value && !hasFailures.value) {
       queueLanded = true
+      queueReadFor.value = asked
       settlePick()
     }
     return
@@ -2492,9 +2519,11 @@ async function fetchRunSuggestions() {
     runSuggestions.value = Array.isArray(env.data) ? env.data : []
     runSuggestionsTotal.value = env.page?.total ?? runSuggestions.value.length
     queueLanded = true
+    queueReadFor.value = asked
     settlePick()
   } catch {
     if (mySeq === rsgseq) {
+      queueReadFor.value = asked
       runSuggestions.value = [] // the section degrades honestly
       runSuggestionsTotal.value = 0
     }
@@ -3771,6 +3800,8 @@ watch(
       runSuggestionsTotal.value = 0
       defectsLanded = false
       queueLanded = false
+      defectsReadFor.value = ''
+      queueReadFor.value = ''
       selectedDefectId.value = ''
       selectedSuggestionId.value = ''
       defectFilter.value = ''
@@ -3819,7 +3850,10 @@ watch(results, () => {
 // set land: fetchDefects reads BOTH (hasFailures from the run, the
 // ownership from the flat set) — at boot they race empty and
 // early-return, so the Defects tab would sit empty forever (the v2
-// sections' latent bug, surfaced by item 2's count badges). This
+// sections' latent bug, surfaced by item 2's count badges). The
+// ownership and the address are watched too (openspec fix-loading-states):
+// a flat set that answers empty changes no array, and a switch back to the
+// run still loaded changes neither: the feeds would never be asked. This
 // watcher is their ONE owner (a settle's fetchRun+ fetchResults
 // writes re-fire it — defects follow every true-up exactly once,
 // never once per caller). The attachments feed rides the run detail
@@ -3883,7 +3917,7 @@ watch(
   },
   { immediate: true },
 )
-watch([() => run.value, results], () => {
+watch([() => run.value, results, resultsRun, testrunId], () => {
   if (tabDataTimer) clearTimeout(tabDataTimer)
   tabDataTimer = setTimeout(() => {
     tabDataTimer = null
@@ -4905,13 +4939,13 @@ const durationText = computed(() => {
                     class="rp-sbtn rp-sbtn-total tor-hit"
                     :class="{ on: !statusActive }"
                     :aria-pressed="!statusActive"
-                    :disabled="readTotal === undefined"
+                    :disabled="readCounters?.total === undefined"
                     :data-testid="'status-total'"
                     @click="toggleStatus('')"
                   >
                     <TorStatusCount
                       status="total"
-                      :count="readTotal"
+                      :count="readCounters?.total"
                       :selected="!statusActive"
                     />
                   </button>
@@ -5440,7 +5474,7 @@ const durationText = computed(() => {
                  the registry's own components, never a fork. The DETAIL
                  rides the report's right plane (refinement 1). -->
             <div
-              v-if="defectsLoading && !runDefectRows.length"
+              v-if="!defectsLoadError && !runDefectRows.length && (defectsLoading || defectsUnread)"
               class="rp-defrows-loading"
               data-testid="run-defects-loading"
               aria-busy="true"
@@ -5470,6 +5504,8 @@ const durationText = computed(() => {
                 :search="defectSearch"
                 :filter="defectFilter"
                 :filter-error="defectsFilterError"
+                :unread="!!defectsLoadError"
+                :load-error="defectsLoadError"
                 :cat="defectCat"
                 :override="defectMatch === 'override'"
                 :empty-copy="defectsEmptyCopy"
@@ -5509,6 +5545,7 @@ const durationText = computed(() => {
                 @primary="onDefectRowPrimary"
                 @set-cursor="(id: string) => (defectCursorId = id)"
                 @toggle-help="() => {}"
+                @retry="() => void fetchResults()"
               />
               <p
                 v-if="defectsRows.length > DEFECT_FETCH_CAP"

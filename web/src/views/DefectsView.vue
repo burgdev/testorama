@@ -150,12 +150,6 @@ const { compact, narrow } = useViewport()
 /** the tiers below wide: the sheet posture's */
 const belowWide = computed(() => compact.value || narrow.value)
 
-/** the sheet posture: open exactly when the URL says a row is
- *  selected (the §2.3 URL law — the existing push/replace grammar in
- *  useDefectsRoute already carries it: opening PUSHES, hardware Back
- *  closes with zero new state) */
-const compactSheet = computed(() => belowWide.value && !!selectionId.value)
-
 /** a first load has settled, answered or not: later loads are refreshes,
  *  which swap data in place (unmounting the panes would also kill toast
  *  actions that hand work back to mounted components, e.g. the split
@@ -174,6 +168,19 @@ const answered = computed(() => answeredFor.value === project.value)
  *  yet"), and the error state's copy is derived BY FAILURE KIND (`errorCopy`,
  *  the landed table through `useErrorCopy` — fix-error-copy-by-kind-everywhere) */
 const { failure: error, copy: errorCopy } = useErrorCopy('Defects unavailable')
+/** the address names a suggestion or a mute, and the list that alone could
+ *  name its row failed before it ever answered (openspec fix-loading-states,
+ *  R1): nothing is said of the pick, and the list's error is the page's one */
+const pickUnread = computed(
+  () => !answered.value && !!error.value && !!(selectedSuggestionId.value || selectedMuteId.value),
+)
+
+/** the sheet posture: open exactly when the URL says a row is
+ *  selected (the §2.3 URL law — the existing push/replace grammar in
+ *  useDefectsRoute already carries it: opening PUSHES, hardware Back
+ *  closes with zero new state). It yields to the list's error over a pick
+ *  that list alone could name: the sheet would cover its Retry */
+const compactSheet = computed(() => belowWide.value && !!selectionId.value && !pickUnread.value)
 /** a FILTER-parse 400 (the server is the parser of record): shown
  *  INLINE in the filter bar (the TorFilter error line every filter
  *  surface carries), never as the whole-view TorErrorState — the triager
@@ -1679,7 +1686,7 @@ watch(project, (p, old) => {
       @keydown="onRightKeydown"
     >
       <DefectView
-        v-if="selectionId && !belowWide"
+        v-if="selectionId && !belowWide && !pickUnread"
         ref="detailRef"
         :project="project"
         :defect-id="selectedDefectId"
