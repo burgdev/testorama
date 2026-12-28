@@ -1196,7 +1196,7 @@ async function clearOverride() {
       class="pat-server"
     >
       <button
-        class="btn"
+        class="btn tor-hit"
         type="button"
         :disabled="checking || saving || bothEmpty || re2Blocked"
         data-testid="pattern-check-server"
@@ -1322,7 +1322,7 @@ async function clearOverride() {
           :style="{ transform: `scaleX(${Math.min(1, backfill.scanned / Math.max(backfill.total, 1))})` }"
         /></span>
         <button
-          class="btn"
+          class="btn tor-hit"
           type="button"
           :disabled="backfillStarting"
           data-testid="pattern-backfill-cancel"
@@ -1336,7 +1336,7 @@ async function clearOverride() {
         <span class="pat-reti-copy">{{ backfillCopy }}</span>
         <button
           v-if="backfillOffered"
-          class="btn"
+          class="btn tor-hit"
           type="button"
           :disabled="backfillStarting"
           data-testid="pattern-backfill-rerun"
@@ -1349,7 +1349,7 @@ async function clearOverride() {
       <template v-else>
         <span class="pat-reti-copy">No failure has routed through this pattern yet: it attaches only new failures.</span>
         <button
-          class="btn"
+          class="btn tor-hit"
           type="button"
           :disabled="backfillStarting"
           data-testid="pattern-backfill-run"
@@ -1624,6 +1624,14 @@ async function clearOverride() {
 @media (pointer: coarse) {
   .pated-actions {
     row-gap: var(--tor-space-4);
+  }
+}
+/* fix-touch-floors, lot 3: the editor's other verbs, measured on the
+ * defect's Signature tab */
+@media (pointer: coarse) {
+  /* "Check on server" stands over its answer: its band ends above it */
+  .pat-server {
+    gap: var(--tor-space-3);
   }
 }
 </style>

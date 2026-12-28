@@ -404,8 +404,7 @@ function openDefectsLabel(n: number): string {
                    stands 44 wide (base.css's coarse rule, keyed on this
                    table's marker class) and the band reaches the 44 floor
                    without growing the row (fix-narrow-tier-overflow, item
-                   4b; the narrow tier's expand verb takes neither: its
-                   row's own lines eat a band, design 8) -->
+                   4b) -->
               <button
                 type="button"
                 class="iconbtn tor-hit"
@@ -535,11 +534,8 @@ function openDefectsLabel(n: number): string {
               {{ dateLine(m) }}
             </td>
             <td class="acts">
-              <!-- the band is the wide tier's alone: this mount alone
-                   passes it (the narrow row's slot below does not) -->
               <MilestoneRowMenu
                 :ref="setMenuComp(m.id)"
-                band
                 :milestone="m"
                 :open="menuFor === m.id"
                 @update:open="(v: boolean) => onMenuOpen(m.id, v)"
@@ -800,7 +796,7 @@ function openDefectsLabel(n: number): string {
           <template #title>
             <button
               type="button"
-              class="iconbtn exp"
+              class="iconbtn exp tor-hit"
               :aria-expanded="expandedId === m.id"
               :aria-label="`Readiness census for ${m.name}`"
               :data-testid="`milestone-expand-${m.name}`"
@@ -867,7 +863,7 @@ function openDefectsLabel(n: number): string {
               </span>
               <a
                 v-if="m.runCount"
-                class="runlink"
+                class="runlink tor-hit"
                 :href="runsHref(m)"
               >{{ runsLabel(m.runCount) }}</a>
               <span
@@ -954,7 +950,7 @@ function openDefectsLabel(n: number): string {
                 v-for="f in ['', 'failed', 'broken', 'passed', 'unknown', 'skipped']"
                 :key="f || 'all'"
                 type="button"
-                class="chip"
+                class="chip tor-hit"
                 :class="{ on: casesStatus === f }"
                 @click="filterCases(m, f)"
               >
@@ -968,7 +964,7 @@ function openDefectsLabel(n: number): string {
               aliases: <span
                 v-for="a in aliases"
                 :key="a"
-                class="chip"
+                class="chip tor-hit"
               >{{ a }}</span>
             </p>
             <p
@@ -1000,7 +996,7 @@ function openDefectsLabel(n: number): string {
                   <td>
                     <router-link
                       :to="`/projects/${encodeURIComponent(project)}/testcases/${encodeURIComponent(c.caseId)}`"
-                      class="casename"
+                      class="casename tor-hit"
                       :title="c.fullName || c.caseId"
                     >{{ c.fullName || c.caseId }}</router-link>
                   </td>
@@ -1018,6 +1014,7 @@ function openDefectsLabel(n: number): string {
                   <td>
                     <TorEntityId
                       :id="c.testrunId"
+                      class="tor-hit"
                       kind="run"
                       action="link"
                       :to="{ name: 'testrun-report', params: { ...projectParams(project), testrunId: c.testrunId } }"
@@ -1443,19 +1440,12 @@ button.chip.on {
   color: var(--color-text-primary);
   background: var(--color-control-bg-hover);
 }
-/* THE WIDE TIER's TABLE ALONE (fix-narrow-tier-overflow, item 4b): at 1024
- * with touch the table is the wide tier's and its two triggers hit 24 by
- * 24. Under a coarse pointer they stand 44 WIDE with their height kept (the
- * STYLEGUIDE's icon-only square trigger rule) and the house's band carries
- * the 44 height: 44 by 44, the row unchanged at 53.9 (nothing paints
- * outside the band). THE COARSE RULE STANDS IN base.css, keyed on this
- * table's marker class (`milestones-wide-table`, the `<table>` above: the
- * wide tier's alone, the table being `v-if="wide"`): the geometry law keeps
- * every table source's media on the tier lines (listsScrollTables.spec.ts),
- * and a global selector reaches the row menu's trigger there with no :deep.
- * The narrow tier's two triggers keep the tip's 24 by 24, box AND hit — its
- * rows' own lines eat a band (design 8 returns that floor). No min-width
- * on either trigger in this sheet: the unit pin reads both sheets */
+/* THE WIDE TIER's TRIGGER (fix-narrow-tier-overflow, item 4b): at 1024
+ * with touch the expand verb stands 44 wide with its height kept and the
+ * house's band carries the 44 height, the row unchanged at 53.9. THE RULE
+ * STANDS IN base.css, keyed on this table's marker class
+ * (`milestones-wide-table`): the geometry law keeps every table source's
+ * media on the tier lines (listsScrollTables.spec.ts) */
 /* ── THE NARROW TIER (below 1024, the .narrow wrap): the two-line rows'
  * own content. TorListRow owns the row box, the two lines, the
  * hairlines and the hover; the table owns what each slot holds. The
@@ -1573,6 +1563,33 @@ button.chip.on {
 .narrow .merge-select {
   min-width: 0;
   flex: 1 1 200px;
+}
+/* THE NARROW TIER UNDER A FINGER (fix-touch-floors, lot 3) */
+@media (pointer: coarse) and (max-width: 1023px) {
+  /* the chevron stands 44 wide; its band and the row menu's need the
+   * title part's clip to let go (the name ellipsizes itself) */
+  .narrow .exp {
+    min-width: 44px;
+  }
+  .narrow :deep(.tor-list-row-title) {
+    overflow: visible;
+  }
+  /* the two verbs stand on line 1, 12px under their row's top: a centred
+   * band would be cut by the list's scroller on its first row, so it hangs
+   * from the row's top and ends inside the row. Nothing moves */
+  .narrow .exp::before,
+  .narrow :deep(.menu-trigger)::before {
+    top: calc(50% - 12px);
+    bottom: calc(50% - 32px);
+  }
+  /* the census: wrapped chips and its rows stand one floor apart, so no
+   * band covers a neighbour */
+  .narrow .census-filter {
+    row-gap: calc(44px - 19px);
+  }
+  .narrow .census-table td {
+    padding-block: 13px;
+  }
 }
 @media (max-width: 640px) {
   /* the compact line's budget: the date waits for the next tier */

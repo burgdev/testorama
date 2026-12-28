@@ -2282,4 +2282,11 @@ function openStandalone() {
 .s-case-link:hover {
   text-decoration: underline;
 }
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) {
+  /* "Show changes" stands under the head's More: its band ends below it */
+  .dv-updated {
+    margin-top: var(--tor-space-3);
+  }
+}
 </style>

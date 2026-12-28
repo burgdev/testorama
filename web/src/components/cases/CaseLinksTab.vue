@@ -161,7 +161,7 @@ async function remove(l: DefectLinkView) {
     >
       {{ error.message }}
       <button
-        class="ghost"
+        class="ghost tor-hit"
         type="button"
         @click="load()"
       >
@@ -193,7 +193,7 @@ async function remove(l: DefectLinkView) {
           <button
             v-for="t in types"
             :key="t.key"
-            class="lt-typebtn"
+            class="lt-typebtn tor-hit"
             type="button"
             :class="{ on: t.key === addType }"
             :aria-pressed="t.key === addType"
@@ -207,7 +207,7 @@ async function remove(l: DefectLinkView) {
           </button>
         </div>
         <button
-          class="lt-btn primary"
+          class="lt-btn primary tor-hit"
           type="submit"
           :disabled="!urlDraft.trim() || adding"
           data-testid="case-links-add-btn"
@@ -257,7 +257,7 @@ async function remove(l: DefectLinkView) {
               <span class="lt-main">
                 <a
                   v-if="safeHref(l.url)"
-                  class="lt-ref tor-mono"
+                  class="lt-ref tor-mono tor-hit"
                   :href="safeHref(l.url)"
                   target="_blank"
                   rel="noopener noreferrer"
@@ -268,7 +268,7 @@ async function remove(l: DefectLinkView) {
                 > · {{ l.title }}</span></a>
                 <span
                   v-else
-                  class="lt-ref tor-mono"
+                  class="lt-ref tor-mono tor-hit"
                   :title="l.title || l.url"
                 >{{ l.url }}</span>
                 <span class="lt-meta">
@@ -285,7 +285,7 @@ async function remove(l: DefectLinkView) {
               >
                 <button
                   v-if="(typeOf(l)?.hasState ?? false) && !l.readOnly && l.state !== 'closed'"
-                  class="lt-iconbtn"
+                  class="lt-iconbtn tor-hit"
                   type="button"
                   :disabled="stating === l.id || busy === l.id"
                   title="Mark this link closed (it stays visible, dimmed)"
@@ -297,7 +297,7 @@ async function remove(l: DefectLinkView) {
                 /></button>
                 <button
                   v-if="(typeOf(l)?.hasState ?? false) && !l.readOnly && l.state === 'closed'"
-                  class="lt-iconbtn"
+                  class="lt-iconbtn tor-hit"
                   type="button"
                   :disabled="stating === l.id || busy === l.id"
                   title="Reopen this link"
@@ -309,7 +309,7 @@ async function remove(l: DefectLinkView) {
                 /></button>
                 <a
                   v-if="safeHref(l.url)"
-                  class="lt-iconbtn"
+                  class="lt-iconbtn tor-hit"
                   :href="safeHref(l.url)"
                   target="_blank"
                   rel="noopener noreferrer"
@@ -320,7 +320,7 @@ async function remove(l: DefectLinkView) {
                   :size="14"
                 /></a>
                 <button
-                  class="lt-iconbtn"
+                  class="lt-iconbtn tor-hit"
                   type="button"
                   :disabled="busy === l.id"
                   title="Remove this link"
@@ -545,5 +545,15 @@ a.lt-ref:hover {
   cursor: pointer;
   font: inherit;
   font-size: inherit;
+}
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) {
+  /* a wrapped add row keeps the chips' bands off the field */
+  .lt-add {
+    row-gap: var(--tor-space-3);
+  }
+  .lt-iconbtn {
+    min-width: 44px;
+  }
 }
 </style>

@@ -50,7 +50,7 @@ watchEffect(() => {
             type="button"
             role="radio"
             :aria-checked="theme.value.value === opt"
-            class="tor-ring-inset"
+            class="tor-ring-inset tor-hit"
             :class="{ on: theme.value.value === opt }"
             @click="theme.set(opt)"
           >
@@ -74,7 +74,7 @@ watchEffect(() => {
             type="button"
             role="radio"
             :aria-checked="density.value.value === opt"
-            class="tor-ring-inset"
+            class="tor-ring-inset tor-hit"
             :class="{ on: density.value.value === opt }"
             @click="density.set(opt)"
           >
@@ -98,7 +98,7 @@ watchEffect(() => {
             type="button"
             role="radio"
             :aria-checked="motion.value.value === opt"
-            class="tor-ring-inset"
+            class="tor-ring-inset tor-hit"
             :class="{ on: motion.value.value === opt }"
             @click="motion.set(opt)"
           >
@@ -145,5 +145,19 @@ watchEffect(() => {
   background: var(--color-nav-item-bg-active, var(--color-control-bg-hover));
   color: var(--color-text-primary);
   font-weight: 600;
+}
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) {
+  /* the segmented switches: the clip box cut the bands, so it lets them
+   * through and the end segments carry the corners it rounded */
+  .segmented {
+    overflow: visible;
+  }
+  .segmented button:first-child {
+    border-radius: var(--tor-radius-control) 0 0 var(--tor-radius-control);
+  }
+  .segmented button:last-child {
+    border-radius: 0 var(--tor-radius-control) var(--tor-radius-control) 0;
+  }
 }
 </style>

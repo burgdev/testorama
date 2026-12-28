@@ -57,7 +57,7 @@ const generalization = computed(() => generalizeLiteral(props.selection, props.c
     data-testid="pattern-helper"
   >
     <button
-      class="rxh-toggle"
+      class="rxh-toggle tor-hit"
       type="button"
       :aria-expanded="open"
       data-testid="pattern-helper-toggle"
@@ -78,7 +78,7 @@ const generalization = computed(() => generalizeLiteral(props.selection, props.c
         <button
           v-for="c in CHIPS"
           :key="c.label"
-          class="rxh-chip tor-mono"
+          class="rxh-chip tor-mono tor-hit"
           type="button"
           :disabled="!active"
           :title="active ? `Insert ${c.label} (${c.hint}) at the caret` : 'Focus a regex field first'"
@@ -88,7 +88,7 @@ const generalization = computed(() => generalizeLiteral(props.selection, props.c
           {{ c.label }}
         </button>
         <button
-          class="rxh-chip"
+          class="rxh-chip tor-hit"
           type="button"
           :disabled="!active || !selection"
           :title="selection ? 'Quote every metacharacter in the selection' : 'Select literal text in a regex field first'"
@@ -98,7 +98,7 @@ const generalization = computed(() => generalizeLiteral(props.selection, props.c
           Escape selection
         </button>
         <button
-          class="rxh-chip"
+          class="rxh-chip tor-hit"
           type="button"
           :disabled="!generalization"
           :title="generalization
@@ -237,5 +237,21 @@ const generalization = computed(() => generalizeLiteral(props.selection, props.c
 }
 .rxh-dim {
   color: var(--color-text-muted);
+}
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) {
+  /* the toggle's band ends before the chips', which wear one once a field
+   * enables them */
+  .rxh {
+    gap: var(--tor-space-3);
+  }
+  /* wrapped chips stand one floor apart */
+  .rxh-chips {
+    row-gap: var(--tor-space-5);
+  }
+  /* a chip of glyphs alone (".*?") is icon only: 44 wide */
+  .rxh-chip {
+    min-width: 44px;
+  }
 }
 </style>

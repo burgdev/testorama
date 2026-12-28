@@ -98,7 +98,25 @@ never commits. `dev lint` once, at the end of each lot.
 
 ## 6. Lot 3: Milestones, the test case, a defect, the heads, the strips
 
-- [ ] 6.1 As 5.2, for the lot's CSS.
-- [ ] 6.2 The controls of the design's lot 3 table (R10), their entries off the list.
-- [ ] 6.3 J1 to J5 on the lot's views, a mutant per cure, the pairs, 4.6.
-- [ ] 6.4 What is left on the list belongs to the returned changes, by name.
+- [x] 6.1 As 5.2, for the lot's CSS.
+      DONE: logs in touchfloors-impl-lot3-logs/: inject/lot3.css, j-inj1.log, j-inj2.log.
+      No cure changes a control's look. Cures that the injection or the journeys proved
+      short were redone in code: a band hung from one side where a centred one is cut
+      (milestone rows, the Test cases head at 640, Select mode's checkbox).
+- [x] 6.2 The controls of the design's lot 3 table (R10), their entries off the list.
+      DONE: journey-final.log. No table row kept an exemption. The
+      projects head's "Show hidden" toggle is not drawn below 1024, so `DashboardView`
+      is not edited.
+- [x] 6.3 J1 to J5 on the lot's views, a mutant per cure, the pairs, 4.6.
+      DONE: logs in touchfloors-impl-lot3-logs/: red at base j-red-base.log and
+      pairs-before-*.log, green journey-final.log (213 passed);
+      mutants/{B,S,W,G,X,L,SEG,ROOM,J3,HANG-M,HANG-C,CHECK,U-trigger,U-clip}.log;
+      pairs under _work/shots/fix-touch-floors/lot3/ (pairread.log: 157 shots a side, no
+      axe difference, 1440 equal but for the build stamp); token-lint.log, vitest-final.log,
+      visual-coarsefloor.log, types.log, bundle-base.log against bundle-final2.log,
+      openspec-validate.log, typos.log, vocabulary.log, land-check.log, lint.log.
+- [x] 6.4 What is left on the list belongs to the returned changes, by name.
+      DONE: every entry left on the list names `fix-touch-floors-settings` (Settings, Labels)
+      or `fix-touch-floors-dashboards` (the boards). No view of the walk opens a condition
+      chip or the wide tier: `fix-filter-chip-touch` and `fix-touch-floors-wide` hold them
+      (design, "Returned"), and Detach's off-screen question stays a micro.

@@ -26,16 +26,7 @@ import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 import { transitionsOf } from './milestones'
 
-/** `band`: the house's hit band (`tor-hit`) on the trigger — THE WIDE
- *  TIER's TABLE ALONE passes it (fix-narrow-tier-overflow, item 4b; the fix
- *  round: the two reviews' P1). The band's pseudo is 44 tall under a coarse
- *  pointer; beside the 44 wide box (base.css's coarse rule, keyed on the
- *  wide table's marker class) the trigger hits 44 by 44 there. Below 1024
- *  the rows are returned to the owner's TorListRow budget ruling (design 8):
- *  the narrow row's slot passes no `band`, its trigger hits the tip's 24 by
- *  24 (round 0 wore the class unconditionally: 24 by 34 under touch, ten
- *  pixels on a returned tier) */
-const props = defineProps<{ milestone: MilestoneItem; open: boolean; band?: boolean }>()
+const props = defineProps<{ milestone: MilestoneItem; open: boolean }>()
 const emit = defineEmits<{
   (e: 'update:open', v: boolean): void
   (e: 'rename'): void
@@ -136,8 +127,7 @@ defineExpose({ focusTrigger })
           v-bind="tp"
           ref="triggerEl"
           type="button"
-          class="menu-trigger"
-          :class="{ 'tor-hit': band }"
+          class="menu-trigger tor-hit"
           :aria-label="`Actions for ${milestone.name}`"
           :data-testid="`milestone-menu-${milestone.name}`"
           @keydown.down.prevent="openFrom('first')"
@@ -203,16 +193,9 @@ defineExpose({ focusTrigger })
   position: relative;
 }
 /* the ⋮ trigger: the quiet 24px icon button (the expand chevron's twin
- * in the host's sheet). THE HOUSE's BAND (fix-narrow-tier-overflow, item
- * 4b) IS THE WIDE TIER's ALONE: the `band` prop binds `tor-hit` — the wide
- * table's actions cell passes it, the narrow row's slot does not — and
- * under a coarse pointer base.css's rule (keyed on the wide table's marker
- * class) stands the trigger 44 wide with its height kept: 44 by 44 on the
- * tablet's table with the row unchanged. Below 1024 the two-line rows keep
- * the tip's 24 by 24, box AND hit (a band plus the wide box reads 44 by 24
- * and 44 by 34 there, the row's own lines eating the inset: returned with
- * the phone tier's floor, design 8). No floor in this sheet: the geometry
- * law keeps every table source on the tier lines' media */
+ * in the host's sheet). Under a coarse pointer it stands 44 wide with the
+ * house's band for the height, on both tiers (fix-touch-floors R1); the
+ * width is base.css's coarse rule, so this sheet keeps to the tier lines */
 .menu-trigger {
   display: inline-flex;
   align-items: center;
@@ -229,15 +212,6 @@ defineExpose({ focusTrigger })
   color: var(--color-text-primary);
   background: var(--color-control-bg-hover);
 }
-/* THE TIER REACHES THIS TRIGGER FROM ITS HOST (fix-narrow-tier-overflow,
- * item 4b): the 44 wide box is base.css's coarse rule,
- * `.milestones-wide-table .menu-trigger` — the marker class sits on the
- * wide tier's table alone (the table is `v-if="wide"`; the narrow tier is
- * a list), so the floor lands on the wide table's triggers and on none of
- * the narrow rows'; the band is the `band` prop's (the wide mount's). The
- * rule lived in the host's scoped sheet in round 0 (`.tbl
- * :deep(.menu-trigger)`); it moved to base.css so the table sources hold
- * the tier lines' media alone (listsScrollTables.spec.ts's geometry law) */
 /* the menu's CONTENT inside TorPopover's panel: the primitive is the
  * ONE surface (its .tor-pop carries the overlay background, the border,
  * the radius, the shadow and the placement at the trigger), so this is

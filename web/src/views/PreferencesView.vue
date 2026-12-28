@@ -305,4 +305,13 @@ function isActive(key: string): boolean {
     padding: var(--tor-space-4) var(--tor-space-4) var(--tor-space-8);
   }
 }
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) {
+  /* the sections are tabs: the box is the floor */
+  .rail-item {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
 </style>

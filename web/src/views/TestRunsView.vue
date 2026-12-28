@@ -1272,7 +1272,7 @@ onBeforeUnmount(() => loadSeq++)
           >
             <button
               type="button"
-              class="vt-btn"
+              class="vt-btn tor-hit"
               :class="{ on: view === 'table' }"
               :aria-pressed="view === 'table'"
               title="Table view"
@@ -1287,7 +1287,7 @@ onBeforeUnmount(() => loadSeq++)
             </button>
             <button
               type="button"
-              class="vt-btn"
+              class="vt-btn tor-hit"
               :class="{ on: view === 'cards' }"
               :aria-pressed="view === 'cards'"
               title="Card view"
@@ -1303,7 +1303,7 @@ onBeforeUnmount(() => loadSeq++)
           </div>
           <button
             v-if="!compact"
-            class="csv"
+            class="csv tor-hit"
             type="button"
             data-testid="export-csv"
             :disabled="exporting || refused || (!hasAny && !groupBy)"
@@ -1865,5 +1865,23 @@ onBeforeUnmount(() => loadSeq++)
   width: 1px;
   height: 16px;
   background: var(--color-border-subtle);
+}
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) {
+  /* the table and cards switch: its frame cut the bands, and each icon
+   * stands 44 wide */
+  .viewtoggle {
+    overflow: visible;
+  }
+  .vt-btn {
+    min-width: 44px;
+    justify-content: center;
+  }
+  .vt-btn:first-child {
+    border-radius: var(--tor-radius-control) 0 0 var(--tor-radius-control);
+  }
+  .vt-btn:last-child {
+    border-radius: 0 var(--tor-radius-control) var(--tor-radius-control) 0;
+  }
 }
 </style>

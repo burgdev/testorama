@@ -1602,4 +1602,10 @@ const splitPhrase = computed(
   font-size: var(--tor-text-xs);
   line-height: var(--tor-lh-body);
 }
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) {
+  .pat-toggle {
+    min-height: 44px;
+  }
+}
 </style>

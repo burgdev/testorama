@@ -82,7 +82,7 @@ const foldedLabels = computed(() =>
       </template>
       <router-link
         v-if="s.to"
-        class="bc-crumb"
+        class="bc-crumb tor-hit"
         :class="{ root: !!s.icon }"
         :to="s.to"
         :title="s.title"
@@ -156,5 +156,14 @@ a.bc-crumb:hover {
 .bc-sep {
   color: var(--color-text-muted);
   opacity: 0.7;
+}
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) {
+  /* the trail's clip lets the crumbs' bands through: the reach is padding,
+   * cancelled by the negative margin (no layout) */
+  .bc {
+    padding-block: 11px;
+    margin-block: -11px;
+  }
 }
 </style>

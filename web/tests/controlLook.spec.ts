@@ -311,8 +311,8 @@ function dimmedList(): string[] {
  *  a request runs and then shows a grey box: the "Load more" buttons, a
  *  `.ghost` other sheets draw with a box */
 const ACCEPTED = [
-  'components/cases/CaseChangelogPanel.vue: <button class="ghost more">',
-  'components/cases/CaseCommentsPanel.vue: <button class="ghost">',
+  'components/cases/CaseChangelogPanel.vue: <button class="ghost more tor-hit">',
+  'components/cases/CaseCommentsPanel.vue: <button class="ghost tor-hit">',
 ]
 
 describe('every unboxed button that can be disabled is on the dimmed list (refine-control-look, U2)', () => {

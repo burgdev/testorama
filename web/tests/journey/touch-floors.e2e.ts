@@ -211,13 +211,70 @@ async function seedLot2(request: APIRequestContext): Promise<Lot2> {
   }
 }
 
+// ── lot 3's fixtures: on the touchfloors project, idempotent ────────────
+// a milestone with a finished run (its census, "1 run"), a case with a
+// description, a comment and a reply and a link, and a defect with a
+// linked case and a link of its own. A case member needs a user, which
+// auth=none has none of: the members are staged on the wire.
+
+interface Lot3 {
+  /** the second defect: the one the live cell edits */
+  other: string
+  /** a pending suggestion of the runview project */
+  suggestion: string
+}
+
+async function seedLot3(request: APIRequestContext): Promise<Lot3> {
+  const ms = (await ok<{ data: { id: string; name: string; runCount: number }[] }>(await request.get(`${API}/milestones`), 'milestones')).data.find((m) => m.name === 'Autumn release')!
+  if (!ms.runCount) {
+    const runs = (await ok<{ data: { id: string; externalRef: string }[] }>(await request.get(`${API}/testruns?limit=40`), 'runs')).data
+    const first = runs.find((r) => r.externalRef === 'checkout#2')!.id
+    const set = await request.post(`${API}/testruns/${first}/milestone`, { data: { milestoneId: ms.id } })
+    expect(set.ok(), `assign the milestone: ${set.status()}`).toBe(true)
+  }
+
+  const testcase = `${API}/testcases/${world.caseId}`
+  const text = 'An expired card is refused and the basket is kept.'
+  const described = await ok<{ data?: { description?: string } }>(await request.get(`${testcase}/description`), 'description')
+  if (!described.data?.description) {
+    await ok(await request.put(`${testcase}/description`, { data: { description: text } }), 'describe')
+  }
+  // the changelog's "Load more" is drawn from a second page on (30 a page):
+  // every written description is one audit row, the last one the text again
+  const log = await ok<{ page?: { total: number } }>(await request.get(`${testcase}/changelog?limit=1`), 'changelog')
+  const rows = log.page?.total ?? 0
+  if (rows <= 30) {
+    for (let n = rows; n <= 30; n++) await ok(await request.put(`${testcase}/description`, { data: { description: `${text} (${n})` } }), 'history')
+    await ok(await request.put(`${testcase}/description`, { data: { description: text } }), 'history')
+  }
+  const thread = await ok<{ data: unknown[] }>(await request.get(`${testcase}/comments`), 'comments')
+  if (!thread.data.length) {
+    const root = await ok<{ data: { id: string } }>(await request.post(`${testcase}/comments`, { data: { body: 'Seen twice this week, on the sandbox only.' } }), 'comment')
+    await ok(await request.post(`${testcase}/comments`, { data: { body: 'The provider knows about it.', parentId: root.data.id } }), 'reply')
+  }
+  const links = await ok<{ data: unknown[] }>(await request.get(`${testcase}/extlinks`), 'case links')
+  if (!links.data.length) await ok(await request.post(`${testcase}/extlinks`, { data: { url: 'https://example.com/shop/issues/118' } }), 'case link')
+
+  const defects = (await ok<{ data: { id: string; title: string }[] }>(await request.get(`${API}/defects?state=all&limit=100`), 'defects')).data
+  const main = defects.find((d) => d.title === DEFECT_A)!.id
+  const other = defects.find((d) => d.title === DEFECT_B)!.id
+  const own = await ok<{ data: unknown[] }>(await request.get(`${API}/defects/${main}/extlinks`), 'defect links')
+  if (!own.data.length) await ok(await request.post(`${API}/defects/${main}/extlinks`, { data: { url: 'https://example.com/shop/issues/204' } }), 'defect link')
+  await ok(await request.post(`${API}/defects/${main}/links`, { data: { caseIds: [world.caseId] } }), 'link the case')
+
+  const queue = await ok<{ data: { id: string }[] }>(await request.get('/api/v1/projects/runview/triage/queue?state=open&limit=20'), 'suggestions')
+  return { other, suggestion: queue.data[0]!.id }
+}
+
 let world: World
 let two: Lot2
+let three: Lot3
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(180_000)
   const request = await playwright.request.newContext({ baseURL: BASE })
   world = await seed(request)
   two = await seedLot2(request)
+  three = await seedLot3(request)
   await request.dispose()
 })
 
@@ -389,7 +446,9 @@ function readControls(arg: { sel: string; scope: string | null; owed: string[]; 
       for (const fy of [0.08, 0.3, 0.5, 0.7, 0.92]) {
         const h = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy)
         if (!h || h === el || el.contains(h) || (label && label.contains(h))) continue
-        const other = h.closest<HTMLElement>(arg.sel)
+        // a tap on a label is its control's tap: that control's box is what
+        // stands on this one, or does not
+        const other = (h.closest('label')?.control as HTMLElement | null | undefined) ?? h.closest<HTMLElement>(arg.sel)
         if (!other || other === el || other.contains(el)) continue
         const o = other.getBoundingClientRect()
         const nested = o.left >= r.left - 1 && o.right <= r.right + 1 && o.top >= r.top - 1 && o.bottom <= r.bottom + 1
@@ -399,7 +458,8 @@ function readControls(arg: { sel: string; scope: string | null; owed: string[]; 
       }
     }
     // the rail's labels are there, hidden for the eye: a rail item keeps its own width
-    const words = el.matches('input,select,textarea,.n-base-selection,.nav-item') || seenWords(el)
+    const box = el.matches('input[type=checkbox],input[type=radio]')
+    const words = box ? !!label && seenWords(label) : el.matches('input,select,textarea,.n-base-selection,.nav-item') || seenWords(el)
     const past = (y: number): string => {
       const h = document.elementFromPoint(cx, y)
       return h ? nameOf(h) : 'nothing'
@@ -431,23 +491,6 @@ function readControls(arg: { sel: string; scope: string | null; owed: string[]; 
 /** what lots 1 and 2 do not cure, each with its owner (design: lot 3 and
  *  "Returned"). A selector that matches a control that passes reds J1 */
 const OWED: { sel: string; owner: string; at: string[] }[] = [
-  // lot 3: Milestones, the lists' heads, the section strips
-  { owner: 'lot 3', sel: '.iconbtn.exp', at: ['milestones'] },
-  { owner: 'lot 3', sel: '.menu-trigger', at: ['milestones'] },
-  { owner: 'lot 3', sel: '.scopebtn', at: ['labels'] },
-  { owner: 'lot 3', sel: 'button.nav-item', at: ['labels'] },
-  { owner: 'lot 3', sel: 'a[href="/api/v1/health"]', at: ['labels'] },
-  // the Test cases head at 390: the count line clips the bands (not in the
-  // design's tables; named to the master)
-  ...['.tor-pane-header .tor-pane-header-verb', '.tor-pane-header .tmore-btn', '.pane.list .torf .tok.add', '.pane.list .torf-input'].map(
-    (sel) => ({ sel, owner: 'lot 3', at: ['testcases@390'] }),
-  ),
-  { owner: 'lot 3', sel: '.vt-btn', at: ['testruns@820', 'failed-list@820'] },
-  { owner: 'lot 3', sel: 'button.csv', at: ['testruns@820'] },
-  { owner: 'lot 3', sel: '.quiet-toggle', at: ['testcases@820'] },
-  // the pattern editor's helper (design: lot 3, "patterns"): a suggestion's
-  // draft draws it inside the result's Defects tab
-  { owner: 'lot 3', sel: '.rxh-toggle', at: ['result-defects'] },
   // returned: the Settings forms
   ...[
     '.seg',
@@ -521,6 +564,49 @@ const PINS: { view: string; sel: string; h: number; w?: number; width?: number }
   { view: 'compare-history', sel: '.cmv-viewmode-btn', h: 24 },
   { view: 'compare-history', sel: '.cmv-hist-run', h: 19.5 },
   { view: 'compare-history', sel: '.ph-pager-btn', h: 24 },
+  // lot 3, read at 561b6a24; a row that stands 44 tall of its own is not
+  // pinned, and an icon that now stands 44 wide pins its height
+  { view: 'milestones', sel: '.runlink', h: 16.2 },
+  { view: 'milestones', sel: '.iconbtn.exp', h: 24 },
+  { view: 'milestones', sel: '.menu-trigger', h: 24 },
+  { view: 'milestones-census', sel: 'button.chip', h: 19 },
+  { view: 'milestones-census', sel: '.casename', h: 18 },
+  { view: 'milestones-census', sel: '.tor-eid-link', h: 12 },
+  { view: 'case-metadata', sel: 'button.action', h: 28 },
+  { view: 'case-metadata-edit', sel: 'button.action', h: 28 },
+  { view: 'case-metrics', sel: '.ctab-open', h: 17 },
+  { view: 'case-mute', sel: 'button.action', h: 32 },
+  { view: 'case-activity', sel: '.ghost.more', h: 23, width: 820 },
+  { view: 'case-comments', sel: '.reply-btn', h: 22 },
+  { view: 'case-comments', sel: '.caction', h: 28 },
+  { view: 'case-comments', sel: '.chev', w: 28, h: 28 },
+  { view: 'case-comments', sel: '.cact', h: 18 },
+  { view: 'case-comments', sel: '.mremove', h: 16 },
+  { view: 'case-comments', sel: '.madd-btn', h: 28 },
+  { view: 'case-links', sel: '.lt-typebtn', h: 22 },
+  { view: 'case-links', sel: '.lt-btn', h: 28 },
+  { view: 'case-links', sel: '.lt-iconbtn', h: 26 },
+  { view: 'defect-overview', sel: '.ov-signature-link', h: 22.4 },
+  { view: 'defect-overview', sel: '.ov-issue-link', h: 23.2 },
+  { view: 'defect-overview', sel: '.info-history-item', h: 24, width: 820 },
+  { view: 'defect-testcases', sel: '.dunlink', h: 20 },
+  { view: 'defect-testcases', sel: '[data-testid="cases-mute-cases"]', h: 28 },
+  { view: 'defect-testcases', sel: '[data-testid="link-case-open"]', h: 28 },
+  { view: 'defect-links', sel: '.lks-typebtn', h: 22 },
+  { view: 'defect-links', sel: '.lks-iconbtn', h: 26 },
+  { view: 'defect-composer', sel: '.c-fmt', h: 25.5 },
+  { view: 'defect-composer', sel: 'button.btn', h: 30 },
+  { view: 'defect-pattern', sel: '.rxh-toggle', h: 24 },
+  { view: 'defect-pattern', sel: '.crc-segbtn', h: 26 },
+  { view: 'suggestion', sel: '.s-open', h: 22.4 },
+  { view: 'testruns', sel: '.vt-btn', h: 26, width: 820 },
+  { view: 'testruns', sel: 'button.csv', h: 32, width: 820 },
+  { view: 'testcases', sel: '.quiet-toggle', h: 32, width: 820 },
+  { view: 'testcases', sel: '.tor-pane-header-verb', w: 73, h: 28, width: 390 },
+  { view: 'labels', sel: '.scopebtn', h: 33 },
+  { view: 'labels', sel: '.about a', h: 21 },
+  { view: 'preferences', sel: '.segmented button', h: 32 },
+  { view: 'zen-defects', sel: '.bc-crumb', h: 21.5 },
 ]
 
 // ── the reads of a view ─────────────────────────────────────────────────
@@ -923,6 +1009,177 @@ const LOT2_VIEWS: View[] = [
 
 VIEWS.push(...LOT2_VIEWS)
 
+// ── lot 3: Milestones, the test case, a defect, the heads, the strips ───
+
+const CASE = (): string => `${HOME}/testcases/${world.caseId}`
+const DEFECT = (): string => `${HOME}/defects/${two.defect}`
+
+const openCensus = async (page: Page): Promise<void> => {
+  await visit(page, `${HOME}/milestones`, page.getByText('Autumn release'))
+  await page.getByTestId('milestone-expand-Autumn release').click()
+  await expect(page.locator('.census-table a.casename').first()).toBeVisible()
+  await settle(page, 300)
+}
+
+/** two members, staged (the server here has no users): their rows carry the
+ *  role select and the remove cross */
+const stageMembers = async (page: Page): Promise<void> => {
+  const member = (userId: string, role: string) => ({ userId, role, displayName: userId, login: userId, addedAt: Date.now() })
+  await page.route(/\/testcases\/[^/]+\/members(\?|$)/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [member('ada', 'reviewer'), member('lin', 'watcher')] }) }),
+  )
+}
+
+const openComments = async (page: Page): Promise<void> => {
+  await stageMembers(page)
+  await visit(page, `${CASE()}?tab=comments`, page.locator('[data-comment]'))
+  await expect(page.locator('[data-member]').first()).toBeVisible()
+  // a draft, so Comment is live
+  await page.getByTestId('comment-composer-input').fill('seen again')
+}
+
+/** the defect's quiet line: a change made elsewhere lands while the page is
+ *  open. It dwells 6 s, so nothing waits long after it */
+const openDefectChanged = async (page: Page): Promise<void> => {
+  await visit(page, `${HOME}/defects/${three.other}`, page.getByTestId('defect-title'))
+  await page.waitForTimeout(500)
+  // there and back: two changes to hear, and the defect stays as it was
+  for (const category of ['env', 'product']) {
+    const res = await page.request.patch(`${API}/defects/${three.other}`, { data: { category } })
+    expect(res.ok(), `edit the defect: ${res.status()}`).toBe(true)
+  }
+  await expect(page.getByTestId('defect-updated-line')).toBeVisible()
+}
+
+const LOT3_VIEWS: View[] = [
+  { name: 'milestones-census', open: openCensus },
+  {
+    name: 'milestones-menu',
+    scope: layer,
+    open: async (p) => {
+      await visit(p, `${HOME}/milestones`, p.getByText('Autumn release'))
+      await p.getByTestId('milestone-menu-Autumn release').click()
+      await expect(p.getByRole('menuitem', { name: 'Rename…' })).toBeVisible()
+      await settle(p, 300)
+    },
+  },
+  { name: 'case-metadata', open: (p) => visit(p, `${CASE()}?tab=metadata`, p.getByTestId('case-description-edit')) },
+  {
+    name: 'case-metadata-edit',
+    open: async (p) => {
+      await visit(p, `${CASE()}?tab=metadata`, p.getByTestId('case-description-edit'))
+      await p.getByTestId('case-description-edit').click()
+      await expect(p.getByTestId('case-description-md-write')).toBeVisible()
+      // changed, so Save is live
+      await p.getByTestId('case-description-md-input').fill('An expired card is refused; the basket is kept.')
+      await settle(p, 300)
+    },
+  },
+  { name: 'case-metrics', open: (p) => visit(p, `${CASE()}?tab=metrics`, p.locator('.ctab-open')) },
+  {
+    name: 'case-mute',
+    open: async (p) => {
+      await visit(p, CASE(), p.getByTestId('case-head'))
+      await p.getByTestId('case-actions').click()
+      await p.getByRole('menuitem', { name: /^Mute/ }).click()
+      await expect(p.getByTestId('mute-form')).toBeVisible()
+      await p.getByTestId('mute-reason').fill('the sandbox is down')
+      await settle(p, 300)
+    },
+  },
+  { name: 'case-activity', open: (p) => visit(p, `${CASE()}?tab=activity`, p.getByTestId('case-activity-tab')) },
+  { name: 'case-requirements', open: (p) => visit(p, `${CASE()}?tab=requirements`, p.getByTestId('case-requirements-panel')) },
+  { name: 'case-comments', open: openComments },
+  {
+    name: 'case-comments-reply',
+    open: async (p) => {
+      await openComments(p)
+      await p.locator('[data-testid^="thread-reply-"]').first().click()
+      await expect(p.locator('[data-testid^="reply-post-"]')).toBeVisible()
+      await p.locator('[data-testid^="reply-editor-"][data-testid$="-input"]').fill('seen')
+      await settle(p, 300)
+    },
+  },
+  {
+    name: 'case-links',
+    open: async (p) => {
+      await visit(p, `${CASE()}?tab=links`, p.locator('.lt-row'))
+      // a URL, so Link is live
+      await p.getByTestId('case-links-url').fill('https://example.com/shop/issues/119')
+    },
+  },
+  { name: 'defect-overview', open: (p) => visit(p, DEFECT(), p.getByTestId('defect-title')) },
+  {
+    name: 'defect-more',
+    scope: '.dmenu-list',
+    open: async (p) => {
+      await visit(p, DEFECT(), p.getByTestId('defect-title'))
+      await p.getByTestId('defect-more-menu').locator('summary').first().click()
+      await settle(p, 300)
+    },
+  },
+  { name: 'defect-testruns', open: (p) => visit(p, `${DEFECT()}?tab=testruns`, p.getByTestId('defect-title')) },
+  { name: 'defect-testcases', open: (p) => visit(p, `${DEFECT()}?tab=testcases`, p.locator('.dcase-link')) },
+  {
+    name: 'defect-link-case',
+    open: async (p) => {
+      await visit(p, `${DEFECT()}?tab=testcases`, p.getByTestId('link-case-open'))
+      await p.getByTestId('link-case-open').click()
+      await p.locator('.dlink-search').fill('session')
+      await expect(p.locator('.dlink-row').first()).toBeVisible()
+      await settle(p, 300)
+    },
+  },
+  {
+    name: 'defect-links',
+    open: async (p) => {
+      await visit(p, `${DEFECT()}?tab=links`, p.locator('.lks-row'))
+      await p.getByTestId('links-url-input').fill('https://example.com/shop/issues/205')
+    },
+  },
+  {
+    name: 'defect-composer',
+    scope: '[data-testid="issue-composer"]',
+    open: async (p) => {
+      await visit(p, `${DEFECT()}?tab=links`, p.getByTestId('links-compose'))
+      await p.getByTestId('links-compose').click()
+      await expect(p.getByTestId('composer-format-markdown')).toBeVisible()
+      await settle(p, 300)
+    },
+  },
+  { name: 'defect-signature', open: (p) => visit(p, `${DEFECT()}?tab=signature`, p.getByTestId('defect-title')) },
+  {
+    name: 'defect-pattern',
+    open: async (p) => {
+      await visit(p, `${DEFECT()}?tab=signature`, p.getByTestId('defect-title'))
+      await p.locator('.pat-toggle').click()
+      await expect(p.getByTestId('pattern-helper-toggle')).toBeVisible()
+      await p.getByTestId('pattern-helper-toggle').click()
+      // a draft in the message field: an empty one leaves the editor's verbs
+      // disabled, which the walk exempts
+      await p.getByTestId('pattern-editor').locator('textarea.rxf-ta').first().fill('declined')
+      await settle(p, 800)
+    },
+  },
+  { name: 'defect-activity', open: (p) => visit(p, `${DEFECT()}?tab=activity`, p.getByTestId('defect-title')) },
+  { name: 'defect-changed', open: openDefectChanged },
+  { name: 'suggestion', open: (p) => visit(p, `/spaces/general/projects/runview/defects?s=${three.suggestion}`, p.getByTestId('defect-view')) },
+  {
+    name: 'defects-select',
+    open: async (p) => {
+      await visit(p, `${HOME}/defects`, p.getByTestId('registry-select'))
+      await p.getByTestId('registry-select').click()
+      await expect(p.locator('.reg-row .checkbox, .reg .checkbox').first()).toBeVisible()
+      await settle(p, 300)
+    },
+  },
+  { name: 'preferences', open: (p) => visit(p, '/preferences/appearance', p.getByTestId('pref-theme')) },
+  // zen draws the registry's own crumb row (the shell's top bar is hidden)
+  { name: 'zen-defects', open: (p) => visit(p, `${HOME}/defects?zen=1`, p.locator('.rl-crumbbar a').first()) },
+]
+
+VIEWS.push(...LOT3_VIEWS)
+
 // ── J1 and J2 ───────────────────────────────────────────────────────────
 
 async function coarse(page: Page): Promise<void> {
@@ -1058,9 +1315,9 @@ for (const size of WIDTHS) {
 // ── J4 to J7 ────────────────────────────────────────────────────────────
 
 /** 1 px inside the band's upper edge, which must lie outside the paint */
-async function bandPoint(control: Locator): Promise<{ x: number; y: number }> {
+async function bandPoint(control: Locator, edge: 'top' | 'foot' = 'top'): Promise<{ x: number; y: number }> {
   await control.scrollIntoViewIfNeeded()
-  const p = await control.evaluate((el) => {
+  const p = await control.evaluate((el, dir) => {
     el.scrollIntoView({ block: 'center', inline: 'center' })
     const r = el.getBoundingClientRect()
     const x = Math.round(r.left + r.width / 2)
@@ -1069,16 +1326,17 @@ async function bandPoint(control: Locator): Promise<{ x: number; y: number }> {
       const h = document.elementFromPoint(x, y)
       return !!h && (h === el || el.contains(h))
     }
-    let up = 0
-    while (up < 60 && own(cy - up - 1)) up++
-    return { x, y: cy - up + 1, paint: r.top }
-  })
-  expect(p.y, 'the band answers outside the paint').toBeLessThan(p.paint)
+    let reach = 0
+    while (reach < 60 && own(cy + dir * (reach + 1))) reach++
+    return { x, y: cy + dir * (reach - 1), paint: dir < 0 ? r.top : r.bottom }
+  }, edge === 'top' ? -1 : 1)
+  if (edge === 'top') expect(p.y, 'the band answers outside the paint').toBeLessThan(p.paint)
+  else expect(p.y, 'the band answers outside the paint').toBeGreaterThan(p.paint)
   return p
 }
 
-async function tapBand(page: Page, control: Locator): Promise<void> {
-  const p = await bandPoint(control)
+async function tapBand(page: Page, control: Locator, edge: 'top' | 'foot' = 'top'): Promise<void> {
+  const p = await bandPoint(control, edge)
   await page.touchscreen.tap(p.x, p.y)
 }
 
@@ -1244,6 +1502,49 @@ for (const size of WIDTHS) {
       await expect(page).toHaveURL(new RegExp(`/testruns/${run}/report`))
     })
 
+    // lot 3: a row's chevron, a verb in the body, the head's More under "Show
+    // changes", a crumb and a segmented switch
+    test(`J5 ${size.width}: a tap in a milestone chevron's band opens its census`, async ({ page, clean }) => {
+      await visit(page, `${HOME}/milestones`, page.getByText('Autumn release'))
+      // the chevron's band hangs: under its paint, inside its row
+      await tapBand(page, page.getByTestId('milestone-expand-Autumn release'), 'foot')
+      await expect(page.getByTestId('milestone-census')).toBeVisible()
+      clean('the census')
+    })
+
+    test(`J5 ${size.width}: a tap in Open signature's band opens the tab`, async ({ page, clean }) => {
+      await visit(page, DEFECT(), page.getByTestId('overview-open-signature'))
+      await tapBand(page, page.getByTestId('overview-open-signature'))
+      await expect(page).toHaveURL(/tab=signature/)
+      clean('the signature')
+    })
+
+    test(`J5 ${size.width}: More answers at its foot while "Show changes" stands under it`, async ({ page, clean }) => {
+      await openDefectChanged(page)
+      const more = page.locator('.more-btn')
+      const box = (await more.boundingBox())!
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height - 2)
+      await expect(page.locator('.dmenu-list').first()).toBeVisible()
+      clean('the menu')
+    })
+
+    test(`J5 ${size.width}: a tap in a zen crumb's band goes up`, async ({ page, clean }) => {
+      await visit(page, `${HOME}/defects?zen=1`, page.locator('.rl-crumbbar a'))
+      await tapBand(page, page.locator('.rl-crumbbar a.root'))
+      await expect(page).toHaveURL(/\/projects(\?|$)/)
+      clean('the projects')
+    })
+
+    if (size.width === 820) {
+      test(`J5 ${size.width}: a tap in the Cards view's band switches to cards`, async ({ page, clean }) => {
+        await visit(page, RUNS, page.locator('li[data-testrun]'))
+        const cards = page.getByRole('button', { name: 'Card view' })
+        await tapBand(page, cards)
+        await expect(cards).toHaveAttribute('aria-pressed', 'true')
+        clean('the cards')
+      })
+    }
+
     test(`J6 ${size.width}: the top bar keeps its 48 px and the first run stays high`, async ({ page, clean }) => {
       const bar = async (): Promise<number> => (await page.locator('header.topbar').boundingBox())!.height
       await visit(page, RUNS, page.locator('li[data-testrun]'))
@@ -1316,10 +1617,13 @@ async function sortByKeys(page: Page, trigger: string, key: string, pair: string
 test.describe('touch floors, the narrow page', () => {
   for (const width of [320, 390]) {
     test(`J6 ${width}: no page scrolls sideways`, async ({ browser }) => {
+      test.setTimeout(240_000)
       const context = await browser.newContext({ viewport: { width, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' })
       const page = await context.newPage()
       const wide: string[] = []
-      for (const view of VIEWS.filter((v) => ['projects', 'testruns', 'board', 'labels', 'testcase', 'history'].includes(v.name))) {
+      // one view for each surface lot 3 moves
+      const lot3 = ['milestones-census', 'case-metadata', 'case-comments', 'case-links', 'defect-overview', 'defect-testcases', 'defect-links', 'defect-composer', 'defect-pattern', 'suggestion', 'preferences', 'zen-defects']
+      for (const view of VIEWS.filter((v) => ['projects', 'testruns', 'board', 'labels', 'testcase', 'history', ...lot3].includes(v.name))) {
         await view.open(page)
         const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
         if (over > 0) wide.push(`${view.name}: ${over}px`)
@@ -1332,18 +1636,19 @@ test.describe('touch floors, the narrow page', () => {
 
 test.describe('touch floors, a mouse at 1440', () => {
   test('D1 @pair: no band is drawn and no box differs', async ({ page, clean }) => {
-    // lot 2 adds its views; under TOR_TF_PAIRS each one's 1440 shot is kept,
+    // lots 2 and 3 add their views; under TOR_TF_PAIRS each one's 1440 shot is kept,
     // so the pair shows the wide tier unmoved (a staged failure is not
     // opened here: its 500 would fail the one fetch guard at the end)
-    test.setTimeout(300_000)
+    test.setTimeout(420_000)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await pinClock(page)
     const bands: string[] = []
     const boxes: string[] = []
     const lot2 = LOT2_VIEWS.filter((v) => !v.staged).map((v) => v.name)
-    for (const view of VIEWS.filter((v) => ['projects', 'testruns', 'testcase', 'labels', 'history', ...lot2].includes(v.name))) {
+    const lot3 = ['milestones-census', 'case-metadata', 'case-metrics', 'case-comments', 'case-links', 'defect-overview', 'defect-links', 'defect-signature', 'suggestion', 'preferences', 'zen-defects']
+    for (const view of VIEWS.filter((v) => ['projects', 'testruns', 'testcase', 'labels', 'history', ...lot2, ...lot3].includes(v.name))) {
       await view.open(page)
-      if (lot2.includes(view.name)) await keep(page, `d1-${view.name}-1440`)
+      if (lot2.includes(view.name) || lot3.includes(view.name)) await keep(page, `d1-${view.name}-1440`)
       expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)
       const found = await page.evaluate(() =>
         [...document.querySelectorAll('.tor-hit,.tor-hit-square,.tor-btn,.tor-verb,.tor-copy,.theme-toggle,.user-chip,.brand,.row-toggle')]
