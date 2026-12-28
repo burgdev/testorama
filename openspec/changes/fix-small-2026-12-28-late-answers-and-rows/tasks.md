@@ -15,9 +15,8 @@
       of the switched cells in `loading-states.e2e.ts`): mutants are the pill not
       cleared and no full read
 - [x] 2.3 Item 4 (`touch-floors.e2e.ts`, at 390 and 820): mutants are the row not
-      wrapping, the chips not wrapping, the label's basis dropped and the room
-      between chip lines dropped. The label's `nowrap` has no red of its own
-      beside the wrapping row
+      wrapping, the chips not wrapping, the label's basis dropped, the label's
+      width not bounded and the room between chip lines dropped
 - [x] 2.4 Item 5 (`caseVersionLabelForm.spec.ts`): the mutant is the silent click
 
 ## 3. Evidence and gates

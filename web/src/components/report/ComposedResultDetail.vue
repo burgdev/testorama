@@ -3842,15 +3842,15 @@ button.dimchip.quick.active {
 }
 /* a row with defect chips yields when its pane is too narrow for one
  * line: the later items take the next, and the run's label keeps its own
- * width (basis auto), so its words never stack letter by letter */
+ * width (basis auto), so its words never stack letter by letter. A long
+ * run name wraps inside the first line's room (the compare square and the
+ * status icon, 24px each, and their two gaps), never below them */
 .rows .row:has(> .row-defects) {
   flex-wrap: wrap;
 }
 .rows .row:has(> .row-defects) > .row-main {
   flex: 1 1 auto;
-}
-.row-link.current-run {
-  white-space: nowrap;
+  max-width: calc(100% - 48px - 2 * var(--tor-space-3));
 }
 /* M6 (the compare affordance): the row-hover leg of the state ladder —
  * text-secondary when the ROW hovers (the button's own hover/focus
@@ -3896,6 +3896,7 @@ button.dimchip.quick.active {
   /* the compact line 1 keeps its title beside the compare square */
   .rows .row:has(> .row-defects) > .row-main {
     flex: 1 1 50%;
+    max-width: none;
   }
   .row-meta {
     flex-basis: 100%;

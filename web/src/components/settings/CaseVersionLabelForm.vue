@@ -67,8 +67,9 @@ const globalRaw = ref<string | null>(null)
 const projectRaw = ref<string | null>(null)
 /** why the global value is unknown ('' = the read answered) */
 const globalUnread = ref('')
-/** Off was clicked on the global tab while the value was unread */
-const offRefused = ref(false)
+/** why Off, clicked on the global tab, saved nothing ('' = not refused):
+ *  the reason at the click, which a later read must not empty */
+const offRefused = ref('')
 
 /** the editor's working copy: '' = off, else the QUALIFIED key */
 const qualified = ref('')
@@ -114,7 +115,7 @@ function setKey(k: string) {
 function setOff() {
   qualified.value = ''
   if (isProject.value && unknown.value) return write()
-  offRefused.value = unknown.value
+  offRefused.value = unknown.value ? globalUnread.value : ''
   commit()
 }
 
@@ -504,7 +505,7 @@ function onMode(m: InheritMode) {
         role="alert"
         data-testid="cvl-off-refused"
       >
-        Off was not saved: the global value {{ globalUnread === 'could not be read' ? globalUnread : `is ${globalUnread}` }}.
+        Off was not saved: the global value {{ offRefused === 'could not be read' ? offRefused : `is ${offRefused}` }}.
       </p>
       <p class="eff-note">
         Effective in every project without its own key:

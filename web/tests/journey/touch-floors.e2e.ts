@@ -1405,6 +1405,13 @@ for (const size of WIDTHS) {
           expect.soft(read.lines, `the ${who} run's row: the lines of its run label`).toBe(1)
           expect.soft(read.spill, `the ${who} run's row: its run label past its own box`).toBe(0)
         }
+        // a run name longer than the pane wraps beside its status icon,
+        // never on a line under the compare square and the icon
+        const beside = await page.getByTestId(`history-run-${world.prior}`).evaluate((row) => {
+          row.querySelector('.row-link')!.textContent = 'a nightly run with a long name '.repeat(8)
+          return row.querySelector('.row-main')!.getBoundingClientRect().left >= row.querySelector('.row-icon')!.getBoundingClientRect().right
+        })
+        expect.soft(beside, "the prior run's row: a long run name stands beside its icon").toBe(true)
         clean(`the History row ${size.width}`)
       })
     }

@@ -374,6 +374,4 @@ describe('CaseVersionLabelForm: a global value the reader cannot read is unknown
     expect(note().exists()).toBe(false)
     w.unmount()
   })
-
 })
-

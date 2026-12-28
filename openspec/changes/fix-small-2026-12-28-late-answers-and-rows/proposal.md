@@ -32,7 +32,8 @@ Five small defects found by the reviews of `fix-loading-states`,
 
 At 390 a History row whose chips do not fit on one line grows by one chip line
 and its room: under a coarse pointer two chip lines stand 28 px apart, so that
-each chip keeps its 44 px.
+each chip keeps its 44 px. At 820 the current run's row with four defects puts
+its date on a second line.
 
 ## Not in this change
 
