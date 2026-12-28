@@ -8,9 +8,12 @@ migrations. No pixel and no interaction moves, so no UI review is owed
 
 THE OWNER's words of 2026-12-28, verbatim:
 
-> do smaller fixes ... in a combined lane
+> One more improvements, do smaller fixes and maybe even features in a
+> combined lane. I would expect a bugfixe to take max 1h, new feature 1 to
+> 4h max ..
 
-> Yes, do your improvements
+> Yes, do your improvements. Depending what changed we dont need to run
+> every test .. e.g. no web change ..
 
 Every lane that runs journey cells seeds its own world, and a long journey
 file runs on one worker.
@@ -24,8 +27,9 @@ file runs on one worker.
   files on N servers and N worlds, one summary.
 - `justfile`: `_journey-serve` and `_journey-stop` read `JOURNEY_DIR`
   (default `.journey`), so each shard serves its own world.
-- `web/tests/journey/pluginRules.e2e.ts`: reads `TOR_JOURNEY_DIR`, for the
-  same reason.
+- `web/tests/journey/pluginRules.e2e.ts` and `awesome-trace-opener.e2e.ts`,
+  the two files that read the world's files: they read `TOR_JOURNEY_DIR`,
+  for the same reason.
 - Pins in `cmd/devtool`; the two recipes documented in `DEVELOPMENT.md`.
 
 ## The two numbers, before and after

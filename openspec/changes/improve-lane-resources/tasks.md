@@ -9,7 +9,8 @@
 ## 2. Local shards
 
 - [x] 2.1 `JOURNEY_DIR` in the serve and stop recipes; `TOR_JOURNEY_DIR` in
-  the one cell that reads the world's files
+  the two files that read the world's files (`pluginRules`,
+  `awesome-trace-opener`)
 - [x] 2.2 `scripts/journey-shards.sh` and its recipe
 - [x] 2.3 Pins: N summaries added, a shard's failure fails the whole, the
   memory cap, the refusals (`cmd/devtool/journey_shards_test.go`)

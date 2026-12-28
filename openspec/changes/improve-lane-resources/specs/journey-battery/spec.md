@@ -42,10 +42,16 @@ Playwright process with one filter. Each shard's port SHALL be free before
 its server starts and held by that server after. N SHALL be lowered, and
 the line SHALL say so, when the available memory is under 2 GB a shard.
 With fewer files than shards the cells of a file SHALL be split; with at
-least as many, whole files.
+least as many, whole files, at least one on every shard. A journey file
+that reads or writes the world's files SHALL use its own shard's world.
+
+One shard run at a time SHALL go in a clone: a second is refused and
+touches nothing of the first. Servers a killed run left SHALL be stopped,
+by recorded pid and executable, before the ports are checked.
 
 The run SHALL end with one summary that adds the counts of all shards and
-names the failed cells. It SHALL fail when any shard fails, when a shard
+names the failed cells. A shard that had nothing to run SHALL be reported
+as such and is no failure. It SHALL fail when any shard fails, when a shard
 ends without a summary, and when no cell ran. Every server the run started
 SHALL be stopped when it ends, by its recorded pid and executable.
 
@@ -53,6 +59,12 @@ SHALL be stopped when it ends, by its recorded pid and executable.
 
 - **WHEN** one of N shards ends red, or ends without a closing count
 - **THEN** the run ends non-zero and the summary names that shard
+
+#### Scenario: Files of unequal length
+
+- **WHEN** a file of 1 cell and a file of 134 cells run on 2 shards and
+  every cell passes
+- **THEN** each shard runs one of the files and the run ends green
 
 #### Scenario: A box short of memory
 

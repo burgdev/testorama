@@ -2432,10 +2432,22 @@ _journey-stop:
     fi
     rm -f {{ journey_dir }}/serve.pid
 
+# A shard run that is going keeps its worlds (refused); the servers a
+# killed run left are stopped before their pidfiles go.
 [group('verify')]
 journey-clean: _journey-stop
-    @rm -rf .journey
-    @echo "journey: removed .journey/"
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -f .journey/shards.lock ] && ! flock -n .journey/shards.lock true; then
+        echo "journey: a shard run is going in this clone: .journey/ is left as it is, wait for the run to end" >&2
+        exit 1
+    fi
+    for p in .journey/shards/*/serve.pid; do
+        [ -f "$p" ] || continue
+        bash scripts/stop-recorded-pid.sh "$p" "$(pwd)/${p%/serve.pid}/testorama" serve
+    done
+    rm -rf .journey
+    echo "journey: removed .journey/"
 
 # THE SEEDED WORLD SNAPSHOT (openspec improve-lane-resources): `make` seeds
 # one world on a quiet box and keeps its database and blobs; `apply <clone>`
