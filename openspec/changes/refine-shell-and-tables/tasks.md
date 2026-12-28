@@ -1,0 +1,79 @@
+# Tasks: refine-shell-and-tables
+
+Rulings (R), cells (J, U) and their mutants are in `design.md`. Each cell is written
+first and seen red at the lot's base, then the code. The lots land apart, never side by
+side; the deltas stay unapplied until the last one. The implementer never commits.
+`dev lint` once, at the end of each lot.
+
+## 0. The start of each lot
+
+- [ ] 0.1 The lots named under "Shared files and the order" are on `main`. The lane names
+      its base and reads what they changed in its files; a move is reported first.
+- [ ] 0.2 The file count is taken again, baselines beside it and not in it (D1). An
+      eleventh file goes to the master before code.
+
+## 1. Lot 1: the shell's project (UX22)
+
+- [ ] 1.1 J1, J2, J3, U1 and U2 red; the before shots saved.
+- [ ] 1.2 `lib/shellProject.ts` holds the one chain; `badgeProject` and the fallback in
+      `goToPlace` go; `SettingsView` reads it (R1).
+- [ ] 1.3 `stores/navBadges.ts`: counts belong to a project (R2).
+- [ ] 1.4 The rail's line, the list's name and the titles (R3, R4). The highlight is not
+      touched (R5).
+- [ ] 1.5 `DESIGN.md`: the rail names its project on a page without one.
+- [ ] 1.6 `App.vue`, the template comment that opens "RIGHT-ANCHORED ROWS" (verbatim, no
+      logic) becomes: `<!-- ICON-FIRST ROWS (owner round 2026-11-10: "Why is normal left navbar text right oriented? Should be left.", superseding the 2026-11-09 right-anchor grammar): [icon][label][chip] — the glyphs form one crisp column at the inline-start grid (the centerline law below), labels read left from it; the chip stays beside the label (G6). Mini keeps the same grid (labels clip out of flow, chips unmount). -->`
+- [ ] 1.7 The mutants, the pair, the `projects-overview` baselines, the UI review.
+
+## 2a. Lot 2a: four column heads (UX24)
+
+- [ ] 2a.1 J4 red for Test runs, the projects table, Storage and the wide Defects table; the
+      before shots saved.
+- [ ] 2a.2 The four hosts take the form (R6).
+- [ ] 2a.3 The note in `defectsFloorsFx.spec.ts` follows the registry's heads.
+- [ ] 2a.4 `STYLEGUIDE.md`: the form of a column head.
+- [ ] 2a.5 The mutants, the pair, the `runs` baselines, the UI review. The `defects`
+      baselines do not move.
+
+## 2b. Lot 2b: Test runs grouped, and the law (UX24)
+
+- [ ] 2b.1 U3 red, and J4 red for Test runs grouped; the before shots saved.
+- [ ] 2b.2 `TestRunGroupedList.vue` takes the form (R6).
+- [ ] 2b.3 L32 loses the licence (R7); its fixture follows.
+- [ ] 2b.4 The mutants, the pair, the UI review.
+
+## 3. Lot 3: the status forms (UX24)
+
+- [ ] 3.1 U4 and U5 red; the before shots saved.
+- [ ] 3.2 Milestones and Unassigned runs take `TorStatusLabel` (R8). `PatternEditor` and
+      `ReportCompareView` are not touched: they are returned.
+- [ ] 3.3 `.mst-verdict` goes, with its six token entries; `verdictBadge`'s empty case in
+      `milestones.ts` takes the neutral mark (R9).
+- [ ] 3.4 The two component pages and `STYLEGUIDE.md` say which form goes where.
+- [ ] 3.5 The mutants, the pair with its contrast ratios, the UI review.
+
+## 4. Lot 4: Test runs and Test cases (UX34)
+
+- [ ] 4.1 U6, J5, J5a and J6 red; the tab-stop table of the base saved.
+- [ ] 4.2 `lib/listWalk.ts` (R11), the last key kept per list for the visit (R10).
+- [ ] 4.3 Test runs, flat and grouped, wide and narrow (R10, R12, R13): the run's link is
+      the stop at both tiers. Unassigned runs keeps its stops.
+- [ ] 4.3a The foot of a group: "Show n more", "Show all n in this group", Retry (R12a).
+- [ ] 4.4 Test cases, flat and tree (R10 to R13).
+- [ ] 4.5 `STYLEGUIDE.md`: a list is one tab stop.
+- [ ] 4.6 The mutants, the pair equal by sum at rest, the tab-stop table after, the UI review.
+
+## 5. Lot 5: Defects (UX34)
+
+- [ ] 5.1 J7 and J7a red; J8 read at the base.
+- [ ] 5.2 The lane and its rows, on the Defects page and in a test run report's Defects tab
+      (R10 to R14); the checkbox leaves the Tab order on the page alone (R13).
+      `ResultDefectsTab.vue` is not touched.
+- [ ] 5.3 `DESIGN.md`, Accessibility: the three lists by name.
+- [ ] 5.4 The mutants, the pair equal by sum, the tab-stop table after, the UI review.
+
+## 6. The gates of each lot
+
+- [ ] 6.1 Token lint, the law specs (`designSystemLaw`, `glyphLaw`, `reportTypeFloor`),
+      the type check once, `openspec validate refine-shell-and-tables --strict`, typos,
+      vocabulary, `dev lint` once.
