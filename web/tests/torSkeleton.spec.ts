@@ -214,4 +214,35 @@ describe('.tor-shimmer: one class owns the placeholder (U3)', () => {
     expect(wearers.length, 'the scan found the wearers').toBeGreaterThanOrEqual(10)
     expect(fills).toEqual([])
   })
+
+  it('no wearer keeps a private copy of the loop', () => {
+    const copies: string[] = []
+    for (const file of sources()) {
+      const name = relative(SRC, file)
+      // base.css holds the carrier; BoardBareHeader's live dot borrows the
+      // loop by name, not the class, and keeps its colour (design R4)
+      if (name === join('styles', 'base.css') || name.endsWith('BoardBareHeader.vue')) continue
+      const text = readFileSync(file, 'utf8')
+      const style = file.endsWith('.css') ? text : [...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n')
+      for (const rule of rules(style)) {
+        if (/animation[^;]*(?<![\w-])tor-shimmer(?![\w-])/.test(rule.body)) copies.push(`${name}: ${rule.selectors.join(', ')}`)
+      }
+    }
+    expect(copies).toEqual([])
+  })
+
+  it('every block of the report’s three placeholders wears the class', () => {
+    const report: Array<[string[], RegExp]> = [
+      [['views', 'TestRunReportView.vue'], /^rp-skblock$/],
+      [['components', 'report', 'ResultsTreeSidebar.vue'], /^tree-skel-block$/],
+      [['components', 'report', 'ResultDetailSkeleton.vue'], /^doc-skel-(h|chip|line)$/],
+    ]
+    for (const [path, block] of report) {
+      const blocks = [...read(...path).matchAll(/(?<![:\w-])class="([^"]*)"/g)]
+        .map((m) => m[1].split(/\s+/))
+        .filter((classes) => classes.some((c) => block.test(c)))
+      expect(blocks.length, `${path.at(-1)}: blocks found`).toBeGreaterThan(2)
+      expect(blocks.filter((classes) => !classes.includes('tor-shimmer')), path.at(-1)).toEqual([])
+    }
+  })
 })

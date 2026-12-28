@@ -38,6 +38,13 @@ overview while the run is unread, and a defect while its detail is unread. A
 skeleton shows only while its surface is
 empty (a refresh or live settle never blanks loaded rows).
 
+Below the wide tier the tests pane's body waits for the run's own read before it shows
+(openspec improve-web-performance, R10): the attention card a failed run stands above the
+tree has a height no earlier read can know, and a skeleton that stood would move when the
+card lands. The tree's and the flat list's skeletons show from the run's answer; the blank
+window is the run's read alone. The attention card's list holds its room from the run's
+answer, as many rows as the counters say, until it lands.
+
 #### Scenario: The defects feed skeleton
 
 - **WHEN** the Defects tab opens and the defects feed has not landed

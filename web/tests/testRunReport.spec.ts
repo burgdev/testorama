@@ -1103,6 +1103,10 @@ describe('the left panel contract', () => {
       const b = await mountReport(`${RP}/#tab=defects`)
       const body = b.w.find('[data-testid="run-defects-body"]')
       expect(body.exists()).toBe(true)
+      // the lane stands once both feeds are read for this run
+      await waitForFact('the Defects lane stands', () => {
+        expect(body.find('[data-testid="run-defects-loading"]').exists()).toBe(false)
+      })
       // the tab IS the title: the lane's h1 reads none (the host passes
       // titled=false; the mutant restores it and this reds)
       const headings = body.findAll('h1, h2').filter((h) => h.text().trim() === 'Defects')
@@ -2259,6 +2263,244 @@ describe('the run view head (openspec improve-run-view)', () => {
     await vi.waitFor(() => expect(document.querySelector('[data-testid="detail-sheet"] .overview .ov-meta')).not.toBeNull())
     expect(document.querySelector('[data-testid="detail-sheet"] [data-testid="run-attention"]')).toBeNull()
     expect(document.querySelectorAll('[data-testid="detail-sheet"] .ov-head h2')).toHaveLength(0)
+    w.unmount()
+  })
+})
+
+/**
+ * openspec fix-loading-states, lot 2 (R1, R6): the status pills state nothing
+ * of a run that has not answered, and a test the address names stands as its
+ * skeleton until it is known.
+ */
+describe('the report’s first reads (fix-loading-states)', () => {
+  const PILLS = ['total', 'failed', 'broken', 'passed', 'skipped']
+  const pill = (w: Awaited<ReturnType<typeof mountReport>>['w'], key: string) => w.find(`[data-testid="status-${key}"]`)
+  const settle = async () => {
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+  }
+
+  /** the reads `held` names wait until the returned release() */
+  function holdReads(held: (url: URL) => boolean): () => void {
+    let open!: () => void
+    const gate = new Promise<void>((r) => (open = r))
+    const inner = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (url, opts) => {
+      if (held(new URL(String(url), 'http://x'))) await gate
+      return inner(url, opts)
+    })
+    return open
+  }
+  const runRead = (id: string) => (u: URL) => u.pathname.endsWith(`/testruns/${id}`)
+  const resultsRead = (id: string) => (u: URL) => u.pathname.endsWith(`/testruns/${id}/results`)
+
+  it('both reads held: no pill holds a number, each says it is loading and takes no click', async () => {
+    holdReads((u) => runRead(TESTRUN)(u) || resultsRead(TESTRUN)(u))
+    const { w } = await mountReport()
+    for (const key of PILLS) {
+      expect(pill(w, key).attributes('disabled'), key).toBeDefined()
+      expect(pill(w, key).text(), key).not.toMatch(/\d/)
+      expect(pill(w, key).text(), key).toContain('loading')
+    }
+    w.unmount()
+  })
+
+  // the results' answer counts attempts, the run's counters count tests
+  // (fix-false-facts R8): a run with a retry shows its N, never N+1 first
+  it('the run’s read held, the results answered: no pill holds a number, then the run’s own total', async () => {
+    const inner = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (url, opts) => {
+      const answer = await inner(url, opts)
+      return resultsRead(TESTRUN)(new URL(String(url), 'http://x')) ? { ...(answer as object), page: { total: run.counters.total + 1 } } : answer
+    })
+    const release = holdReads(runRead(TESTRUN))
+    const { w } = await mountReport()
+    for (const key of PILLS) {
+      expect(pill(w, key).attributes('disabled'), key).toBeDefined()
+      expect(pill(w, key).text(), key).not.toMatch(/\d/)
+    }
+    release()
+    await settle()
+    expect(pill(w, 'total').text()).toContain(String(run.counters.total))
+    expect(pill(w, 'total').text()).not.toContain(String(run.counters.total + 1))
+    w.unmount()
+  })
+
+  it('a switch to a run not yet read: no number of the former run stands', async () => {
+    const { w, router } = await mountReport()
+    const badge = () => w.find('[data-testid="pane-tab-tests"]').text()
+    expect(pill(w, 'total').text()).toMatch(/\d/)
+    expect(badge()).toContain(String(run.counters.total))
+    holdReads((u) => runRead('other')(u) || resultsRead('other')(u))
+    await router.push({ name: 'testrun-report', params: { spaceId: 'general', project: PROJECT, testrunId: 'other' } })
+    await settle()
+    for (const key of PILLS) {
+      expect(pill(w, key).text(), key).not.toMatch(/\d/)
+      expect(pill(w, key).attributes('disabled'), key).toBeDefined()
+    }
+    expect(badge(), 'the Tests badge').not.toMatch(/\d/)
+    w.unmount()
+  })
+
+  it('a switch to a run not yet read: the Defects badge holds no number of the former run', async () => {
+    const inner = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (url, opts) =>
+      new URL(String(url), 'http://x').pathname.endsWith('/defects') ? { data: [], page: { total: 3 } } : inner(url, opts),
+    )
+    const { w, router } = await mountReport()
+    // past the tab data's trailing 250 ms: the feeds are read
+    await new Promise((r) => setTimeout(r, 320))
+    await flushPromises()
+    const badge = () => w.find('[data-testid="pane-tab-defects"]').text()
+    expect(badge(), 'the former run is read').toContain('3')
+    holdReads((u) => runRead('other')(u) || resultsRead('other')(u))
+    await router.push({ name: 'testrun-report', params: { spaceId: 'general', project: PROJECT, testrunId: 'other' } })
+    await settle()
+    expect(badge(), 'the Defects badge').not.toMatch(/\d/)
+    w.unmount()
+  })
+
+  it('a test the address names: its skeleton, never a sentence, then its body in the same place', async () => {
+    const release = holdReads(resultsRead(TESTRUN))
+    const { w, router } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report/#ra`)
+    const skeleton = w.find('[data-testid="composed-loading"]')
+    expect(skeleton.exists()).toBe(true)
+    // busy, and said in words: a label on a role-less box is not read
+    expect(skeleton.attributes('aria-busy')).toBe('true')
+    expect(skeleton.attributes('aria-label')).toBeUndefined()
+    expect(skeleton.find('.tor-sr').text()).toBe('Loading the test detail…')
+    expect(w.text()).not.toContain('resolving')
+    release()
+    await settle()
+    expect(w.find('[data-testid="composed-result-detail"]').exists()).toBe(true)
+    // no second entrance over the skeleton that already stood there
+    expect(w.find('.rp-detail-body').classes()).toContain('rp-detail-still')
+    // a test picked afterwards enters as ever
+    await router.push({ name: 'testrun-report', params: { spaceId: 'general', project: PROJECT, testrunId: TESTRUN }, hash: '#rb' })
+    await settle()
+    expect(w.find('.rp-detail-body').classes()).not.toContain('rp-detail-still')
+    w.unmount()
+  })
+
+  // ── the Defects tab: no "none" and no chip before the run and both feeds
+  //    are read for this run ────────────────────────────────────────────
+  const DEFECTS_TAB = `/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report/#tab=defects`
+  const feedsRead = (u: URL) => u.pathname.endsWith('/defects') || u.pathname.endsWith('/triage/queue')
+  type W = Awaited<ReturnType<typeof mountReport>>['w']
+  const holding = (w: W) => w.find('[data-testid="run-defects-loading"]').exists()
+  /** past the tab data's trailing 250 ms */
+  const fanOut = async () => {
+    await new Promise((r) => setTimeout(r, 320))
+    await flushPromises()
+  }
+  const claimsNothing = (w: W, when: string) => {
+    expect(holding(w), `${when}: the placeholder`).toBe(true)
+    expect(w.find('[data-testid="pane-panel-defects"]').text(), when).not.toMatch(/No defects|linked to a defect|No failures/)
+    expect(w.find('[data-testid="registry-chips"]').exists(), `${when}: no chips`).toBe(false)
+  }
+
+  it('the Defects tab holds its placeholder while the run is unread, then while the results and the feeds are', async () => {
+    const releaseRun = holdReads(runRead(TESTRUN))
+    const releaseResults = holdReads(resultsRead(TESTRUN))
+    const releaseFeeds = holdReads(feedsRead)
+    const { w } = await mountReport(DEFECTS_TAB)
+    await fanOut()
+    claimsNothing(w, 'all held')
+    releaseRun()
+    await fanOut()
+    claimsNothing(w, 'the run answered, the results held')
+    releaseResults()
+    await fanOut()
+    claimsNothing(w, 'the feeds held')
+    releaseFeeds()
+    await fanOut()
+    expect(holding(w)).toBe(false)
+    expect(w.text()).toContain('None of its failures is linked to a defect.')
+    w.unmount()
+  })
+
+  it('a failed results read on the Defects tab: its error with Retry, never a placeholder without end', async () => {
+    let refuse = true
+    const inner = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (url, opts) => {
+      if (refuse && resultsRead(TESTRUN)(new URL(String(url), 'http://x'))) throw new Error('results refused')
+      return inner(url, opts)
+    })
+    const { w } = await mountReport(DEFECTS_TAB)
+    await fanOut()
+    const pane = () => w.find('[data-testid="pane-panel-defects"]')
+    expect(holding(w)).toBe(false)
+    expect(pane().text()).toContain('results refused')
+    expect(pane().text()).not.toContain('No defects')
+    refuse = false
+    await pane().findAll('button').find((b) => b.text().includes('Retry'))!.trigger('click')
+    await fanOut()
+    expect(pane().text()).not.toContain('results refused')
+    expect(pane().text()).toContain('None of its failures is linked to a defect.')
+    w.unmount()
+  })
+
+  // nothing matches: the flat set answers empty, so no array changes, and
+  // the set's ownership alone says that the feeds can be asked
+  it('a flat set that answers empty still asks the feeds: the placeholder ends', async () => {
+    const inner = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (url, opts) => {
+      if (resultsRead(TESTRUN)(new URL(String(url), 'http://x'))) return { data: [], page: { total: 0 } }
+      return inner(url, opts)
+    })
+    const release = holdReads(resultsRead(TESTRUN))
+    const { w } = await mountReport(DEFECTS_TAB)
+    await fanOut()
+    claimsNothing(w, 'the results held')
+    release()
+    await fanOut()
+    expect(holding(w)).toBe(false)
+    w.unmount()
+  })
+
+  it('a switch away and back before the other run is read asks this run’s feeds again', async () => {
+    const { w, router } = await mountReport(DEFECTS_TAB)
+    await fanOut()
+    expect(holding(w)).toBe(false)
+    const asked = () => apiMock.mock.calls.filter(([u]) => String(u).includes('/triage/queue')).length
+    const before = asked()
+    const release = holdReads((u) => runRead('other')(u) || resultsRead('other')(u))
+    const to = (testrunId: string) =>
+      router.push({ name: 'testrun-report', params: { spaceId: 'general', project: PROJECT, testrunId }, hash: '#tab=defects' })
+    await to('other')
+    await settle()
+    claimsNothing(w, 'the other run unread')
+    await to(TESTRUN)
+    await settle()
+    claimsNothing(w, 'back, the feeds not asked again yet')
+    await fanOut()
+    expect(asked(), 'the queue is asked again').toBeGreaterThan(before)
+    expect(holding(w)).toBe(false)
+    release()
+    w.unmount()
+  })
+
+  // one feed late: a row of the queue is no whole answer, so neither the
+  // row nor a chip stands before the defects are read too
+  it('the queue answered and the defects held: the placeholder stands, no chip', async () => {
+    const suggestion = {
+      id: 's1', projectId: PROJECT, kind: 'fingerprint', caseId: 'case-a', resultId: 'ra', category: 'product',
+      state: 'open', sampleMessage: 'boom in the queue', occurrences: 1, firstSeenAt: 1, lastSeenAt: 2,
+    }
+    const inner = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (url, opts) =>
+      new URL(String(url), 'http://x').pathname.endsWith('/triage/queue') ? { data: [suggestion], page: { total: 1 } } : inner(url, opts),
+    )
+    const release = holdReads((u) => u.pathname.endsWith('/defects'))
+    const { w } = await mountReport(DEFECTS_TAB)
+    await fanOut()
+    claimsNothing(w, 'the defects held')
+    release()
+    await fanOut()
+    expect(holding(w)).toBe(false)
+    expect(w.find('[data-testid="pane-panel-defects"]').text()).toContain('boom in the queue')
+    expect(w.find('[data-testid="registry-chips"]').exists()).toBe(true)
     w.unmount()
   })
 })

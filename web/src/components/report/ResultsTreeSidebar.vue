@@ -1619,12 +1619,12 @@ function select(node: TreeNode) {
           class="tree-skel-row"
           :style="{ paddingLeft: `${(i % 3 === 0 ? 1 : 0) * 20}px` }"
         >
-          <span class="tree-skel-block sq" />
+          <span class="tree-skel-block sq tor-shimmer" />
           <span
-            class="tree-skel-block"
+            class="tree-skel-block tor-shimmer"
             :style="{ width: `${45 + ((i * 17) % 35)}%` }"
           />
-          <span class="tree-skel-block pill" />
+          <span class="tree-skel-block pill tor-shimmer" />
         </li>
       </ul>
       <ul
@@ -1931,8 +1931,8 @@ function select(node: TreeNode) {
   color: var(--color-text-muted);
 }
 /* the tree's first-load skeleton: the row anatomy itself (status
- * icon, name line, count pill), shimmer (static under reduced
- * motion) — never a text-only pause */
+ * icon, name line, count pill) — never a text-only pause. The fill and the
+ * motion are base.css's `.tor-shimmer` */
 .tree-skel {
   list-style: none;
   margin: 0;
@@ -1951,8 +1951,6 @@ function select(node: TreeNode) {
 .tree-skel-block {
   height: 10px;
   border-radius: var(--tor-radius-control);
-  background: var(--color-border-subtle);
-  animation: tor-shimmer var(--tor-motion-ambient) ease-in-out infinite;
 }
 .tree-skel-block.sq {
   flex: none;
@@ -1966,11 +1964,6 @@ function select(node: TreeNode) {
   height: 14px;
   border-radius: var(--tor-radius-pill);
   margin-left: auto;
-}
-@media (prefers-reduced-motion: reduce) {
-  .tree-skel-block {
-    animation: none;
-  }
 }
 .tree-rows {
   list-style: none;

@@ -139,6 +139,8 @@ const items = computed(() =>
 )
 const shown = computed(() => (expanded.value ? items.value : items.value.slice(0, props.rows)))
 const hasMore = computed(() => !expanded.value && items.value.length > props.rows)
+/** no row is listed and the read has neither answered nor failed */
+const waiting = computed(() => count.value > 0 && !answered.value && !error.value && !items.value.length)
 /** the rows to hold a place for: what the counters promise, while none is
  *  listed and the read has neither answered nor failed */
 const heldRows = computed(() =>
@@ -178,6 +180,7 @@ async function retry() {
     v-if="count > 0"
     class="attn"
     data-testid="run-attention"
+    :aria-busy="waiting ? 'true' : undefined"
   >
     <div class="attn-head">
       <component
@@ -243,7 +246,11 @@ async function retry() {
         >
           <span class="attn-row attn-held">
             <span class="attn-sicon"><span class="attn-block dot tor-shimmer" /></span>
-            <span class="attn-block name tor-shimmer" />
+            <!-- a row's two lines: its name over its error's first -->
+            <span class="attn-text attn-held-text">
+              <span class="attn-block name tor-shimmer" />
+              <span class="attn-block msg tor-shimmer" />
+            </span>
           </span>
         </li>
       </ul>
@@ -393,8 +400,15 @@ async function retry() {
   height: 16px;
   border-radius: 50%;
 }
+.attn-held-text {
+  gap: var(--tor-space-2);
+}
 .attn-block.name {
   width: 60%;
+}
+.attn-block.msg {
+  width: 40%;
+  height: 8px;
 }
 .attn-block.all {
   width: 96px;

@@ -2,7 +2,8 @@
 /**
  * ReportDetailBody (fable Block 0 R3, §2.4 the report row): the report
  * right pane's PAYLOAD — the four detail states (a selected result's
- * composed detail, resolving, stale-link, and the run overview) —
+ * composed detail, its skeleton while resolving, stale-link, and the run
+ * overview) —
  * owned ONCE so the two postures render byte-identical bodies:
  *
  *   wide (≥1024)      the .rp-right pane (TestRunReportView, unchanged)
@@ -18,17 +19,13 @@
  * v3 specs pin report-overview-pane / report-select-missing wherever
  * the payload renders.
  */
-import { defineAsyncComponent } from 'vue'
+import { ref, watch } from 'vue'
 import ComposedResultDetail from '@/components/report/ComposedResultDetail.vue'
+import ResultDetailSkeleton from '@/components/report/ResultDetailSkeleton.vue'
+import { LateRunOverview } from '@/components/late/parts'
 import type { ResultItem, TestRunDetail } from '@/api/types'
 
-/** async as in the view it moved from: the overview is the heavy
- *  (echarts) chunk and must stay out of the report's main bundle —
- *  doubly so at the non-wide tiers where it mounts only when the
- *  Overview sheet opens (§2.7's payload law) */
-const RunOverview = defineAsyncComponent(() => import('@/components/report/RunOverviewView.vue'))
-
-defineProps<{
+const props = defineProps<{
   project: string
   testrunId: string
   /** the host's read of the test run, the overview's facts */
@@ -44,6 +41,23 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{ (e: 'filter-tag', tag: string): void; (e: 'defects-changed'): void }>()
+
+/** the test whose skeleton stood here before the test itself was known (the
+ *  address's wait, openspec fix-loading-states R6): its body takes that
+ *  skeleton's place without the crossfade, which would draw it twice */
+const inPlace = ref('')
+let waited = false
+watch(
+  [() => props.selectLoading, () => props.selected?.id ?? ''],
+  ([loading, id]) => {
+    if (!id) waited = loading
+    else if (waited) {
+      inPlace.value = id
+      waited = false
+    } else if (id !== inPlace.value) inPlace.value = ''
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -52,6 +66,7 @@ const emit = defineEmits<{ (e: 'filter-tag', tag: string): void; (e: 'defects-ch
       v-if="selected"
       :key="selected.id"
       class="rp-detail-body"
+      :class="{ 'rp-detail-still': selected.id === inPlace }"
     >
       <ComposedResultDetail
         :project="project"
@@ -63,12 +78,13 @@ const emit = defineEmits<{ (e: 'filter-tag', tag: string): void; (e: 'defects-ch
         @defects-changed="emit('defects-changed')"
       />
     </div>
+    <!-- the address names a test the loaded results do not hold yet: the
+         detail's own skeleton, from the first frame -->
     <div
       v-else-if="selectLoading"
-      class="rp-detail-state"
-      aria-busy="true"
+      class="rp-detail-body rp-detail-still"
     >
-      resolving result…
+      <ResultDetailSkeleton />
     </div>
     <div
       v-else-if="selectMissing"
@@ -95,7 +111,7 @@ const emit = defineEmits<{ (e: 'filter-tag', tag: string): void; (e: 'defects-ch
       class="rp-overview"
       data-testid="report-overview-pane"
     >
-      <RunOverview
+      <LateRunOverview
         :project="project"
         :testrun-id="testrunId"
         :testrun="testrun"
@@ -126,16 +142,8 @@ const emit = defineEmits<{ (e: 'filter-tag', tag: string): void; (e: 'defects-ch
   animation: tor-rise-in var(--tor-motion-fast) var(--tor-ease-out);
   padding: var(--tor-space-3) var(--tor-space-4) var(--tor-space-6);
 }
-.rp-detail-state {
-  padding: var(--tor-space-6);
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-sm);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.rp-detail-state p {
-  margin: 0;
+.rp-detail-body.rp-detail-still {
+  animation: none;
 }
 /* the NO-RECORD CARD (item 4, Q1 resolved — Allure's own empty state
  * is a card): one centered raised card on the pane, never a full-bleed
