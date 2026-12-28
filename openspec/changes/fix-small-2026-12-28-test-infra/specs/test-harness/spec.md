@@ -26,11 +26,14 @@ one commit carry the same one.
 
 ### Requirement: A vitest spec stops what its mounted views started
 
-A spec whose views start intervals or live subscriptions SHALL unmount every
-view it mounted in its own teardown (`enableAutoUnmount`, `onTestFinished` or
-`afterEach`), so that a cell which returns or fails early leaves no timer to
-fire after its environment is gone. The teardown SHALL NOT replace a timer or
-swallow an error.
+The report's spec (`web/tests/testRunReport.spec.ts`) SHALL unmount every view
+it mounted in its own teardown (`enableAutoUnmount`), so that a cell which
+returns or fails early leaves no timer to fire after its environment is gone. A
+new spec whose views start intervals or live subscriptions, and an existing one
+changed to cure a leaked timer, SHALL do the same (`enableAutoUnmount`,
+`onTestFinished` or `afterEach`); the other existing specs, many of which
+unmount only at the end of each cell, are not swept here. The teardown SHALL NOT
+replace a timer or swallow an error.
 
 #### Scenario: A cell returns without unmounting
 - **WHEN** a cell of the report's spec ends with its view mounted
