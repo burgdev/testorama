@@ -147,7 +147,11 @@ adds files and edits no shared one.
   `unread` when that read fails; a status pill's number
   by `TorStatusCount` without a `count`, the rows by `TorSkeleton` in
   the shape of what comes. One class, `.tor-shimmer`, owns a
-  placeholder's fill and loop. A second read keeps what stands.
+  placeholder's fill and loop. A second read keeps what stands. A part
+  waits for its own read only: a slow card holds its own box and the
+  page around it is drawn. Where a part is too small for a shape it shows
+  one line, a verb and its object in sentence case ended by `…`, on an
+  `aria-busy` element, without a live dot.
 - **The list row**: `.tor-row-on` for activation, hover = background
   only, hairline separators, no zebra. A row that navigates carries
   `action="none"` ids inside it (the row is the link).

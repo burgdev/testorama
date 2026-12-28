@@ -301,3 +301,33 @@ describe('it can fail alone', () => {
     w.unmount()
   })
 })
+
+describe('the held rows (openspec fix-loading-states, R6)', () => {
+  it('hold: two lines a row, three at most, in a busy section; none of it once they land', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    apiMock.mockImplementation(async () => {
+      await gate
+      return { data: [] }
+    })
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push(`/spaces/general/projects/demo/testruns/run-1/report`)
+    const w = mount(RunAttention, {
+      props: { project: 'demo', testrunId: 'run-1', testrun: testrun(5, 2), rows: 3, headingLevel: 2, hold: true },
+      global: { plugins: [router] },
+    })
+    await flushPromises()
+    const held = w.findAll('.attn-held')
+    expect(held).toHaveLength(3)
+    for (const row of held) {
+      expect(row.findAll('.attn-block.name')).toHaveLength(1)
+      expect(row.findAll('.attn-block.msg')).toHaveLength(1)
+    }
+    expect(w.attributes('aria-busy')).toBe('true')
+    release()
+    await flushPromises()
+    expect(w.findAll('.attn-held')).toHaveLength(0)
+    expect(w.attributes('aria-busy')).toBeUndefined()
+    w.unmount()
+  })
+})

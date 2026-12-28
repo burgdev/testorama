@@ -20,7 +20,7 @@
  * in the grid, the card that names what failed (RunAttention, R6); the
  * sheet does not repeat it (the Tests tab holds it below 1024, R7).
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import { useTheme } from '@/composables/useTheme'
@@ -33,6 +33,7 @@ import { useViewport } from '@/lib/viewport'
 import { ENTITY_GLYPH } from '@/lib/glyphs'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 import RunAttention from '@/components/report/RunAttention.vue'
 import TorStatusCounts from '@/components/ui/TorStatusCounts.vue'
 import StatusDonut from '@/components/report/StatusDonut.vue'
@@ -78,21 +79,9 @@ const trendPoints = ref<TrendPoint[]>([])
 const trendError = ref('')
 /** the run id whose trend read has answered */
 const trendFor = ref('')
-const loading = computed(() => !run.value || trendFor.value !== props.testrunId)
-
-/** the trend card's measured width — feeds the 0/45/90 axis-label
- *  rotation (§6.4); a ResizeObserver keeps it honest on resizes */
-const trendEl = ref<HTMLElement | null>(null)
-const trendWidth = ref<number | undefined>(undefined)
-let trendRO: ResizeObserver | null = null
-onMounted(() => {
-  if (typeof ResizeObserver === 'undefined' || !trendEl.value) return
-  trendRO = new ResizeObserver((entries) => {
-    for (const e of entries) trendWidth.value = e.contentRect.width
-  })
-  trendRO.observe(trendEl.value)
-})
-onBeforeUnmount(() => trendRO?.disconnect())
+/** the trend's card alone waits for the trend; the rest of the overview
+ *  waits for the run alone (openspec fix-loading-states, R6) */
+const trendWaits = computed(() => trendFor.value !== props.testrunId)
 
 const trendOption = computed(() => {
   if (!trendPoints.value.length) return null
@@ -118,7 +107,6 @@ const trendOption = computed(() => {
     ...chartAnim(),
     ...verdictTrendOption(trendPoints.value, {
       scheme: resolved.value,
-      widthPx: trendWidth.value,
       display: compact.value ? { legend: 'hide' } : undefined,
     }),
   }
@@ -250,13 +238,11 @@ const metaTitle = computed(() => {
 
 <template>
   <section class="overview">
-    <p
-      v-if="loading"
-      class="state"
-    >
-      Loading run overview…
-    </p>
-    <template v-else-if="run">
+    <TorSkeleton
+      v-if="!run"
+      shape="detail"
+    />
+    <template v-else>
       <!-- NO breadcrumbs here (ux-overhaul P2, the duplicate-trail fix):
            this view lives UNDER the app shell, whose topbar already
            carries the Projects › project › run trail. A second in-pane
@@ -371,17 +357,25 @@ const metaTitle = computed(() => {
              "the trend bars should be clickable as well (same as
              dashboard)"); the hidden anchor strip is the keyboard/AT
              path (the canvas is opaque to both) -->
-        <div
-          ref="trendEl"
-          class="ov-card ov-trend"
-        >
+        <div class="ov-card ov-trend">
           <h3>Trend</h3>
+          <div
+            v-if="trendWaits"
+            class="trend-wait"
+            aria-busy="true"
+          >
+            <span class="tor-sr">Loading…</span>
+            <div
+              class="trend-wait-block tor-shimmer"
+              aria-hidden="true"
+            />
+          </div>
           <!-- KEYED BY THE TIER: ECharts merges a new option into the
                old one, so a legend already drawn would outlive the
                option that dropped it (a window narrowed across 640 with
                the sheet open); the flip re-mounts the chart clean -->
           <VChart
-            v-if="trendOption"
+            v-else-if="trendOption"
             :key="compact ? 'trend-compact' : 'trend-wide'"
             :option="trendOption"
             :theme="chartTheme"
@@ -560,6 +554,17 @@ const metaTitle = computed(() => {
 /* trend */
 .ov-trend { display: flex; flex-direction: column; }
 .trend-chart { flex: 1; min-height: 220px; }
+/* the wait holds the chart's own box */
+.trend-wait {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.trend-wait-block {
+  flex: 1;
+  min-height: 220px;
+  border-radius: var(--tor-radius-control);
+}
 
 /* props (env + executor) */
 .props {

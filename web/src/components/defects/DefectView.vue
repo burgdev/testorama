@@ -62,6 +62,7 @@ import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import TorResourceState from '@/components/ui/TorResourceState.vue'
 import TorSection from '@/components/ui/TorSection.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 import DefectHeader from '@/components/defects/DefectHeader.vue'
 import DefectComparePicker from '@/components/defects/compare/DefectComparePicker.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
@@ -127,6 +128,9 @@ const props = defineProps<{
   pagerText: string
   pagerIndex: number
   rowCount: number
+  /** the host's list has not answered: a suggestion or a mute the address
+   *  names is not known yet */
+  unread?: boolean
   /** the run context (fix-suggestion-lifecycle S3): present when this
    *  detail mounts inside a RUN surface (the report's Defects panel) —
    *  the dismiss ask then offers the this-run answer beside the
@@ -1291,12 +1295,13 @@ function openStandalone() {
     :data-kind="kind"
     data-testid="defect-view"
   >
-    <p
-      v-if="detailLoading"
-      class="dnote"
-    >
-      loading defect…
-    </p>
+    <!-- the detail's shape until it is read, and while the list that names
+         an address's row is (openspec fix-loading-states, R1 and R6): no
+         sentence stands for what was not read -->
+    <TorSkeleton
+      v-if="detailLoading || (unread && kind === 'defect' && !defectId)"
+      shape="detail"
+    />
     <!-- the honest load error (ux-overhaul #6, + fix-one-shell C2): a
          failed fetch renders the ONE resource state — a 404 reads
          "Defect not found" with the way back to Defects (never a
@@ -1991,11 +1996,6 @@ function openStandalone() {
   height: 100%;
   overflow: hidden;
   container-type: inline-size;
-}
-.dnote {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-sm);
 }
 /* the screen-reader-only live region (X5) */
 .sr-live {

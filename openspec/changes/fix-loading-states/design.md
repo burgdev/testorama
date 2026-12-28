@@ -241,12 +241,11 @@ Pins that move, by name: "Loading run overview…" in `runOverviewTrend.spec.ts`
 in `dashboardShellRoutes.spec.ts` (two) and in `false-facts.e2e.ts` (one), to the board's
 placeholder; the three loading lines in `defectsDetailTabs.spec.ts`, by their capital; the two
 raw id cells of `oneShell.spec.ts` ("the badrun case", "the compare trail degrades"), to the
-short id; "Loading the failed tests" in `runAttention.spec.ts`, to the placeholder's rows.
+short id. "Loading the failed tests" in `runAttention.spec.ts` stays: the words are kept for assistive technology.
 The defect Overview's cell in `false-facts.e2e.ts` looks for "loading" by its case and moves too.
-FOUR PINS GO SILENT, not red, and are rewritten in the lot that moves their words: "not … loading
-the run timeline" in that cell, "not … loading runs" in `refreshStates.spec.ts`, `/loading the/`
-at none in `ds-defects-look.e2e.ts` (lot 3), and "Loading the failed tests" at none in
-`run-view.e2e.ts`, which is how it waits for the rows (lot 2).
+THREE PINS GO SILENT, not red, and are rewritten in the lot that moves their words: "not … loading
+the run timeline" in that cell, "not … loading runs" in `refreshStates.spec.ts`, and `/loading the/`
+at none in `ds-defects-look.e2e.ts` (lot 3). `run-view.e2e.ts` still waits on "Loading the failed tests" at none: those words stay.
 
 ## Evidence (A18, the full form)
 
