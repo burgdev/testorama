@@ -47,7 +47,9 @@ that reads or writes the world's files SHALL use its own shard's world.
 
 One shard run at a time SHALL go in a clone: a second is refused and
 touches nothing of the first. Servers a killed run left SHALL be stopped,
-by recorded pid and executable, before the ports are checked.
+by recorded pid and executable, before the ports are checked. `just
+journey-clean` SHALL stop such servers before it removes their worlds, and
+SHALL refuse while a shard run is going, whose servers and worlds stand.
 
 The run SHALL end with one summary that adds the counts of all shards and
 names the failed cells. A shard that had nothing to run SHALL be reported
@@ -65,6 +67,17 @@ SHALL be stopped when it ends, by its recorded pid and executable.
 - **WHEN** a file of 1 cell and a file of 134 cells run on 2 shards and
   every cell passes
 - **THEN** each shard runs one of the files and the run ends green
+
+#### Scenario: A run after a killed one
+
+- **WHEN** a shard run was killed and its servers still hold their ports
+- **THEN** the next run stops them and goes on
+
+#### Scenario: A second run during a live one
+
+- **WHEN** `just journey-shards` or `just journey-clean` runs in a clone
+  whose shard run is going, on any port range
+- **THEN** it ends non-zero, and the live run's servers and worlds stand
 
 #### Scenario: A box short of memory
 

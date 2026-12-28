@@ -27,10 +27,13 @@ file runs on one worker.
   files on N servers and N worlds, one summary.
 - `justfile`: `_journey-serve` and `_journey-stop` read `JOURNEY_DIR`
   (default `.journey`), so each shard serves its own world.
+  `journey-clean` stops the servers a killed shard run left, and refuses
+  while a shard run is going.
 - `web/tests/journey/pluginRules.e2e.ts` and `awesome-trace-opener.e2e.ts`,
   the two files that read the world's files: they read `TOR_JOURNEY_DIR`,
   for the same reason.
 - Pins in `cmd/devtool`; the two recipes documented in `DEVELOPMENT.md`.
+- The `lane-worker` skill: when a lane may shard (the master's ruling).
 
 ## The two numbers, before and after
 
