@@ -6,12 +6,18 @@
  * again after each visit. The page holds none of the product's code, so a
  * slow product cannot pass for a slow box.
  *
+ * THE RECORD'S KEY is the processor, the browser and the CLOCK STATE it was
+ * taken in (turbo, the governor, the cores the run may use): a duration
+ * taken with the clock held says nothing about a run with turbo on. A run in
+ * another state has no reference: it is not judged, and says why.
+ *
  * Three readers: the timed cells (timedCell.ts), the recipe's own
  * precondition and record (reference-cli.ts), and the unit cells
  * (tests/scaleReference.spec.ts). Nothing here needs a browser to be
  * judged: the judge takes its reference and its visit as functions.
  */
 import { readFileSync } from 'node:fs'
+import { availableParallelism } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Browser } from '@playwright/test'
@@ -32,8 +38,70 @@ export function recordFile(): string {
   return join(dirname(fileURLToPath(import.meta.url)), 'reference-record.json')
 }
 
-/** processor model, then browser version, then slow-down: milliseconds */
-export type ReferenceRecord = Record<string, Record<string, Record<string, number>>>
+/** processor model, then browser version, then clock state, then slow-down:
+ *  milliseconds */
+export type ReferenceRecord = Record<string, Record<string, Record<string, Record<string, number>>>>
+
+export interface Clock {
+  turbo: 'on' | 'off' | 'unknown'
+  governor: string
+  /** the logical cores the run may use (a pinned run has fewer) */
+  cores: number
+}
+
+/** where Linux says it, readable without root */
+const NO_TURBO = '/sys/devices/system/cpu/intel_pstate/no_turbo'
+const BOOST = '/sys/devices/system/cpu/cpufreq/boost'
+const governorOf = (cpu: number) => `/sys/devices/system/cpu/cpu${cpu}/cpufreq/scaling_governor`
+
+function readFact(path: string): string | undefined {
+  try {
+    return readFileSync(path, 'utf8').trim()
+  } catch {
+    return undefined
+  }
+}
+
+/** the processor's clock as it stands: Intel's own switch, else the generic
+ *  boost switch, and the governor of every processor */
+export function readClock(
+  read: (path: string) => string | undefined = readFact,
+  cores: number = availableParallelism(),
+  processors = 1024,
+): Clock {
+  const noTurbo = read(NO_TURBO)
+  const boost = read(BOOST)
+  const turbo =
+    noTurbo !== undefined ? (noTurbo === '1' ? 'off' : 'on') : boost !== undefined ? (boost === '0' ? 'off' : 'on') : 'unknown'
+  const governors = new Set<string>()
+  for (let cpu = 0; cpu < processors; cpu++) {
+    const governor = read(governorOf(cpu))
+    if (governor === undefined) break
+    governors.add(governor)
+  }
+  return { turbo, governor: [...governors].sort().join('+') || 'unknown', cores }
+}
+
+/** the state as the record holds it and as a line says it */
+export function clockName(clock: Clock): string {
+  return `turbo ${clock.turbo}, governor ${clock.governor}, ${clock.cores} cores`
+}
+
+export interface Known {
+  /** the durations by slow-down, when this box has them in this state */
+  durations?: Record<string, number>
+  /** why it has none, when it was recorded in another state alone */
+  unmatched?: string
+}
+
+/** what the record knows of this processor and browser in this state */
+export function recordOf(all: ReferenceRecord, cpu: string, browser: string, clock: Clock): Known {
+  const states = all[cpu]?.[browser]
+  if (!states) return {}
+  const now = clockName(clock)
+  if (states[now]) return { durations: states[now] }
+  return { unmatched: `no reference for this clock state: it is "${now}", the record holds "${Object.keys(states).join('", "')}"` }
+}
 
 export function readRecord(file: string = recordFile()): ReferenceRecord {
   return JSON.parse(readFileSync(file, 'utf8')) as ReferenceRecord
@@ -153,6 +221,8 @@ export interface CellResult {
 export interface Cell {
   /** the quiet box's duration, if this box has one */
   record: number | undefined
+  /** why there is none, when the box was recorded in another clock state */
+  unmatched?: string
   /** the limit of each metric a visit reads */
   limits: Values
   reference: () => Promise<number>
@@ -258,6 +328,7 @@ export async function judgeCell(cell: Cell): Promise<CellResult> {
         reason: 'no reference for this box',
         limit,
         values: [values[metric]!],
+        note: cell.unmatched,
       }),
     )
     return { verdicts, references, fast: false }

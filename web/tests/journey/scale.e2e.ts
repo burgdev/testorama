@@ -674,12 +674,30 @@ interface Painted {
   name: string
   path: () => Promise<string>
   ready: string
+  /** what the visit counts on its way, record or not */
+  counts?: (page: Page) => Promise<void>
+}
+
+/** THE LARGEST RUN'S PAINT CANNOT RED FOR THE UNWINDOWED TREE BY ITS TIME:
+ *  an arrival opens one path, each level capped at 200 rows, so it stands for
+ *  a few dozen (59 on this run) and mounting them all costs no budget. Its
+ *  count does: the tree mounts its window, fewer rows than it stands for */
+async function mountsAWindow(page: Page) {
+  const { mounted, stands } = await page.getByTestId('results-tree').evaluate((el) => {
+    const style = getComputedStyle(el)
+    const row = el.querySelector('.trow')!.getBoundingClientRect().height
+    const height = el.getBoundingClientRect().height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+    return { mounted: el.querySelectorAll('.trow, .load-more-row').length, stands: Math.round(height / row) }
+  })
+  console.log(`scale probe · the largest run on arrival: ${mounted} rows mounted of ${stands}`)
+  expect(stands, 'the arrival stands for more than a window').toBeGreaterThan(45)
+  expect.soft(mounted, 'the tree mounts its window, not the rows it stands for').toBeLessThan(stands - 8)
 }
 
 let painted: World
 const PAINTED: Painted[] = [
   ...VIEWS.map((v) => ({ name: v.name, path: async () => v.path(painted), ready: v.ready })),
-  { name: 'Report of the largest run', path: hugeReport, ready: '[data-testid="results-tree"] .trow' },
+  { name: 'Report of the largest run', path: hugeReport, ready: '[data-testid="results-tree"] .trow', counts: mountsAWindow },
 ]
 
 /** the largest paint of one visit, ms: the last the page reported once its
@@ -709,6 +727,9 @@ async function largestPaint(page: Page, profile: Profile, view: Painted, slow: (
   })
   await page.goto(await view.path(), { timeout: 120_000 })
   await page.locator(view.ready).first().waitFor({ timeout: 120_000 })
+  // the quiet counts from the rows: an earlier paint already a second and a
+  // half old would end the visit before the rows' own paint is reported
+  await page.waitForTimeout(1500)
   await page.waitForFunction(
     () => {
       const w = window as unknown as { largest: number; largestAt: number }
@@ -717,7 +738,9 @@ async function largestPaint(page: Page, profile: Profile, view: Painted, slow: (
     undefined,
     { timeout: 120_000 },
   )
-  return page.evaluate(() => (window as unknown as { largest: number }).largest)
+  const largest = await page.evaluate(() => (window as unknown as { largest: number }).largest)
+  await view.counts?.(page)
+  return largest
 }
 
 test.describe('the largest paint by profile (improve-web-performance)', () => {

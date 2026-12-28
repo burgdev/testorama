@@ -3,6 +3,7 @@ import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { earlyRequest } from './scripts/early-request'
 import { thirdPartyNotices } from './scripts/third-party-notices'
 
 // Build provenance (the badge): the gitignored .buildstamp.json is
@@ -267,7 +268,13 @@ export default defineConfig({
     __BUILD_SHA__: JSON.stringify(buildStamp.sha ?? 'dev'),
     __BUILD_TS__: JSON.stringify(buildStamp.ts ?? ''),
   },
-  plugins: [vue(), fontDiet(), thirdPartyNotices()],
+  plugins: [
+    vue(),
+    fontDiet(),
+    thirdPartyNotices(),
+    // a view's own files, asked for with the document (ruling R9)
+    earlyRequest({ routes: fileURLToPath(new URL('./src/router/routes.ts', import.meta.url)) }),
+  ],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
