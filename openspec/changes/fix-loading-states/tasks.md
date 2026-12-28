@@ -56,11 +56,31 @@ once, at the end of each lot.
 
 ## 2. Lot 2: the report and the defect
 
-- [ ] 2.1 Lot 2 of `improve-web-performance` is on `main`; its held places are read first.
-- [ ] 2.2 J7 to J10 red at the base.
-- [ ] 2.3 The pills, the overview's cards, the failed tests, a test by its address (R1, R6).
-- [ ] 2.4 The defect's shape and its pager (R1, R6); the lines of the lot's files (R8).
-- [ ] 2.5 The report's three placeholders wear the shared class (R4).
+- [x] 2.1 Lot 2 of `improve-web-performance` is on `main`; its held places are read first.
+      `b90c7bfe`, read first: `components/late/*`, `HeldRows`, `HeldPane`, `LateFailure`, the report's
+      blank pane below 1024 and the card's room. They stand and are reused. The delta of the
+      loading-skeletons requirement is re-derived over the text that archive left.
+- [x] 2.2 J7 to J10 red at the base.
+      `03-j7-j10-base.log`, `04-j9-base.log`, `09-j7code-base.log`; the ten unit cells red on an
+      exported base (`05-units-base.log`). J8's position pin is green at the base (the hold of
+      `improve-web-performance` delivers it); J8 is red there on the second line and `aria-busy`.
+- [x] 2.3 The pills, the overview's cards, the failed tests, a test by its address (R1, R6).
+      `14-lot2-cells-tip.log` (32 cells), `40-units-final.log`. The pills' numbers are keyed by the
+      run that was read; the Total may come from the results' answer. The trend's card alone waits.
+      The test's placeholder is `ResultDetailSkeleton`, extracted from `ComposedResultDetail`, and
+      the body that takes its place does not fade in a second time. The unread trend card woke a
+      dead resize observer in `RunOverviewView` (it never attached on `main`): removed, so the
+      chart's labels stand as they did.
+- [x] 2.4 The defect's shape and its pager (R1, R6); the lines of the lot's files (R8).
+      J9 and J10 green (`14-lot2-cells-tip.log`). `DefectView` takes `unread` for an address that
+      names a suggestion before the list is read; `DefectsView` passes it and holds the pager's
+      count. The defect's layout shift at 390, 300 ms a read, three takes each: 0.420 base and
+      0.421 tip with ten tests' failures, 0.514 and 0.516 on a defect without (`38-shift-base.log`,
+      `39-shift-tip.log`). The moves come after the detail has landed (the head's lines and the tabs
+      moving as later reads answer), so the placeholder's shape does not change the sum.
+- [x] 2.5 The report's three placeholders wear the shared class (R4).
+      U3's two new cells and the R4 cells (`14-lot2-cells-tip.log`, `40-units-final.log`). The held
+      pane below 1024 no longer scrolls (axe `scrollable-region-focusable`, red at the base too).
 
 ## 3. Lot 3: compare, the dashboards, the words
 
@@ -76,18 +96,29 @@ once, at the end of each lot.
 - [ ] 4.1 Every mutant of the lot run once and seen red, the source restored by its sum.
       1a: eleven mutants red, each restored by sha256 (`mutant-*.log`).
       1b: fourteen mutants red, each restored by sha256 (`mutant-*.log` in the lot's logs).
+      2: fifteen mutants red, each restored by sha256 (`mutant-*.log` in the lot's logs).
 - [ ] 4.2 The unit specs of the touched files, the law specs (`designSystemLaw`, `glyphLaw`,
       `reportTypeFloor`), `scripts/token-lint.sh`, `dev web types` once, the bundle's sizes
       by view, `openspec validate --strict`, typos, vocabulary.
       1a: `36-specs.log`, `19-token-lint.log`, `37-types.log`, `28-bundle-delta.log`.
       1b: `20-specs.log`, `15-token-lint.log`, `11-types.log`, `13-bundle-delta.log`.
+      2: `40-units-final.log` (91 files), `42-land-check.log` (law specs, token lint, openspec,
+      vocabulary, typos), `19-types.log`, `44-bundle-delta.log` (js+css +711 B raw, +160 B gzip).
 - [ ] 4.3 A search of `web/tests/journey/` for each word the lot removes.
       1a: the lot removes no word; the whole journey suite (`25-journey.log`), then the Defects
       files on the last tree (`39-defects-journeys.log`).
       1b: the lot removes no word; the whole journey suite (`14-journey.log`), then the files of
       the trail, the switcher and compare on the last tree (`27-journey-final.log`).
+      2: the words are "Loading run overview…", "resolving result…", "loading defect…", and the
+      lower-case "loading history…" and "deriving transitions…": only the new cells name them
+      (`36-words-grep.log`; the comparison's "resolving result…" is lot 3's). The 66 journey files of
+      the screens touched: 1255 passed, 104 skipped, 0 failed (`32-journey-affected.log`).
 - [ ] 4.4 The pairs at 390 and 1440 in both themes, one reduced-motion shot per shape, axe on
       every held state; the settled screens named as equal by their sums (lot 0 excepted).
       1a: `_work/shots/fix-loading-states/` (`compare.txt`, two manifests; `41-pair.log`).
       1b: `_work/shots/fix-loading-states/lot1b/` (`compare.txt`, two manifests; `28-pair-final.log`).
+      2: `_work/shots/fix-loading-states/lot2/` (`compare.txt`, `settled.txt`, two manifests, a second
+      take; `29-pair-before-2.log`, `30-pair-after-2.log`). 16 of 18 settled names have an equal shot.
+      The overview at 390 differs by 1 to 2 colour levels in both themes; repainted whole, base and tip
+      are byte-identical, with identical boxes and computed styles (`settled.txt`).
 - [ ] 4.5 The code review and the UI review in its full form.

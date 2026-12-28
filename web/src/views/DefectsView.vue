@@ -992,8 +992,9 @@ const pagerTotal = computed(() => {
   return { n: rows.value.length, more: walkFailed.value ? '+' : '' }
 })
 const pagerText = computed(() => {
-  // a number that was not read is no number (R5): never "0 defects"
-  if (filterError.value) return ''
+  // a number that was not read is no number (R5): never "0 defects", before
+  // the list has answered either (openspec fix-loading-states, R1)
+  if (filterError.value || !answered.value) return ''
   const { n, more } = pagerTotal.value
   const total = `${n.toLocaleString()}${more}`
   return pagerIndex.value >= 0
@@ -1696,6 +1697,7 @@ watch(project, (p, old) => {
         :pager-text="pagerText"
         :pager-index="pagerIndex"
         :row-count="rows.length"
+        :unread="!answered && !error"
         @changed="() => void load()"
         @prefill-consumed="patternPrefill = null"
         @draft-change="onDraftChange"
@@ -1862,6 +1864,7 @@ watch(project, (p, old) => {
         :pager-text="pagerText"
         :pager-index="pagerIndex"
         :row-count="rows.length"
+        :unread="!answered && !error"
         @changed="() => void load()"
         @prefill-consumed="patternPrefill = null"
         @draft-change="onDraftChange"

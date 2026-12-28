@@ -2262,3 +2262,90 @@ describe('the run view head (openspec improve-run-view)', () => {
     w.unmount()
   })
 })
+
+/**
+ * openspec fix-loading-states, lot 2 (R1, R6): the status pills state nothing
+ * of a run that has not answered, and a test the address names stands as its
+ * skeleton until it is known.
+ */
+describe('the report’s first reads (fix-loading-states)', () => {
+  const PILLS = ['total', 'failed', 'broken', 'passed', 'skipped']
+  const pill = (w: Awaited<ReturnType<typeof mountReport>>['w'], key: string) => w.find(`[data-testid="status-${key}"]`)
+  const settle = async () => {
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+  }
+
+  /** the reads `held` names wait until the returned release() */
+  function holdReads(held: (url: URL) => boolean): () => void {
+    let open!: () => void
+    const gate = new Promise<void>((r) => (open = r))
+    const inner = apiMock.getMockImplementation()!
+    apiMock.mockImplementation(async (url, opts) => {
+      if (held(new URL(String(url), 'http://x'))) await gate
+      return inner(url, opts)
+    })
+    return open
+  }
+  const runRead = (id: string) => (u: URL) => u.pathname.endsWith(`/testruns/${id}`)
+  const resultsRead = (id: string) => (u: URL) => u.pathname.endsWith(`/testruns/${id}/results`)
+
+  it('both reads held: no pill holds a number, each says it is loading and takes no click', async () => {
+    holdReads((u) => runRead(TESTRUN)(u) || resultsRead(TESTRUN)(u))
+    const { w } = await mountReport()
+    for (const key of PILLS) {
+      expect(pill(w, key).attributes('disabled'), key).toBeDefined()
+      expect(pill(w, key).text(), key).not.toMatch(/\d/)
+      expect(pill(w, key).text(), key).toContain('loading')
+    }
+    w.unmount()
+  })
+
+  it('the run’s read held, the results answered: the total alone is stated', async () => {
+    holdReads(runRead(TESTRUN))
+    const { w } = await mountReport()
+    expect(pill(w, 'total').attributes('disabled')).toBeUndefined()
+    expect(pill(w, 'total').text()).toContain(String(rows.length))
+    for (const key of PILLS.slice(1)) {
+      expect(pill(w, key).attributes('disabled'), key).toBeDefined()
+      expect(pill(w, key).text(), key).not.toMatch(/\d/)
+    }
+    w.unmount()
+  })
+
+  it('a switch to a run not yet read: no number of the former run stands', async () => {
+    const { w, router } = await mountReport()
+    expect(pill(w, 'total').text()).toMatch(/\d/)
+    holdReads((u) => runRead('other')(u) || resultsRead('other')(u))
+    await router.push({ name: 'testrun-report', params: { spaceId: 'general', project: PROJECT, testrunId: 'other' } })
+    await settle()
+    for (const key of PILLS) {
+      expect(pill(w, key).text(), key).not.toMatch(/\d/)
+      expect(pill(w, key).attributes('disabled'), key).toBeDefined()
+    }
+    w.unmount()
+  })
+
+  it('a test the address names: its skeleton, never a sentence, then its body in the same place', async () => {
+    const release = holdReads(resultsRead(TESTRUN))
+    const { w, router } = await mountReport(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report/#ra`)
+    const skeleton = w.find('[data-testid="composed-loading"]')
+    expect(skeleton.exists()).toBe(true)
+    // busy, and said in words: a label on a role-less box is not read
+    expect(skeleton.attributes('aria-busy')).toBe('true')
+    expect(skeleton.attributes('aria-label')).toBeUndefined()
+    expect(skeleton.find('.tor-sr').text()).toBe('Loading the test detail…')
+    expect(w.text()).not.toContain('resolving')
+    release()
+    await settle()
+    expect(w.find('[data-testid="composed-result-detail"]').exists()).toBe(true)
+    // no second entrance over the skeleton that already stood there
+    expect(w.find('.rp-detail-body').classes()).toContain('rp-detail-still')
+    // a test picked afterwards enters as ever
+    await router.push({ name: 'testrun-report', params: { spaceId: 'general', project: PROJECT, testrunId: TESTRUN }, hash: '#rb' })
+    await settle()
+    expect(w.find('.rp-detail-body').classes()).not.toContain('rp-detail-still')
+    w.unmount()
+  })
+})

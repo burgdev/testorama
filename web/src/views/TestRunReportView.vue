@@ -2204,6 +2204,15 @@ function paneTabCount(key: PaneTab): number {
 }
 
 const counters = computed(() => run.value?.counters ?? null)
+
+/** what the status pills may state (openspec fix-loading-states, R1): the
+ *  counters of the run this address names, once it has answered; before
+ *  that a pill holds no number and takes no click. The total alone may come
+ *  from the results' own answer, the other read that knows it */
+const readCounters = computed(() => (run.value?.id === testrunId.value ? run.value.counters : null))
+const readTotal = computed(
+  () => readCounters.value?.total ?? (resultsRun.value === testrunId.value ? resultsTotal.value : undefined),
+)
 // the pass-rate figure lives on the OVERVIEW (the right plane) since
 // the tab layout law retired the Summary panel — RunOverviewView
 // computes it through the same shared passRatePct
@@ -4645,6 +4654,7 @@ const durationText = computed(() => {
                         class="rp-pop-item rp-pop-wait tor-ring-inset"
                         role="menuitem"
                         aria-disabled="true"
+                        aria-busy="true"
                       >
                         Loading tags…
                       </button>
@@ -4895,21 +4905,22 @@ const durationText = computed(() => {
                     class="rp-sbtn rp-sbtn-total tor-hit"
                     :class="{ on: !statusActive }"
                     :aria-pressed="!statusActive"
+                    :disabled="readTotal === undefined"
                     :data-testid="'status-total'"
                     @click="toggleStatus('')"
                   >
                     <TorStatusCount
                       status="total"
-                      :count="counters?.total ?? resultsTotal"
+                      :count="readTotal"
                       :selected="!statusActive"
                     />
                   </button>
                   <button
                     v-for="s in [
-                      { key: 'failed', n: counters?.failed ?? 0 },
-                      { key: 'broken', n: counters?.broken ?? 0 },
-                      { key: 'passed', n: counters?.passed ?? 0 },
-                      { key: 'skipped', n: counters?.skipped ?? 0 },
+                      { key: 'failed', n: readCounters?.failed },
+                      { key: 'broken', n: readCounters?.broken },
+                      { key: 'passed', n: readCounters?.passed },
+                      { key: 'skipped', n: readCounters?.skipped },
                     ]"
                     :key="s.key"
                     type="button"
@@ -5213,9 +5224,9 @@ const durationText = computed(() => {
                   :key="i"
                   class="rp-skelrow"
                 >
-                  <span class="rp-skblock sq" />
-                  <span class="rp-skblock w60" />
-                  <span class="rp-skblock w15" />
+                  <span class="rp-skblock sq tor-shimmer" />
+                  <span class="rp-skblock w60 tor-shimmer" />
+                  <span class="rp-skblock w15 tor-shimmer" />
                 </li>
               </ul>
               <p
@@ -5223,7 +5234,7 @@ const durationText = computed(() => {
                 class="rp-none"
                 aria-busy="true"
               >
-                deriving transitions…
+                Deriving transitions…
               </p>
               <p
                 v-else-if="!visibleFlatRows.length"
@@ -5315,8 +5326,8 @@ const durationText = computed(() => {
                 :key="i"
                 class="rp-skelrow"
               >
-                <span class="rp-skblock w25k" />
-                <span class="rp-skblock w60" />
+                <span class="rp-skblock w25k tor-shimmer" />
+                <span class="rp-skblock w60 tor-shimmer" />
               </li>
             </ul>
             <MetadataSection
@@ -5440,9 +5451,9 @@ const durationText = computed(() => {
                   :key="i"
                   class="rp-skelrow"
                 >
-                  <span class="rp-skblock sq" />
-                  <span class="rp-skblock w60" />
-                  <span class="rp-skblock w15" />
+                  <span class="rp-skblock sq tor-shimmer" />
+                  <span class="rp-skblock w60 tor-shimmer" />
+                  <span class="rp-skblock w15 tor-shimmer" />
                 </li>
               </ul>
             </div>
@@ -5551,9 +5562,9 @@ const durationText = computed(() => {
                 :key="i"
                 class="rp-skelrow"
               >
-                <span class="rp-skblock sq" />
-                <span class="rp-skblock w60" />
-                <span class="rp-skblock w15" />
+                <span class="rp-skblock sq tor-shimmer" />
+                <span class="rp-skblock w60 tor-shimmer" />
+                <span class="rp-skblock w15 tor-shimmer" />
               </li>
             </ul>
             <template v-else-if="globalAttachmentRows.length || globalCaptureRows.length">
@@ -5838,9 +5849,9 @@ const durationText = computed(() => {
               :key="i"
               class="rp-skelrow"
             >
-              <span class="rp-skblock sq" />
-              <span class="rp-skblock w60" />
-              <span class="rp-skblock w15" />
+              <span class="rp-skblock sq tor-shimmer" />
+              <span class="rp-skblock w60 tor-shimmer" />
+              <span class="rp-skblock w15 tor-shimmer" />
             </li>
           </ul>
           <ul
@@ -6083,9 +6094,9 @@ const durationText = computed(() => {
               :key="i"
               class="rp-skelrow"
             >
-              <span class="rp-skblock sq" />
-              <span class="rp-skblock w60" />
-              <span class="rp-skblock w15" />
+              <span class="rp-skblock sq tor-shimmer" />
+              <span class="rp-skblock w60 tor-shimmer" />
+              <span class="rp-skblock w15 tor-shimmer" />
             </li>
           </ul>
           <ul
@@ -6769,6 +6780,12 @@ const durationText = computed(() => {
   .rp-tests-held > * {
     visibility: hidden;
   }
+  /* nothing to scroll to in a pane that shows nothing: a scroll region no
+   * key can reach fails the accessibility check (openspec
+   * fix-loading-states, the evidence's axe) */
+  .rp-tabpane.rp-tests-held {
+    overflow: hidden;
+  }
 }
 .rp-ref {
   color: var(--color-text-secondary);
@@ -7425,27 +7442,14 @@ const durationText = computed(() => {
   white-space: nowrap;
 }
 /* ── THE HONEST LOADING (the owner's report 2): shape-matched
- * skeletons — quiet rows on the pane surface, opacity shimmer
- * (static under reduced motion), never a spinner-only pause. Shared
- * by every tab body's first load (defects, tests, meta, attachments) */
+ * skeletons — quiet rows on the pane surface, never a spinner-only
+ * pause. Shared by every tab body's first load (defects, tests, meta,
+ * attachments); the fill and the motion are base.css's `.tor-shimmer` */
 .rp-tabbody-loading {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-2);
   padding-top: var(--tor-space-1);
-}
-.rp-skelbar {
-  display: block;
-  height: 30px;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-border-subtle);
-}
-/* the shared shimmer carrier (base.css) — the animation and its
- * reduced-motion path are the carrier's, never a private keyframe */
-.rp-skelbar,
-.rp-skblock {
-  animation: tor-shimmer var(--tor-motion-ambient) ease-in-out infinite;
 }
 .rp-skelrows {
   list-style: none;
@@ -7465,11 +7469,6 @@ const durationText = computed(() => {
 .rp-skblock {
   height: 10px;
   border-radius: var(--tor-radius-control);
-  background: var(--color-border-subtle);
-  /* (the S6 fix round) the private `rp-skel-shimmer` keyframe was
-   * deleted with the consolidation but this line still named it — the
-   * skeleton never animated. The shared carrier rule above (with
-   * .rp-skelbar) already covers this block; the L10 literal dies here */
 }
 .rp-skblock.sq {
   flex: none;

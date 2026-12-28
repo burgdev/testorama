@@ -27,6 +27,17 @@
  * says "No projects yet" and "No spaces visible" only of a list it has read.
  * R3: the test case page and the four parts of one attribute each draw their
  * own shape. THE FIXTURE is the seeded demo project and its two nightly runs.
+ *
+ * J7 (lot 2, R6): the trend held, the overview's heading, times and totals
+ * stand and the trend's card alone waits, at its own height. J8 (R6): below
+ * 1024 the failed tests hold the height of their two-line rows, so the tree
+ * does not move when they land. J9 (R1, R6): a defect whose reads are held
+ * shows the detail's shape, its pager states no number and no sentence
+ * stands. J10 (R1, R6): the report's first reads held, its status pills hold
+ * no number, say "loading" and take no click; a test named by the address
+ * shows the detail's skeleton from the first frame, never "resolving".
+ * THE FIXTURE is the demo project's runs and first defect, and the run of
+ * 600 results.
  */
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -71,7 +82,7 @@ test.beforeAll(async () => {
 })
 
 /** a route whose answers wait until release() */
-async function hold(page: Page, url: RegExp): Promise<{ release: () => void; seen: () => number }> {
+async function hold(page: Page, url: RegExp | ((url: URL) => boolean)): Promise<{ release: () => void; seen: () => number }> {
   let open!: () => void
   const gate = new Promise<void>((r) => (open = r))
   let seen = 0
@@ -113,7 +124,7 @@ async function axeClean(page: Page, where: string): Promise<void> {
     .flatMap((v) => v.nodes.map((n) => ({ id: v.id, at: n.target.join(' '), why: n.failureSummary ?? '' })))
     .filter((f) => !(f.id === 'aria-required-children' && f.at === '.tree-rows' && /not allowed: button\s*$/.test(f.why)))
     .map((f) => `${f.id}: ${f.at}`)
-  expect(found, `${where}: axe`).toEqual([])
+  expect.soft(found, `${where}: axe`).toEqual([])
 }
 
 /** the rows the report's tree stands for, mounted or not: its height, the
@@ -973,6 +984,287 @@ for (const pose of POSES) {
         await expect(page.locator('.skel')).toHaveCount(0)
         await shot(page, `r3-${part.name}-settled-${pose.tag}`)
         clean(`${part.name} released`)
+      })
+    }
+  })
+}
+
+// ── the report and the defect (lot 2) ────────────────────────────────────
+
+/** the verdict trend's read, the one POST the overview makes */
+const TREND_READ = /\/api\/v1\/projects\/demo\/dashboards\/data(\?.*)?$/
+/** the attention card's own read: the run's failed and broken finals */
+const FAILED_READ = (url: URL) =>
+  url.pathname.endsWith('/results') && (url.searchParams.get('filter') ?? '').includes('status=in=(failed,broken)')
+/** the report's first reads: the run and its results, the one-row one too */
+const RUN_AND_RESULTS = (id: string) => (url: URL) =>
+  url.pathname.endsWith(`/testruns/${id}`) || url.pathname.endsWith(`/testruns/${id}/results`)
+const DOC_READ = /\/api\/v1\/projects\/demo\/testruns\/[^/]+\/results\/[^/]+\/document(\?.*)?$/
+/** every read a defect's page makes of the registry */
+const REGISTRY_READS = /\/api\/v1\/projects\/demo\/(defects|triage\/queue|mutes)(\/[^?]*)?(\?.*)?$/
+const PILLS = ['total', 'failed', 'broken', 'passed', 'skipped'] as const
+const PILL_WORDS = { total: 'Total', failed: 'Failed', broken: 'Broken', passed: 'Passed', skipped: 'Skipped' }
+
+async function firstDefect(): Promise<string> {
+  const [first] = await getData<{ id: string }>('/api/v1/projects/demo/defects?limit=1&state=open')
+  if (!first) throw new Error('demo holds no open defect')
+  return first.id
+}
+
+/** tops and heights, in page pixels; NaN for what is not on the page */
+const geometry = (page: Page, selector: string) =>
+  page.evaluate((q) => {
+    const box = document.querySelector(q)?.getBoundingClientRect()
+    return box ? { top: box.top, height: box.height } : { top: NaN, height: NaN }
+  }, selector)
+
+/** watches the page from its first script on for words that must never be
+ *  drawn; `read` says whether one ever was */
+async function watchForWords(page: Page, words: string): Promise<() => Promise<boolean>> {
+  await page.addInitScript((w) => {
+    const seen = window as unknown as { saidIt?: boolean }
+    new MutationObserver(() => {
+      if (document.body?.textContent?.includes(w)) seen.saidIt = true
+    }).observe(document, { subtree: true, childList: true, characterData: true })
+  }, words)
+  return () => page.evaluate(() => (window as unknown as { saidIt?: boolean }).saidIt === true)
+}
+
+for (const pose of POSES) {
+  const phone = pose.device.viewport.width < WIDE_TIER
+
+  test.describe(`lot 2 at ${pose.tag}`, () => {
+    test.use(pose.device)
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ colorScheme: pose.scheme, reducedMotion: 'reduce' })
+      if (CLOCK) await page.clock.setFixedTime(CLOCK)
+    })
+
+    test('J7, the trend held: the overview stands and its card waits', async ({ page, clean }) => {
+      const world = await demoWorld()
+      const trend = await hold(page, TREND_READ)
+      await page.goto(`${DEMO}/testruns/${world.current}/report${phone ? '#summary' : ''}`)
+      const overview = page.locator('section.overview:visible')
+      await expect(overview, 'the overview is on the page').toBeVisible()
+      await expect.poll(() => trend.seen(), "the trend's read was asked, and held").toBeGreaterThan(0)
+      await expect(page.getByTestId('status-total'), 'the run has answered').toContainText(/\d/)
+      await page.waitForTimeout(600)
+      await shot(page, `j7-held-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `the trend held, ${pose.tag}`)
+
+      // the sheet's own bar reads "Overview": the heading stands on the wide pane
+      if (!phone) await expect.soft(overview.getByRole('heading', { name: 'Overview' }), 'the title').toBeVisible({ timeout: 100 })
+      await expect.soft(overview.getByTestId('overview-meta'), 'the times').toBeVisible({ timeout: 100 })
+      await expect.soft(overview.locator('.ov-summary .tsc-stat').first(), 'the totals').toBeVisible({ timeout: 100 })
+      const card = overview.locator('.ov-trend')
+      await expect.soft(card.getByRole('heading', { name: 'Trend' }), "the trend's card").toBeVisible({ timeout: 100 })
+      await expect.soft(card.locator('.tor-shimmer'), 'the card waits').toBeVisible({ timeout: 100 })
+      await expect.soft(card, 'the card says so').toContainText('Loading…', { timeout: 100 })
+      await expect.soft(card, 'no sentence of an answer').not.toContainText('No trend data', { timeout: 100 })
+      const held = await geometry(page, 'section.overview .ov-trend')
+
+      trend.release()
+      await expect(overview.locator('.trend-chart canvas')).toBeVisible()
+      await expect(overview.locator('.ov-trend .tor-shimmer')).toHaveCount(0)
+      await shot(page, `j7-settled-${pose.tag}`)
+      const settled = await geometry(page, 'section.overview .ov-trend')
+      console.log(`loading · ${pose.tag}: the trend's card ${held.height} held, ${settled.height} settled`)
+      expect(Math.abs(settled.height - held.height), "the card holds its height").toBeLessThanOrEqual(2)
+      clean('the trend released')
+    })
+
+    if (!phone) {
+      test("J7, the overview's code held beside an unread run: the detail shape, never an empty pane", async ({ page, clean }) => {
+        const world = await demoWorld()
+        const code = await hold(page, /\/assets\/RunOverviewView-[^/]*\.js$/)
+        const read = await hold(page, RUN_AND_RESULTS(world.current))
+        await page.goto(`${DEMO}/testruns/${world.current}/report`)
+        const pane = page.getByTestId('report-overview-pane')
+        await expect(pane, 'the pane stands').toBeAttached()
+        await expect.poll(() => code.seen(), "the overview's code was asked, and held").toBeGreaterThan(0)
+        await shot(page, `j7-code-held-${pose.tag}`)
+        if (SHOTS) await axeClean(page, `the overview's code held, ${pose.tag}`)
+        await expect.soft(pane.locator('.tor-skeleton'), 'the detail shape').toHaveAttribute('data-shape', 'detail', { timeout: 100 })
+        code.release()
+        read.release()
+        await expect(pane.locator('.trend-chart canvas')).toBeVisible()
+        clean("the overview's code released")
+      })
+    }
+
+    if (phone) {
+      test('J8, the failed tests held: the tree does not move when they land', async ({ page, clean }) => {
+        const failed = await hold(page, FAILED_READ)
+        await page.goto(report())
+        const card = page.getByTestId('run-attention')
+        await expect(card, 'the run has answered: the card stands').toBeVisible()
+        await expect(treeRows(page).first(), 'the tree has landed').toBeVisible()
+        expect(failed.seen(), "the failed tests' read was asked, and held").toBeGreaterThan(0)
+        await shot(page, `j8-held-${pose.tag}`)
+        if (SHOTS) await axeClean(page, `the failed tests held, ${pose.tag}`)
+
+        const rows = card.locator('li:has(.attn-held)')
+        await expect.soft(rows, 'three rows at most stand').toHaveCount(3, { timeout: 100 })
+        await expect.soft(card.locator('.attn-held .attn-block.name'), 'a first line each').toHaveCount(3, { timeout: 100 })
+        await expect.soft(card.locator('.attn-held .attn-block.msg'), 'and a second').toHaveCount(3, { timeout: 100 })
+        await expect.soft(card, 'the card is busy').toHaveAttribute('aria-busy', 'true', { timeout: 100 })
+        const held = { card: await geometry(page, '[data-testid="run-attention"]'), tree: await geometry(page, '[data-testid="results-tree"]') }
+
+        failed.release()
+        await expect(card.getByTestId('run-attention-row').first()).toBeVisible()
+        await expect(card.locator('.attn-held')).toHaveCount(0)
+        await shot(page, `j8-settled-${pose.tag}`)
+        const settled = { card: await geometry(page, '[data-testid="run-attention"]'), tree: await geometry(page, '[data-testid="results-tree"]') }
+        console.log(`loading · ${pose.tag}: the tree at ${held.tree.top} held, ${settled.tree.top} settled; the card ${held.card.height} → ${settled.card.height}`)
+        expect(Math.abs(settled.tree.top - held.tree.top), "the tree's place").toBeLessThanOrEqual(2)
+        expect(Math.abs(settled.card.height - held.card.height), "the section's height").toBeLessThanOrEqual(2)
+        clean('the failed tests released')
+      })
+    }
+
+    test("J9, a defect's reads held: the detail shape, no number, no sentence", async ({ page, clean }) => {
+      const id = await firstDefect()
+      const reads = await hold(page, REGISTRY_READS)
+      await page.goto(`${DEMO}/defects/${id}`)
+      const view = page.getByTestId('defect-view')
+      await expect(view, 'the detail stands').toBeVisible()
+      await expect.poll(() => reads.seen(), 'the reads were asked, and held').toBeGreaterThan(1)
+      await shot(page, `j9-held-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `a defect held, ${pose.tag}`)
+
+      const skeleton = view.locator('.tor-skeleton')
+      await expect.soft(skeleton, 'the detail shape').toHaveAttribute('data-shape', 'detail', { timeout: 100 })
+      await expect.soft(view, 'no sentence').not.toContainText(/loading defect|Nothing selected/i, { timeout: 100 })
+      // the whole page on the wide tier, the sheet below it: no pager says zero
+      const page_ = phone ? page.getByRole('dialog') : page.locator('.def-right')
+      await expect.soft(page_, 'no "0 defects"').not.toContainText(/\b0 defects\b/, { timeout: 100 })
+      for (const pager of await page.getByTestId('defect-pager-pos').all()) {
+        await expect.soft(pager, 'the pager states no number').toHaveText('', { timeout: 100 })
+      }
+
+      reads.release()
+      await expect(view.locator('.tor-skeleton[data-shape="detail"]')).toHaveCount(0)
+      await expect(view.getByRole('tablist'), 'the defect has landed').toBeVisible()
+      await shot(page, `j9-settled-${pose.tag}`)
+      if (phone) await expect(page.getByTestId('defect-pager-pos'), 'the pager has its number').toHaveText(/\d/)
+      clean('the defect released')
+    })
+
+    test('J9, a suggestion named by the address while the list is unread: the detail shape, no sentence', async ({ page, clean }) => {
+      const [first] = await getData<{ id: string }>('/api/v1/projects/demo/triage/queue?limit=1')
+      if (!first) throw new Error('demo holds no open suggestion')
+      const reads = await hold(page, REGISTRY_READS)
+      await page.goto(`${DEMO}/defects?s=${first.id}`)
+      const view = page.getByTestId('defect-view')
+      await expect(view, 'the detail stands').toBeVisible()
+      await expect.poll(() => reads.seen(), 'the reads were asked, and held').toBeGreaterThan(1)
+      await shot(page, `j9-suggestion-held-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `a suggestion held, ${pose.tag}`)
+      await expect.soft(view.locator('.tor-skeleton'), 'the detail shape').toHaveAttribute('data-shape', 'detail', { timeout: 100 })
+      await expect.soft(view, 'no sentence').not.toContainText('Nothing selected', { timeout: 100 })
+
+      reads.release()
+      await expect(view.locator('.tor-skeleton[data-shape="detail"]')).toHaveCount(0)
+      await expect(view.getByRole('tablist'), 'the suggestion has landed').toBeVisible()
+      clean('the suggestion released')
+    })
+
+    test("J10, the report's first reads held: the status pills hold no number", async ({ page, clean }) => {
+      const world = await demoWorld()
+      const read = await hold(page, RUN_AND_RESULTS(world.base))
+      await page.goto(`${DEMO}/testruns/${world.base}/report`)
+      await expect(page.getByTestId('status-total'), 'the pills stand').toBeAttached()
+      await expect.poll(() => read.seen(), 'the reads were asked, and held').toBeGreaterThan(0)
+      await shot(page, `j10-pills-held-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `the report held, ${pose.tag}`)
+
+      for (const key of PILLS) {
+        const button = page.getByTestId(`status-${key}`)
+        const said = await button.evaluate((el) =>
+          [el.getAttribute('title'), el.querySelector('.tsc')?.getAttribute('title'), el.textContent].join(' | '),
+        )
+        expect.soft(said, `${key}: no number`).not.toMatch(/\d/)
+        expect.soft(said, `${key}: says it is loading`).toContain(`${PILL_WORDS[key]}, loading`)
+        await expect.soft(button, `${key}: takes no click`).toBeDisabled({ timeout: 100 })
+        await expect.soft(button.locator('svg').first(), `${key}: keeps its icon`).toBeAttached({ timeout: 100 })
+      }
+
+      // below the wide tier the pane under the tabs shows nothing yet, and
+      // so scrolls nothing
+      if (phone) await expect.soft(page.getByTestId('pane-panel-tests'), 'the held pane').toHaveCSS('overflow-y', 'hidden', { timeout: 100 })
+
+      read.release()
+      await expect(page.getByTestId('status-total')).toBeEnabled()
+      if (phone) await expect(page.getByTestId('pane-panel-tests'), 'the pane scrolls again').toHaveCSS('overflow-y', 'auto')
+      await expect(page.getByTestId('status-total')).toContainText(/\d/)
+      await expect(treeRows(page).first()).toBeVisible()
+      await shot(page, `j10-pills-settled-${pose.tag}`)
+      clean('the report released')
+    })
+
+    test('J10, a test named by the address shows its detail skeleton from the first frame', async ({ page, clean }) => {
+      const world = await demoWorld()
+      const [result] = await getData<{ id: string }>(`/api/v1/projects/demo/testruns/${world.base}/results?limit=1`)
+      if (!result) throw new Error('the run holds no result')
+      const said = await watchForWords(page, 'resolving')
+      const reads = await hold(page, RUN_AND_RESULTS(world.base))
+      const doc = await hold(page, DOC_READ)
+      await page.goto(`${DEMO}/testruns/${world.base}/report#${result.id}`)
+      const skeleton = page.getByTestId('composed-loading').locator('visible=true')
+      await expect.soft(skeleton, 'the skeleton before any answer').toBeVisible()
+      await expect.poll(() => reads.seen(), 'the reads were asked, and held').toBeGreaterThan(0)
+      await shot(page, `j10-address-held-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `a test by its address held, ${pose.tag}`)
+      const unresolved = await geometry(page, '[data-testid="composed-loading"]')
+
+      // the result answers, its document does not: the same skeleton stands
+      reads.release()
+      await expect.poll(() => doc.seen(), "the document's read was asked, and held").toBeGreaterThan(0)
+      await expect(skeleton, 'the skeleton until the document lands').toBeVisible()
+      await shot(page, `j10-document-held-${pose.tag}`)
+      const documented = await geometry(page, '[data-testid="composed-loading"]')
+      expect.soft(Math.abs(documented.top - unresolved.top), 'one skeleton, one place').toBeLessThanOrEqual(2)
+
+      doc.release()
+      await expect(page.getByTestId('composed-loading')).toHaveCount(0)
+      await expect(page.getByTestId('composed-result-detail').locator('visible=true')).toBeVisible()
+      await shot(page, `j10-address-settled-${pose.tag}`)
+      expect(await said(), '"resolving" was never drawn').toBe(false)
+      clean('the test released')
+    })
+
+    // the report's own placeholders keep their markup and wear the one class
+    // (openspec fix-loading-states, task 2.5): its fill, and no motion under
+    // reduced motion
+    for (const part of [
+      { name: 'tree', hash: '', reads: /\/results\/tree\?/, block: '[data-testid="report-tree-loading"] .tree-skel-block' },
+      { name: 'defects-tab', hash: '#tab=defects', reads: /\/api\/v1\/projects\/demo\/(defects|triage\/queue)(\?.*)?$/, block: '[data-testid="run-defects-loading"] .rp-skblock' },
+    ]) {
+      test(`R4, ${part.name}: the report's placeholder takes the shared fill`, async ({ page, clean }) => {
+        const world = await demoWorld()
+        const read = await hold(page, part.reads)
+        await page.goto(`${DEMO}/testruns/${world.base}/report${part.hash}`)
+        const block = page.locator(part.block).first()
+        await expect(block, 'the placeholder stands').toBeVisible()
+        expect(read.seen(), 'the read was asked, and held').toBeGreaterThan(0)
+        await shot(page, `r4-${part.name}-${pose.tag}`)
+        if (SHOTS) await axeClean(page, `the ${part.name} held, ${pose.tag}`)
+        const drawn = () =>
+          block.evaluate((el) => {
+            const probe = document.body.appendChild(document.createElement('i'))
+            probe.style.background = 'var(--color-border-default)'
+            const fill = getComputedStyle(probe).backgroundColor
+            probe.remove()
+            const style = getComputedStyle(el)
+            return { fill: style.backgroundColor === fill, loop: style.animationName }
+          })
+        expect.soft(await drawn(), 'the fill, still under reduced motion').toEqual({ fill: true, loop: 'none' })
+        await page.emulateMedia({ colorScheme: pose.scheme, reducedMotion: 'no-preference' })
+        expect.soft((await drawn()).loop, 'the one loop').toBe('tor-shimmer')
+        await page.emulateMedia({ colorScheme: pose.scheme, reducedMotion: 'reduce' })
+        read.release()
+        await expect(page.locator(part.block)).toHaveCount(0)
+        clean(`the ${part.name} released`)
       })
     }
   })

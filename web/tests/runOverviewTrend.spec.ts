@@ -194,18 +194,55 @@ describe('the overview states the host’s run (fix-false-facts)', () => {
     w.unmount()
   })
 
-  it('a switch: loading until the host’s run carries the new id, then its facts; the trend read again', async () => {
+  it('a switch: the placeholder until the host’s run carries the new id, then its facts; the trend read again', async () => {
     const { w } = await mountOverview(REPORT)
     expect(w.find('.ov-meta').exists()).toBe(true)
     // the address moves first; the host still holds the old run
     await w.setProps({ testrunId: 'run-2' })
     await flush()
-    expect(w.text()).toContain('Loading run overview…')
+    expect(w.find('.tor-skeleton').attributes('data-shape')).toBe('detail')
     expect(w.find('.ov-meta').exists()).toBe(false)
     await w.setProps({ testrun: { ...run, id: 'run-2', startedAt: STARTED, createdAt: UPLOADED, endedAt: STARTED + 2000 } })
     await flush()
     expect(w.find('.ov-meta').text()).toBe(`started ${absTime(STARTED)} · 2.0s`)
     expect(reads().filter((u) => u.includes('/dashboards/data'))).toHaveLength(2)
+    w.unmount()
+  })
+
+  it('the trend held: the overview stands and its card alone waits (openspec fix-loading-states, R6)', async () => {
+    const answer = apiMock.getMockImplementation()!
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    apiMock.mockImplementation(async (url, opts) => {
+      if (String(url).includes('/dashboards/data')) await gate
+      return answer(url, opts)
+    })
+    const { w } = await mountOverview(REPORT)
+    expect(w.find('.ov-meta').exists(), 'the times').toBe(true)
+    expect(w.find('.ov-summary').exists(), 'the totals').toBe(true)
+    const card = w.find('.ov-trend')
+    expect(card.find('h3').text()).toBe('Trend')
+    expect(card.find('.trend-wait').attributes('aria-busy')).toBe('true')
+    expect(card.find('.trend-wait-block').classes()).toContain('tor-shimmer')
+    expect(card.find('.trend-wait-block').attributes('aria-hidden')).toBe('true')
+    expect(card.text()).toContain('Loading…')
+    expect(card.text()).not.toContain('No trend data')
+    release()
+    await flush()
+    expect(w.find('.ov-trend .trend-wait').exists()).toBe(false)
+    expect(w.find('[data-testid="trend-runlinks"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('a switch with the trend held: no trend of the former run stands', async () => {
+    const { w } = await mountOverview(REPORT)
+    expect(w.find('[data-testid="trend-runlinks"]').exists()).toBe(true)
+    apiMock.mockImplementation(() => new Promise(() => {}))
+    await w.setProps({ testrunId: 'run-2', testrun: { ...run, id: 'run-2' } })
+    await flush()
+    expect(w.find('[data-testid="trend-runlinks"]').exists()).toBe(false)
+    expect(w.find('.ov-trend .chart-stub').exists()).toBe(false)
+    expect(w.find('.ov-trend .trend-wait').exists()).toBe(true)
     w.unmount()
   })
 
