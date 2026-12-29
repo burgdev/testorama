@@ -1143,7 +1143,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
             />
             <button
               v-else
-              class="quiet-toggle"
+              class="quiet-toggle tor-hit"
               :class="{ on: showHidden }"
               type="button"
               :aria-pressed="showHidden"
@@ -2446,6 +2446,26 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
   .rp-statusrow {
     padding-block: 9px;
     margin-block: -9px;
+  }
+}
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) and (max-width: 640px) {
+  /* the head's verbs stand 20px under the top bar and 21px over the count
+   * line's end: their row stands over that line and their bands hang from
+   * the bar. Nothing moves (the first test case keeps its place) */
+  .head :deep(.tor-pane-header-top) {
+    position: relative;
+    z-index: 1;
+  }
+  .head :deep(.tor-pane-header-verb)::before,
+  .head :deep(.tmore-btn)::before {
+    top: calc(50% - 20px);
+    bottom: calc(50% - 24px);
+  }
+  /* the quick row's scroller reaches 9px up for its chips' bands: it
+   * starts 3px lower, clear of the search field, and gives the 3px back */
+  .controls :deep(.tor-filter-bar-quick) {
+    margin-block: 3px -3px;
   }
 }
 </style>

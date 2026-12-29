@@ -140,7 +140,7 @@ async function merge() {
       class="dmerge-quiet"
     >
       <button
-        class="btn"
+        class="btn tor-hit"
         type="button"
         aria-keyshortcuts="m"
         data-testid="merge-open"
@@ -230,6 +230,13 @@ async function merge() {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+/* fix-touch-floors, lot 3: the verb stands under the pattern's "Save
+ * pattern"; their bands need 16 between them */
+@media (pointer: coarse) {
+  .dmerge {
+    margin-top: var(--tor-space-1);
+  }
 }
 .dmerge-quiet {
   display: flex;

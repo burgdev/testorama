@@ -200,7 +200,7 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
           <button
             v-for="t in types"
             :key="t.key"
-            class="lks-typebtn"
+            class="lks-typebtn tor-hit"
             type="button"
             :class="{ on: t.key === addType }"
             :aria-pressed="t.key === addType"
@@ -227,7 +227,7 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
           @update:value="(v: string | null) => (selectedType = v ?? '')"
         />
         <button
-          class="btn primary"
+          class="btn primary tor-hit"
           type="submit"
           :disabled="!urlDraft.trim() || adding"
           data-testid="links-url-add"
@@ -240,7 +240,7 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
         class="lks-menu"
         data-testid="links-create-menu"
       >
-        <summary class="btn ghost menu-btn">
+        <summary class="btn ghost menu-btn tor-hit">
           Create issue <span
             class="caret"
             aria-hidden="true"
@@ -263,7 +263,7 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
         </div>
       </details>
       <button
-        class="btn ghost"
+        class="btn ghost tor-hit"
         type="button"
         data-testid="links-compose"
         @click="emit('compose')"
@@ -278,7 +278,7 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
     >
       Link failed: {{ addError }}
       <button
-        class="lks-dismiss"
+        class="lks-dismiss tor-hit"
         type="button"
         aria-label="Dismiss the error"
         @click="addError = ''"
@@ -337,7 +337,7 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
             <span class="lks-main">
               <a
                 v-if="safeHref(l.url)"
-                class="lks-ref tor-mono"
+                class="lks-ref tor-mono tor-hit"
                 :href="safeHref(l.url)"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -370,7 +370,7 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
             <span class="lks-actions">
               <button
                 v-if="(typeOf(l)?.hasState ?? false) && !l.readOnly && l.state !== 'closed'"
-                class="lks-iconbtn"
+                class="lks-iconbtn tor-hit"
                 type="button"
                 :disabled="stating === l.id || acting === l.id"
                 title="Mark this link closed (it stays visible, dimmed)"
@@ -383,7 +383,7 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
               /></button>
               <button
                 v-if="(typeOf(l)?.hasState ?? false) && !l.readOnly && l.state === 'closed'"
-                class="lks-iconbtn"
+                class="lks-iconbtn tor-hit"
                 type="button"
                 :disabled="stating === l.id || acting === l.id"
                 title="Reopen this link"
@@ -396,7 +396,7 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
               /></button>
               <a
                 v-if="safeHref(l.url)"
-                class="lks-iconbtn"
+                class="lks-iconbtn tor-hit"
                 :href="safeHref(l.url)"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -407,7 +407,7 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
                 :size="14"
               /></a>
               <button
-                class="lks-iconbtn"
+                class="lks-iconbtn tor-hit"
                 type="button"
                 :disabled="acting === l.id"
                 title="Remove this link (undo holds 6 seconds)"
@@ -717,4 +717,22 @@ a.lks-ref:hover {
 /* the empty state */
 /* the empty state is TorEmptyState's (its own padding, watermark and
  * copy rules): the host adds nothing */
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) {
+  /* wrapped rows of the field, the type chips and the verbs stand far
+   * enough apart that no band takes a neighbour's tap */
+  .lks-add {
+    row-gap: var(--tor-space-3);
+  }
+  .lks-bar {
+    row-gap: var(--tor-space-4);
+  }
+  .lks-iconbtn {
+    min-width: 44px;
+  }
+  /* the tracker menu's verbs are stacked rows: the box is the floor */
+  .lks-menu-list .btn {
+    min-height: 44px;
+  }
+}
 </style>

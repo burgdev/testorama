@@ -687,7 +687,7 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
           <router-link
             v-for="d in dots"
             :key="d.key"
-            class="info-history-item"
+            class="info-history-item tor-hit"
             :class="{ current: d.current }"
             :to="d.to"
             :title="d.label"
@@ -1607,5 +1607,11 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
   color: var(--color-text-secondary);
   font-size: var(--tor-text-xs);
   line-height: var(--tor-lh-body);
+}
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) {
+  .info-history-item {
+    min-width: 44px;
+  }
 }
 </style>

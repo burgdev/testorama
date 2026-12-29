@@ -3320,4 +3320,12 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
     padding: var(--tor-space-1) 2px var(--tor-space-3);
   }
 }
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) {
+  /* the crumb row gives the crumbs' bands their room; more under them,
+   * where the zen pill's band reaches into the head */
+  .rl-crumbbar {
+    padding-block: var(--tor-space-3) var(--tor-space-4);
+  }
+}
 </style>

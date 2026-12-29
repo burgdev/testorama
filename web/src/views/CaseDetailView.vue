@@ -626,7 +626,7 @@ onBeforeUnmount(() => seq++)
                since the list redesign: the header's own verb) -->
           <button
             v-if="!detail?.ownerName && collabWrite && meUser"
-            class="assign-quick"
+            class="assign-quick tor-hit"
             type="button"
             data-testid="assign-quick"
             :disabled="assigning === caseId"
@@ -725,7 +725,7 @@ onBeforeUnmount(() => seq++)
           >
         </label>
         <button
-          class="action primary"
+          class="action primary tor-hit"
           type="submit"
           :disabled="muting"
         >
@@ -893,7 +893,7 @@ onBeforeUnmount(() => seq++)
       <template v-else-if="tab === 'metrics'">
         <p class="metrics-open">
           <router-link
-            class="ctab-open"
+            class="ctab-open tor-hit"
             :to="{ name: 'case-metrics', params: { ...projectParams(project), caseId } }"
           >
             Open standalone <TorIcon

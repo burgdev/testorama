@@ -98,7 +98,49 @@ never commits. `dev lint` once, at the end of each lot.
 
 ## 6. Lot 3: Milestones, the test case, a defect, the heads, the strips
 
-- [ ] 6.1 As 5.2, for the lot's CSS.
-- [ ] 6.2 The controls of the design's lot 3 table (R10), their entries off the list.
-- [ ] 6.3 J1 to J5 on the lot's views, a mutant per cure, the pairs, 4.6.
-- [ ] 6.4 What is left on the list belongs to the returned changes, by name.
+- [x] 6.1 As 5.2, for the lot's CSS.
+      DONE: logs in touchfloors-impl-lot3-logs/: inject/lot3.css, j-inj1.log, j-inj2.log.
+      No cure changes a control's look. Cures that the injection or the journeys proved
+      short were redone in code: a band hung from one side where a centred one is cut
+      (milestone rows, the Test cases head at 640, Select mode's checkbox).
+- [x] 6.2 The controls of the design's lot 3 table (R10), their entries off the list.
+      DONE: journey-final.log. No table row kept an exemption. The
+      projects head's "Show hidden" toggle is not drawn below 1024, so `DashboardView`
+      is not edited. THE FIX ROUND (the code and UI reviews of lot 3): the
+      defect's Test runs tab is RETURNED to `fix-touch-floors-defect-runs` (D-4;
+      its verbs stand on the list with that owner, and the cell now opens the
+      tab on a defect with occurrences and asserts it is selected); the lot's
+      single verbs are floored here with a staged cell each (D-5: the twin
+      rows' checkbox and verbs, a claim's Remove, the preview's Merge, the
+      feed's Retry, the strip's link, the notice's cross) or are
+      returned to the same change (the split strip's cross, the confidence and
+      driving defect links), the candidate link staying by R1's sentence exemption; the
+      Milestones "1 run" band hangs upward (D-1), the alias chips wear no
+      band (D-2), the Overview's issue chips part by 24 (D-3).
+- [x] 6.3 J1 to J5 on the lot's views, a mutant per cure, the pairs, 4.6.
+      DONE: logs in touchfloors-impl-lot3-logs/: red at base j-red-base.log and
+      pairs-before-*.log, green journey-final.log (213 passed);
+      mutants/{B,S,W,G,X,L,SEG,ROOM,J3,HANG-M,HANG-C,CHECK,U-trigger,U-clip}.log;
+      pairs under _work/shots/fix-touch-floors/lot3/ (pairread.log: 157 shots a side, no
+      axe difference, 1440 equal but for the build stamp); token-lint.log, vitest-final.log,
+      visual-coarsefloor.log, types.log, bundle-base.log against bundle-final2.log,
+      openspec-validate.log, typos.log, vocabulary.log, land-check.log, lint.log.
+      The fix round's own: touchfloors-impl-lot3-logs/fixround/ (j-red-tip-a.log and
+      j-red-tip-b.log: the new cells red at the reviewed tip; journey-final.log: the whole
+      floors file green, 209 passed; mutants/: one per new pin, red, the source
+      restored by its sum; the pair re-shot for the states that moved under
+      _work/shots/fix-touch-floors/lot3/fixround/).
+- [x] 6.4 What is left on the list belongs to the returned changes, by name.
+      DONE: every entry left on the list names `fix-touch-floors-settings` (Settings,
+      Labels), `fix-touch-floors-dashboards` (the boards) or `fix-touch-floors-defect-runs`
+      (the defect's Test runs tab, whose verbs the sweep does not draw are named beside
+      the list: the failed feed's Retry, a row's attempts, retry count and properties).
+      No view of the walk opens a condition chip or the wide tier:
+      `fix-filter-chip-touch` and `fix-touch-floors-wide` hold them (design, "Returned";
+      the wide tier holds the defect head's compare picker too), and Detach's off-screen
+      question stays the Detach micro (one line of `ResultDefectLinks`).
+- [x] 6.5 The fix round: one round answers both reviews (A10).
+      DONE: D-1 to D-5 and F-1 to F-6 as the master ruled (the brief of Dec 28, 23:10);
+      F-7's wait does not hold (five of the eight shots are still mid-fade), a micro:
+      the cures, their cells red at the tip and green at the fix, the four verbatim folds
+      and the two design folds, the type check once, the re-shot pair, the gates.

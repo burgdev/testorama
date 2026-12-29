@@ -510,6 +510,15 @@ section for the living FLIP / expand / reveal demos.
   stands 45 under a coarse pointer (`styleguide/TorListRow.md`); no host
   sets a row's height. A link whose whole row opens the same page owes
   no floor of its own: the row is the target.
+- **A band near an edge hangs from one side**: what a scroll container
+  reaches above its first row cannot be scrolled to. Where a centred 44
+  would reach out of a scroller, into the row above or under the next
+  row's controls, its insets are uneven and still 44, and nothing moves
+  to make room (the milestone rows' chevron and menu under 1024, the
+  Test cases head's verbs at 640, Select mode's checkbox). Padding the
+  first row instead moves the first line out from under its loading
+  placeholder. The crumb row, a scroller itself, pads its own box and
+  takes the padding back with a margin.
 - **A floor stands on the pointer's media, never on a width line**
   (`@media (pointer: coarse)`, never `(max-width: …)`): a width line
   never fires where the tier is wide and the pointer is coarse (an 820

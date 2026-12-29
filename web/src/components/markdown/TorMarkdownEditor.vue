@@ -346,7 +346,7 @@ function onKeydown(e: KeyboardEvent) {
         :aria-label="`${label} mode`"
       >
         <button
-          class="tme-mode-btn tor-ring-inset"
+          class="tme-mode-btn tor-ring-inset tor-hit"
           type="button"
           :class="{ on: mode === 'write' }"
           :aria-pressed="mode === 'write'"
@@ -356,7 +356,7 @@ function onKeydown(e: KeyboardEvent) {
           Write
         </button>
         <button
-          class="tme-mode-btn tor-ring-inset"
+          class="tme-mode-btn tor-ring-inset tor-hit"
           type="button"
           :class="{ on: mode === 'preview' }"
           :aria-pressed="mode === 'preview'"
@@ -760,6 +760,8 @@ function onKeydown(e: KeyboardEvent) {
   .tme-tool {
     width: 44px;
     height: 44px;
+    /* 44 wide in a short row too: the toolbar scrolls, never squeezes */
+    flex-shrink: 0;
   }
   .tme-mode-btn {
     min-height: 36px;
@@ -807,6 +809,20 @@ function onKeydown(e: KeyboardEvent) {
       linear-gradient(to right, transparent 0, #fff 28px);
     mask-composite: intersect;
     -webkit-mask-composite: source-in;
+  }
+}
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) {
+  /* the segmented switch: its clip box cut the bands, so it lets them
+   * through and the end segments carry the corners it rounded */
+  .tme-mode {
+    overflow: visible;
+  }
+  .tme-mode-btn:first-child {
+    border-radius: var(--tor-radius-control) 0 0 var(--tor-radius-control);
+  }
+  .tme-mode-btn:last-child {
+    border-radius: 0 var(--tor-radius-control) var(--tor-radius-control) 0;
   }
 }
 </style>

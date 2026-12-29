@@ -192,7 +192,7 @@ onBeforeUnmount(() => {
     >
       {{ error.message }}
       <button
-        class="ghost"
+        class="ghost tor-hit"
         type="button"
         @click="load()"
       >
@@ -294,7 +294,7 @@ onBeforeUnmount(() => {
 
     <button
       v-if="hasMore"
-      class="ghost more"
+      class="ghost more tor-hit"
       type="button"
       :disabled="loading"
       @click="load(true)"
