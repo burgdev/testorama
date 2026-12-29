@@ -53,6 +53,14 @@ import TorSkeleton from '@/components/ui/TorSkeleton.vue'
       <TorSkeleton shape="board" />
     </div>
 
+    <h3>Board, its head already drawn (the cards alone)</h3>
+    <div class="pane">
+      <TorSkeleton
+        shape="board"
+        :titled="false"
+      />
+    </div>
+
     <h3>Cards (the Projects overview from 1024 up)</h3>
     <div class="pane">
       <TorSkeleton

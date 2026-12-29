@@ -20,7 +20,7 @@
  *       to the group header, ?group= persists
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 vi.mock('@/composables/useTheme', async () => {
@@ -391,12 +391,9 @@ describe('the mode switch (M8)', () => {
     expect(dfc.attributes('disabled')).toBeUndefined()
     w.unmount()
 
-    const noDefect = apiMock.mockImplementation(async (url: string | URL) => {
-      const u = String(url)
-      if (u.includes('/defects') && u.includes('result=')) return { data: [] }
-      return { data: [] }
-    })
-    void noDefect
+    // the document answers with its result, so the defects are asked for:
+    // "not linked" is said of an answer, never of a read not made
+    apiMock.mockImplementation(async (url: string | URL) => (String(url).includes('/document') ? doc('rA') : { data: [] }))
     const bare = await boot('/spaces/general/projects/demo/compare/matrix?run=l1&result=rA')
     const dfc2 = bare.w.find('[data-testid="cmp-mode-defect"]')
     expect(dfc2.attributes('disabled')).toBeDefined()
@@ -508,6 +505,103 @@ describe('fix-codeql-spa-sweep M3 — CompareModeView filteredQuery/backTarget o
     expect(Object.hasOwn(q, 'prototype')).toBe(false)
     expect(router.currentRoute.value.fullPath).not.toContain('function+')
     expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    w.unmount()
+  })
+})
+
+// ── openspec fix-loading-states, R1: nothing is said before it is read ──────
+
+describe('the mode switch and the pair pane before the reads answer (fix-loading-states R1)', () => {
+  /** a read the test answers or refuses when it chooses */
+  function gate() {
+    let open!: (v: unknown) => void
+    let refuse!: (e: Error) => void
+    const read = new Promise((resolve, reject) => {
+      open = resolve
+      refuse = reject
+    })
+    read.catch(() => {})
+    return { read, open, refuse }
+  }
+  const settle = async () => {
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+  }
+  const title = (w: VueWrapper, mode: string) => w.find(`[data-testid="cmp-mode-${mode}"]`).attributes('title')
+  const disabled = (w: VueWrapper, mode: string) => w.find(`[data-testid="cmp-mode-${mode}"]`).attributes('disabled') !== undefined
+
+  it('the document held, then the defects held, then refused: no "no other attempt", no "Not linked"', async () => {
+    const doc1 = gate()
+    const defects = gate()
+    const healthy = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((url, opts) => {
+      const u = String(url)
+      if (u.includes('/document') && u.includes('/results/rA/')) return doc1.read
+      if (u.endsWith('/defects') && opts?.params?.result) return defects.read
+      return healthy(url, opts)
+    })
+    const { w } = await boot('/spaces/general/projects/demo/compare/history?run=l1&result=rA')
+    expect(disabled(w, 'history')).toBe(true)
+    expect(title(w, 'history')).toBe('History, loading')
+    expect(disabled(w, 'defect')).toBe(true)
+    expect(title(w, 'defect')).toBe('Defect, loading')
+    doc1.open(doc('rA'))
+    await settle()
+    expect(disabled(w, 'defect')).toBe(true)
+    expect(title(w, 'defect')).toBe('Defect, loading')
+    defects.refuse(new Error('down'))
+    await settle()
+    expect(disabled(w, 'defect')).toBe(true)
+    expect(title(w, 'defect')).toBe('The defects could not be read.')
+    w.unmount()
+  })
+
+  it('another result: its defects are not "failed" or "none" for the former result’s answer', async () => {
+    const next = gate()
+    const healthy = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((url, opts) => {
+      const u = String(url)
+      if (u.endsWith('/defects') && opts?.params?.result === 'rA') return Promise.reject(new Error('down'))
+      if (u.endsWith('/defects') && opts?.params?.result === 'rF') return next.read
+      return healthy(url, opts)
+    })
+    const { w, router } = await boot('/spaces/general/projects/demo/compare/history?run=l1&result=rA')
+    expect(title(w, 'defect')).toBe('The defects could not be read.')
+    await router.push({ query: { run: 'l1', result: 'rF' } })
+    await settle()
+    expect(title(w, 'defect')).toBe('Defect, loading')
+    next.open({ data: [] })
+    await settle()
+    expect(title(w, 'defect')).toBe('Not linked to a defect.')
+    w.unmount()
+  })
+
+  it('the history not read yet says so on a bare case address too: never "no other attempt"', async () => {
+    const healthy = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((url, opts) =>
+      String(url).includes('/document') ? Promise.reject(new Error('gone')) : healthy(url, opts),
+    )
+    const { w } = await boot('/spaces/general/projects/demo/compare/history?run=l1&result=rA')
+    expect(title(w, 'history')).toBe('The attempts failed to load: gone')
+    expect(title(w, 'defect')).toBe('The defects could not be read.')
+    // one failure, one message, one Retry: the rail's, never the pane's too
+    expect(w.findAll('[role="alert"]')).toHaveLength(1)
+    expect(w.find('[data-testid="cmp-selection-empty"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('the history held: the pair pane says nothing of picking a target', async () => {
+    const history = gate()
+    const healthy = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((url, opts) =>
+      String(url).includes('/testcases/case-9/results') ? history.read : healthy(url, opts),
+    )
+    const { w } = await boot('/spaces/general/projects/demo/compare/history?run=l1&result=rA')
+    expect(w.find('[data-testid="cmp-selection-empty"]').exists()).toBe(false)
+    history.open({ data: [historyRows[historyRows.length - 1]], page: { limit: 100, total: 1 } })
+    await settle()
+    expect(w.find('[data-testid="cmp-selection-empty"]').exists()).toBe(true)
     w.unmount()
   })
 })

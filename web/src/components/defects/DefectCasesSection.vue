@@ -229,8 +229,9 @@ function pick(c: CaseItem) {
       <p
         v-if="loading"
         class="dnote"
+        aria-busy="true"
       >
-        loading cases…
+        Loading cases…
       </p>
       <p
         v-else-if="!matches.length"

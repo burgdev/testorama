@@ -328,6 +328,7 @@ function dl(side: 'base' | 'current') {
       <p
         v-else
         class="pair-note"
+        aria-busy="true"
       >
         Loading screenshots…
       </p>
@@ -349,6 +350,7 @@ function dl(side: 'base' | 'current') {
           <p
             v-else-if="!baseObj.url.value || !currentObj.url.value"
             class="pair-note"
+            :aria-busy="!(baseObj.error.value || currentObj.error.value) || undefined"
           >
             {{ baseObj.error.value || currentObj.error.value ? 'One screenshot failed to load.' : 'Loading screenshots…' }}
           </p>
@@ -397,6 +399,7 @@ function dl(side: 'base' | 'current') {
           <p
             v-else
             class="pair-note"
+            aria-busy="true"
           >
             Loading text…
           </p>

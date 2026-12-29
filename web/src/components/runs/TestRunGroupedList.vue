@@ -478,8 +478,11 @@ function indentNarrow(node: GroupNode): Record<string, string> {
               class="gnote-row"
             >
               <td colspan="7">
-                <p class="gnote">
-                  loading runs…
+                <p
+                  class="gnote"
+                  aria-busy="true"
+                >
+                  Loading runs…
                 </p>
               </td>
             </tr>
@@ -718,8 +721,11 @@ function indentNarrow(node: GroupNode): Record<string, string> {
                 class="gnote-fit"
                 aria-hidden="true"
               ><TorStatusLabel :status="WIDEST_VERDICT" /></span>
-              <p class="gnote">
-                loading runs…
+              <p
+                class="gnote"
+                aria-busy="true"
+              >
+                Loading runs…
               </p>
             </li>
             <template v-else-if="visibleRows(node) !== null">

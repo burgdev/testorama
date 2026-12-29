@@ -448,8 +448,9 @@ const mutesSummary = computed(() => {
       <p
         v-if="endsLoading || failureLoading"
         class="ov-note"
+        aria-busy="true"
       >
-        loading the latest failure…
+        Loading the latest failure…
       </p>
       <p
         v-else-if="!latest"
@@ -514,8 +515,9 @@ const mutesSummary = computed(() => {
       <p
         v-if="timelineLoading"
         class="ov-note"
+        aria-busy="true"
       >
-        loading the run timeline…
+        Loading the run timeline…
       </p>
       <div
         v-else-if="stripHasHit"
@@ -559,8 +561,9 @@ const mutesSummary = computed(() => {
       <p
         v-if="endsLoading"
         class="ov-note"
+        aria-busy="true"
       >
-        loading the occurrences…
+        Loading the occurrences…
       </p>
       <template v-else>
         <dl class="ov-ends">

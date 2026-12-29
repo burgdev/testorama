@@ -88,8 +88,9 @@ function actorLabel(actor: string): string {
     <p
       v-if="loading && !rows.length"
       class="a-note"
+      aria-busy="true"
     >
-      loading the triage log…
+      Loading the triage log…
     </p>
     <p
       v-else-if="error && !rows.length"

@@ -96,6 +96,13 @@ describe('TorSkeleton: the shape of what comes (U2)', () => {
     expect(w.findAll('.skel-board .skel-card')).toHaveLength(4)
   })
 
+  it('board, its head drawn elsewhere: the four cards without a title', () => {
+    const w = mount(TorSkeleton, { props: { shape: 'board', titled: false } })
+    expect(w.findAll('.skel-title')).toHaveLength(0)
+    expect(w.findAll('.skel-board .skel-card')).toHaveLength(4)
+    expect(w.attributes('aria-busy')).toBe('true')
+  })
+
   it('cards: a frame a card with three bars, eight cards, as many as the host says', () => {
     const w = mount(TorSkeleton, { props: { shape: 'cards' } })
     const cards = w.findAll('.skel-cards > .skel-row')

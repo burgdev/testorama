@@ -145,8 +145,11 @@ adds files and edits no shared one.
   error state, never a zero). The head stands from the first frame: its
   count line is held by the header's `counting`, and held empty by
   `unread` when that read fails; a status pill's number
-  by `TorStatusCount` without a `count`, the rows by `TorSkeleton` in
-  the shape of what comes. One class, `.tor-shimmer`, owns a
+  by `TorStatusCount` without a `count`, a comparison's filter chip by
+  `CompareFilterBar` without a `count` (a short block, the name "Failed,
+  loading", no click; `unread` once the read has failed: the block's
+  place stays held, empty), the rows by
+  `TorSkeleton` in the shape of what comes. One class, `.tor-shimmer`, owns a
   placeholder's fill and loop. A second read keeps what stands. A part
   waits for its own read only: a slow card holds its own box and the
   page around it is drawn. Where a part is too small for a shape it shows

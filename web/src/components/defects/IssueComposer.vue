@@ -169,8 +169,9 @@ watch(
         <p
           v-if="!available.length"
           class="c-note"
+          :aria-busy="loading || undefined"
         >
-          {{ loading ? 'loading the sections…' : 'No sections answered for this defect.' }}
+          {{ loading ? 'Loading the sections…' : 'No sections answered for this defect.' }}
         </p>
       </fieldset>
 
@@ -203,12 +204,13 @@ watch(
           <span
             v-if="loading"
             class="c-note"
+            aria-busy="true"
           ><TorIcon
             name="refresh"
             :size="12"
             class="tor-spin"
             aria-hidden="true"
-          />rendering…</span>
+          />Rendering the preview…</span>
         </div>
         <p
           v-if="title"

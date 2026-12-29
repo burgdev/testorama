@@ -96,27 +96,63 @@ once, at the end of each lot.
 
 ## 3. Lot 3: compare, the dashboards, the words
 
-- [ ] 3.1 Lot 2 of `fix-touch-floors` and lot 2 of `improve-web-performance` are on `main`.
-- [ ] 3.2 J11, J12 and U5 red at the base.
-- [ ] 3.3 Both comparisons: the chips, the pairs' shape (R1, R3).
-- [ ] 3.4 The board: one placeholder from the landing to the widgets; the landing's failure
+- [x] 3.1 Lot 2 of `fix-touch-floors` and lot 2 of `improve-web-performance` are on `main`.
+      Both are ancestors of the base `7e0e928f` (the merges of Dec 28): their held places are read first and
+      stand; `AttachmentPreview` keeps its shape and loses its dot and its lower case alone.
+- [x] 3.2 J11, J12 and U5 red at the base.
+      `03-j11-j12-base.log` (24 on their assertions; the other 20 stopped in the fixture), `04-j11-unified-base.log` (those 20, on their assertions), `05-u5-base.log` (U5: 28); the unit pins red
+      on an exported base (`17-new-cells-base.log`, 12); the pair's before side red again with its shots
+      (`25-pair-before-final.log`, 44 of 44).
+- [x] 3.3 Both comparisons: the chips, the pairs' shape (R1, R3).
+      J11 green (`26-pair-after-final.log`). `CompareFilterBar` takes a chip without a `count`: a short block,
+      the name "Failed, loading", no click; `unread` after a failed read, the block's place held empty and no claim. The run
+      comparison's chips count once the pairing answered, a failed one never; its pairs' rows stand where the
+      change list lands (left and width within 2 px; at 390 the chips' second line, known only with the counts, moves it down 44 px, as at the base) and the sentence "pairing the two runs…" is gone. `CompareModeView`
+      reads each rail for its own answer (a failed read: the house error state with Retry in the rail; a
+      second read of the same walk keeps what stands); the defect comparison's chips count at once on an
+      address that names no defect (nothing is read there: `control-look`'s J4 cell, four times red at the
+      first whole-suite run `21-journey-full.log`, green on the final tip `23-journey-recheck.log`).
+- [x] 3.4 The board: one placeholder from the landing to the widgets; the landing's failure
       on `TorErrorState`, with its role and its Retry (R3).
-- [ ] 3.5 The remaining lines (R8), the live dot gone from each, and the pins the design names.
+      J12 green (`26-pair-after-final.log`). `DashboardsLanding` draws the `board` placeholder while it reads and
+      `TorErrorState` (an alert, with Retry) when the read fails; `DashboardBoardView` keeps a board that
+      stands through a second read and says "not found" only once the list is read; `DashboardRuntime` holds
+      the four cards under the board's own head (`TorSkeleton` gains `titled`). Six cells of
+      `dashboardShellRoutes.spec.ts` and one of `torSkeleton.spec.ts` red at the base (`17-new-cells-base.log`).
+- [x] 3.5 The remaining lines (R8), the live dot gone from each, and the pins the design names.
+      U5 green (`06-u5-green.log`): the scan, and the 26 swept lines each on a busy element. The pins that
+      moved: `dashboardShellRoutes.spec.ts` (two "Opening…"), `false-facts.e2e.ts` (one "Opening…", the defect
+      Overview's lines by their case), `ds-defects-look.e2e.ts` (`/Loading the/` at none), `refreshStates.spec.ts`,
+      `defectsDetailTabs.spec.ts`, `intentTokenMigration.spec.ts` (`08-moved-pins.log`). `run-view.e2e.ts` is
+      untouched: "Loading the failed tests" stays.
 
 ## 4. Every lot
 
-- [ ] 4.1 Every mutant of the lot run once and seen red, the source restored by its sum.
+- [x] 4.1 Every mutant of the lot run once and seen red, the source restored by its sum.
       1a: eleven mutants red, each restored by sha256 (`mutant-*.log`).
       1b: fourteen mutants red, each restored by sha256 (`mutant-*.log` in the lot's logs).
       2: fifteen mutants red, each restored by sha256 (`mutant-*.log` in the lot's logs).
-- [ ] 4.2 The unit specs of the touched files, the law specs (`designSystemLaw`, `glyphLaw`,
+      3: eleven mutants red: eight unit mutants each restored by sha256 (`mutant-*.log`), the three that need
+      a server (the run comparison's counts, the history rail's counts, the widgets' sentence back) in a copy
+      of the tree, bundled and served there, their cells red before their first assertion
+      (`18-journey-mutant-edits.log`, `19-mutant-bundle.log`, `mutant-journey-*.log`); the tree itself never
+      held one.
+      3, the fix round: twelve unit mutants red, each restored by sha256 (`fixround/mutant-*.log`), and eight
+      journey mutants in one bundled copy of the tree, each cell red on its own message
+      (`fixround/06-journey-mutant-edits.log`, `mutant-journey-cells.log`, `mutant-journey-attachments.log`).
+- [x] 4.2 The unit specs of the touched files, the law specs (`designSystemLaw`, `glyphLaw`,
       `reportTypeFloor`), `scripts/token-lint.sh`, `dev web types` once, the bundle's sizes
       by view, `openspec validate --strict`, typos, vocabulary.
       1a: `36-specs.log`, `19-token-lint.log`, `37-types.log`, `28-bundle-delta.log`.
       1b: `20-specs.log`, `15-token-lint.log`, `11-types.log`, `13-bundle-delta.log`.
       2: `40-units-final.log` (91 files), `42-land-check.log` (law specs, token lint, openspec,
       vocabulary, typos), `19-types.log`, `44-bundle-delta.log` (js+css +711 B raw, +160 B gzip).
-- [ ] 4.3 A search of `web/tests/journey/` for each word the lot removes.
+      3: `07-unit-first.log`, `09-compare-cells.log`, `29-land-check.log` (law specs, token lint, openspec,
+      vocabulary, typos), `27-types-final.log`, `32-bundle-delta.log` (js+css +2360 B raw, +744 B gzip).
+      3, the fix round: the whole unit suite on the final tree, 357 files, 7724 passed, 2 skipped
+      (`fixround/13-units-all.log`); `dev web types` exit 0 (`fixround/12-types.log`); `land-check`
+      (`fixround/14-land-check.log`).
+- [x] 4.3 A search of `web/tests/journey/` for each word the lot removes.
       1a: the lot removes no word; the whole journey suite (`25-journey.log`), then the Defects
       files on the last tree (`39-defects-journeys.log`).
       1b: the lot removes no word; the whole journey suite (`14-journey.log`), then the files of
@@ -125,7 +161,14 @@ once, at the end of each lot.
       lower-case "loading history…" and "deriving transitions…": only the new cells name them
       (`36-words-grep.log`; the comparison's "resolving result…" is lot 3's). The 66 journey files of
       the screens touched: 1255 passed, 104 skipped, 0 failed (`32-journey-affected.log`).
-- [ ] 4.4 The pairs at 390 and 1440 in both themes, one reduced-motion shot per shape, axe on
+      3: the words are "Opening…", "Loading dashboard…", "Loading widgets…", "pairing the two runs…" and the
+      twenty-six lower-case lines: only the new cells and the three pins that moved name them
+      (`33-words-grep.log`). The whole journey suite on the final tip (`34-journey-final.log`): 1464 passed,
+      104 skipped, 0 failed; the run before the last fix (`21-journey-full.log`) had four red, the J4 cell of
+      `control-look` on the defect comparison's chips.
+      3, the fix round: the changed wording is pinned by no other journey file (grepped). The lot's cells on
+      a fresh world: 72 of 72 (`fixround/05-journey-lot3-fresh.log`).
+- [x] 4.4 The pairs at 390 and 1440 in both themes, one reduced-motion shot per shape, axe on
       every held state; the settled screens named as equal by their sums (lot 0 excepted).
       1a: `_work/shots/fix-loading-states/` (`compare.txt`, two manifests; `41-pair.log`).
       1b: `_work/shots/fix-loading-states/lot1b/` (`compare.txt`, two manifests; `28-pair-final.log`).
@@ -133,4 +176,14 @@ once, at the end of each lot.
       take; `29-pair-before-2.log`, `30-pair-after-2.log`). 16 of 18 settled names have an equal shot.
       The overview at 390 differs by 1 to 2 colour levels in both themes; repainted whole, base and tip
       are byte-identical, with identical boxes and computed styles (`settled.txt`).
+      3: `_work/shots/fix-loading-states/lot3/` (`compare.txt`, two manifests, the sheets;
+      `25-pair-before-final.log`, `26-pair-after-final.log`): both sides shot on one world and one clock. 6 of
+      12 settled names byte-equal (every 390 pair); the six at 1440 differ by the build stamp's clock in the
+      rail and anti-aliasing on rounded corners. Of the key views only `projects-overview` (light) ran (`31-visual-ab-overview.log`): base and tip
+      byte-identical on one fresh seed; the 17 after it did not run on either side. It is red at the base too (its baseline predates
+      the seed's runs), not this change's.
+      3, the fix round: `_work/shots/fix-loading-states/lot3/fixround/` (`before/` at `7e0e928f`, `reviewed/`
+      at `378a3c55`, `after/`; three manifests, `compare.txt`, `compare-reviewed-to-after.txt`): one snapshot
+      world, one clock, 88 shots a side. The settled screens equal the base's by sum at 390; at 1440 they
+      differ by the build stamp and at most one colour level on corners.
 - [ ] 4.5 The code review and the UI review in its full form.

@@ -464,7 +464,7 @@ const awesomeHref = computed(
           <div class="nav-list-head">
             <span class="nav-list-title">{{ treeNode?.name ?? 'Results' }}</span>
             <span
-              v-if="treeNode"
+              v-if="treeNode && (treeNode.counters.total || !(listLoading || listError))"
               class="tor-nums nav-list-count"
             >{{ treeNode.counters.total }}</span>
           </div>
@@ -480,7 +480,7 @@ const awesomeHref = computed(
               class="nav-hint"
               aria-busy="true"
             >
-              loading…
+              Loading the results…
             </p>
             <p
               v-else-if="listError"
@@ -583,7 +583,7 @@ const awesomeHref = computed(
             class="pane-hint"
             aria-busy="true"
           >
-            resolving result…
+            Resolving the result…
           </p>
           <p
             v-else-if="selectMissing"
