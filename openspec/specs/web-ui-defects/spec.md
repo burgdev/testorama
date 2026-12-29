@@ -164,7 +164,9 @@ The defect view surfaces SHALL obey the recorded type rulings on every
 surface under `web/src/components/defects/**` and
 `web/src/views/Defect*`: no UPPERCASE small caps anywhere (R12),
 section heads and field-label heads in sentence case at
-`--tor-text-sm` 600 with no letter-spacing, and content text never
+`--tor-text-sm` 600 with no letter-spacing (a table's column heads take
+the app's one form instead, `--tor-text-xs` 500: design-system, "A column
+head has one form"), and content text never
 below the 12px floor (`--tor-text-min`; RECORDED USER RULING
 2026-11-09: "For some text 11px might be okay, e.g. small subtitle
 with id or so. All relevant text should be min 12") — inside
@@ -220,18 +222,10 @@ no content rule under `--tor-text-min`.
   the current filter: the case is still linked to this defect";
   "pinned for split (from the compare view): leads the preview")
 
-#### Scenario: the registry table-head exception (LEDGERED, out of
-FX-4's zone)
+#### Scenario: the registry's column heads
 - **WHEN** the registry's TABLE anatomy renders its column heads
-- **THEN** `.reg th` in `RegistryLane.vue` still declares
-  `text-transform: uppercase` — the one remaining hit in the zone
-  grep, flagged to the RegistryLane frame owner (FX-4's zone carved
-  RegistryLane out except CSS values where M7 demands; this is M6,
-  the R12 case law). The fix is one rule (sentence case,
-  `--tor-text-sm` 600, drop the transform + tracking); until the
-  owner lands it, `defectsFloorsFx.spec.ts` carries it as the
-  single-entry known-remaining ledger so any SECOND uppercase hit
-  anywhere in the zone fails the gate
+- **THEN** they read sentence case at `--tor-text-xs` 500, muted, with no
+  tracking, and `defectsFloorsFx.spec.ts` carries no exception for them
 
 #### Scenario: the registry reads the app scale at every tier
 
@@ -330,7 +324,9 @@ The default expansion law (Suggested and Open under Group by Status;
 every group under the other groupings) SHALL also apply to groups that
 first appear after mount (an async feed landing or a reload), while a
 group the user collapsed themselves stays collapsed through data
-reloads. The j/k cursor SHALL move roving focus to the target row's
+reloads. The arrow keys SHALL move the same focus (web-ui-shell, "A long
+list is one tab stop"): they stop at group heads too and open no group on
+their way, while j/k walk rows only. The j/k cursor SHALL move roving focus to the target row's
 open button; when the target sits inside a collapsed group, the group
 SHALL expand (never toggle) and the row SHALL take focus.
 
@@ -345,6 +341,12 @@ SHALL expand (never toggle) and the row SHALL take focus.
 - **WHEN** j moves the cursor onto a row inside a collapsed group
 - **THEN** the group expands, the row takes focus, and k moving back
   into an expanded group never collapses it
+
+#### Scenario: the arrows stop at a collapsed group
+- **WHEN** the down arrow moves from a row onto the head of a collapsed
+  group, and is pressed again
+- **THEN** the head takes focus and the group stays collapsed; the second
+  press moves to the next head or row after it
 
 ### Requirement: One defect view for every subject kind
 The detail surface for registry rows SHALL be a single view component
