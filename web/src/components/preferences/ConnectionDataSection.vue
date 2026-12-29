@@ -5,6 +5,12 @@
  * the slot; only SHOWN here), the prefs sync status, Reset preferences
  * (inline confirm; the TOTAL server reset when signed in), Reset layout
  * (the device split widths), and export/import of my prefs.
+ *
+ * The API key field takes its slot's width, 260 at most (openspec
+ * fix-touch-floors-settings, lot 4, R6): at 820 the control column is 204
+ * and the field's fixed 260 ended 24 px past its pane. The slot is a flex
+ * item that may shrink below its content, and the field a flex item of the
+ * slot capped at the slot's width; the three verbs wrap under it.
  */
 import { computed, ref } from 'vue'
 import { api, storedKey, storeKey } from '@/api/client'
@@ -250,10 +256,15 @@ function onPrefsImported() {
   align-items: center;
   gap: var(--tor-space-2);
   flex-wrap: wrap;
+  /* the slot may shrink below the field's fixed width (a flex item's
+   * min-width is its content) and never past its column */
+  min-width: 0;
+  max-width: 100%;
 }
 .key-slot input {
   height: var(--tor-control-h);
   width: 260px;
+  max-width: 100%;
   border: 1px solid var(--color-border-default);
   border-radius: var(--tor-radius-control);
   background: var(--color-control-bg);

@@ -4,6 +4,15 @@
  * start page, list views, compare mode, report grouping, dashboards and
  * history columns (read-only rows with Reset). Every value is a
  * registered account pref through the ONE store; instant apply.
+ *
+ * The three switches under a finger (openspec fix-touch-floors-settings,
+ * lot 4, R3 and R4): as `AppearanceSection` does it. Each segment wears
+ * `tor-hit`, the house's 44 px band; the clip box let the bands through
+ * and the end segments carry the corners it rounded; a label keeps one
+ * line (a segment MAY widen to keep it), so between 641 and 1023, where
+ * the control column is 204, the row takes its phone form (the label
+ * over its control) under a coarse pointer alone. A fine pointer and
+ * the wide tier keep every box.
  */
 import { computed } from 'vue'
 import { NSelect } from 'naive-ui'
@@ -117,7 +126,7 @@ const dashCount = computed(() => Object.keys(dashboards.value.value).length)
             type="button"
             role="radio"
             :aria-checked="runsView.value.value === opt.value"
-            class="tor-ring-inset"
+            class="tor-ring-inset tor-hit"
             :class="{ on: runsView.value.value === opt.value }"
             @click="runsView.set(opt.value as 'table' | 'cards')"
           >
@@ -141,7 +150,7 @@ const dashCount = computed(() => Object.keys(dashboards.value.value).length)
             type="button"
             role="radio"
             :aria-checked="projectsView.value.value === opt.value"
-            class="tor-ring-inset"
+            class="tor-ring-inset tor-hit"
             :class="{ on: projectsView.value.value === opt.value }"
             @click="projectsView.set(opt.value as 'cards' | 'list')"
           >
@@ -176,7 +185,7 @@ const dashCount = computed(() => Object.keys(dashboards.value.value).length)
             type="button"
             role="radio"
             :aria-checked="!groupingOwns"
-            class="tor-ring-inset"
+            class="tor-ring-inset tor-hit"
             :class="{ on: !groupingOwns }"
             @click="setGrouping(false)"
           >
@@ -186,7 +195,7 @@ const dashCount = computed(() => Object.keys(dashboards.value.value).length)
             type="button"
             role="radio"
             :aria-checked="groupingOwns"
-            class="tor-ring-inset"
+            class="tor-ring-inset tor-hit"
             :class="{ on: groupingOwns }"
             @click="setGrouping(true)"
           >
@@ -269,5 +278,42 @@ const dashCount = computed(() => Object.keys(dashboards.value.value).length)
   margin: var(--tor-space-2) 0 0;
   font-size: var(--tor-text-sm);
   color: var(--color-text-muted);
+}
+/* the floor under a finger (openspec fix-touch-floors-settings, lot 4):
+   as AppearanceSection's switches */
+@media (pointer: coarse) {
+  /* the segmented switches: the clip box cut the bands, so it lets them
+   * through and the end segments carry the corners it rounded */
+  .segmented {
+    overflow: visible;
+  }
+  .segmented button:first-child {
+    border-radius: var(--tor-radius-control) 0 0 var(--tor-radius-control);
+  }
+  .segmented button:last-child {
+    border-radius: 0 var(--tor-radius-control) var(--tor-radius-control) 0;
+  }
+  /* the label keeps one line: a wrapped "Remember my choice" painted over
+   * the border once the clip box let go */
+  .segmented button {
+    white-space: nowrap;
+  }
+}
+/* the grouping switch's two labels need 235 px of text and the topic is
+   264 at 320: there the segments' padding steps down to the next token, so
+   both keep one line (with 16 px the switch stood 300 wide and scrolled
+   the pane by 20) */
+@media (pointer: coarse) and (max-width: 640px) {
+  .segmented button {
+    padding: 0 var(--tor-space-1-5);
+  }
+}
+/* the grouping switch needs about 300 px on one line: the row's phone form
+   (its label over its control) one tier up, where the control column is 204 */
+@media (pointer: coarse) and (max-width: 1023px) {
+  .rows :deep(.setting-row) {
+    grid-template-columns: 1fr;
+    gap: var(--tor-space-3);
+  }
 }
 </style>

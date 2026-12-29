@@ -22,6 +22,25 @@
  * mode (a minted token would be inert — none mode short-circuits to the
  * anonymous admin principal before any token work). That renders as the
  * quiet guidance state; a real-auth server shows the full flow.
+ *
+ * Below 1024 the table is ROWS (openspec fix-touch-floors-settings, lot 4,
+ * R1, R2; 773 px wide in a 390 phone, 356 in 334): `tor-tbl-rows
+ * tor-tbl-rows-early` wears base.css's shared rule, the token's name with its
+ * verb on a first line, each other column on a line with its word. THE
+ * EARLY TIER, NOT THE 640 ONE the design's table reads ("428, in 428"):
+ * read with its own rows (a name of five words, three scopes, two
+ * projects, three dates) the table stood 793 px wide at 820, its Activity
+ * column's three dates on one line; given room to wrap, about 460 px at its
+ * columns' minimums (the prefix one word, the widest scope one chip), the
+ * Activity column 54 wide on eleven lines; the rows read it whole. The
+ * roles are WRITTEN here (table, rowgroup, row, columnheader, cell): a
+ * changed display can drop them, and the head row is hidden from the eye
+ * alone. Each cell says which it is (`tor-cell-name`, `tor-cell-fact` with
+ * its column's word in `data-word`, `tor-cell-verb`). The lot's floors
+ * (R3, R5): the band on Mint token, on the dialogs' verbs and on the
+ * "agent guide" link, which is a block of its own and gets 12 px under its
+ * paragraph; the band and 44 wide on Revoke. A fine pointer keeps every
+ * box.
  */
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
@@ -164,7 +183,7 @@ function revokeCopy(t: PatToken): string {
     <template #aside>
       <button
         v-if="!unavailable"
-        class="primary"
+        class="primary tor-hit"
         type="button"
         data-testid="pat-mint-open"
         @click="mintOpen = true"
@@ -213,6 +232,7 @@ function revokeCopy(t: PatToken): string {
       below, or with your single sign-on session when the server has one
       configured. See the <a
         :href="docsHref('myTokensMcp')"
+        class="tor-hit"
         target="_blank"
         rel="noopener noreferrer"
       >agent guide</a>.
@@ -254,59 +274,88 @@ function revokeCopy(t: PatToken): string {
 
     <table
       v-else
-      class="tbl"
+      class="tbl tor-tbl-rows tor-tbl-rows-early"
+      role="table"
     >
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Prefix</th>
-          <th>Scopes</th>
-          <th>Projects</th>
-          <th>Activity</th>
-          <th><span class="tor-sr">Revoke</span></th>
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader">Name</th>
+          <th role="columnheader">Prefix</th>
+          <th role="columnheader">Scopes</th>
+          <th role="columnheader">Projects</th>
+          <th role="columnheader">Activity</th>
+          <th role="columnheader"><span class="tor-sr">Revoke</span></th>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         <template
           v-for="t in tokens"
           :key="t.id"
         >
-          <tr>
-            <td class="tname">
+          <tr role="row">
+            <td
+              class="tname tor-cell-name"
+              role="cell"
+            >
               {{ t.name }}
             </td>
-            <td class="tor-mono pfx">
+            <td
+              class="tor-mono pfx tor-cell-fact"
+              data-word="Prefix"
+              role="cell"
+            >
               {{ t.prefix }}…
             </td>
-            <td class="scopes">
-              <code
-                v-for="s in t.scopes"
-                :key="s"
-                class="scope tor-mono"
-              >{{ s }}</code>
-              <span
-                v-if="!t.scopes?.length"
-                class="sub"
-              >all mine</span>
+            <td
+              class="scopes tor-cell-fact"
+              data-word="Scopes"
+              role="cell"
+            >
+              <span class="chips">
+                <code
+                  v-for="s in t.scopes"
+                  :key="s"
+                  class="scope tor-mono"
+                >{{ s }}</code>
+                <span
+                  v-if="!t.scopes?.length"
+                  class="sub"
+                >all mine</span>
+              </span>
             </td>
-            <td class="scopes">
-              <span v-if="!t.projects?.length">all my projects</span>
-              <code
-                v-for="p in t.projects"
-                :key="p"
-                class="scope tor-mono"
-              >{{ p }}</code>
+            <td
+              class="scopes tor-cell-fact"
+              data-word="Projects"
+              role="cell"
+            >
+              <span class="chips">
+                <span v-if="!t.projects?.length">all my projects</span>
+                <code
+                  v-for="p in t.projects"
+                  :key="p"
+                  class="scope tor-mono"
+                >{{ p }}</code>
+              </span>
             </td>
-            <td class="act">
-              <span :title="absTime(t.created_at)">created {{ relTime(t.created_at) }}</span>
-              <span v-if="t.last_used_at">· used {{ relTime(t.last_used_at) }}</span>
-              <span v-if="t.expires_at">· expires {{ absTime(t.expires_at) }}</span>
+            <td
+              class="act tor-cell-fact"
+              data-word="Activity"
+              role="cell"
+            >
+              <span class="flow">
+                <span :title="absTime(t.created_at)">created {{ relTime(t.created_at) }}</span>
+                <span v-if="t.last_used_at">· used {{ relTime(t.last_used_at) }}</span>
+                <span v-if="t.expires_at">· expires {{ absTime(t.expires_at) }}</span>
+              </span>
             </td>
-            <td class="rm">
+            <td
+              class="rm tor-cell-verb"
+              role="cell"
+            >
               <button
                 v-if="confirmingId !== t.id"
                 :ref="setRevokeTrigger(t.id)"
-                class="iconbtn"
+                class="iconbtn tor-hit"
                 type="button"
                 title="Revoke"
                 :aria-label="`Revoke ${t.name}`"
@@ -324,9 +373,12 @@ function revokeCopy(t: PatToken): string {
           <tr
             v-if="confirmingId === t.id"
             class="confirm-row"
+            role="row"
           >
-            <td :colspan="6">
-              <ConsequenceStrip
+            <td
+              :colspan="6"
+              role="cell"
+            >              <ConsequenceStrip
                 :label="`Revoke ${t.name}`"
                 :copy="revokeCopy(t)"
                 verb="Revoke"
@@ -382,14 +434,14 @@ function revokeCopy(t: PatToken): string {
       </label>
       <template #footer>
         <button
-          class="ghost"
+          class="ghost tor-hit"
           type="button"
           @click="mintOpen = false"
         >
           Cancel
         </button>
         <button
-          class="primary"
+          class="primary tor-hit"
           type="button"
           :disabled="minting || !mintName.trim()"
           data-testid="pat-mint-submit"
@@ -425,7 +477,7 @@ function revokeCopy(t: PatToken): string {
       </div>
       <template #footer>
         <button
-          class="primary"
+          class="primary tor-hit"
           type="button"
           autofocus
           data-testid="pat-reveal-done"
@@ -669,5 +721,48 @@ td {
   background: var(--color-control-bg);
   font-size: var(--tor-text-sm);
   overflow-wrap: anywhere;
+}
+/* the floor under a finger (openspec fix-touch-floors-settings, lot 4,
+   R3 and R5). The "agent guide" link is laid out as a block of its own,
+   so the walk reads it as a control: it takes the band, and its paragraph
+   12 px of room under it, so the band never reaches the table's first
+   verb. Revoke stands 44 wide by its box beside nothing to press (W),
+   its height kept; the band is `tor-hit`'s. A fine pointer keeps every
+   box. THE BLOCKS STAND LAST: the base rules they override (`.iconbtn`,
+   `.scopes`) stand above, and at equal weight the later wins */
+@media (pointer: coarse) {
+  .mcp-hint {
+    margin-bottom: var(--tor-space-3);
+  }
+  .iconbtn {
+    min-width: 44px;
+    justify-content: center;
+  }
+}
+/* the row layout (below 1024): a fact's lane is the row's width, never
+   the 200 px a table's Scopes cell was capped at; and the chips stand in
+   ONE wrapper, the lane's single item, so a chip that does not fit wraps
+   WHOLE under the first (each chip its own item would shrink and break
+   letter by letter: the lane's `overflow-wrap: anywhere`); the Activity
+   cell's three dates flow in one wrapper for the same reason. The wrappers
+   are plain inline above the tier, where the table lays the cells out */
+@media (max-width: 1023px) {
+  .scopes {
+    max-width: none;
+  }
+  .tor-cell-fact > .chips,
+  .tor-cell-fact > .flow {
+    flex: 1 1 0;
+  }
+  .tor-cell-fact > .chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 4px;
+  }
+  .chips .scope {
+    flex: none;
+    margin: 0;
+  }
 }
 </style>

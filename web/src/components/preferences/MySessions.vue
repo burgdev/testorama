@@ -7,6 +7,13 @@
  *
  * auth=none honesty: 503 login-unavailable renders the quiet guidance
  * state (the surface belongs to login accounts).
+ *
+ * The table fits at every width, so it stays a table (openspec
+ * fix-touch-floors-settings, R2: not changed) and carries its own floor
+ * (R3): under a coarse pointer its rows stand 45 tall (44 and the
+ * hairline, as `TorListRow` stands), so the band of one row's Revoke
+ * never reaches the next row's, and Revoke stands 44 wide by its box
+ * beside nothing to press. A fine pointer keeps every box.
  */
 import { nextTick, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
@@ -168,7 +175,7 @@ async function revoke(s: SessionInfo) {
               <button
                 v-if="confirmingId !== s.id"
                 :ref="setRowTrigger(s.id)"
-                class="iconbtn"
+                class="iconbtn tor-hit"
                 type="button"
                 :aria-label="`Revoke session ${s.name || 'unnamed device'}`"
                 :data-testid="`session-revoke-${s.id}`"
@@ -300,5 +307,19 @@ td {
 .iconbtn:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+/* the floor under a finger (openspec fix-touch-floors-settings, lot 4,
+   R3): the rows 45 tall, the icon 44 wide by its box beside nothing to
+   press (W), its height kept; the band is `tor-hit`'s. A fine pointer
+   keeps the 40 px rows and the 24 px box */
+@media (pointer: coarse) {
+  td {
+    height: 45px;
+    vertical-align: middle;
+  }
+  .iconbtn {
+    min-width: 44px;
+    justify-content: center;
+  }
 }
 </style>
