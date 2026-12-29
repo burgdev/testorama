@@ -54,6 +54,15 @@
  * mechanics sit at `rowLabelledby` (the source), the template's
  * separators (the tokens) and `measureClipped` (a clipped fact leaves
  * the name).
+ *
+ * A LIST IS ONE TAB STOP (openspec refine-shell-and-tables, UX34; the
+ * walk is lib/listWalk and the lane's): the row's stop is its OPEN VERB,
+ * `tabindex` 0 on the current row alone, the row itself no stop. The
+ * row's other controls (the checkbox, a wide row's verb) are stops on
+ * the current row only; where the host's `x` selects (the Defects page)
+ * the checkbox is none. In the list anatomy the open verb LEADS line 1
+ * in the DOM, so Tab meets the row first and its checkbox after it; it
+ * is stretched over the row, so where it sits in the DOM moves nothing.
  */
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import TorListRow from '@/components/ui/TorListRow.vue'
@@ -86,6 +95,13 @@ const props = defineProps<{
   current: boolean
   /** the registry keyboard cursor (j/k) sits on this row */
   cursor: boolean
+  /** the list's one tab stop (lib/listWalk) stands elsewhere: the row's
+   *  controls leave the Tab order. Absent, the row is the stop: its open
+   *  verb takes it, and its other controls are stops with it */
+  offStop?: boolean
+  /** the host's word that `x` selects from the row: the checkbox leaves
+   *  the Tab order; without it the box is a stop on the current row */
+  keysSelect?: boolean
   /** id of the in-flight action (disables its controls) */
   acting: string
   /** the batched timeline feed (S0) — absent ids render no sparkline */
@@ -115,6 +131,17 @@ const emit = defineEmits<{
  *  sparkline, line 2 the title. The Workspace row's own line form at
  *  every tier (it never switches) */
 const ROW_LINES: readonly (readonly TorListRowSlot[])[] = [['status', 'id', 'meta', 'counts'], ['title']]
+/** the parts the primitive takes: that recipe, and before line 1 the open
+ *  verb's own, which paints no box (the style below) and stretches the verb
+ *  over the row, so the verb comes first in the Tab order */
+const ROW_PARTS: readonly (readonly TorListRowSlot[])[] = [['actions', ...ROW_LINES[0]!], ROW_LINES[1]!]
+
+/** the walk's key of this row (the lane reads it back on a key press) */
+const walkKey = computed(() => `r:${props.row.id}`)
+const stop = computed(() => !props.offStop)
+/** the checkbox's place in the Tab order (R13): a stop on the current row
+ *  alone, and none where `x` answers */
+const boxTabindex = computed(() => (stop.value && !props.keysSelect ? undefined : -1))
 
 const title = computed(() => rowTitle(props.row))
 const status = computed(() => rowStatus(props.row))
@@ -422,6 +449,7 @@ defineExpose({
           type="checkbox"
           class="checkbox"
           :checked="selected"
+          :tabindex="boxTabindex"
           :aria-label="`Select ${title}`"
           aria-keyshortcuts="x Shift+X"
           @change.stop="emit('toggle', row, ($event.target as HTMLInputElement).checked)"
@@ -434,6 +462,8 @@ defineExpose({
         class="dopen tor-ring-inset"
         type="button"
         aria-keyshortcuts="Enter"
+        :tabindex="stop ? 0 : -1"
+        :data-walk="walkKey"
         @click.stop="emit('open', row)"
         @focus="emit('set-cursor', row.id)"
       >
@@ -478,6 +508,7 @@ defineExpose({
         v-if="primaryVerb"
         class="verb"
         type="button"
+        :tabindex="stop ? undefined : -1"
         :disabled="acting === row.id"
         :data-testid="row.suggestion ? 'queue-row-confirm' : 'mute-row-demute'"
         @click.stop="emit('primary', row)"
@@ -522,7 +553,7 @@ defineExpose({
     :selected="current"
     variant="tall"
     separated
-    :lines="ROW_LINES"
+    :lines="ROW_PARTS"
     :style="{
       '--tor-reg-depth': depth ?? 0,
       '--tor-row-accent': accentVar,
@@ -536,6 +567,22 @@ defineExpose({
     :data-suggestion="row.suggestion ? row.id : undefined"
     :data-mute="row.mute ? row.id : undefined"
   >
+    <!-- THE OPEN VERB, the row's one tab stop: first in the DOM, stretched
+         over the whole row (the style below) -->
+    <template #actions>
+      <button
+        ref="openBtn"
+        class="dopen tor-ring-inset"
+        type="button"
+        :title="titleAttr"
+        :aria-label="rowAria"
+        aria-keyshortcuts="Enter"
+        :tabindex="stop ? 0 : -1"
+        :data-walk="walkKey"
+        @click.stop="selecting ? (selectable ? emit('toggle', row, !selected) : undefined) : emit('open', row)"
+        @focus="emit('set-cursor', row.id)"
+      />
+    </template>
     <template #status>
       <!-- the bulk checkbox slot: revealed on hover/focus-within and once
            any row is checked. M11 (FX-3): the slot ALWAYS holds its space
@@ -551,6 +598,7 @@ defineExpose({
             class="checkbox"
             :class="{ revealed: anySelected }"
             :checked="selected"
+            :tabindex="boxTabindex"
             :aria-label="`Select ${title}`"
             aria-keyshortcuts="x Shift+X"
             @change.stop="emit('toggle', row, ($event.target as HTMLInputElement).checked)"
@@ -640,8 +688,7 @@ defineExpose({
         />
       </span>
     </template>
-    <!-- LINE 2: the title as the reading line + the override suffix, and
-         the stretched open verb over the whole row -->
+    <!-- LINE 2: the title as the reading line + the override suffix -->
     <template #title>
       <span
         :id="partId('title')"
@@ -660,16 +707,6 @@ defineExpose({
         class="ovr fb"
         title="Matched via the declared fallback while the primary was down"
       >fallback</span>
-      <button
-        ref="openBtn"
-        class="dopen tor-ring-inset"
-        type="button"
-        :title="titleAttr"
-        :aria-label="rowAria"
-        aria-keyshortcuts="Enter"
-        @click.stop="selecting ? (selectable ? emit('toggle', row, !selected) : undefined) : emit('open', row)"
-        @focus="emit('set-cursor', row.id)"
-      />
     </template>
   </TorListRow>
 </template>
@@ -913,7 +950,7 @@ defineExpose({
 /* the checkbox slot: fixed width so the titles align whether or not a
  * checkbox renders; revealed on hover/focus-within and once any row
  * is checked (the bulk-select pattern). It sits ABOVE the stretched
- * open verb (z-index 1), like the primitive's actions slot */
+ * open verb (z-index 2 over its 1) */
 .mark {
   display: inline-flex;
   align-items: center;
@@ -921,7 +958,7 @@ defineExpose({
   width: 22px;
   flex: none;
   position: relative;
-  z-index: 1;
+  z-index: 2;
 }
 .mark .checkbox {
   accent-color: var(--color-intent-primary-bg);
@@ -965,7 +1002,7 @@ defineExpose({
   top: 0;
   width: 20px;
   height: 100%;
-  z-index: 1;
+  z-index: 2;
 }
 /* the icon hides only while ITS overlay checkbox is showing
  * (selectable rows only; a mute's icon never disappears) */
@@ -1024,19 +1061,26 @@ defineExpose({
 }
 /* THE STRETCHED OPEN VERB: one button covers the whole row (one click
  * target, one focus ring, the primitive's stretched-link technique
- * from inside the title slot: its containing block is the row, the
- * primitive's positioned root). The box paints nothing; the global
- * focus ring draws around the row through tor-ring-inset. The
- * checkbox overlay (z-index 1) stays its own control above it.
+ * from inside line 1's leading `actions` part, which paints no box: the
+ * verb's containing block is the row, the primitive's positioned root).
+ * The box paints nothing; the global focus ring draws around the row
+ * through tor-ring-inset. It stands first in the DOM, so z-index 1 keeps
+ * it over the row's positioned parts (the state icon, a flat row's
+ * status part); the checkbox overlay (z-index 2) stays its own control
+ * above it.
  * SCOPED TO THE LIST ROW (openspec unify-defects-runs-anatomy, M9):
  * unscoped, the rule caught the TABLE row's title button too, whose
  * containing block is the page section, so every title piled at the
  * page's top-left and the Title column read blank at every tier. The
  * table row carries no .reg-row: its .dopen is a plain in-cell button
  * (the .reg rules above) */
+.reg-row :deep(.tor-list-row-actions) {
+  display: contents;
+}
 .reg-row .dopen {
   position: absolute;
   inset: 0;
+  z-index: 1;
   border: 0;
   padding: 0;
   background: none;

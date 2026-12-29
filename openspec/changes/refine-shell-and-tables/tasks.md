@@ -7,10 +7,16 @@ side; the deltas stay unapplied until the last one. The implementer never commit
 
 ## 0. The start of each lot
 
-- [ ] 0.1 The lots named under "Shared files and the order" are on `main`. The lane names
+- [x] 0.1 The lots named under "Shared files and the order" are on `main`. The lane names
       its base and reads what they changed in its files; a move is reported first.
-- [ ] 0.2 The file count is taken again, baselines beside it and not in it (D1). An
+      (Each lot named its base in its handoff; lots 1 to 4 are on `main` at `e659130b`, lot 5's
+      base. `main` moved to `c66cd9a2` during lot 5, `fix-touch-floors-settings` lot 1: no file of
+      the zone, merged with no conflict; the gates its files touch are rerun there,
+      `HANDOFF.md`.)
+- [x] 0.2 The file count is taken again, baselines beside it and not in it (D1). An
       eleventh file goes to the master before code.
+      (Lot 5: six files moved of the seven in its zone, `defectsWorkflows.spec.ts` read and
+      untouched; no baseline retaken, the design's row.)
 
 ## 1. Lot 1: the shell's project (UX22)
 
@@ -142,15 +148,38 @@ side; the deltas stay unapplied until the last one. The implementer never commit
 
 ## 5. Lot 5: Defects (UX34)
 
-- [ ] 5.1 J7 and J7a red; J8 read at the base.
-- [ ] 5.2 The lane and its rows, on the Defects page and in a test run report's Defects tab
+- [x] 5.1 J7 and J7a red; J8 read at the base.
+      (Red at the base `e659130b`: `J-red-base.log`, 11 red, J7 nine and J7a two; J8's two cells
+      green there, the guard. The unit pin red at the base: `U-red-base.log`.)
+- [x] 5.2 The lane and its rows, on the Defects page and in a test run report's Defects tab
       (R10 to R14); the checkbox leaves the Tab order on the page alone (R13).
       `ResultDefectsTab.vue` is not touched.
-- [ ] 5.3 `DESIGN.md`, Accessibility: the three lists by name.
-- [ ] 5.4 The mutants, the pair equal by sum, the tab-stop table after, the UI review.
+      (`RegistryLane.vue`: `useListWalk` over the heads and rows, `onListKeydown`,
+      `onListFocusIn`, `stepRow`, the head's toggle a stop; `RegistryRow.vue`: the open verb
+      first in the row's DOM, `offStop`, `keysSelect`, `boxTabindex`; `DefectsView.vue`:
+      `moveCursor` over `stepRow`, `keys-select`; `defectsFrameV3.spec.ts`: the R14 pin. Green:
+      `J-green.log`, 13, and at the tip with `main` `c66cd9a2` merged, `J-green-merged.log`, 13;
+      `U-tip.log`, `U-related.log`; mutants `mutants/J7-*`, `J7a-*`, `J8-*`.)
+- [x] 5.3 `DESIGN.md`, Accessibility: the three lists by name.
+      (`DESIGN.md`, "Test runs, Test cases and Defects are each one Tab stop"; lot 3's queued
+      line beside it, "tinted verdict pills", in the record's exact text.)
+- [x] 5.4 The mutants, the pair equal by sum, the tab-stop table after, the UI review.
+      (The implementer's part done: the mutants, `mutants/`, six red; the pair,
+      `_work/shots/refine-shell-and-tables/lot5/manifest.json`, untracked: 20 of 20 rest shots
+      equal, before `e659130b` and after the tip with `main` `c66cd9a2` merged, the stops
+      inside each list 95, 51, 6 and 98 before and 1, 1, 2 and 2 after, its read
+      `pair-read-merged.log`. The journeys over the screens the lot moved, `journeys.log` and
+      `journeys-merged-*.log`; the gates: `land-check.log`, `web-types-merged.log`,
+      `vitest-related` = `U-related.log`, `U-readers-laws.log`, `lint` = `dev-lint.log`,
+      `openspec.log`, `vocabulary.log`, `typos.log`. The UI review is the reviewers'; its tick
+      the lander's.)
 
 ## 6. The gates of each lot
 
-- [ ] 6.1 Token lint, the law specs (`designSystemLaw`, `glyphLaw`, `reportTypeFloor`),
+- [x] 6.1 Token lint, the law specs (`designSystemLaw`, `glyphLaw`, `reportTypeFloor`),
       the type check once, `openspec validate refine-shell-and-tables --strict`, typos,
       vocabulary, `dev lint` once.
+      (Each lot ran them in its own handoff; lot 5's: `token-lint.log`, `U-readers-laws.log`
+      (54 files, 1320 green), `web-types-merged.log`, `openspec.log`, `typos.log` (2, the
+      recorded count), `vocabulary.log`, `dev-lint.log` (0 issues), and `land-check.log` over
+      the whole.)

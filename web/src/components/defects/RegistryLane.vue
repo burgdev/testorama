@@ -42,8 +42,16 @@
  * mixed selection offers both, one group per kind (openspec
  * simplify-defects-list, R2). The lane renders, arms and emits; the
  * shell owns data + actions.
+ *
+ * THE LIST IS ONE TAB STOP (openspec refine-shell-and-tables, UX34, R10
+ * to R14; the walk is lib/listWalk), flat, grouped or as the table: the
+ * stops are each group head's toggle and each row's open verb. Up and
+ * down walk them, Home and End reach the ends, right and left open and
+ * close a head's group. Where the host's `x` answers (`keysSelect`) no
+ * checkbox is a stop.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 import TorNewItemsPill from '@/components/ui/TorNewItemsPill.vue'
@@ -52,6 +60,7 @@ import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
 import TorFilterBar from '@/components/ui/TorFilterBar.vue'
 import TorGroupLevels from '@/components/filter/TorGroupLevels.vue'
 import { popoverKey } from '@/lib/popoverKey'
+import { focusWalkKey, headArrow, useListWalk, walkMove, walkTarget } from '@/lib/listWalk'
 import type { PickerGroup } from '@/lib/filterContexts'
 import TorToolbarMore from '@/components/ui/TorToolbarMore.vue'
 import type { TorToolbarMoreItem } from '@/components/ui/torToolbarMore.types'
@@ -165,6 +174,11 @@ const props = withDefaults(defineProps<{
   selectedRowId: string
   /** the j/k cursor row id */
   cursorId: string
+  /** THE HOST'S WORD THAT `x` SELECTS from the row (refine-shell-and-tables
+   *  R13): the Defects page installs the registry keys and passes it, so
+   *  its checkboxes leave the Tab order; a host that passes none (the
+   *  report's Defects tab) keeps the current row's box a stop */
+  keysSelect?: boolean
   /** id of the in-flight action (disables its controls) */
   acting: string
   allShownSelected: boolean
@@ -635,12 +649,6 @@ const renderItems = computed<RenderItem[]>(() => {
   return out
 })
 
-/** the rows in the order the list shows them (j/k walk it: a collapsed
- *  group's rows are not on screen) */
-function renderedRowIds(): string[] {
-  return renderItems.value.flatMap((it) => (it.kind === 'row' ? [it.row.id] : []))
-}
-
 /** D15 (openspec unify-defects-runs-anatomy): the group rows are
  *  TorListRows whose root is the TREEITEM (role, level, aria-expanded
  *  and aria-controls naming the child groups and rows it shows); the
@@ -713,6 +721,101 @@ function focusRow(id: string) {
       (rootEl.value?.querySelector(`${q} .dopen`) as HTMLElement | null)?.focus(),
     )
   }
+}
+
+// ── THE WALK (refine-shell-and-tables R10 to R14) ───────────────────────
+
+const rowWalkKey = (r: UnifiedRow) => `r:${r.id}`
+const headWalkKey = (g: RegistryGroup) => `g:${g.key}`
+
+/** the list's stops in the order it shows them: the tree's heads and rows,
+ *  or the table's rows */
+const walkKeys = computed(() =>
+  laneBody.value === 'list'
+    ? renderItems.value.map((it) => (it.kind === 'group' ? headWalkKey(it.g) : rowWalkKey(it.row)))
+    : props.rows.map(rowWalkKey),
+)
+/** the row last focused is kept per list: the Defects page's by project,
+ *  a test run report's tab by its test run */
+const route = useRoute() as ReturnType<typeof useRoute> | undefined
+const { stop: tabStop, remember } = useListWalk(
+  () =>
+    props.keysSelect
+      ? `defects:${props.project}`
+      : `report-defects:${props.project}:${String(route?.params?.testrunId ?? '')}`,
+  () => walkKeys.value,
+)
+
+/** the heads over a key, nearest first ([] at the root) */
+function headsOf(key: string): string[] {
+  const find = (groups: readonly RegistryGroup[], above: string[]): string[] | null => {
+    for (const g of groups) {
+      if (headWalkKey(g) === key) return above
+      const here = [headWalkKey(g), ...above]
+      if (g.rows.some((r) => rowWalkKey(r) === key)) return here
+      const inner = find(g.groups, here)
+      if (inner) return inner
+    }
+    return null
+  }
+  return find(grouped.value.groups, []) ?? []
+}
+
+/** the key of the row or group head an element stands in */
+function walkKeyAt(target: EventTarget | null): string | null {
+  const el = (target as Element | null)?.closest<HTMLElement>('[data-row-id], [data-group]')
+  if (!el) return null
+  return el.dataset.group === undefined ? `r:${el.dataset.rowId}` : `g:${el.dataset.group}`
+}
+
+function onListFocusIn(e: FocusEvent) {
+  const key = walkKeyAt(e.target)
+  if (key) remember(key, headsOf(key))
+}
+
+/** a press on any control of a row or head: right and left open and close a
+ *  head's group (a row does nothing with them), the arrows, Home and End
+ *  walk */
+function onListKeydown(e: KeyboardEvent) {
+  const key = walkKeyAt(e.target)
+  if (!key) return
+  if (key.startsWith('g:')) {
+    const group = key.slice(2)
+    const arrow = headArrow(e, expanded.value.has(group))
+    if (arrow) {
+      e.preventDefault()
+      if (arrow === 'toggle') toggleGroup(group)
+      return
+    }
+  }
+  const move = walkMove(e)
+  if (!move) return
+  e.preventDefault()
+  const to = walkTarget(walkKeys.value, key, move)
+  if (to !== null) focusWalkKey(rootEl.value, to)
+}
+
+/** every key of the list, closed groups' contents included */
+function everyKey(): readonly string[] {
+  if (laneBody.value !== 'list') return walkKeys.value
+  const under = (g: RegistryGroup): string[] => [headWalkKey(g), ...g.groups.flatMap(under), ...g.rows.map(rowWalkKey)]
+  return [...grouped.value.groups.flatMap(under), ...grouped.value.rootRows.map(rowWalkKey)]
+}
+
+/** j and k (R14) walk ROWS from where the walk stands: the head that holds
+ *  the focus, else the cursor's row. A closed group's rows are walked too
+ *  (focusRow opens it). '' = stay on a head with no row that way; null =
+ *  the list does not know the place */
+function stepRow(delta: 1 | -1, cursor: string): string | null {
+  const keys = everyKey()
+  const held = rootEl.value?.contains(document.activeElement) ? walkKeyAt(document.activeElement) : null
+  const head = held?.startsWith('g:') ? held : null
+  const from = keys.indexOf(head ?? `r:${cursor}`)
+  if (from < 0) return null
+  for (let i = from + delta; i >= 0 && i < keys.length; i += delta) {
+    if (keys[i]!.startsWith('r:')) return keys[i]!.slice(2)
+  }
+  return head ? '' : cursor
 }
 
 /** the groups holding a row, outermost first ([] when it is a root row) */
@@ -811,8 +914,8 @@ function overlayOpen(): boolean {
 defineExpose({
   focusSearch: () => theFilter.value?.focus(),
   focusRow,
-  /** the rows in the order the list shows them (the shell's j/k walk) */
-  renderedRowIds,
+  /** the next row for the shell's j/k walk */
+  stepRow,
   overlayOpen,
   escClose,
   escAvailable,
@@ -2139,6 +2242,8 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
         role="tree"
         aria-label="Defects"
         data-testid="registry-list"
+        @keydown="onListKeydown"
+        @focusin="onListFocusIn"
       >
         <!-- THE TREE, flat in visual order (renderItems): a group row, its
              subgroups and its direct rows while it is open, the root
@@ -2171,6 +2276,8 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
               <button
                 type="button"
                 class="ghead-toggle tor-ring-inset tor-hit"
+                :tabindex="tabStop === headWalkKey(it.g) ? 0 : -1"
+                :data-walk="headWalkKey(it.g)"
                 :data-testid="`registry-group-row-${it.g.key}`"
                 :title="expanded.has(it.g.key) ? 'Collapse this group' : 'Expand this group'"
                 @click="toggleGroup(it.g.key)"
@@ -2199,6 +2306,8 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
             :selected="selectedIds.has(it.row.id) && rowSelectable(it.row)"
             :current="it.row.id === selectedRowId"
             :cursor="it.row.id === cursorId"
+            :off-stop="tabStop !== rowWalkKey(it.row)"
+            :keys-select="keysSelect"
             :acting="acting"
             :timelines="timelines"
             :any-selected="selectedIds.size > 0 || selecting === true"
@@ -2344,7 +2453,10 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody
+          @keydown="onListKeydown"
+          @focusin="onListFocusIn"
+        >
           <RegistryRow
             v-for="r in rows"
             :key="r.id"
@@ -2353,6 +2465,8 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
             :selected="selectedIds.has(r.id) && rowSelectable(r)"
             :current="r.id === selectedRowId"
             :cursor="r.id === cursorId"
+            :off-stop="tabStop !== rowWalkKey(r)"
+            :keys-select="keysSelect"
             :acting="acting"
             :timelines="timelines"
             @toggle="(row, on) => emit('toggle-row', row, on)"

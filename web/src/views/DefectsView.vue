@@ -1202,15 +1202,13 @@ function focusRow(i: number) {
 
 function moveCursor(delta: 1 | -1) {
   // THE WALK FOLLOWS THE EYE (openspec unify-defects-runs-look, design 5):
-  // under a grouping the list renders a tree, so j/k step through the rows
-  // in the order the list SHOWS them (a collapsed group's rows are not on
-  // screen); with no grouping, or a cursor off the rendered rows, the walk
-  // is the flat list's, as before
-  const shown = groupBy.value ? (registryLane.value?.renderedRowIds?.() ?? []) : []
-  const at = shown.indexOf(cursorId.value)
-  if (shown.length && at >= 0) {
-    const id = shown[Math.min(shown.length - 1, Math.max(0, at + delta))]!
-    const i = rows.value.findIndex((r) => r.id === id)
+  // j/k step through the rows in the list's own order, from the focused
+  // head or the cursor's row, and cross into a closed group, which the
+  // focus then opens (refine-shell-and-tables R14); where the list does
+  // not know the place the walk is the flat list's
+  const to = registryLane.value?.stepRow?.(delta, cursorId.value) ?? null
+  if (to !== null) {
+    const i = rows.value.findIndex((r) => r.id === to)
     if (i >= 0) focusRow(i)
     return
   }
@@ -1619,6 +1617,7 @@ watch(project, (p, old) => {
         :selected-ids="selectedIds"
         :selected-row-id="selectionId"
         :cursor-id="cursorId"
+        keys-select
         :acting="acting"
         :all-shown-selected="allShownSelected"
         :bulk-mute-cases="bulkMuteCases"
