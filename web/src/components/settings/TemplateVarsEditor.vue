@@ -6,6 +6,15 @@
  * TESTORAMA_VAR_* — API writes refuse 409, so the row is shown
  * read-only), the readable {env.*} allowlist, and the vars_file_error
  * notice when present (visible, not fatal).
+ *
+ * At 640 and below the table is ROWS (openspec fix-touch-floors-settings,
+ * R1, R2: 475 px wide in a 390 phone): `tor-tbl-rows` wears base.css's
+ * shared rule, the name and its verb on a first line, each other column on
+ * a line with its word, an input taking the lane's width. The roles are
+ * WRITTEN here (table, rowgroup, row, columnheader, cell): a changed display
+ * can drop them, and the head row is hidden from the eye alone. Each cell
+ * says which it is (`tor-cell-name`, `tor-cell-fact` with its column's word
+ * in `data-word`, `tor-cell-verb`).
  */
 import { nextTick, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
@@ -224,25 +233,30 @@ function removeCopy(v: TemplateVar): string {
 
     <table
       v-else
-      class="tbl"
+      class="tbl tor-tbl-rows"
+      role="table"
     >
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Value</th>
-          <th>Note</th>
-          <th><span class="tor-sr">Actions</span></th>
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader">Name</th>
+          <th role="columnheader">Value</th>
+          <th role="columnheader">Note</th>
+          <th role="columnheader"><span class="tor-sr">Actions</span></th>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         <template
           v-for="v in vars"
           :key="v.name"
         >
           <tr
             :class="{ locked: v.locked }"
+            role="row"
           >
-            <td class="namecell">
+            <td
+              class="namecell tor-cell-name"
+              role="cell"
+            >
               <span class="name tor-mono">{{ v.name }}</span>
               <span
                 v-if="v.locked"
@@ -250,7 +264,11 @@ function removeCopy(v: TemplateVar): string {
                 :data-testid="`var-locked-${v.name}`"
               >locked</span>
             </td>
-            <td>
+            <td
+              class="tor-cell-fact"
+              data-word="Value"
+              role="cell"
+            >
               <input
                 v-if="!v.locked"
                 v-model="draftOf(v.name).value"
@@ -265,7 +283,11 @@ function removeCopy(v: TemplateVar): string {
                 class="ro tor-mono"
               >{{ v.value }}</code>
             </td>
-            <td>
+            <td
+              class="tor-cell-fact"
+              data-word="Note"
+              role="cell"
+            >
               <input
                 v-if="!v.locked"
                 v-model="draftOf(v.name).description"
@@ -281,11 +303,14 @@ function removeCopy(v: TemplateVar): string {
                 class="ro-note"
               >{{ v.description }}</span>
             </td>
-            <td class="acts">
+            <td
+              class="acts tor-cell-verb"
+              role="cell"
+            >
               <button
                 v-if="!v.locked && confirmingName !== v.name"
                 :ref="setRowTrigger(v.name)"
-                class="iconbtn"
+                class="iconbtn tor-hit"
                 type="button"
                 title="Delete"
                 :aria-label="`Delete ${v.name}`"
@@ -302,8 +327,12 @@ function removeCopy(v: TemplateVar): string {
           <tr
             v-if="rowErrors.get(v.name)"
             class="error-row"
+            role="row"
           >
-            <td :colspan="4">
+            <td
+              :colspan="4"
+              role="cell"
+            >
               <p
                 class="row-err"
                 role="alert"
@@ -316,8 +345,12 @@ function removeCopy(v: TemplateVar): string {
           <tr
             v-if="confirmingName === v.name"
             class="confirm-row"
+            role="row"
           >
-            <td :colspan="4">
+            <td
+              :colspan="4"
+              role="cell"
+            >
               <ConsequenceStrip
                 :label="`Delete ${v.name}`"
                 :copy="removeCopy(v)"
@@ -366,7 +399,7 @@ function removeCopy(v: TemplateVar): string {
         @keydown.enter="onAddVarEnter"
       >
       <button
-        class="ghost"
+        class="ghost tor-hit"
         type="button"
         :disabled="!newName.trim()"
         data-testid="var-add"
@@ -592,5 +625,14 @@ tr.locked .name {
 .iconbtn:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+/* the floor under a finger (openspec fix-touch-floors-settings, R3: W):
+   the icon stands 44 wide by its box beside nothing to press, its height
+   kept; the band is `tor-hit`'s. A fine pointer keeps the 24 px box */
+@media (pointer: coarse) {
+  .iconbtn {
+    min-width: 44px;
+    justify-content: center;
+  }
 }
 </style>

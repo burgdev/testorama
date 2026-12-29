@@ -12,6 +12,14 @@
  *   POST   /config/requirements-sources
  *   PATCH  /config/requirements-sources/{id}   (full replace + enabled)
  *   DELETE /config/requirements-sources/{id}
+ *
+ * At 640 and below the table is ROWS (openspec fix-touch-floors-settings,
+ * R1, R2): `tor-tbl-rows` wears base.css's shared rule, the name and its
+ * verb on a first line, each other column on a line with its word. The
+ * roles are WRITTEN here (table, rowgroup, row, columnheader, cell): a
+ * changed display can drop them, and the head row is hidden from the eye
+ * alone. Each cell says which it is (`tor-cell-name`, `tor-cell-fact` with
+ * its column's word in `data-word`, `tor-cell-verb`).
  */
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
@@ -185,7 +193,7 @@ function removeCopy(s: ReqSourceRow): string {
         </p>
       </div>
       <button
-        class="primary"
+        class="primary tor-hit"
         type="button"
         data-testid="greq-source-add"
         @click="showForm = !showForm"
@@ -253,7 +261,7 @@ function removeCopy(s: ReqSourceRow): string {
       </label>
       <template #actions>
         <button
-          class="primary"
+          class="primary tor-hit"
           type="button"
           :disabled="creating || !newName.trim()"
           data-testid="greq-source-create"
@@ -288,42 +296,63 @@ function removeCopy(s: ReqSourceRow): string {
 
     <table
       v-else
-      class="tbl"
+      class="tbl tor-tbl-rows"
+      role="table"
     >
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Label</th>
-          <th>Link</th>
-          <th>Pattern</th>
-          <th>Enabled</th>
-          <th>Updated</th>
-          <th><span class="tor-sr">Delete</span></th>
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader">Name</th>
+          <th role="columnheader">Label</th>
+          <th role="columnheader">Link</th>
+          <th role="columnheader">Pattern</th>
+          <th role="columnheader">Enabled</th>
+          <th role="columnheader">Updated</th>
+          <th role="columnheader"><span class="tor-sr">Delete</span></th>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         <template
           v-for="s in sources"
           :key="s.id"
         >
           <tr
             :class="{ off: !s.enabled }"
+            role="row"
           >
-            <td class="name">
+            <td
+              class="name tor-cell-name"
+              role="cell"
+            >
               {{ s.name }}
             </td>
-            <td class="tor-mono meta">
+            <td
+              class="tor-mono meta tor-cell-fact"
+              data-word="Label"
+              role="cell"
+            >
               {{ s.labelName || '·' }}
             </td>
-            <td class="tor-mono meta">
+            <td
+              class="tor-mono meta tor-cell-fact"
+              data-word="Link"
+              role="cell"
+            >
               {{ s.linkType || '·' }}
             </td>
-            <td class="tor-mono meta">
+            <td
+              class="tor-mono meta tor-cell-fact"
+              data-word="Pattern"
+              role="cell"
+            >
               {{ s.keyPattern || '·' }}
             </td>
-            <td>
+            <td
+              class="tor-cell-fact"
+              data-word="Enabled"
+              role="cell"
+            >
               <button
-                class="ghost small"
+                class="ghost small tor-hit"
                 type="button"
                 :data-testid="`greq-source-toggle-${s.id}`"
                 @click="toggleEnabled(s)"
@@ -331,14 +360,21 @@ function removeCopy(s: ReqSourceRow): string {
                 {{ s.enabled ? 'On' : 'Off' }}
               </button>
             </td>
-            <td class="upd">
+            <td
+              class="upd tor-cell-fact"
+              data-word="Updated"
+              role="cell"
+            >
               {{ relTime(s.updatedAt) }} by {{ s.updatedBy || 'unknown' }}
             </td>
-            <td class="rm">
+            <td
+              class="rm tor-cell-verb"
+              role="cell"
+            >
               <button
                 v-if="confirmingId !== s.id"
                 :ref="setRowTrigger(s.id)"
-                class="iconbtn"
+                class="iconbtn tor-hit"
                 type="button"
                 :aria-label="`Delete ${s.name}`"
                 :disabled="actingId === s.id"
@@ -354,8 +390,12 @@ function removeCopy(s: ReqSourceRow): string {
           <tr
             v-if="confirmingId === s.id"
             class="confirm-row"
+            role="row"
           >
-            <td :colspan="7">
+            <td
+              :colspan="7"
+              role="cell"
+            >
               <ConsequenceStrip
                 :label="`Delete ${s.name}`"
                 :copy="removeCopy(s)"
@@ -430,4 +470,10 @@ tr.off { opacity: 0.55; }
   color: var(--color-text-muted); cursor: pointer; vertical-align: middle;
 }
 .iconbtn:hover { background: var(--color-control-bg-hover); color: var(--color-text-primary); }
+/* the floor under a finger (openspec fix-touch-floors-settings, R3: W):
+   the icon stands 44 wide by its box beside nothing to press, its height
+   kept; the band is `tor-hit`'s. A fine pointer keeps the 24 px box */
+@media (pointer: coarse) {
+  .iconbtn { min-width: 44px; justify-content: center; }
+}
 </style>

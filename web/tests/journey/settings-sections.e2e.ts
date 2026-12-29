@@ -133,13 +133,6 @@ const WIDTHS = [
 /** dark is the pair's: the gate reads light */
 const SCHEMES = SHOTS ? (['light', 'dark'] as const) : (['light'] as const)
 
-/** Server at 390 scrolls sideways before and after this change: the table of
- *  Runtime settings (design.md, "Returned"). Its width today, 705 on the
- *  seeded journey world at the base and at the tip (the design read 698 on
- *  its own), with room for the words of the Updated column ("just now", "36
- *  minutes ago"), which move it a few pixels */
-const SERVER_WIDTH_AT_390 = 720
-
 /** axe's one finding that stands at the base and is not this change's: the
  *  Spaces page's project pickers carry no label while there is no space to
  *  pick (`SpacesSection.vue`, outside this change). Only that rule on only
@@ -183,8 +176,11 @@ for (const scheme of SCHEMES) {
           if (SHOTS && cell.section !== 'spaces') expect(letThrough, "the allowance is the Spaces page's alone").toEqual([])
           expect.soft(found.filter((f) => !SPACES_PICKER.test(f)), 'axe').toEqual([])
           if (SHOTS && width === 390 && cell.section === 'server') {
-            // the table's width zooms the phone out, and a full page shot
-            // stops at the first screen: the page's end is shot on its own
+            // both sides of the pair by one recipe: at the base of
+            // fix-touch-floors-settings the table's width zooms the phone out
+            // and a full page shot stops at the first screen, so the page's
+            // end is shot on its own (at the tip the table is rows and the
+            // full page shot is whole: the two read the same end)
             await page.getByTestId('about-ui-build').scrollIntoViewIfNeeded()
             await expect(page.getByTestId('about-ui-build'), 'the page ends at About').toBeInViewport()
             await evidence(page, `global-server-end-390-${scheme}`, false)
@@ -202,9 +198,10 @@ for (const scheme of SCHEMES) {
           expect(headings.filter((h) => cell.headings.includes(h)), 'its parts, in order').toEqual(cell.headings)
 
           const scrolls = await page.evaluate(() => document.documentElement.scrollWidth)
-          const limit = width === 390 && cell.section === 'server' ? SERVER_WIDTH_AT_390 : width + 1
           console.log(`J1 ${cell.scope} ${cell.section} @${width} ${scheme}: the document is ${scrolls} wide`)
-          expect(scrolls, 'no sideways scroll').toBeLessThanOrEqual(limit)
+          // Server is held to the width of every other section (openspec
+          // fix-touch-floors-settings, K8): its allowance went with its cause
+          expect(scrolls, 'no sideways scroll').toBeLessThanOrEqual(width + 1)
           clean(`J1 ${cell.scope} ${cell.section}`)
         })
       }

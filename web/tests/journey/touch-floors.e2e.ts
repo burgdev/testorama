@@ -30,7 +30,7 @@ import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
-import type { APIRequestContext, Locator, Page } from '@playwright/test'
+import type { APIRequestContext, Locator, Page, Route } from '@playwright/test'
 import { test, expect } from './helpers'
 
 const BASE = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
@@ -578,6 +578,13 @@ const OWED: { sel: string; owner: string; at: string[] }[] = [
     owner: 'fix-touch-floors-defect-runs',
     at: ['defect-testruns'],
   })),
+  // returned (openspec fix-touch-floors-settings, lot 5): the export card
+  // stands under Server's runtime settings
+  ...['[data-testid="settings-export"]', '[data-testid="settings-import"]'].map((sel) => ({
+    sel,
+    owner: 'fix-touch-floors-settings lot 5',
+    at: ['set-server', 'set-server-asked'],
+  })),
 ]
 
 /** J3 (R2): the painted boxes read at the base (88258110). `w` is pinned on
@@ -686,6 +693,32 @@ const PINS: { view: string; sel: string; h: number; w?: number; width?: number }
   { view: 'defect-activity-failed', sel: '.a-more', h: 24.8 },
   { view: 'defect-notice', sel: '.notice-x', w: 26, h: 18 },
   { view: 'suggestion-confirm', sel: '.strip-link', h: 20.8 },
+  // fix-touch-floors-settings, lot 1, read at 4e210892: the lot's verbs keep
+  // their boxes under the band (K2); an icon that now stands 44 wide (W)
+  // pins its width, its height the base's
+  { view: 'set-server', sel: '.rm .iconbtn', w: 44, h: 24 },
+  { view: 'set-server', sel: '.addrow .ghost', h: 28 },
+  { view: 'set-variables', sel: '.acts .iconbtn', w: 44, h: 24 },
+  { view: 'set-variables', sel: '.addrow .ghost', h: 28 },
+  { view: 'set-sources', sel: '.head .primary', h: 28 },
+  { view: 'set-sources-form', sel: '.tor-iff .primary', h: 28 },
+  { view: 'set-sources', sel: 'td .ghost.small', h: 24 },
+  { view: 'set-sources', sel: '.acts .iconbtn', w: 44, h: 24 },
+  { view: 'set-sources', sel: '.unhide', h: 18 },
+  { view: 'set-global-sources', sel: '.head .primary', h: 28 },
+  { view: 'set-global-sources-form', sel: '.tor-iff .primary', h: 28 },
+  { view: 'set-global-sources', sel: 'td .ghost.small', h: 24 },
+  { view: 'set-global-sources', sel: '.rm .iconbtn', w: 44, h: 24 },
+  { view: 'set-milestones', sel: '.head .primary', h: 28 },
+  { view: 'set-milestones-form', sel: '.tor-iff .primary', h: 28 },
+  { view: 'set-milestones-form', sel: '.tor-iff .ghost', h: 28 },
+  { view: 'set-milestones', sel: 'td .ghost.small', h: 24 },
+  { view: 'set-milestones', sel: '.acts .move', w: 44, h: 24 },
+  { view: 'set-milestones', sel: '.pin-auto', h: 24 },
+  { view: 'set-milestones-delete', sel: '.tor-dlg-foot .ghost.small', h: 24 },
+  { view: 'set-milestones-delete', sel: '.tor-dlg-foot .primary.small', h: 28 },
+  { view: 'set-milestones-global', sel: '.head .primary', h: 28 },
+  { view: 'set-milestones-global', sel: 'td .ghost.small', h: 24 },
 ]
 
 // ── the reads of a view ─────────────────────────────────────────────────
@@ -700,7 +733,7 @@ const sha256 = (buf: Buffer): string => createHash('sha256').update(buf).digest(
 interface Manifest {
   side: string
   commit: string
-  shots: { name: string; sha256: string; axe: string[]; controls: string[] }[]
+  shots: { name: string; sha256: string; axe: string[]; controls: string[]; extra?: unknown }[]
 }
 
 /** one shot, its axe read and its sweep table, into the side's manifest */
@@ -711,14 +744,14 @@ async function pinClock(page: Page): Promise<void> {
 
 /** the shot and axe's reading of the screen as it was opened; the returned
  *  function writes the side's manifest once the sweep's table is known */
-async function keep(page: Page, name: string): Promise<(readings: Reading[]) => void> {
+async function keep(page: Page, name: string): Promise<(readings: Reading[], extra?: unknown) => void> {
   if (!PAIRS) return () => {}
   mkdirSync(PAIRS, { recursive: true })
   await page.mouse.move(0, 0)
   const buf = await page.screenshot({ animations: 'disabled', caret: 'hide' })
   writeFileSync(join(PAIRS, `${name}.png`), buf)
   const axe = (await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.impact}:${v.id}(${v.nodes.length})`)
-  const write = (readings: Reading[]): void => {
+  const write = (readings: Reading[], extra?: unknown): void => {
     const file = join(PAIRS, 'manifest.json')
     const manifest: Manifest = existsSync(file)
       ? (JSON.parse(readFileSync(file, 'utf8')) as Manifest)
@@ -729,6 +762,7 @@ async function keep(page: Page, name: string): Promise<(readings: Reading[]) => 
       sha256: sha256(buf),
       axe,
       controls: readings.map((r) => `${r.name} box ${r.w}x${r.h} hit ${r.hitW}x${r.hitH}${r.exempt ? ` exempt: ${r.exempt}` : ''}`),
+      extra,
     })
     writeFileSync(file, JSON.stringify(manifest, null, 1))
   }
@@ -1445,6 +1479,319 @@ const LOT3_VIEWS: View[] = [
 
 VIEWS.push(...LOT3_VIEWS)
 
+// ── fix-touch-floors-settings, lot 1: the source tables ─────────────────
+// The lot's lists are answered here, in the server's own wire shape: a
+// runtime setting, a template variable or a global rule written into the
+// shared world would change what other journeys read.
+
+const WRITTEN = Date.UTC(2026, 11, 1, 8, 0, 0)
+
+const stagedRule = (id: string, name: string, origin: 'global' | 'project', position: number, hidden = false) => ({
+  id,
+  name,
+  propertyKey: name.toLowerCase().replaceAll(' ', '-'),
+  keyPattern: '^([0-9.]+)$',
+  nameTemplate: `${name} {g1}`,
+  kind: 'milestone',
+  enabled: true,
+  position,
+  origin,
+  hidden,
+  updatedAt: WRITTEN,
+  updatedBy: 'anonymous',
+})
+
+const stagedSource = (id: string, name: string, key: string, origin: 'global' | 'project', position: number, hidden = false) => ({
+  id,
+  name,
+  labelName: key,
+  linkType: key,
+  keyPattern: '^([A-Z]+-[0-9]+)$',
+  urlTemplate: 'https://tracker.example.com/{g1}',
+  enabled: true,
+  position,
+  origin,
+  hidden,
+  updatedAt: WRITTEN,
+  updatedBy: 'anonymous',
+})
+
+async function stageSettings(page: Page): Promise<void> {
+  const settings = [
+    { name: 'mail.smtp_password', secret: true, has_value: true, updated_at: WRITTEN, updated_by: 'anonymous' },
+    { name: 'retention.results.days', secret: false, has_value: true, value: '90', updated_at: WRITTEN, updated_by: 'anonymous' },
+    { name: 'share.base_url', secret: false, has_value: true, value: 'https://results.example.com/shared/testorama', updated_at: WRITTEN, updated_by: 'anonymous' },
+  ]
+  const vars = {
+    env: [],
+    vars: [
+      { name: 'tracker', value: 'https://tracker.example.com/browse', description: 'the issue tracker', locked: false },
+      { name: 'docs', value: 'https://docs.example.com', description: '', locked: false },
+      { name: 'build_host', value: 'https://ci.example.com', description: 'pinned by the deployment', locked: true },
+    ],
+  }
+  const globalSources = [stagedSource('gs-tickets', 'Global Tickets', 'ticket', 'global', 1), stagedSource('gs-specs', 'Global Specs', 'spec', 'global', 2)]
+  const projectSources = [
+    stagedSource('gs-tickets', 'Global Tickets', 'ticket', 'global', 1),
+    stagedSource('gs-specs', 'Global Specs', 'spec', 'global', 2, true),
+    stagedSource('ps-stories', 'Stories', 'story', 'project', 3),
+  ]
+  const globalRules = [stagedRule('gr-release', 'Global Release', 'global', 1), stagedRule('gr-sprint', 'Global Sprint', 'global', 2)]
+  const projectRules = [
+    stagedRule('gr-release', 'Global Release', 'global', 1),
+    stagedRule('gr-sprint', 'Global Sprint', 'global', 2),
+    stagedRule('gr-legacy', 'Global Legacy', 'global', 3, true),
+    stagedRule('pr-train', 'Train', 'project', 4),
+    stagedRule('pr-hotfix', 'Hotfix', 'project', 5),
+  ]
+  const read = (data: unknown) => (route: Route) => (route.request().method() === 'GET' ? route.fulfill({ json: { data } }) : route.fallback())
+  const rules = (list: ReturnType<typeof stagedRule>[]) => (route: Route) => {
+    const request = route.request()
+    if (request.method() === 'GET') return route.fulfill({ json: { data: list } })
+    if (request.method() !== 'PATCH') return route.fallback()
+    const id = new URL(request.url()).pathname.split('/').pop()
+    const rule = list.find((r) => r.id === id)!
+    Object.assign(rule, request.postDataJSON())
+    return route.fulfill({ json: { data: rule } })
+  }
+  await page.route(/\/api\/v1\/settings(\?|$)/, read(settings))
+  await page.route(/\/api\/v1\/config\/vars(\?|$)/, read(vars))
+  await page.route(/\/api\/v1\/config\/requirements-sources(\?|$)/, read(globalSources))
+  await page.route(/\/api\/v1\/projects\/[^/]+\/requirements\/sources(\?|$)/, read(projectSources))
+  await page.route(/\/api\/v1\/config\/milestone-sources(\/[^/?]+)?(\?|$)/, rules(globalRules))
+  await page.route(/\/api\/v1\/projects\/[^/]+\/milestones\/sources(\/[^/?]+)?(\?|$)/, rules(projectRules))
+}
+
+async function openSettings(
+  page: Page,
+  section: string,
+  scope: 'project' | 'global',
+  ready: (p: Page) => Locator,
+  over?: (p: Page) => Promise<void>,
+): Promise<void> {
+  await stageSettings(page)
+  // a later route answers first: a view's own lists over the shared stage
+  await over?.(page)
+  const project = scope === 'project' ? `&project=${PROJECT}` : ''
+  await visit(page, `/settings?scope=${scope}${project}&section=${section}`, ready(page))
+}
+
+/** a press that opens a form or a question, then its proof */
+const press = async (page: Page, control: Locator, opens: Locator): Promise<void> => {
+  await control.click()
+  await expect(opens).toBeVisible()
+  await settle(page, 400)
+}
+
+const serverRows = (p: Page) => openSettings(p, 'server', 'global', (q) => q.getByTestId('global-del-mail.smtp_password'))
+const variableRows = (p: Page) => openSettings(p, 'variables', 'global', (q) => q.getByLabel('Value of tracker'))
+const projectSourceRows = (p: Page) => openSettings(p, 'requirements', 'project', (q) => q.getByRole('button', { name: 'Delete Stories' }))
+const globalSourceRows = (p: Page) => openSettings(p, 'requirements', 'global', (q) => q.getByRole('button', { name: 'Delete Global Tickets' }))
+const projectRuleRows = (p: Page) => openSettings(p, 'milestones', 'project', (q) => q.getByTestId('ms-row-pr-train'))
+const globalRuleRows = (p: Page) => openSettings(p, 'milestones', 'global', (q) => q.getByTestId('ms-row-gr-release'))
+
+const SETTINGS_VIEWS: View[] = [
+  {
+    name: 'set-server',
+    open: async (p) => {
+      await serverRows(p)
+      // filled, so Save is live
+      await p.getByLabel('New setting name').fill('share.team_url')
+      await p.getByLabel('New setting value').fill('https://teams.example.com')
+    },
+  },
+  {
+    name: 'set-server-asked',
+    open: async (p) => {
+      await serverRows(p)
+      await press(p, p.getByTestId('global-del-retention.results.days'), p.getByTestId('global-confirm-retention.results.days'))
+    },
+  },
+  {
+    name: 'set-variables',
+    open: async (p) => {
+      await variableRows(p)
+      await p.getByLabel('New variable name').fill('bugs')
+    },
+  },
+  {
+    name: 'set-variables-asked',
+    open: async (p) => {
+      await variableRows(p)
+      await press(p, p.getByRole('button', { name: 'Delete docs' }), p.getByTestId('var-confirm-docs'))
+    },
+  },
+  { name: 'set-sources', open: projectSourceRows },
+  {
+    name: 'set-sources-form',
+    open: async (p) => {
+      await projectSourceRows(p)
+      await press(p, p.getByTestId('req-source-add'), p.getByTestId('req-source-form'))
+      await p.getByTestId('req-source-name').fill('Change requests')
+    },
+  },
+  {
+    name: 'set-sources-asked',
+    open: async (p) => {
+      await projectSourceRows(p)
+      await press(p, p.getByRole('button', { name: 'Delete Stories' }), p.getByTestId('req-source-confirm-ps-stories'))
+    },
+  },
+  { name: 'set-global-sources', open: globalSourceRows },
+  {
+    name: 'set-global-sources-form',
+    open: async (p) => {
+      await globalSourceRows(p)
+      await press(p, p.getByTestId('greq-source-add'), p.getByTestId('greq-source-form'))
+      await p.getByTestId('greq-source-name').fill('Change requests')
+    },
+  },
+  {
+    name: 'set-global-sources-asked',
+    open: async (p) => {
+      await globalSourceRows(p)
+      await press(p, p.getByRole('button', { name: 'Delete Global Tickets' }), p.getByTestId('greq-source-confirm-gs-tickets'))
+    },
+  },
+  { name: 'set-milestones', open: projectRuleRows },
+  {
+    name: 'set-milestones-form',
+    open: async (p) => {
+      await projectRuleRows(p)
+      await press(p, p.getByTestId('ms-add'), p.getByTestId('ms-form'))
+      await p.getByTestId('ms-name').fill('Nightly')
+    },
+  },
+  {
+    name: 'set-milestones-delete',
+    scope: '[data-testid="ms-delete-ask"]',
+    open: async (p) => {
+      await projectRuleRows(p)
+      await press(p, p.getByTestId('ms-delete-pr-train'), p.getByTestId('ms-delete-confirm'))
+    },
+  },
+  { name: 'set-milestones-global', open: globalRuleRows },
+]
+
+VIEWS.push(...SETTINGS_VIEWS)
+
+// The fix round's views, in stages of their own: the fourteen above stay as
+// they are (their boxes and their pair read one stage).
+
+/** three hidden globals, their names long enough that the chips stand on
+ *  more than one line at 390 and at 820 */
+const HIDDEN_GLOBALS = ['north', 'south', 'coast'].map((region) => `Global payment specifications ${region}`)
+
+const answer = (data: unknown) => (route: Route) => (route.request().method() === 'GET' ? route.fulfill({ json: { data } }) : route.fallback())
+
+/** the reads that a band's theft needs: two chips on two lines, their verbs
+ *  standing one over the other */
+async function chipsWrap(page: Page): Promise<void> {
+  const verbs = page.locator('#main .hidden-chip .unhide')
+  await expect(verbs).toHaveCount(HIDDEN_GLOBALS.length)
+  const boxes = await verbs.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect))
+  expect(
+    boxes.some((a) => boxes.some((b) => b.top > a.top + 1 && b.left < a.right && a.left < b.right)),
+    'two chips on two lines, their verbs overlapping across',
+  ).toBe(true)
+}
+
+const SETTINGS_ROUND_VIEWS: View[] = [
+  {
+    name: 'set-sources-hidden',
+    open: async (p) => {
+      await openSettings(p, 'requirements', 'project', (q) => q.getByRole('button', { name: 'Delete Stories' }), async (q) => {
+        await q.route(
+          /\/api\/v1\/projects\/[^/]+\/requirements\/sources(\?|$)/,
+          answer([
+            stagedSource('ps-stories', 'Stories', 'story', 'project', 4),
+            ...HIDDEN_GLOBALS.map((name, i) => stagedSource(`gs-hidden-${i}`, name, `spec${i}`, 'global', i + 1, true)),
+          ]),
+        )
+      })
+      await chipsWrap(p)
+    },
+  },
+  {
+    name: 'set-milestones-hidden',
+    open: async (p) => {
+      await openSettings(p, 'milestones', 'project', (q) => q.getByTestId('ms-row-pr-train'), async (q) => {
+        await q.route(
+          /\/api\/v1\/projects\/[^/]+\/milestones\/sources(\?|$)/,
+          answer([
+            stagedRule('pr-train', 'Train', 'project', 4),
+            ...HIDDEN_GLOBALS.map((name, i) => stagedRule(`gr-hidden-${i}`, name, 'global', i + 1, true)),
+          ]),
+        )
+      })
+      await chipsWrap(p)
+    },
+  },
+  {
+    // both reads failed: the rules list and the auto-create setting
+    name: 'set-milestones-failed',
+    staged: true,
+    open: async (p) => {
+      await openSettings(p, 'milestones', 'project', (q) => q.getByTestId('ms-retry'), async (q) => {
+        await q.route(/\/api\/v1\/projects\/[^/]+\/milestones\/sources(\?|$)/, (r) => r.fulfill(boom))
+        await q.route(/\/api\/v1\/projects\/[^/]+\/settings(\?|$)/, (r) => r.fulfill(boom))
+      })
+      await expect(p.getByTestId('ms-auto-retry')).toBeVisible()
+    },
+  },
+]
+
+VIEWS.push(...SETTINGS_ROUND_VIEWS)
+
+/** runs in the page: a focused control's ring, cut by no clipping ancestor */
+function ringRead(el: Element): string {
+  const s = getComputedStyle(el)
+  if (!el.matches(':focus-visible') || s.outlineStyle === 'none') return 'no ring'
+  const out = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset)
+  const r = el.getBoundingClientRect()
+  for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+    if (getComputedStyle(a).overflow === 'visible') continue
+    const b = a.getBoundingClientRect()
+    if (r.left - out < b.left || r.right + out > b.right || r.top - out < b.top || r.bottom + out > b.bottom) return `cut by ${a.tagName}.${a.className}`
+  }
+  return 'whole'
+}
+
+/** no staged row wraps its verbs by itself (four of them take 253 of 254 px
+ *  at 320): the rule's cell is narrowed until they stand on two lines */
+async function narrowVerbs(page: Page): Promise<void> {
+  const cell = page.getByTestId('ms-row-pr-train').locator('td.tor-cell-verbs')
+  await cell.evaluate((td) => {
+    ;(td as HTMLElement).style.maxWidth = '200px'
+  })
+  const lines = await cell.locator('button').evaluateAll((bs) => new Set(bs.map((b) => Math.round(b.getBoundingClientRect().top))).size)
+  expect(lines, 'the verbs stand on two lines').toBe(2)
+}
+
+/** a shot alone, at 320: the verbs wrapped (K9 reads the taps) */
+const WRAPPED_VIEW: View = {
+  name: 'set-milestones-wrapped',
+  widths: [320],
+  open: async (p) => {
+    await projectRuleRows(p)
+    await narrowVerbs(p)
+  },
+}
+
+/** a shot alone (the evidence cells): a runtime setting's Delete reached by
+ *  keyboard. No J1 cell: the screen is set-server's own */
+const FOCUS_VIEW: View = {
+  name: 'set-server-focus',
+  open: async (p) => {
+    await serverRows(p)
+    await p.getByTestId('global-del-mail.smtp_password').focus()
+    await p.keyboard.press('Tab')
+    const del = p.getByTestId('global-del-retention.results.days')
+    await expect(del).toBeFocused()
+    expect(await del.evaluate(ringRead), 'the ring stands whole').toBe('whole')
+  },
+}
+
 // ── J1 and J2 ───────────────────────────────────────────────────────────
 
 async function coarse(page: Page): Promise<void> {
@@ -2036,6 +2383,568 @@ for (const size of WIDTHS) {
         expect.soft(beside, "the prior run's row: a long run name stands beside its icon").toBe(true)
         clean(`the History row ${size.width}`)
       })
+    }
+  })
+}
+
+// ── fix-touch-floors-settings, lot 1: a table that does not fit is rows ──
+
+interface Rows {
+  /** how far the document and the main region reach past themselves */
+  over: number
+  mainOver: number
+  faults: string[]
+  /** how many lines of a name cell wrapped under its first */
+  wrapped: number
+  tables: { heads: string[]; rows: number; facts: { row: number; col: number; word: string; value: string; field: boolean }[] }[]
+}
+
+/** runs in the page: every table of the main region read as rows (R1) */
+function readRows(): Rows {
+  const main = document.getElementById('main')!
+  const faults: string[] = []
+  let wrapped = 0
+  const probe = document.body.appendChild(document.createElement('span'))
+  probe.style.cssText = 'color: var(--color-text-muted); font-family: var(--tor-font-ui)'
+  const muted = getComputedStyle(probe).color
+  const sans = getComputedStyle(probe).fontFamily
+  probe.remove()
+  const tables = [...main.querySelectorAll('table')].map((table, t) => {
+    const heads = [...table.querySelectorAll('thead th')].map((th) => ({ text: (th.textContent ?? '').trim(), sr: !!th.querySelector('.tor-sr') }))
+    const at = `table ${t}`
+    const roles = [['thead, tbody', 'rowgroup'], ['tr', 'row'], ['th', 'columnheader'], ['td', 'cell']] as const
+    if (table.getAttribute('role') !== 'table') faults.push(`${at}: the role table is not written`)
+    for (const [sel, role] of roles) {
+      const bare = [...table.querySelectorAll(sel)].filter((el) => el.getAttribute('role') !== role).length
+      if (bare) faults.push(`${at}: ${bare} of ${sel} without the written role ${role}`)
+    }
+    const head = table.querySelector('thead')!.getBoundingClientRect()
+    if (head.width > 1.5 || head.height > 1.5) faults.push(`${at}: the head row stands in view (${head.width}x${head.height})`)
+    const asking = !!table.querySelector('.confirm-row')
+    const facts: Rows['tables'][number]['facts'] = []
+    const rows = [...table.querySelectorAll<HTMLElement>(':scope > tbody > tr')]
+    rows.forEach((tr, i) => {
+      const row = tr.getBoundingClientRect()
+      const cells = [...tr.querySelectorAll<HTMLElement>(':scope > td')]
+      if (getComputedStyle(tr).borderBottomWidth !== '1px') faults.push(`${at} row ${i}: the row draws no hairline`)
+      if (cells.length === 1) {
+        const w = cells[0]!.getBoundingClientRect().width
+        if (Math.abs(w - row.width) > 1) faults.push(`${at} row ${i}: the full line is ${w} of ${row.width}`)
+        return
+      }
+      let factTop = Infinity
+      let factFoot = row.top
+      let name: DOMRect | undefined
+      const verbs: HTMLElement[] = []
+      cells.forEach((td, c) => {
+        const h = heads[c]!
+        const where = `${at} row ${i} ${h.text}`
+        const s = getComputedStyle(td)
+        if (s.borderBottomWidth !== '0px' || s.paddingTop !== '0px' || s.paddingRight !== '0px') faults.push(`${where}: the cell keeps its own hairline or padding`)
+        const box = td.getBoundingClientRect()
+        if (box.right > row.right + 0.5) faults.push(`${where}: the cell ends ${box.right - row.right} past its row`)
+        if (h.text === 'Name') {
+          name = box
+          // what wraps under the name starts at the name's own edge
+          const parts = [...td.children].map((e) => e.getBoundingClientRect())
+          parts.forEach((part, k) => {
+            if (!k || part.top < parts[k - 1]!.bottom - 1) return
+            wrapped++
+            if (Math.abs(part.left - box.left) > 1) faults.push(`${where}: a wrapped line starts ${part.left - box.left} in`)
+          })
+          return
+        }
+        if (h.sr || h.text === 'Actions') {
+          if (td.querySelector('button')) verbs.push(td)
+          return
+        }
+        const before = getComputedStyle(td, '::before')
+        if (!before.content.startsWith(`"${h.text}"`)) faults.push(`${where}: no column word before the value (${before.content})`)
+        else if (before.color !== muted || before.fontFamily !== sans) faults.push(`${where}: the word wears ${before.color} ${before.fontFamily}`)
+        const range = document.createRange()
+        range.selectNodeContents(td)
+        const drawn = [...range.getClientRects()].filter((q) => q.width > 1 && q.height > 1)
+        if (drawn.length) {
+          const left = Math.min(...drawn.map((q) => q.left))
+          const right = Math.max(...drawn.map((q) => q.right))
+          if (left < box.left + 95) faults.push(`${where}: the value starts ${left - box.left} in, not past the word's lane`)
+          if (right > box.right + 0.5) faults.push(`${where}: the value ends ${right - box.right} past its cell`)
+        }
+        const field = td.querySelector('input')
+        if (field && Math.abs(field.getBoundingClientRect().right - box.right) > 1) faults.push(`${where}: the field leaves ${box.right - field.getBoundingClientRect().right} of its lane`)
+        factTop = Math.min(factTop, box.top)
+        factFoot = Math.max(factFoot, box.bottom)
+        facts.push({ row: i, col: c, word: h.text, value: (field?.value ?? td.textContent ?? '').replace(/\s+/g, ' ').trim(), field: !!field })
+      })
+      if (!name) faults.push(`${at} row ${i}: no name`)
+      else if (name.top > factTop) faults.push(`${at} row ${i}: the name is not the first line`)
+      // where the verbs stand, read at rest: a question takes a verb away
+      if (asking || !name) return
+      for (const td of verbs) {
+        const cell = td.getBoundingClientRect()
+        const buttons = [...td.querySelectorAll('button')].map((b) => b.getBoundingClientRect())
+        const first = buttons[0]!
+        const last = buttons[buttons.length - 1]!
+        // a verb stands inside its own cell: a cell rule that wins (its width,
+        // its padding) would push the verb over its neighbour
+        if (buttons.some((b) => b.left < cell.left - 0.5 || b.right > cell.right + 0.5 || b.top < cell.top - 0.5 || b.bottom > cell.bottom + 0.5)) {
+          faults.push(`${at} row ${i}: a verb stands outside its cell`)
+        }
+        if (buttons.length === 1) {
+          const mid = first.top + first.height / 2
+          if (mid < name.top - 1 || mid > name.bottom + 1 || Math.abs(last.right - row.right) > 1) faults.push(`${at} row ${i}: the single verb is not at the name's right`)
+        } else if (first.top < factFoot - 0.5 || Math.abs(first.left - row.left) > 1) {
+          faults.push(`${at} row ${i}: the verbs are not a last line from the left`)
+        }
+      }
+    })
+    return { heads: heads.map((h) => h.text), rows: rows.length, facts }
+  })
+  return {
+    over: document.documentElement.scrollWidth - innerWidth,
+    mainOver: main.scrollWidth - main.clientWidth,
+    faults,
+    wrapped,
+    tables,
+  }
+}
+
+const SERVER_VIEWS = ['set-server', 'set-server-asked']
+const RULE_DIALOG = 'set-milestones-delete'
+
+for (const width of [320, 390, 820]) {
+  test.describe(`settings rows at ${width}`, () => {
+    test.use({ viewport: { width, height: width > 640 ? 1180 : 844 }, hasTouch: true, isMobile: true })
+
+    // K3 (and K7 at 320): the views whose tables are rows at this width
+    for (const view of SETTINGS_VIEWS.filter((v) => v.name !== RULE_DIALOG && (width <= 640 || SERVER_VIEWS.includes(v.name)))) {
+      test(`K3 K7 ${view.name} ${width}: the table is rows`, async ({ page, clean }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' })
+        await view.open(page)
+        await coarse(page)
+        const read = await page.evaluate(readRows)
+        clean(`${view.name} ${width}`)
+        expect.soft({ document: read.over > 0 ? read.over : 0, main: read.mainOver }, 'nothing scrolls sideways').toEqual({ document: 0, main: 0 })
+        expect(read.tables.length, 'the view holds a table').toBeGreaterThan(0)
+        expect.soft(read.faults, 'the rows').toEqual([])
+        // the reading above is empty unless a chip did wrap: at 320 one does
+        if (width === 320 && view.name === 'set-server') expect(read.wrapped, 'a chip wraps under its name').toBeGreaterThan(0)
+        for (const [t, table] of read.tables.entries()) {
+          const node = page.locator('#main table').nth(t)
+          const named = page.locator('#main').getByRole('table').nth(t)
+          await expect.soft(named.getByRole('columnheader'), 'the column heads by role').toHaveCount(table.heads.length, { timeout: 1_000 })
+          await expect.soft(named.getByRole('row'), 'the rows by role').toHaveCount(table.rows + 1, { timeout: 1_000 })
+          for (const fact of table.facts) {
+            const cell = node.locator(':scope > tbody > tr').nth(fact.row).locator(':scope > td').nth(fact.col)
+            if (!fact.value) continue
+            // a cell's name is its value alone: the column's word comes from the head
+            if (fact.field) await expect.soft(cell).not.toHaveAccessibleName(new RegExp(`^${fact.word}\\b`), { timeout: 500 })
+            else await expect.soft(cell).toHaveAccessibleName(fact.value, { timeout: 500 })
+          }
+        }
+      })
+    }
+
+    // K9: verbs that wrap to a second line keep their taps, and leave the
+    // fact line's verb above and the row below theirs. No staged row wraps by
+    // itself (four verbs take 253 of 254 px): the cell is narrowed
+    if (width === 320) {
+      test(`K9 set-milestones ${width}: wrapped verbs take no neighbour's tap`, async ({ page, clean }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' })
+        await projectRuleRows(page)
+        await coarse(page)
+        await narrowVerbs(page)
+        const readings = await page.evaluate(readControls, { sel: CONTROLS, scope: '[data-testid="ms-table"]', owed: [], pins: [] })
+        const live = readings.filter((r) => !r.exempt)
+        expect(live.length, 'the sweep read the table').toBeGreaterThan(10)
+        expect.soft(live.filter(short).map(told), 'J1: under the floor').toEqual([])
+        expect.soft(live.filter((r) => r.stolen).map((r) => `${r.name}: ${r.stolen} of 25 points answer ${r.by}`), 'J2: a neighbour takes a point of the paint').toEqual([])
+        clean('wrapped verbs')
+      })
+    }
+
+    // K4: at 820 the other tables keep their head row and do not scroll
+    if (width === 820) {
+      for (const view of SETTINGS_VIEWS.filter((v) => v.name !== RULE_DIALOG && !SERVER_VIEWS.includes(v.name))) {
+        test(`K4 ${view.name} 820: a table that fits stays a table`, async ({ page, clean }) => {
+          await page.emulateMedia({ reducedMotion: 'reduce' })
+          await view.open(page)
+          await coarse(page)
+          const read = await page.evaluate(() => {
+            const main = document.getElementById('main')!
+            return {
+              over: Math.max(0, document.documentElement.scrollWidth - innerWidth),
+              mainOver: main.scrollWidth - main.clientWidth,
+              heads: [...main.querySelectorAll('table thead')].map((h) => `${getComputedStyle(h).display} ${h.getBoundingClientRect().height > 10 ? 'in view' : 'out of view'}`),
+              // the hairline is the row's own: 44 and 1
+              rows: [...main.querySelectorAll('table tbody tr')].map((tr) => Math.round(tr.getBoundingClientRect().height * 10) / 10),
+            }
+          })
+          clean(`${view.name} 820`)
+          expect.soft(read.heads.length, 'the view holds a table').toBeGreaterThan(0)
+          expect.soft(read.heads.filter((h) => h !== 'table-header-group in view'), 'every head row in view').toEqual([])
+          expect.soft({ document: read.over, main: read.mainOver }, 'nothing scrolls sideways').toEqual({ document: 0, main: 0 })
+          // R2: above the tier a table's rows stand at least 45 under a coarse pointer
+          expect.soft(read.rows.filter((h) => h < 45), 'every row at least 45 tall under a coarse pointer').toEqual([])
+        })
+      }
+    }
+  })
+}
+
+// K5: a real tap 1 px inside the band's edge, outside the paint, acts
+for (const size of WIDTHS) {
+  test.describe(`settings rows at ${size.width}, the taps`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+    })
+
+    test(`K5 ${size.width}: a tap in a runtime setting's Delete band asks`, async ({ page, clean }) => {
+      await serverRows(page)
+      await tapBand(page, page.getByTestId('global-del-retention.results.days'))
+      await expect(page.getByTestId('global-confirm-retention.results.days')).toBeVisible()
+      clean('the question')
+    })
+
+    test(`K5 ${size.width}: a tap in a milestone rule's On band turns it off`, async ({ page, clean }) => {
+      await projectRuleRows(page)
+      const toggle = page.getByTestId('ms-toggle-pr-train')
+      await expect(toggle).toHaveText('On')
+      await tapBand(page, toggle)
+      await expect(toggle).toHaveText('Off')
+      clean('the rule off')
+    })
+  })
+}
+
+// D1: a mouse sees no difference at 1440, and no room of the floor anywhere
+
+/** runs in the page: the lot's controls and table rows as boxes, each with
+ *  the least height a rule gives it and its cell */
+function readBoxes(): { bands: string[]; rows: string[]; controls: string[]; roomed: string[]; heads: string[] } {
+  const main = document.getElementById('main')!
+  const size = (el: Element): string => {
+    const r = el.getBoundingClientRect()
+    return `${Math.round(r.width)}x${Math.round(r.height)}`
+  }
+  const tables = [...main.querySelectorAll('table')]
+  const controls = [...main.querySelectorAll<HTMLElement>('table button, table input, .addrow button, .head button, header button, .unhide, .pin-auto, .tor-iff button')]
+  const banded = [...document.querySelectorAll('.tor-hit,.tor-hit-square,.tor-btn,.tor-verb')].filter((el) => {
+    const b = getComputedStyle(el, '::before')
+    return b.content !== 'none' && b.position === 'absolute' && b.height === '44px'
+  })
+  return {
+    bands: banded.map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`),
+    rows: tables.map((t) => [...t.querySelectorAll('tbody tr')].map((tr) => Math.round(tr.getBoundingClientRect().height)).join(' ')),
+    controls: controls.map((c) => `${c.getAttribute('aria-label') ?? c.textContent?.trim() ?? ''} ${size(c)}`),
+    roomed: [...main.querySelectorAll('table td, table button, .hidden-chip')]
+      .filter((el) => {
+        const s = getComputedStyle(el)
+        return s.minHeight === '44px' || s.minWidth === '44px' || s.height === '45px' || s.marginTop === '12px'
+      })
+      .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`),
+    heads: tables.map((t) => (t.querySelector('thead')!.getBoundingClientRect().height > 10 ? 'in view' : 'out of view')),
+  }
+}
+
+/** the boxes read at the base (4e210892) with a mouse at 1440, every view
+ *  of the lot at rest: each table row's height, then each control of the
+ *  section by its name and size (TOR_TF_DUMP writes them) */
+const BOXES_AT_1440: Record<string, { rows: string[]; controls: string[] }> = {
+  'set-server': {
+    rows: ['40 40 40'],
+    controls: [
+      'Delete mail.smtp_password 24x24',
+      'Delete retention.results.days 24x24',
+      'Delete share.base_url 24x24',
+      'Save 76x28',
+    ],
+  },
+  'set-server-asked': {
+    rows: ['40 36 86 40'],
+    controls: [
+      'Delete mail.smtp_password 24x24',
+      'Delete 68x28',
+      'Cancel 69x28',
+      'Delete share.base_url 24x24',
+      'Save 76x28',
+    ],
+  },
+  'set-variables': {
+    rows: ['43 43 36'],
+    controls: [
+      'Value of tracker 177x28',
+      'Note for tracker 180x28',
+      'Delete tracker 24x24',
+      'Value of docs 177x28',
+      'Note for docs 180x28',
+      'Delete docs 24x24',
+      'Add 71x28',
+    ],
+  },
+  'set-variables-asked': {
+    rows: ['43 43 86 36'],
+    controls: [
+      'Value of tracker 177x28',
+      'Note for tracker 180x28',
+      'Delete tracker 24x24',
+      'Value of docs 177x28',
+      'Note for docs 180x28',
+      'Delete 68x28',
+      'Cancel 69x28',
+      'Add 71x28',
+    ],
+  },
+  'set-sources': {
+    rows: ['39 40'],
+    controls: [
+      'Add source 117x28',
+      'On 38x24',
+      'Hide 49x24',
+      'On 38x24',
+      'Hide 49x24',
+      'Delete Stories 24x24',
+      'unhide 38x18',
+    ],
+  },
+  'set-sources-form': {
+    rows: ['39 40'],
+    controls: [
+      'Add source 117x28',
+      'Add source 97x28',
+      'On 38x24',
+      'Hide 49x24',
+      'On 38x24',
+      'Hide 49x24',
+      'Delete Stories 24x24',
+      'unhide 38x18',
+    ],
+  },
+  'set-sources-asked': {
+    rows: ['39 39 86'],
+    controls: [
+      'Add source 117x28',
+      'On 38x24',
+      'Hide 49x24',
+      'On 38x24',
+      'Hide 49x24',
+      'Delete 68x28',
+      'Cancel 69x28',
+      'unhide 38x18',
+    ],
+  },
+  'set-global-sources': {
+    rows: ['39 39'],
+    controls: [
+      'Add source 117x28',
+      'On 38x24',
+      'Delete Global Tickets 24x24',
+      'On 38x24',
+      'Delete Global Specs 24x24',
+    ],
+  },
+  'set-global-sources-form': {
+    rows: ['39 39'],
+    controls: [
+      'Add source 117x28',
+      'Add source 97x28',
+      'On 38x24',
+      'Delete Global Tickets 24x24',
+      'On 38x24',
+      'Delete Global Specs 24x24',
+    ],
+  },
+  'set-global-sources-asked': {
+    rows: ['39 105 39'],
+    controls: [
+      'Add source 117x28',
+      'On 38x24',
+      'Delete 68x28',
+      'Cancel 69x28',
+      'On 38x24',
+      'Delete Global Specs 24x24',
+    ],
+  },
+  'set-milestones': {
+    rows: ['74 74 54 54'],
+    controls: [
+      'Add rule 99x28',
+      'On 38x24',
+      'Hide 49x24',
+      'On 38x24',
+      'Hide 49x24',
+      'On 38x24',
+      'Edit 63x24',
+      'Delete 78x24',
+      ' 34x24',
+      ' 34x24',
+      'On 38x24',
+      'Edit 63x24',
+      'Delete 78x24',
+      ' 34x24',
+      ' 34x24',
+      'unhide 38x18',
+      'Pin auto explicitly 126x24',
+    ],
+  },
+  'set-milestones-form': {
+    rows: ['74 74 54 54'],
+    controls: [
+      'Close 82x28',
+      'Add rule 79x28',
+      'Cancel 69x28',
+      'On 38x24',
+      'Hide 49x24',
+      'On 38x24',
+      'Hide 49x24',
+      'On 38x24',
+      'Edit 63x24',
+      'Delete 78x24',
+      ' 34x24',
+      ' 34x24',
+      'On 38x24',
+      'Edit 63x24',
+      'Delete 78x24',
+      ' 34x24',
+      ' 34x24',
+      'unhide 38x18',
+      'Pin auto explicitly 126x24',
+    ],
+  },
+  'set-milestones-global': {
+    rows: ['57 54'],
+    controls: [
+      'Add rule 99x28',
+      'On 38x24',
+      'Edit 63x24',
+      'Delete 78x24',
+      'On 38x24',
+      'Edit 63x24',
+      'Delete 78x24',
+    ],
+  },
+}
+
+test.describe('settings rows, a mouse', () => {
+  const AT_REST = SETTINGS_VIEWS.filter((v) => v.name !== RULE_DIALOG)
+
+  test('D1 settings 1440: no band is drawn and no box differs', async ({ page, clean }) => {
+    test.setTimeout(180_000)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await pinClock(page)
+    for (const view of AT_REST) {
+      await view.open(page)
+      const read = await page.evaluate(readBoxes)
+      if (DUMP) appendFileSync(DUMP, JSON.stringify({ d1: view.name, rows: read.rows, controls: read.controls }) + '\n')
+      expect.soft(read.bands, `${view.name}: a 44 px band under a fine pointer`).toEqual([])
+      expect.soft(read.roomed, `${view.name}: room of the floor under a fine pointer`).toEqual([])
+      expect.soft({ rows: read.rows, controls: read.controls }, `${view.name}: the boxes are the base's`).toEqual(BOXES_AT_1440[view.name])
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
+    }
+    clean('D1 settings 1440')
+  })
+
+  test('D1 settings 820: the early table is rows, with no band and no room of the floor', async ({ page, clean }) => {
+    test.setTimeout(180_000)
+    await page.setViewportSize({ width: 820, height: 1180 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    for (const view of AT_REST) {
+      await view.open(page)
+      const read = await page.evaluate(readBoxes)
+      const rows = SERVER_VIEWS.includes(view.name)
+      expect.soft([...new Set(read.heads)], `${view.name}: the head row`).toEqual([rows ? 'out of view' : 'in view'])
+      expect.soft(read.bands, `${view.name}: a 44 px band under a fine pointer`).toEqual([])
+      expect.soft(read.roomed, `${view.name}: room of the floor under a fine pointer`).toEqual([])
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
+    }
+    clean('D1 settings 820')
+  })
+})
+
+// ── E: the lot's evidence pair (under TOR_TF_PAIRS alone) ───────────────
+// shot before anything is asserted, both themes, each width, into the
+// side's manifest with the painted boxes, the hits, axe, the sizes and the
+// computed ratios of every column word
+
+const EVIDENCE = [
+  { tag: '320', width: 320, height: 2600, touch: true },
+  { tag: '390', width: 390, height: 2600, touch: true },
+  { tag: '820', width: 820, height: 1900, touch: true },
+  { tag: '820-mouse', width: 820, height: 1900, touch: false },
+  { tag: '1440', width: 1440, height: 1400, touch: false },
+] as const
+
+/** runs in the page: sizes, and each column word's and value's contrast on
+ *  its ground, the colours painted into one pixel as the browser mixes them */
+function readEvidence(): unknown {
+  const main = document.getElementById('main')!
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 1
+  const g = canvas.getContext('2d', { willReadFrequently: true })!
+  const paint = (layers: [string, number][]): number[] => {
+    g.clearRect(0, 0, 1, 1)
+    for (const [colour, alpha] of layers) {
+      g.globalAlpha = alpha
+      g.fillStyle = colour
+      g.fillRect(0, 0, 1, 1)
+    }
+    return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3)
+  }
+  const light = (rgb: number[]): number => {
+    const [r, gr, b] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r! + 0.7152 * gr! + 0.0722 * b!
+  }
+  const ratio = (el: Element, ink: string): number => {
+    const ground: [string, number][] = [[getComputedStyle(document.documentElement).backgroundColor, 1], [getComputedStyle(document.body).backgroundColor, 1]]
+    const chain: Element[] = []
+    for (let a: Element | null = el; a && a !== document.body; a = a.parentElement) chain.unshift(a)
+    let opacity = 1
+    for (const a of chain) {
+      const s = getComputedStyle(a)
+      opacity *= Number(s.opacity)
+      ground.push([s.backgroundColor, 1])
+    }
+    const back = light(paint(ground))
+    const fore = light(paint([...ground, [ink, opacity]]))
+    return Math.round(((Math.max(back, fore) + 0.05) / (Math.min(back, fore) + 0.05)) * 100) / 100
+  }
+  const ratios = new Set<string>()
+  for (const td of main.querySelectorAll('table td')) {
+    const word = getComputedStyle(td, '::before')
+    if (word.content !== 'none') ratios.add(`word ${word.content.split(' / ')[0]} ${word.color} ${ratio(td, word.color)}${td.closest('tr.off, tr.disabled') ? ' (row off)' : ''}`)
+  }
+  return {
+    over: Math.max(0, document.documentElement.scrollWidth - innerWidth),
+    mainOver: main.scrollWidth - main.clientWidth,
+    sections: [...main.querySelectorAll('section, .sources')].map((e) => Math.round(e.getBoundingClientRect().height)),
+    tables: [...main.querySelectorAll('table')].map((t) => ({
+      width: Math.round(t.getBoundingClientRect().width),
+      rows: [...t.querySelectorAll('tbody tr')].map((tr) => Math.round(tr.getBoundingClientRect().height)),
+    })),
+    ratios: [...ratios],
+  }
+}
+
+for (const size of PAIRS ? EVIDENCE : []) {
+  test.describe(`settings rows evidence at ${size.tag}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch })
+
+    for (const theme of ['light', 'dark'] as const) {
+      const round = size.touch ? [...SETTINGS_ROUND_VIEWS, FOCUS_VIEW, WRAPPED_VIEW].filter((v) => !v.widths || v.widths.includes(size.width)) : []
+      for (const view of [...SETTINGS_VIEWS, ...round]) {
+        test(`E @pair settings-rows ${view.name} ${theme} ${size.tag}`, async ({ page }) => {
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await pinClock(page)
+          await view.open(page)
+          // the server's version is the one build stamp on these screens: About's
+          // line and the rail's foot (both masked, so the sums compare at 1440)
+          await page.evaluate(() => document.querySelectorAll('.about dd.tor-mono, .nav-info-stamp').forEach((e) => (e.textContent = 'edge-pair')))
+          const table = await keep(page, `${view.name}-${theme}-${size.tag}`)
+          const extra = await page.evaluate(readEvidence)
+          table(await page.evaluate(readControls, { sel: CONTROLS, scope: view.scope ?? null, owed: [], pins: [] }), extra)
+        })
+      }
     }
   })
 }

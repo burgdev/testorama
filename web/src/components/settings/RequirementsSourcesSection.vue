@@ -13,6 +13,17 @@
  *   POST   /projects/{p}/requirements/sources/{id}/hide  — hide a global
  *   POST   /projects/{p}/requirements/sources/{id}/unhide — unhide
  *   + 4 global-plane CRUD routes at /config/requirements-sources
+ *
+ * At 640 and below the table is ROWS (openspec fix-touch-floors-settings,
+ * R1, R2: 422 and 446 px wide in a 390 phone): `tor-tbl-rows` wears
+ * base.css's shared rule, the name and its verb on a first line, each other
+ * column on a line with its word. The roles are WRITTEN here (table,
+ * rowgroup, row, columnheader, cell): a changed display can drop them, and
+ * the head row is hidden from the eye alone. Each cell says which it is
+ * (`tor-cell-name`, `tor-cell-fact` with its column's word in `data-word`,
+ * `tor-cell-verb` or `tor-cell-verbs`): a project source has two verbs and
+ * they stand on a last line of their own, a global one keeps Hide at its
+ * name's right, whether or not the question is open (nothing jumps).
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
@@ -196,7 +207,7 @@ const canEdit = (s: ReqSourceRow) => s.origin === 'project'
           </p>
         </div>
         <button
-          class="primary"
+          class="primary tor-hit"
           type="button"
           data-testid="req-source-add"
           @click="showForm = !showForm"
@@ -264,7 +275,7 @@ const canEdit = (s: ReqSourceRow) => s.origin === 'project'
         </label>
         <template #actions>
           <button
-            class="primary"
+            class="primary tor-hit"
             type="button"
             :disabled="creating || !newName.trim()"
             data-testid="req-source-create"
@@ -298,48 +309,73 @@ const canEdit = (s: ReqSourceRow) => s.origin === 'project'
 
       <table
         v-else
-        class="tbl"
+        class="tbl tor-tbl-rows"
+        role="table"
       >
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Label</th>
-            <th>Link</th>
-            <th>Pattern</th>
-            <th>Origin</th>
-            <th>Enabled</th>
-            <th>Actions</th>
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader">Name</th>
+            <th role="columnheader">Label</th>
+            <th role="columnheader">Link</th>
+            <th role="columnheader">Pattern</th>
+            <th role="columnheader">Origin</th>
+            <th role="columnheader">Enabled</th>
+            <th role="columnheader">Actions</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           <template
             v-for="s in visible"
             :key="s.id"
           >
             <tr
               :class="{ disabled: !s.enabled }"
+              role="row"
             >
-              <td class="name">
+              <td
+                class="name tor-cell-name"
+                role="cell"
+              >
                 {{ s.name }}
               </td>
-              <td class="tor-mono meta">
+              <td
+                class="tor-mono meta tor-cell-fact"
+                data-word="Label"
+                role="cell"
+              >
                 {{ s.labelName || '·' }}
               </td>
-              <td class="tor-mono meta">
+              <td
+                class="tor-mono meta tor-cell-fact"
+                data-word="Link"
+                role="cell"
+              >
                 {{ s.linkType || '·' }}
               </td>
-              <td class="tor-mono meta">
+              <td
+                class="tor-mono meta tor-cell-fact"
+                data-word="Pattern"
+                role="cell"
+              >
                 {{ s.keyPattern || '·' }}
               </td>
-              <td>
+              <td
+                class="tor-cell-fact"
+                data-word="Origin"
+                role="cell"
+              >
                 <span
                   class="origin-chip"
                   :class="s.origin"
                 >{{ s.origin }}</span>
               </td>
-              <td>
+              <td
+                class="tor-cell-fact"
+                data-word="Enabled"
+                role="cell"
+              >
                 <button
-                  class="ghost small"
+                  class="ghost small tor-hit"
                   type="button"
                   :data-testid="`req-source-toggle-${s.id}`"
                   @click="toggleEnabled(s)"
@@ -347,9 +383,13 @@ const canEdit = (s: ReqSourceRow) => s.origin === 'project'
                   {{ s.enabled ? 'On' : 'Off' }}
                 </button>
               </td>
-              <td class="acts">
+              <td
+                class="acts"
+                :class="canEdit(s) ? 'tor-cell-verbs' : 'tor-cell-verb'"
+                role="cell"
+              >
                 <button
-                  class="ghost small"
+                  class="ghost small tor-hit"
                   type="button"
                   :title="s.origin === 'global' ? 'Hide this global source for this project' : ''"
                   @click="toggleHidden(s)"
@@ -359,7 +399,7 @@ const canEdit = (s: ReqSourceRow) => s.origin === 'project'
                 <button
                   v-if="canEdit(s) && confirmingId !== s.id"
                   :ref="setRowTrigger(s.id)"
-                  class="iconbtn"
+                  class="iconbtn tor-hit"
                   type="button"
                   :aria-label="`Delete ${s.name}`"
                   :disabled="actingId === s.id"
@@ -375,8 +415,12 @@ const canEdit = (s: ReqSourceRow) => s.origin === 'project'
             <tr
               v-if="canEdit(s) && confirmingId === s.id"
               class="confirm-row"
+              role="row"
             >
-              <td :colspan="7">
+              <td
+                :colspan="7"
+                role="cell"
+              >
                 <ConsequenceStrip
                   :label="`Delete ${s.name}`"
                   :copy="removeCopy(s)"
@@ -408,7 +452,7 @@ const canEdit = (s: ReqSourceRow) => s.origin === 'project'
         >
           {{ s.name }}
           <button
-            class="unhide"
+            class="unhide tor-hit"
             type="button"
             @click="toggleHidden(s)"
           >unhide</button>
@@ -483,4 +527,14 @@ tr.disabled { opacity: 0.5; }
 }
 .unhide { border: none; background: none; color: var(--color-link-text); font-size: var(--tor-text-2xs); cursor: pointer; padding: 0; }
 .unhide:hover { text-decoration: underline; }
+
+/* the floor under a finger (openspec fix-touch-floors-settings, R3): W,
+   the icon stands 44 wide by its box beside Hide, its height kept; G, the
+   hidden chip's 12 px of room above and under it, so the unhide verb's
+   band takes no neighbour's tap. The bands are `tor-hit`'s. A fine
+   pointer keeps the boxes */
+@media (pointer: coarse) {
+  .iconbtn { min-width: 44px; justify-content: center; }
+  .hidden-chip { margin-block: 12px; }
+}
 </style>
