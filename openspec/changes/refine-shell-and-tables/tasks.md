@@ -83,10 +83,11 @@ side; the deltas stay unapplied until the last one. The implementer never commit
 - [x] 3.4 The two component pages and `STYLEGUIDE.md` say which form goes where.
       (`styleguide/TorStatusChip.md`, `styleguide/TorStatusLabel.md`, `STYLEGUIDE.md` "A status has
       two forms"; `law-readers.log`.)
-- [ ] 3.5 The mutants, the pair with its contrast ratios, the UI review.
+- [x] 3.5 The mutants, the pair with its contrast ratios, the UI review.
       (The implementer's part done: `mutants/summary.log`, `mutants/J-width.log`; the pair,
-      `_work/shots/refine-shell-and-tables/lot3/manifest.json`, untracked. The UI review is the
-      reviewers': the lander ticks this.)
+      `_work/shots/refine-shell-and-tables/lot3/manifest.json`, untracked. The UI review
+      APPROVED-WITH-FOLDS, `_work/briefs/ui-review-refine-shell-and-tables-lot3.opus.md`; its re-check
+      over the re-shot pair, `_work/briefs/recheck-refine-shell-and-tables-lot3.opus.md`.)
 
 ## 4. Lot 4: Test runs and Test cases (UX34)
 
