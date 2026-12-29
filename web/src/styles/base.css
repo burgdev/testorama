@@ -1086,3 +1086,229 @@ a:hover {
     min-width: 44px;
   }
 }
+
+/* ── A SETTINGS TABLE THAT DOES NOT FIT BECOMES ROWS (openspec
+ * fix-touch-floors-settings, design R1 to R3) ─────────────────────────
+ *
+ * ONE rule for the tables of Settings and Preferences, in two tiers: at 640
+ * and below every table that wears the marker `tor-tbl-rows`; below 1024 the
+ * early ones, which wear `tor-tbl-rows-early` beside it (Runtime settings
+ * first). THE LAYOUT FOLLOWS THE WIDTH, THE FLOOR THE POINTER: nothing of
+ * the floor stands in the two width blocks below; their rows are laid out
+ * the same under a mouse, and the room the floor needs is read by the coarse
+ * block at the end through two custom properties the width blocks set.
+ *
+ * A ROW: the name (`tor-cell-name`) with ONE verb at its right
+ * (`tor-cell-verb`) on the first line; then a line for each other column
+ * (`tor-cell-fact`): the column's word, muted and in the interface's face,
+ * in an 88 px lane (`data-word`), and the whole value beside it; an input
+ * takes the lane's width. Several verbs (`tor-cell-verbs`) stand on a last
+ * line of their own, from the left. A cell that spans the row (a confirm
+ * question, a refused write's line) takes a full line.
+ *
+ * THE HEAD ROW IS HIDDEN FROM THE EYE ALONE: thead keeps a 1 px clipped box,
+ * never display: none, and each table WRITES the roles in its markup (table,
+ * rowgroup, row, columnheader, cell): a changed display can drop them in an
+ * engine we did not read. THE WORD IS DRAWN, NEVER SPOKEN: `attr(data-word)
+ * / ''` gives the generated content an empty alternative, so a cell's
+ * accessible name is its value alone and the word comes from its column head.
+ *
+ * THE MARKER REPEATS ITSELF, as `.tor-row-on` does: the tables' scoped rules
+ * (`td`, `.namecell`, `.upd`, `.rm`, `.acts`, `.confirm-row > td`: padding,
+ * border, nowrap, width) stand at (0,2,1) or less and a plain class rule
+ * loses to them. No id, no !important: the marker alone carries the weight
+ * (`:where(tbody)` adds none). Each table says which cell is which; the
+ * shared rule never reads a component's own class. */
+@media (max-width: 640px) {
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows,
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows tbody {
+    --tbl-rows-room: 44px;
+    --tbl-row-h: auto;
+    display: block;
+    width: 100%;
+  }
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows :where(tbody) tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: start;
+    gap: var(--tor-space-1) var(--tor-space-3);
+    padding: var(--tor-space-2) 0;
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows :where(tbody) td {
+    display: block;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+  }
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-name {
+    flex: 1 1 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    overflow-wrap: anywhere;
+  }
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-fact {
+    flex: 1 0 100%;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: baseline;
+    gap: var(--tor-space-1) var(--tor-space-2);
+    overflow-wrap: anywhere;
+    order: 2;
+  }
+  /* a value shrinks and wraps inside its lane (never under the word) */
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-fact > * {
+    min-width: 0;
+  }
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-fact::before {
+    content: attr(data-word) / '';
+    flex: 0 0 88px;
+    color: var(--color-text-muted);
+    font-family: var(--tor-font-ui);
+    font-size: var(--tor-text-xs);
+  }
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-fact > :is(input, textarea, select) {
+    flex: 1 1 0;
+    width: auto;
+    max-width: none;
+  }
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-verb {
+    order: 1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--tor-space-2);
+  }
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-verbs {
+    order: 3;
+    flex: 1 0 100%;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: var(--tor-space-2);
+  }
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows :where(tbody) td[colspan] {
+    flex: 1 0 100%;
+    order: 4;
+  }
+}
+/* the early tier: the same rows below 1024, keyed on the early marker */
+@media (max-width: 1023px) {
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early,
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early tbody {
+    --tbl-rows-room: 44px;
+    --tbl-row-h: auto;
+    display: block;
+    width: 100%;
+  }
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early :where(tbody) tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: start;
+    gap: var(--tor-space-1) var(--tor-space-3);
+    padding: var(--tor-space-2) 0;
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early :where(tbody) td {
+    display: block;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+  }
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early .tor-cell-name {
+    flex: 1 1 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    overflow-wrap: anywhere;
+  }
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early .tor-cell-fact {
+    flex: 1 0 100%;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: baseline;
+    gap: var(--tor-space-1) var(--tor-space-2);
+    overflow-wrap: anywhere;
+    order: 2;
+  }
+  /* a value shrinks and wraps inside its lane (never under the word) */
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early .tor-cell-fact > * {
+    min-width: 0;
+  }
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early .tor-cell-fact::before {
+    content: attr(data-word) / '';
+    flex: 0 0 88px;
+    color: var(--color-text-muted);
+    font-family: var(--tor-font-ui);
+    font-size: var(--tor-text-xs);
+  }
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early .tor-cell-fact > :is(input, textarea, select) {
+    flex: 1 1 0;
+    width: auto;
+    max-width: none;
+  }
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early .tor-cell-verb {
+    order: 1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--tor-space-2);
+  }
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early .tor-cell-verbs {
+    order: 3;
+    flex: 1 0 100%;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: var(--tor-space-2);
+  }
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early :where(tbody) td[colspan] {
+    flex: 1 0 100%;
+    order: 4;
+  }
+}
+/* THE ROOM IS THE FLOOR'S (R3), under the pointer's media alone. A table
+ * that stayed a table stands its rows at 45 under a coarse pointer (44 and
+ * the hairline: a verb in a 44 px row answers over 43); a row of the row
+ * layout gives its first line, its verbs' line and a line that holds a
+ * button the 44 the band needs, so no band reaches into a neighbour. Both
+ * read a property the width blocks set (`--tbl-rows-room`, `--tbl-row-h`:
+ * the rule's own, not design tokens, so no `--tor-` name): under a fine
+ * pointer, or above the tier, there is nothing to read and nothing is
+ * added. */
+@media (pointer: coarse) {
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows :where(tbody) td {
+    height: var(--tbl-row-h, 45px);
+    vertical-align: middle;
+  }
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows :is(.tor-cell-name, .tor-cell-verb, .tor-cell-verbs),
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-fact:has(button) {
+    min-height: var(--tbl-rows-room, 0px);
+    align-items: center;
+  }
+}

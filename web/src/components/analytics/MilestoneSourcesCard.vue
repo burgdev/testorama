@@ -19,6 +19,17 @@
  * honest not-mounted state, while the AUTO-CREATE block below works
  * today (the project-settings KV is routed and is the same table the
  * server's GetMilestoneAutoCreate reads).
+ *
+ * At 640 and below the table is ROWS (openspec fix-touch-floors-settings,
+ * R1, R2: 498 px wide in a 390 phone): `tor-tbl-rows` wears base.css's
+ * shared rule; the walk order and the name open the first line, each other
+ * column takes a line with its word. The roles are WRITTEN here (table,
+ * rowgroup, row, columnheader, cell): a changed display can drop them, and
+ * the head row is hidden from the eye alone. Each cell says which it is
+ * (`tor-cell-name`, `tor-cell-fact` with its column's word in `data-word`,
+ * `tor-cell-verb` or `tor-cell-verbs`): a rule that can be edited has
+ * several verbs, on a last line of their own; a global rule seen from a
+ * project keeps its one verb, Hide, at the name's right.
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { NSelect } from 'naive-ui'
@@ -329,7 +340,7 @@ const templateHint = computed(() => {
       </div>
       <button
         v-if="!notMounted"
-        class="primary"
+        class="primary tor-hit"
         type="button"
         data-testid="ms-add"
         @click="showForm ? closeForm() : openCreate()"
@@ -403,7 +414,7 @@ const templateHint = computed(() => {
       </label>
       <template #actions>
         <button
-          class="primary"
+          class="primary tor-hit"
           type="button"
           :disabled="busy || !!formErrorLive"
           data-testid="ms-save"
@@ -412,7 +423,7 @@ const templateHint = computed(() => {
           {{ busy ? 'Saving…' : editingId ? 'Save rule' : 'Add rule' }}
         </button>
         <button
-          class="ghost"
+          class="ghost tor-hit"
           type="button"
           data-testid="ms-cancel"
           @click="closeForm"
@@ -521,7 +532,7 @@ const templateHint = computed(() => {
     >
       {{ loadError }}
       <button
-        class="ghost small inline-retry"
+        class="ghost small inline-retry tor-hit"
         type="button"
         data-testid="ms-retry"
         @click="load"
@@ -544,52 +555,80 @@ const templateHint = computed(() => {
 
     <table
       v-else
-      class="tbl"
+      class="tbl tor-tbl-rows"
+      role="table"
       data-testid="ms-table"
     >
-      <thead>
-        <tr>
-          <th>
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader">
             <span class="tor-sr">Walk order</span>
           </th>
-          <th>Name</th>
-          <th>Rule</th>
-          <th>Kind</th>
-          <th v-if="scope === 'project'">
+          <th role="columnheader">Name</th>
+          <th role="columnheader">Rule</th>
+          <th role="columnheader">Kind</th>
+          <th
+            v-if="scope === 'project'"
+            role="columnheader"
+          >
             Origin
           </th>
-          <th>Enabled</th>
-          <th><span class="tor-sr">Actions</span></th>
+          <th role="columnheader">Enabled</th>
+          <th role="columnheader"><span class="tor-sr">Actions</span></th>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         <tr
           v-for="(r, i) in visible"
           :key="r.id"
           :class="{ disabled: !r.enabled }"
           :data-testid="`ms-row-${r.id}`"
+          role="row"
         >
-          <td class="ord tor-nums">
+          <td
+            class="ord tor-nums"
+            role="cell"
+          >
             {{ i + 1 }}
           </td>
-          <td class="name">
+          <td
+            class="name tor-cell-name"
+            role="cell"
+          >
             {{ r.name }}
           </td>
-          <td class="tor-mono meta">
+          <td
+            class="tor-mono meta tor-cell-fact"
+            data-word="Rule"
+            role="cell"
+          >
             {{ ruleSummary(r) }}
           </td>
-          <td class="meta">
+          <td
+            class="meta tor-cell-fact"
+            data-word="Kind"
+            role="cell"
+          >
             {{ r.kind }}
           </td>
-          <td v-if="scope === 'project'">
+          <td
+            v-if="scope === 'project'"
+            class="tor-cell-fact"
+            data-word="Origin"
+            role="cell"
+          >
             <span
               class="origin-chip"
               :class="r.origin"
             >{{ r.origin }}</span>
           </td>
-          <td>
+          <td
+            class="tor-cell-fact"
+            data-word="Enabled"
+            role="cell"
+          >
             <button
-              class="ghost small"
+              class="ghost small tor-hit"
               type="button"
               :data-testid="`ms-toggle-${r.id}`"
               @click="toggleEnabled(r)"
@@ -597,10 +636,14 @@ const templateHint = computed(() => {
               {{ r.enabled ? 'On' : 'Off' }}
             </button>
           </td>
-          <td class="acts">
+          <td
+            class="acts"
+            :class="scope === 'global' || r.origin === 'project' ? 'tor-cell-verbs' : 'tor-cell-verb'"
+            role="cell"
+          >
             <template v-if="scope === 'global' || r.origin === 'project'">
               <button
-                class="ghost small"
+                class="ghost small tor-hit"
                 type="button"
                 :data-testid="`ms-edit-${r.id}`"
                 @click="openEdit(r)"
@@ -612,7 +655,7 @@ const templateHint = computed(() => {
                 Edit
               </button>
               <button
-                class="ghost small"
+                class="ghost small tor-hit"
                 type="button"
                 :data-testid="`ms-delete-${r.id}`"
                 @click="deleteAsk = r"
@@ -627,7 +670,7 @@ const templateHint = computed(() => {
             <template v-if="scope === 'project'">
               <button
                 v-if="r.origin === 'project'"
-                class="ghost small"
+                class="ghost small move tor-hit"
                 type="button"
                 :disabled="i === 0"
                 :data-testid="`ms-up-${r.id}`"
@@ -641,7 +684,7 @@ const templateHint = computed(() => {
               </button>
               <button
                 v-if="r.origin === 'project'"
-                class="ghost small"
+                class="ghost small move tor-hit"
                 type="button"
                 :disabled="i === visible.length - 1"
                 :data-testid="`ms-down-${r.id}`"
@@ -655,7 +698,7 @@ const templateHint = computed(() => {
               </button>
               <button
                 v-if="r.origin === 'global'"
-                class="ghost small"
+                class="ghost small tor-hit"
                 type="button"
                 :data-testid="`ms-hide-${r.id}`"
                 title="hide this global rule for this project"
@@ -685,7 +728,7 @@ const templateHint = computed(() => {
       >
         {{ s.name }}
         <button
-          class="unhide"
+          class="unhide tor-hit"
           type="button"
           @click="toggleHidden(s)"
         >unhide</button>
@@ -708,7 +751,7 @@ const templateHint = computed(() => {
           The default (auto) is in effect; no stored override.
         </template><button
           v-if="!autoStored && !autoLoading && !autoError"
-          class="ghost small pin-auto"
+          class="ghost small pin-auto tor-hit"
           type="button"
           :disabled="autoBusy"
           data-testid="ms-auto-pin"
@@ -731,7 +774,7 @@ const templateHint = computed(() => {
       >
         {{ autoError }}
         <button
-          class="ghost small inline-retry"
+          class="ghost small inline-retry tor-hit"
           type="button"
           data-testid="ms-auto-retry"
           @click="loadAuto"
@@ -795,7 +838,7 @@ const templateHint = computed(() => {
       <template #footer>
         <button
           type="button"
-          class="ghost small"
+          class="ghost small tor-hit"
           data-testid="ms-delete-cancel"
           @click="deleteAsk = null"
         >
@@ -803,7 +846,7 @@ const templateHint = computed(() => {
         </button>
         <button
           type="button"
-          class="primary small"
+          class="primary small tor-hit"
           data-testid="ms-delete-confirm"
           @click="deleteAsk && remove(deleteAsk)"
         >
@@ -982,6 +1025,21 @@ tr.disabled {
 }
 .unhide:hover {
   text-decoration: underline;
+}
+
+/* the floor under a finger (openspec fix-touch-floors-settings, R3): W,
+   a move arrow stands 44 wide by its box beside its verbs, its height kept;
+   G, the hidden chip's 12 px of room above and under it, so the unhide
+   verb's band takes no neighbour's tap. The bands are `tor-hit`'s. A fine
+   pointer keeps the boxes */
+@media (pointer: coarse) {
+  .move {
+    min-width: 44px;
+    justify-content: center;
+  }
+  .hidden-chip {
+    margin-block: 12px;
+  }
 }
 
 .subhead {

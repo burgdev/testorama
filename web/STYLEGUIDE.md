@@ -561,6 +561,37 @@ section for the living FLIP / expand / reveal demos.
   shorter band (verbs that wrap, rows of one verb each, a row of
   actions over a description button). A control that stands ON a row or
   in a field is no neighbour of it.
+- **A settings table that does not fit becomes rows** (openspec
+  fix-touch-floors-settings, R1, R2): the List anatomy's two-line rows are
+  the list pages' own; a table inside a Settings or Preferences topic stays
+  a semantic table and wears `tor-tbl-rows`, base.css's ONE rule, at 640
+  and below, and `tor-tbl-rows-early` beside it for the three that fit only
+  at 1024 (Runtime settings, Label kinds, My notifications). A row: the
+  name (`tor-cell-name`) with ONE verb at its right (`tor-cell-verb`) on
+  the first line; then a line for each other column (`tor-cell-fact`): the
+  column's word, muted and in the interface's face, in an 88 px lane
+  (`data-word`), the whole value beside it, an input taking the lane's
+  width; several verbs (`tor-cell-verbs`) on a last line of their own, from
+  the left; a confirm question on a full line. THE HEAD ROW IS HIDDEN FROM
+  THE EYE ALONE and every role is WRITTEN in the markup (table, rowgroup,
+  row, columnheader, cell: a changed display can drop them); the word is
+  drawn and never spoken (`attr(data-word) / ''`: a cell's name is its
+  value alone). Above the tier the table stays, its rows 45 under a coarse
+  pointer. THE LAYOUT FOLLOWS THE WIDTH, THE FLOOR THE POINTER: the rule's
+  room stands under `(pointer: coarse)` alone, read through the properties
+  the width blocks set. The marker carries the weight alone (it repeats
+  itself, as `.tor-row-on` does; `:where(tbody)` adds none): a component's
+  scoped `td`, `.rm`, `.acts` and `.confirm-row > td` rules would win else.
+- **Where a box may grow** (the same change, R4): a control keeps its
+  painted box, the band grows the hit. Four places in Settings take a
+  44 px box because they hold a line with controls or stand in a grid
+  without room: the icon picker's icons, a report tab's chip, Link types'
+  order pair (side by side, 44 by 28), and its open or closed label with
+  its remove verb. An icon-only trigger with something to press beside it
+  stands 44 WIDE by its box, its height kept (the tables' Delete and move
+  arrows). Two widths move with a layout and are no floor: a text field
+  gives or takes width where its line is laid out anew, and a switch's
+  segment may widen to keep its label on one line.
 - **A row that is a control stands 44 by what answers**: a row wears a
   1px hairline and its stretched link starts inside it, so `TorListRow`
   stands 45 under a coarse pointer (`styleguide/TorListRow.md`); no host

@@ -5,6 +5,15 @@
  * (environment variables win over these rows). Secret-typed values are
  * stored write-only — shown as configured, never echoed back.
  * Extracted from the retired AdminPlane tab container.
+ *
+ * Below 1024 the table is ROWS (openspec fix-touch-floors-settings, R1,
+ * R2: the first of the three early tables, 746 px wide in a 390 phone):
+ * `tor-tbl-rows tor-tbl-rows-early` wears base.css's shared rule, which
+ * lays the name and its verb on a first line and each other column on a
+ * line with its word. The roles are WRITTEN here (table, rowgroup, row,
+ * columnheader, cell): a changed display can drop them, and the head row is
+ * hidden from the eye alone. Each cell says which it is (`tor-cell-name`,
+ * `tor-cell-fact` with its column's word in `data-word`, `tor-cell-verb`).
  */
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
@@ -161,30 +170,38 @@ function removeCopy(s: GlobalSettingEntry): string {
 
     <table
       v-else
-      class="tbl"
+      class="tbl tor-tbl-rows tor-tbl-rows-early"
+      role="table"
     >
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Value</th>
-          <th>Updated</th>
-          <th><span class="tor-sr">Delete</span></th>
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader">Name</th>
+          <th role="columnheader">Value</th>
+          <th role="columnheader">Updated</th>
+          <th role="columnheader"><span class="tor-sr">Delete</span></th>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         <template
           v-for="s in entries"
           :key="s.name"
         >
-          <tr>
-            <td class="namecell">
+          <tr role="row">
+            <td
+              class="namecell tor-cell-name"
+              role="cell"
+            >
               <span class="name tor-mono">{{ s.name }}</span>
               <span
                 v-if="s.secret"
                 class="chip"
               >write-only</span>
             </td>
-            <td>
+            <td
+              class="tor-cell-fact"
+              data-word="Value"
+              role="cell"
+            >
               <code
                 v-if="s.secret || !s.has_value"
                 class="val secret tor-mono"
@@ -194,14 +211,21 @@ function removeCopy(s: GlobalSettingEntry): string {
                 class="val tor-mono"
               >{{ s.value }}</code>
             </td>
-            <td class="upd">
+            <td
+              class="upd tor-cell-fact"
+              data-word="Updated"
+              role="cell"
+            >
               {{ relTime(s.updated_at) }} by {{ s.updated_by || 'unknown' }}
             </td>
-            <td class="rm">
+            <td
+              class="rm tor-cell-verb"
+              role="cell"
+            >
               <button
                 v-if="confirmingName !== s.name"
                 :ref="setRowTrigger(s.name)"
-                class="iconbtn"
+                class="iconbtn tor-hit"
                 type="button"
                 :title="`Delete ${s.name}`"
                 :aria-label="`Delete ${s.name}`"
@@ -219,8 +243,12 @@ function removeCopy(s: GlobalSettingEntry): string {
           <tr
             v-if="confirmingName === s.name"
             class="confirm-row"
+            role="row"
           >
-            <td :colspan="4">
+            <td
+              :colspan="4"
+              role="cell"
+            >
               <ConsequenceStrip
                 :label="`Delete ${s.name}`"
                 :copy="removeCopy(s)"
@@ -266,7 +294,7 @@ function removeCopy(s: GlobalSettingEntry): string {
         <span v-if="secretish">(forced: the name looks secret-shaped)</span>
       </label>
       <button
-        class="ghost"
+        class="ghost tor-hit"
         type="button"
         :disabled="saving || !newName.trim() || !newValue"
         data-testid="global-upsert"
@@ -374,6 +402,15 @@ td {
 .iconbtn:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+/* the floor under a finger (openspec fix-touch-floors-settings, R3: W):
+   the icon stands 44 wide by its box beside nothing to press, its height
+   kept; the band is `tor-hit`'s. A fine pointer keeps the 24 px box */
+@media (pointer: coarse) {
+  .iconbtn {
+    min-width: 44px;
+    justify-content: center;
+  }
 }
 .addrow {
   display: flex;
