@@ -7,7 +7,9 @@ scrolls sideways and never wraps. An edge of the strip SHALL fade only while mor
 behind it, by the shared `useScrollFades`, also when entries come or go after the strip is drawn. The open section's entry SHALL stand whole inside the
 strip, clear of the fade, on arrival, after a pick, after a scope switch, and when the strip's
 width or its entries change. Only the strip SHALL move, never the page, and it SHALL move at once,
-without an animation. The report's tab strip and these two SHALL share one composable for it. The
+without an animation. In these two strips an entry the keyboard focuses SHALL stand whole and
+clear of the fade too, and a pointer's focus alone SHALL move nothing. The report's tab strip and
+these two SHALL share one composable for it. The
 entries SHALL stay navigation: buttons in Settings and links in Preferences, the open one marked
 `aria-current="page"`, inside a named `nav`; they SHALL NOT take the tab role.
 
@@ -33,6 +35,12 @@ entries SHALL stay navigation: buttons in Settings and links in Preferences, the
 - **WHEN** Preferences opens at 640 and the sign-in answers after the strip is drawn
 - **THEN** the account entries join the strip and its right edge fades; a fade that watches only
   the entries of the first frame reds the cell
+
+#### Scenario: The keyboard walks a strip
+- **WHEN** Tab, and then Shift+Tab, goes through every entry of Settings' strip at 390 and 820,
+  or of Preferences' at 390, with the first section open
+- **THEN** each focused entry stands whole and clear of an edge that fades, and the page has not
+  scrolled; a strip that leaves the scroll to the browser reds the cell
 
 ## MODIFIED Requirements
 

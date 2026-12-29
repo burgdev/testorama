@@ -107,5 +107,5 @@ last open) and the phone's states under no motion preference.
 - The fix round (the code and UI reviews of `740bb16b`; logs under `fixround/`): Preferences' entries
   wear `.tor-ring-inset`; both strips state `scroll-padding-inline`, and `useStripReveal` brings an
   entry focused by the keyboard that far in (Chromium leaves a partly visible one where it is, so the
-  CSS line alone moved nothing: `04-new-cells-css-only.log`). Red at `740bb16b`: `02-red-at-tip.log`;
+  CSS line alone left all five walks red: `04-new-cells-css-only.log`). Red at `740bb16b`: `02-red-at-tip.log`;
   green: `10-settings-sections-whole.log`; the mutants: `mutant-*.log`.
