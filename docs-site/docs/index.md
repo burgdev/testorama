@@ -10,7 +10,7 @@ the server for a team. New here? The [quick start](quick-start.md) has
 your first test run in five minutes; the product page lives at the
 [site root](/).
 
-These pages track `main`, not a shipped image: they are built from the development branch on every push, a tagged release may lack what a page describes, and the `:edge` image is the one that follows `main`.
+These pages track `main`, not a shipped image: they are built from the development branch, on a push that changes a docs page or on a maintainer's dispatch, a tagged release may lack what a page describes, and the `:edge` image is the one that follows `main`.
 
 ## Three doors
 

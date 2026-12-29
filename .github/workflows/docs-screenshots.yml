@@ -1,13 +1,17 @@
-# Docs screenshots (openspec add-docs-screenshots-ci) — the capture follows
-# the web. Its OWN workflow, beside the docs deploy (`docs.yml`): nothing in
-# the capture reads the deploy, and the deploy must never queue behind a
+# Docs screenshots (openspec add-docs-screenshots-ci) — the capture of the
+# web for the docs. Its OWN workflow, beside the docs deploy (`docs.yml`):
+# nothing in the capture reads the deploy, and the deploy must never queue behind a
 # capture (a workflow-level concurrency group holds the whole run — `docs.yml`
 # is one member of `pages`; this file is one member of `docs-screenshots`).
 #
-# On a push to `main` it runs only when the push touched the capture's
-# inputs (the `paths` set below — ONE place; GitHub's own filter, which
-# fails closed to run when it cannot diff); a manual dispatch always runs it
-# — the by-hand refresh. The job builds the web and the binary from the tree,
+# On a push to `main` it runs only when the push changed a page under
+# docs-site/ (openspec fix-micro-2026-12-29-docs-and-gates: the owner's
+# word), never on a web change alone; a manual dispatch always runs it, the
+# by-hand refresh (`gh workflow run docs-screenshots.yml --ref main`). The
+# refresh's own directory is left out: a landed refresh would otherwise
+# start the next capture, whose manifest always moves.
+#
+# The job builds the web and the binary from the tree,
 # serves a scratch demo of its own (a fresh state directory, a free port; the
 # owner's `.demo/` is never read), seeds it fresh and complete, captures both
 # themes, and FAILS when any shot fails or is skipped, naming the kind, the
@@ -24,23 +28,8 @@ on:
     branches:
       - main
     paths:
-      - 'web/src/**'
-      - 'web/public/**'
-      - 'web/index.html'
-      - 'web/package.json'
-      - 'web/pnpm-lock.yaml'
-      - 'web/pnpm-workspace.yaml'
-      - 'web/vite.config.ts'
-      - 'docker/Dockerfile.ui'
-      - 'docker/ui-init.sh'
-      - 'scripts/docs-screenshots.mjs'
-      - 'scripts/docs-shots.table.json'
-      - 'web/scripts/demo-seed.sh'
-      - 'web/scripts/docs-seed.sh'
-      - 'examples/demo/tests/large/**'
-      - 'justfile'
-      - '.github/workflows/docs-screenshots.yml'
-      - 'docs-site/src/components/FreshnessNote.tsx'
+      - 'docs-site/**'
+      - '!docs-site/static/screenshots/**'
   workflow_dispatch:
 
 # One capture at a time, never cancelled in progress: a second push waits

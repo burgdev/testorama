@@ -180,6 +180,14 @@ func TestHelmChartLetter(t *testing.T) {
 			t.Fatalf("deployment.yaml lacks %s (%q)", pin.what, pin.needle)
 		}
 	}
+	// The grace a stop needs (openspec fix-micro-2026-12-29-docs-and-gates,
+	// item 8: a stop takes up to 49 s, Kubernetes' default kills at 30), in
+	// the chart and in the page's manifest it mirrors.
+	for _, path := range []string{filepath.Join(helmChartDir, "templates", "deployment.yaml"), "../../docs-site/docs/self-hosting/kubernetes.md"} {
+		if !regexp.MustCompile(`(?m)^\s+terminationGracePeriodSeconds: 60\b`).MatchString(readText(t, path)) {
+			t.Errorf("%s: the Deployment sets no terminationGracePeriodSeconds: 60", path)
+		}
+	}
 	if !strings.Contains(deployment, "- serve") {
 		t.Fatalf("deployment.yaml does not run serve as the entrypoint's argument")
 	}

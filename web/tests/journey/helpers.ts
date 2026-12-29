@@ -123,11 +123,12 @@ export async function appReady(page: Page): Promise<void> {
  * task 5.1's isolated run).
  *
  * Why the global overview cannot be that world: on `/projects` the
- * rail's section links open the FIRST KNOWN project (`App.vue`,
- * `settingsProject`: the route's :project, else the device's last
- * project, else `projects.items[0]`), and the server lists ungrouped
- * projects by id (`internal/query/service.go`, `Projects`: `ORDER BY
- * ... p.id`). A dedicated fixture project whose id sorts before `demo`
+ * rail's section links open the shell's ONE project (`App.vue`,
+ * `useShellProject` in `lib/shellProject.ts`: the route's :project,
+ * else Settings' `?project=`, else the device's last project, else
+ * `projects.items[0]`), and the server lists ungrouped projects by id
+ * (`internal/query/service.go`, `Projects`: `ORDER BY ... p.id`). A
+ * dedicated fixture project whose id sorts before `demo`
  * (`audit-cells`' audit-pills) therefore takes every rail link of every
  * later journey, with NO preference involved: the auth=none server keeps
  * no server prefs (`GET /api/v1/me/prefs` answers `200 {"data":[]}`)

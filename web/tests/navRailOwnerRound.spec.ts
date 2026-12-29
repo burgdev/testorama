@@ -10,7 +10,8 @@
  *    up or down.'
  *
  * What this spec pins:
- *   1. the rail's expanded rows read [label][chip][icon] with the icon
+ *   1. the rail's expanded rows read [icon][label][chip] (the owner's
+ *      2026-11-10 word superseded the right anchor) with the icon
  *      at the icon ladder's `l` rung — 20px, --tor-icon-l (fix-icon-
  *      consistency 2.6 moved the rail's 18 onto the ladder) — and the
  *      label at --tor-text-md (the size bump, normal
@@ -21,7 +22,7 @@
  *      to ONE CHARACTER) and the PIN LAW (the popover overlays — opening
  *      it may not insert or move anything in the tail's flow)
  *   4. the source contracts the DOM cannot prove in jsdom (SFC styles
- *      are not injected): brand centered, rows right-anchored, the
+ *      are not injected): brand and rows read from the left, the
  *      width/pin CSS — the torIconRegistry spec's source-parsing
  *      precedent
  */

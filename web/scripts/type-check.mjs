@@ -30,12 +30,19 @@
  *
  * A false alarm costs one content check; no alarm is a wrong pass.
  *
+ * WHAT MADE A CACHE (openspec incremental-landing-type-check). A cache may
+ * come from another clone or an older install, so the checker and the
+ * configuration are recorded beside the caches, before the check, and
+ * caches under another record are removed: every cache that stands was
+ * written under the record that stands. Every run that checks ends with a
+ * verdict line: reused or full, its time, its peak memory.
+ *
  * Node, not a shell script: one of the images that builds the app has no
  * bash.
  */
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { lstatSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { constants } from 'node:os'
 import { join, posix, relative, resolve } from 'node:path'
@@ -43,6 +50,15 @@ import { join, posix, relative, resolve } from 'node:path'
 const INSTALLED = 'node_modules/.pnpm/lock.yaml'
 /** What the installed lockfile held at the last green check. */
 const RECORD = 'type-check.installed.tsbuildinfo'
+/** What made the caches. scripts/web-types-seed.sh carries it with them. */
+const IDENTITY = 'type-check.identity.tsbuildinfo'
+/** The installed lockfile's entries that are the checker itself. */
+const CHECKER = /^ {2}'?(typescript|vue-tsc|@vue\/language-core|@volar\/[^@]+)@/
+/** Loaded into vue-tsc's process: its peak resident set, in kbytes, on
+ *  descriptor 3 as it exits. */
+const PEAK = `data:text/javascript,${encodeURIComponent(
+  "import { writeSync } from 'node:fs'; process.on('exit', () => writeSync(3, String(process.resourceUsage().maxRSS)))",
+)}`
 
 const args = process.argv.slice(2)
 const isForce = (arg) => arg === '--force' || arg === '-f'
@@ -75,8 +91,9 @@ function startTime() {
   }
 }
 
-const hashInstalled = () =>
-  stat(INSTALLED) ? createHash('sha256').update(readFileSync(INSTALLED)).digest('hex') : 'none'
+const sha256 = (data) => createHash('sha256').update(data).digest('hex')
+const hashFile = (file) => (stat(file) ? sha256(readFileSync(file)) : 'none')
+const hashInstalled = () => hashFile(INSTALLED)
 const recorded = () => (stat(RECORD) ? readFileSync(RECORD, 'utf8') : '')
 
 /** Whether a file or directory changed at or after `since`: its own entry,
@@ -165,6 +182,56 @@ function distrust(configs, caches, dependencies) {
   return file && `${file} changed after the last green check`
 }
 
+/** The checker's own entries of the installed lockfile, each with the
+ *  versions it depends on, as one hash. */
+function hashChecker() {
+  if (!stat(INSTALLED)) return 'none'
+  let own = false
+  const lines = readFileSync(INSTALLED, 'utf8')
+    .split('\n')
+    .filter((line) => {
+      // An entry starts at two spaces, a section at none.
+      if (/^ {0,2}\S/.test(line)) own = CHECKER.test(line)
+      return own && line !== ''
+    })
+  return sha256(lines.join('\n'))
+}
+
+/** What a cache written now is made by. */
+function identity(configs) {
+  const version = (name) => {
+    const manifest = `node_modules/${name}/package.json`
+    return stat(manifest) ? read(manifest).version : 'none'
+  }
+  const made = {
+    // vue-tsc stamps this path into a cache and reads none from another.
+    node_modules: stat('node_modules') ? relative(process.cwd(), realpathSync('node_modules')) : 'none',
+    typescript: version('typescript'),
+    'vue-tsc': version('vue-tsc'),
+    toolchain: hashChecker(),
+  }
+  const files = readdirSync('.').filter((name) => /^tsconfig.*\.json$/.test(name))
+  for (const config of configs) files.push(config, ...readConfig(config).bases)
+  for (const file of [...new Set(files)].sort()) made[file] = hashFile(file)
+  return made
+}
+
+/** Why the caches may not be read at all, or nothing. */
+function refusal(made, caches) {
+  if (!caches.some((cache) => stat(cache))) return undefined
+  let held
+  try {
+    held = read(IDENTITY)
+  } catch {
+    return 'the caches do not say what made them'
+  }
+  const named = ['node_modules', 'typescript', 'vue-tsc']
+  return [...new Set([...Object.keys(held), ...Object.keys(made)])]
+    .filter((key) => held[key] !== made[key])
+    .map((key) => (named.includes(key) ? `${key} was ${held[key]}, here ${made[key]}` : `${key} differs`))
+    .join('; ')
+}
+
 const setTimes = (caches, time) => {
   for (const cache of caches) {
     if (stat(cache)) utimesSync(cache, time, time)
@@ -176,7 +243,26 @@ const dependencies = hashInstalled()
 const configs = (readConfig('tsconfig.json').references ?? []).filter((r) => r?.path).map(({ path }) => posix.normalize(path))
 const caches = configs.map((config) => config.replace(/\.json$/, '.tsbuildinfo'))
 
-if (!args.some(isForce)) {
+const forced = args.some(isForce)
+const made = identity(configs)
+const refused = refusal(made, caches)
+if (refused) {
+  for (const cache of caches) rmSync(cache, { force: true })
+  console.log(`type-check: cache refused: ${refused}; a full check runs`)
+}
+// With no project read, the caches that stand are unknown: their record stays.
+if (configs.length) writeFileSync(IDENTITY, JSON.stringify(made))
+const found = forced ? 0 : caches.filter((cache) => stat(cache)).length
+
+/** Which caches this check reads. */
+function reuse() {
+  if (refused) return 'full check (the cache was refused)'
+  if (forced) return 'full check (--force)'
+  if (!found) return 'full check (no cache)'
+  return found === caches.length ? 'reused the cache' : `reused ${found} of ${caches.length} caches`
+}
+
+if (!forced) {
   const why = distrust(configs, caches, dependencies)
   if (why) {
     setTimes(caches, 0)
@@ -185,10 +271,22 @@ if (!args.some(isForce)) {
 }
 
 const bin = require.resolve('vue-tsc/bin/vue-tsc.js')
-const run = spawnSync(process.execPath, [bin, '-b', ...args], { stdio: 'inherit' })
+const began = performance.now()
+const run = spawnSync(process.execPath, ['--import', PEAK, bin, '-b', ...args], {
+  stdio: ['inherit', 'inherit', 'inherit', 'pipe'],
+})
 if (run.error) throw run.error
-if (run.status === 0 && args.every(isForce)) {
-  writeFileSync(RECORD, dependencies)
-  setTimes(caches, start)
+// Any argument but --force checked something else or nothing.
+if (args.every(isForce)) {
+  if (run.status === 0) {
+    writeFileSync(RECORD, dependencies)
+    setTimes(caches, start)
+  }
+  const seconds = ((performance.now() - began) / 1000).toFixed(1)
+  const kbytes = Number(run.output[3]?.toString())
+  const peak = kbytes ? `${(kbytes / 1e6).toFixed(2)} GB` : 'not read'
+  console.log(
+    `type-check: verdict: ${run.status === 0 ? 'green' : 'red'}, ${reuse()}, ${seconds} s, peak ${peak}`,
+  )
 }
 process.exit(run.status ?? 128 + (constants.signals[run.signal] ?? 0))

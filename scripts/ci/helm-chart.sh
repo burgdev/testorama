@@ -52,7 +52,7 @@ block() { # block <file> <kind> — the YAML of the first object of that kind
 	' "$1"
 }
 in_block() { # in_block <file> <kind> <pattern>
-	block "$1" "$2" | grep -Eq -- "$3"
+	grep -Eq -- "$3" <<<"$(block "$1" "$2")"
 }
 in_file() { # in_file <file> <pattern>
 	grep -Eq -- "$2" "$1"
@@ -64,7 +64,7 @@ not_in_file_ic() { # not_in_file_ic <file> <pattern> — case-insensitive (sessi
 	! grep -Eiq -- "$2" "$1"
 }
 name_then_value() { # name_then_value <file> <kind> <env-name> <value-pattern>
-	block "$1" "$2" | grep -A1 "name: $3" | grep -Eq -- "$4"
+	grep -Eq -- "$4" <<<"$(block "$1" "$2" | grep -A1 "name: $3")"
 }
 same_image() { # same_image <job-image> <dep-image>
 	[ -n "$1" ] && [ "$1" = "$2" ]
@@ -84,14 +84,14 @@ shares_pair() { # shares_pair <render> — true when a Service selector pair als
 	job=$(job_pod_labels "$1")
 	while IFS= read -r pair; do
 		[ -z "$pair" ] && continue
-		if printf '%s\n' "$job" | grep -Fxq "$pair"; then
+		if grep -Fxq -- "$pair" <<<"$job"; then
 			return 0
 		fi
 	done < <(selector_pairs "$1")
 	return 1
 }
 job_env_is_db_alone() { # job_env_is_db_alone <file> — the Job's TESTORAMA_* set is exactly {TESTORAMA_DB}
-	block "$1" Job | grep -oE 'name: TESTORAMA_[A-Z0-9_]+' | sort -u | grep -qx 'name: TESTORAMA_DB'
+	grep -qx 'name: TESTORAMA_DB' <<<"$(block "$1" Job | grep -oE 'name: TESTORAMA_[A-Z0-9_]+' | sort -u)"
 }
 assert() { # assert <render> <fact> <fn> [args...] — one ::error:: line per failed fact
 	local render=$1 fact=$2 fn=$3

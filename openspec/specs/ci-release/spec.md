@@ -1042,28 +1042,29 @@ multi-arch ghcr image tagged vX.Y.Z/X.Y/latest reporting its version, and
 a docs deploy; pushes to main SHALL update the edge image reporting
 `edge-<short sha>` as its version. Non-strict tag shapes (e.g.
 `v1.2.3-rc1`) SHALL be rejected early with a clear error.
-The docs site SHALL track `main`, as the edge image does. A push to
-`main` SHALL deploy the docs built from that commit through the `docs`
-workflow — no path filter but the ledger, since the docs embed the CLI
-help and the API spec generated from the code (the ledger feeds
-neither). A push that changes only `openspec/FOLLOWUPS.md` SHALL start
-no `main`-tracking workflow: the `push` trigger of each of the five
-that track `main` — `ci`, `docs`, `security`, `dogfood` and `docker` —
-SHALL ignore that one path and nothing else, and GitHub's skip reads
-the whole push (the workflow does not run only when EVERY changed file
-matches the ignore list; a push with one file outside it runs), so a
-landing pushed together with its ledger, as the landing law has it,
-runs everything. The `schedule` and `workflow_dispatch` triggers are
-untouched, and so are `docs-screenshots` (already path-filtered to the
-capture's inputs) and `release` (tag-triggered). A manual dispatch
+The docs site SHALL be built from `main`. A push to `main` that changes a
+file under `docs-site/` SHALL deploy the docs built from that commit
+through the `docs` workflow, and no other push SHALL: the CLI help and the
+API spec the docs embed are generated from the code, so a change to those
+alone reaches the site with the next push under `docs-site/` or by a
+manual dispatch. A push that changes only `openspec/FOLLOWUPS.md` SHALL
+start no `main`-tracking workflow: the `push` trigger of each of the four
+that track every other change of `main` (`ci`, `security`, `dogfood` and
+`docker`) SHALL ignore that one path and nothing else, the `docs` trigger
+names `docs-site/` alone, and GitHub's skip reads the whole push (the
+workflow does not run only when EVERY changed file matches the ignore
+list; a push with one file outside it runs), so a landing pushed together
+with its ledger, as the landing law has it, runs those four. The
+`schedule` and `workflow_dispatch` triggers are untouched, and so is
+`release` (tag-triggered). A manual dispatch
 SHALL re-deploy the ref it is given. The deploy SHALL run the same
 `just docs build` chain
 as the release workflow's `docs` job, so a red build never deploys. A
 deploy in flight SHALL never be cancelled. A pre-release tag SHALL deploy
 no docs. A stable release's own docs deploy SHALL stay as it is — the
 same site, built from its tag. It SHALL win by ordering: it runs after
-the release's CI, later than the `main` push that carried the release
-commit.
+the release's CI, later than any deploy the `main` push that carried the
+release commit started.
 
 The `docs` workflow SHALL run the docs mobile check after its build and
 before its upload: the built pages are loaded at the phone widths 412,
@@ -1106,12 +1107,16 @@ failed job is the remedy for a failed deploy.
   the main CHANGELOG.md to GitHub instead of embedding it
 
 #### Scenario: A push to `main` deploys the docs
-- **WHEN** a commit lands on `main` that touches nothing under
-  `docs-site/` and more than the ledger
+- **WHEN** a commit lands on `main` that changes a page under `docs-site/`
 - **THEN** the `docs` workflow builds the docs from that commit through
-  `just docs build` (no path filter but the ledger: the CLI help and the
-  API spec are generated from the code, and the ledger feeds neither)
-  and deploys `docs-site/build` to the `github-pages` environment
+  `just docs build` and deploys `docs-site/build` to the `github-pages`
+  environment
+
+#### Scenario: A push outside the docs starts no docs run
+- **WHEN** a commit lands on `main` that changes nothing under
+  `docs-site/`, a CLI flag or the API spec included
+- **THEN** neither the `docs` nor the `docs-screenshots` workflow starts,
+  and a manual dispatch of either still runs it
 
 #### Scenario: A red build never deploys
 - **WHEN** the strict build fails — a broken link, a missing include, a
@@ -1134,15 +1139,16 @@ failed job is the remedy for a failed deploy.
 #### Scenario: A pre-release deploys no docs
 - **WHEN** `vX.Y.Z-rc.N` is pushed
 - **THEN** no docs deploy runs: release.yml's `docs` job stays gated on
-  the stable shape, and the `docs` workflow triggers on `main` pushes and
-  manual dispatches only
+  the stable shape, and the `docs` workflow triggers on `main` pushes
+  that change `docs-site/` and on manual dispatches only
 
 #### Scenario: A stable release's deploy wins by ordering
 - **WHEN** `vX.Y.Z` is cut — its release commit lands on `main` and the
   tag is pushed with it (`git push origin main vX.Y.Z`)
-- **THEN** the `main` push deploys through the `docs` workflow at once,
-  release.yml's `docs` job deploys the tag's build after the release's CI
-  (later than that push), and neither cancels the other
+- **THEN** release.yml's `docs` job deploys the tag's build after the
+  release's CI; where the release commit changes `docs-site/`, the `main`
+  push deploys through the `docs` workflow first, and neither cancels the
+  other
 
 #### Scenario: A failed deploy is fixed by re-running the job
 - **WHEN** a `docs` deploy fails — the run's artifact listing lagged the
@@ -1167,12 +1173,13 @@ failed job is the remedy for a failed deploy.
 
 #### Scenario: A ledger-only push starts nothing
 - **WHEN** a push to `main` changes only `openspec/FOLLOWUPS.md`
-- **THEN** no `main`-tracking workflow starts a run: the `ci`, `docs`,
+- **THEN** no `main`-tracking workflow starts a run: the `ci`,
   `security`, `dogfood` and `docker` workflows' `push` triggers each
-  ignore that one path, their `schedule` and `workflow_dispatch`
-  triggers are untouched, and a landing pushed together with its ledger
-  starts all five as before, since GitHub's skip needs every changed
-  file of the push to match the ignore list
+  ignore that one path, the `docs` trigger does not name it, their
+  `schedule` and `workflow_dispatch` triggers are untouched, and a
+  landing pushed together with its ledger starts those four as before,
+  since GitHub's skip needs every changed file of the push to match the
+  ignore list
 
 ### Requirement: The docs build is serialized across lanes
 
@@ -2835,8 +2842,8 @@ never in a `node_modules` that clones share.
 A check SHALL never pass on the strength of a timestamp alone. When any
 input of any project changed on disk after the last green check started
 (edited, added, deleted or replaced, whatever modification time it
-carries), or when the lockfile, the installed dependencies or a
-TypeScript configuration did, the check SHALL compare contents in every
+carries), or when the lockfile or the installed dependencies did, the
+caches not being refused, the check SHALL compare contents in every
 project, the test project's imports from `src` included, and SHALL
 print one line saying why: the first changed file, or, where the caches
 themselves cannot be trusted (one is missing, their times differ after
@@ -2855,8 +2862,9 @@ round, through `dev web types` or `pnpm run check`, the log named in
 the handoff. The lane's logged type check is one of the gates read; a
 handoff without it SHALL be returned. A reviewer's build, an evidence
 pair and a journey rebuild of that commit SHALL bundle only: their
-commit is already checked. The lander SHALL run the full check, with
-`--force`, in the landing train, and CI's web job SHALL keep its check.
+commit is already checked. The lander SHALL check the merged tree in
+the landing train from the implementer's caches, without `--force`, and
+CI's web job SHALL keep its check, which has no cache and is full.
 
 The web app SHALL have a bundle-only build that runs no type check:
 `pnpm run build:bundle` is `vite build` and nothing else, and `pnpm run
@@ -2955,7 +2963,8 @@ epoch, so the clone's first check compares contents with it. A seed
 SHALL be offered only to a clone with the same TypeScript, the same
 vue-tsc and the same path to its `node_modules`; any other clone, and a
 machine with no seed, SHALL get none, with one line saying why and no
-failure. A cache already in the clone SHALL never be replaced. The
+failure. The seed SHALL carry the record of what made its caches. A
+cache already in the clone SHALL never be replaced. The
 lanes' clones SHALL have one layout, so one seed serves them all.
 
 #### Scenario: A new clone's first check
@@ -2977,4 +2986,96 @@ lanes' clones SHALL have one layout, so one seed serves them all.
 #### Scenario: The landing's check is red
 - **WHEN** the forced check that makes the seed fails
 - **THEN** no seed is written and the previous one stays
+
+### Requirement: A cache is trusted only from the same checker and configuration
+
+Beside its caches a clone SHALL keep a record of what made them: the
+path from `web/` to the real `node_modules`, the exact TypeScript and
+vue-tsc versions, a hash of the installed lockfile's entries of the
+checker (`typescript`, `vue-tsc`, `@vue/language-core`, `@volar/*`) and
+a hash of every TypeScript configuration a project reads. A check that
+finds caches whose record differs from its own, or that carry none,
+SHALL refuse them: it SHALL remove them, print one line naming each
+difference (both versions, or the configuration or toolchain that
+differs) and run a full check. The record SHALL be written before the
+check runs, not after a green one, so a red or killed check's caches
+stay reusable.
+
+#### Scenario: A cache from another checker version
+- **WHEN** the record beside the caches names another vue-tsc
+- **THEN** the line `type-check: cache refused:` names both versions and
+  the check is full
+
+#### Scenario: Another build of the checker under one version
+- **WHEN** an entry of the installed lockfile that belongs to the checker
+  changed
+- **THEN** the caches are refused, the line naming the toolchain
+
+#### Scenario: Another configuration
+- **WHEN** a TypeScript configuration, or one it extends, changed
+- **THEN** the caches are refused, the line naming the file
+
+#### Scenario: Another layout
+- **WHEN** the record names another path to `node_modules`
+- **THEN** the caches are refused, the line naming both paths
+
+#### Scenario: A cache that does not say what made it
+- **WHEN** caches stand with no record beside them
+- **THEN** they are refused
+
+#### Scenario: A dependency outside the checker
+- **WHEN** the installed lockfile changed in another package's entry
+- **THEN** the caches are reused and contents are compared
+
+#### Scenario: A red check's cache
+- **WHEN** a clone's first check is red and the check runs again
+- **THEN** its caches are reused
+
+### Requirement: A landing's type check starts from the implementer's cache
+
+A landing's type check SHALL run on the merged tree from the caches of
+the implementer's clone, copied with their record at the epoch
+(`scripts/web-types-seed.sh apply <clone> <from>`), so that it compares
+contents and looks again only at what differs from the tested tip and
+what imports it. It SHALL be full only when those caches are refused or
+there are none. A `<from>` with no cache SHALL fall back to the seed,
+with a line saying so; a `<from>` that is no clone SHALL be an error.
+Caches SHALL never be added beside caches that another record covers. The seed's `make` SHALL stay a forced check, run
+by hand once per landing train.
+
+#### Scenario: The merged tree equals the tested tip
+- **WHEN** a fresh clone takes the implementer's caches and its web
+  sources equal the implementer's
+- **THEN** the check is green and its verdict line says it reused the
+  cache
+
+#### Scenario: The merged tree differs
+- **WHEN** a file of the merged tree has a type error that the
+  implementer's tree did not
+- **THEN** the check reusing the caches fails naming it
+
+#### Scenario: The implementer's clone holds no cache
+- **WHEN** `<from>` holds no cache
+- **THEN** the seed is applied and a line says so
+
+#### Scenario: The clone already holds another check's caches
+- **WHEN** the clone's caches carry a record unlike the source's
+- **THEN** nothing is added and one line says why
+
+### Requirement: Each type check says what it cost
+
+Every run that checks SHALL end with one line, `type-check: verdict:`,
+giving the outcome (green or red), whether it reused the caches (all of
+them, or how many of how many) or was full and why (`--force`, no cache,
+refused), the wall time in seconds and the checker's peak memory in GB
+(maximum resident set size in kbytes over a million).
+
+#### Scenario: A reused check
+- **WHEN** a check reads the caches of an earlier one
+- **THEN** its verdict line says `reused the cache` with a time and a
+  peak
+
+#### Scenario: A full check
+- **WHEN** a check reads no cache
+- **THEN** its verdict line says `full check` and why
 

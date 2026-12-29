@@ -1,20 +1,20 @@
-# Docs deploy (openspec: add-docs-deploy) — the docs site tracks `main`,
-# as the edge images do: a push to `main` deploys the docs built from that
-# commit. No path filter but the ledger (openspec
-# fix-micro-2026-12-24-ledger-push-battery: a push that changes only
-# openspec/FOLLOWUPS.md starts no deploy, since the ledger feeds no
-# generated page): the docs embed the CLI help and the API spec
-# generated from the code, so any other commit can move them.
-# `workflow_dispatch` re-deploys the ref it is given.
+# Docs deploy (openspec: add-docs-deploy) — a push to `main` that changes a
+# page under docs-site/ deploys the docs built from that commit, and no
+# other push does (openspec fix-micro-2026-12-29-docs-and-gates: the owner's
+# word, docs run when they are being worked on). The docs also embed the
+# CLI help and the API spec generated from the code: a commit that moves
+# those alone deploys with the next page change, or by hand.
+# `workflow_dispatch` deploys the ref it is given:
+# `gh workflow run docs.yml --ref main`.
 #
 # The build is release.yml's docs chain, not a copy of it: ONE recipe,
 # `just docs build`, called by both workflows (the docs site's private
 # install, the generated pages, the versions check, the strict build, the
 # explorer assets); a red build never reaches the upload. A stable
 # release's own deploy stays in release.yml as it is — the same site,
-# built from its tag, run after its CI, so after the `main` push that
-# carried the release commit has deployed: it wins by ordering. A
-# pre-release never deploys (release.yml's gate is unchanged).
+# built from its tag, run after its CI, so after any `main` deploy the
+# release commit started: it wins by ordering. A pre-release never deploys
+# (release.yml's gate is unchanged).
 name: docs
 
 permissions:
@@ -24,17 +24,8 @@ on:
   push:
     branches:
       - main
-    # The ledger-only push (openspec
-    # fix-micro-2026-12-24-ledger-push-battery): the master's ledger
-    # rides most beats, often alone, and a push that changes only
-    # openspec/FOLLOWUPS.md starts none of the five main-tracking
-    # workflows (ci, docs, security, dogfood, docker) — GitHub skips a
-    # workflow only when EVERY changed file of the push matches the
-    # ignore list, so a landing pushed together with its ledger runs
-    # everything, as the landing law has it. The workflow_dispatch
-    # trigger is untouched.
-    paths-ignore:
-      - 'openspec/FOLLOWUPS.md'
+    paths:
+      - 'docs-site/**'
   workflow_dispatch:
 
 # One deploy at a time, and a deploy in flight is never cancelled: a new

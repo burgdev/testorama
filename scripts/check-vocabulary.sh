@@ -2,11 +2,12 @@
 # check-vocabulary.sh — the vocabulary gate behind AGENTS.md law 1
 # ("testrun / testcase everywhere; the L-word does not exist").
 #
-# Law: grep -ri launch over the tracked tree, minus archive/ _work/
-# node_modules/ _site/ vendor/ (and build output), must find NOTHING
-# outside the allowlist below. Every allowlist entry carries its reason
-# and its owner; an entry dies when its reason does (archived changes
-# drop out via the archive/ exclusion on their own).
+# Law: grep -ri launch over the tracked tree and the untracked files git
+# does not ignore (a lane's new files, before they are added), minus
+# archive/ _work/ node_modules/ _site/ vendor/ (and build output), must
+# find NOTHING outside the allowlist below. Every allowlist entry carries
+# its reason and its owner; an entry dies when its reason does (archived
+# changes drop out via the archive/ exclusion on their own).
 #
 # Usage: bash scripts/check-vocabulary.sh   (exit 0 = clean; 1 = hits)
 set -euo pipefail
@@ -15,7 +16,7 @@ if git rev-parse --show-toplevel >/dev/null 2>&1; then
   # core.quotePath=false: a non-ASCII name would otherwise print C-quoted
   # ("x/\303\274ber.md"), fail the -f test below and never be checked
   # (fix-repo-layout's I1; check-layout.sh carries the same token).
-  list_files() { git -c core.quotePath=false ls-files; }
+  list_files() { git -c core.quotePath=false ls-files --cached --others --exclude-standard; }
 else
   # No git repo (e.g. the committed-tree battery's `git archive` extract):
   # walk the tree, same exclusions, text files only.

@@ -14,7 +14,7 @@ type: application
 # or value, a major for a removed or renamed value or a changed default
 # behaviour. An app release that changes nothing under deploy/helm/
 # leaves it alone.
-version: 0.1.0
+version: 0.1.1
 # The release tag, WITH its v — bumped by hand with the handbook's pinned
 # tag, in the commit ahead of the cut (the release recipe writes nothing
 # under deploy/helm/; release.yml's tag-guard refuses a tag this line

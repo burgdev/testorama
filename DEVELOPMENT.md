@@ -61,11 +61,12 @@ note on the guides index says "N of T kinds captured <date>", then the
 web verdict, then the older and missing kinds — never fresh over an old
 or missing kind, never stale over an equal tree.
 
-In CI, `.github/workflows/docs-screenshots.yml` runs the recipe on every
-push to `main` that touches the capture's inputs (its `paths` list:
-the web's source and build inputs, the capture's own files, the seeds,
-the large suite, the justfile, the workflow, the note) and on a manual
-dispatch. On green it commits the pairs and the manifest on ONE branch,
+In CI, `.github/workflows/docs-screenshots.yml` runs the recipe on a
+push to `main` that changes a page under `docs-site/` (the refresh's own
+directory, `docs-site/static/screenshots/`, excepted) and on a manual
+dispatch (`gh workflow run docs-screenshots.yml --ref main`); a change
+to the web alone starts no capture, so dispatch it after one. On green
+it commits the pairs and the manifest on ONE branch,
 `docs/screenshots-refresh`, opens or updates ONE pull request
 (`type:docs`, `INTERNAL`; only `docs-site/static/screenshots/` rides
 it) and publishes its verdict as a check run on the pull request's
@@ -171,6 +172,14 @@ after the last green check started (by its change time, which `cp -p` and
 with nothing changed takes under a second. A false alarm costs one
 content check, never a wrong pass.
 
+A cache is read only when the same checker and configuration made it: the
+script records the path to `node_modules`, the TypeScript and vue-tsc
+versions, the checker's entries in the installed lockfile and the
+tsconfig files (`web/type-check.identity.tsbuildinfo`). On any difference
+it prints `type-check: cache refused:` with what differs, removes the
+caches and checks everything. Every check ends with one `type-check:
+verdict:` line: reused or full, its time and its peak memory.
+
 `dev web types` (`just web types`) is the type check alone, through the
 web gate and with no install, so it works in a clone whose `node_modules`
 is a link. Run the check through these or `pnpm run`, never `vue-tsc` by
@@ -187,7 +196,8 @@ checked again by everyone who builds it:
 | --- | --- |
 | the implementer, once before the handoff and after each fix round | `dev web types`, its log named in the handoff; a handoff without it is returned |
 | a reviewer, an evidence pair, a journey rebuild of that commit | the bundle alone: `dev web bundle` |
-| the lander, in the landing train | the full check with `--force` |
+| the lander, on the merged tree | the check from the implementer's caches (`apply <clone> <from>`, then `dev web types`) |
+| the seed's `make`, once per landing train | the full check with `--force` |
 | CI's web job | its check |
 
 `dev web bundle` (`just web bundle`) writes the build stamp, runs `pnpm
@@ -204,13 +214,14 @@ by hand, under the web gate. A green bundle says nothing about types.
 path from `web/` to the real `node_modules`, so clones of one layout share
 one seed.
 
-**A new clone starts from a seed.** `scripts/web-types-seed.sh` has two
-verbs:
+**A new clone starts from a seed, a landing from the implementer's
+caches.** `scripts/web-types-seed.sh` has two verbs:
 
 | Verb | Who and when | What it does |
 | --- | --- | --- |
 | `make` | the lander, once per landing train, in a clone of that layout at the landed commit | refuses a tree with changes under `web/`, runs the forced check, and only when it is green replaces the seed |
 | `apply <clone>` | whoever creates a clone, once `web/node_modules` is in place | copies the seed's caches in with their times at the epoch, so the first check compares contents with them; keeps a cache that is there |
+| `apply <clone> <from>` | the lander, before its type check; `<from>` is the implementer's clone | the same with `<from>`'s caches, or the seed where it has none; adds nothing beside caches another checker or configuration made |
 
 Seeds live under `$TMPDIR/testorama-web-types-seed/`
 (`TESTORAMA_WEB_TYPES_SEED_DIR` names another directory), one per path to
@@ -794,12 +805,16 @@ version: `testorama --version` prints the tag on release images and
 `edge-<short sha>` on edge images (ldflags-injected); local builds fall
 back to `dev-<sha>` or `dev`.
 
-Every push to `main` also deploys the docs site built from that commit
-(`.github/workflows/docs.yml`, openspec add-docs-deploy; a manual
-re-deploy is a workflow_dispatch on a ref). It runs the same `just docs
-build` chain as the release workflow's `docs` job above — no path
-filter, since the docs embed the CLI help and the API spec generated
-from the code — under the `pages` concurrency group, which never cancels
+A push to `main` that changes a page under `docs-site/` also deploys the
+docs site built from that commit (`.github/workflows/docs.yml`, openspec
+add-docs-deploy), and no other push does. The docs embed the CLI help and
+the API spec generated from the code: after a change to those alone,
+dispatch it by hand (`gh workflow run docs.yml --ref main`, or any other
+ref to re-deploy). The `ci` workflow's `ci checks` job still runs the
+strict docs build on every push (`just _ci-checks`), so a broken build
+reds `main` without a deploy. It runs the same `just docs build` chain as the
+release workflow's `docs` job above, under the `pages` concurrency
+group, which never cancels
 a deploy in flight. The stable cut's own docs deploy lands after its CI
 and wins by ordering; a prerelease deploys nothing. After the build the
 docs mobile check (`just docs mobile-check`, openspec
