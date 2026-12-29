@@ -56,7 +56,7 @@ stays open, its deltas unapplied, until lot 5 lands. The implementer never commi
 - [ ] 5.1 K1 red on Detectors with two rows staged, and with the import preview open.
 - [ ] 5.2 `DetectorsSection`; `TorEntityId`'s coarse inset and its unit pin.
 - [ ] 5.3 `ExportImportCard` and `ImportPreviewDialog`; the owed list holds nothing of
-      this change.
+      this change, and `OWED_SIDEWAYS` loses its two entries (K7 on Connection & data at 320 runs again).
 - [ ] 5.4 M12, M14, M18; M1 on the import preview.
 
 ## 6. The gates of each lot
@@ -120,7 +120,7 @@ and the source restored to its sha256 (`mutants/<m>/<m>.result`).
   the two reds are K7 on Connection & data at 320, lot 5's `ExportImportCard` standing 17 px past a 264 px topic, red
   at the base with the same reading: `cont-wide-connection-320.log`).
 - 4.2: the three switches banded, the clip box let go under a coarse pointer, the labels on one line, the row's phone
-  form from 641 to 1023; at 320 the segments' padding steps down a token so both labels keep one line in 264 px
+  form at every width; at 320 the grouping switch's padding alone steps down so both labels keep one line in 264 px
   (with 16 px the switch stood 300 wide and scrolled the pane by 20).
 - 4.3: My notifications and My tokens as rows, the tokens in the EARLY tier (below 1024), not the 640 one the design
   reads: with the cell's own rows the table stood 781 px wide at 820, its pane scrolling by 321, and given room to
@@ -142,3 +142,7 @@ and the source restored to its sha256 (`mutants/<m>/<m>.result`).
   `after/` at the tip, `READ.md` by `readpair.py`: 120 shots a side, light and dark at 320, 390, 820, 820 with a mouse
   and 1440; at 1440 16 equal by their sums, the other 8 by 6 px in the rail's foot.
 - The gates: `gate-build.log`, `gate-openspec.log`, `gate-file-line.log` (none), `gate-types.log`, `gate-lint.log`.
+- The fix round (`fixround/`), on the merge of `eac8c172`: red at `0f74883e` `red-at-0f74883e.log` (7), green
+  `final-lot4.log` (38, 2 `fixme` owed to lot 5: K7 on Connection & data at 320); `mutant-f1-tier`, `f1-all-segments`,
+  `f1-no-rule`, `f2-nowrap` and `f2-padding`, each red and restored by its sum; `gate-touch-floors.log` (355, 2
+  skipped), `gate-types.log`, `gate-lint.log`; the shots in `_work/shots/fix-touch-floors-settings/lot4/fixround/`.

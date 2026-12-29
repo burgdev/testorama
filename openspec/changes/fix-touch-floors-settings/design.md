@@ -147,7 +147,7 @@ column's word. The prototype did not do that; it needs one wrapper in the cell.
 
 | Control | Box today | Cure and target |
 |---|---|---|
-| `DefaultsSection`: the three switches (Table, Cards, List, ...) | 56 to 170 x 32 | B. As `AppearanceSection`: no clip under a coarse pointer, the end segments carry the corners, a label keeps one line |
+| `DefaultsSection`: the three switches (Table, Cards, List, ...) | 56 to 170 x 32 | B. As `AppearanceSection`: no clip under a coarse pointer, the end segments carry the corners, a label keeps one line; the label stands over its control at every width (at 1024 the control column is 228 and the grouping switch 300) |
 | `NotificationsSection`: Subscribe; Mute, Unmute; Delete | 109x28; 24 tall; 24x24 i | B; B, G; W |
 | `MyTokens`: Mint token; Revoke; the dialogs' three verbs (Cancel, Mint, Done) | 118x30; 24x24 i; 30 tall | B; W; B |
 | `MyTokens`: "agent guide" | 68x20 | B, G (R5) |
@@ -240,6 +240,11 @@ The view with the open icon picker is read inside the picker alone.
 | M21 | the wrapped chip's `margin-left: 0` dropped | K3 at 320 |
 | M22 | the band dropped from the failed rules list's Retry | K1, both reads failed |
 | M23 | the band dropped from the failed auto-create setting's Retry | K1, both reads failed |
+| M24 | the Defaults' phone form held to 1023 and below again (`f1-tier`) | J1 at 1024 |
+| M25 | the smaller padding on every Defaults segment (`f1-all-segments`) | J1 at 320 and 390 |
+| M26 | the grouping switch's padding rule dropped (`f1-no-rule`) | J1 at 320 |
+| M27 | My sessions' times kept on one line at 320 (`f2-nowrap`) | K7 and K4 at 320 |
+| M28 | My sessions' last column keeps its trailing padding at 320 (`f2-padding`) | K7 and K4 at 320, by the topic alone |
 
 ## The tests that move
 

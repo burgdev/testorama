@@ -311,7 +311,8 @@ const dashCount = computed(() => Object.keys(dashboards.value.value).length)
   }
 }
 /* the row's phone form (its label over its control) at every width: the
-   control column beside the label is narrower than the grouping switch */
+   control column beside the label is narrower than the grouping switch up
+   to a window of about 1100, and one form for a finger needs no new tier */
 @media (pointer: coarse) {
   .rows :deep(.setting-row) {
     grid-template-columns: 1fr;
