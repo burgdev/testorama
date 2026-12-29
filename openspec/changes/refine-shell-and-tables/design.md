@@ -287,7 +287,7 @@ count is source, tests and documents, and the baselines a lot retakes stand besi
 |---|---|---|---|
 | 1 | `App.vue`, `lib/shellProject.ts` (new), `stores/navBadges.ts`, `views/SettingsView.vue`, `navBadgesStore.spec.ts`, `badgesAndNav.spec.ts`, `journey/nav.e2e.ts`, `DESIGN.md` | 8 | `projects-overview`, light and dark (the line on Projects) |
 | 2a | `TestRunTable.vue`, `DashboardView.vue`, `StorageView.vue`, `RegistryLane.vue`, `defectsFloorsFx.spec.ts` (its note on the registry's heads), `journey/table-heads.e2e.ts` (new), `STYLEGUIDE.md` | 7 | `runs`, light and dark |
-| 2b | `TestRunGroupedList.vue`, `designLaw/scan.ts`, `designSystemLaw.fixtures.spec.ts`, `journey/table-heads.e2e.ts` | 4 | none |
+| 2b | `TestRunGroupedList.vue`, `designLaw/scan.ts`, `designSystemLaw.fixtures.spec.ts`, `journey/table-heads.e2e.ts`, `STYLEGUIDE.md` | 5 | none |
 | 3 | `MilestonesTable.vue`, `milestones.ts`, `UnassignedRunsLane.vue`, `TorStatusChip.md`, `TorStatusLabel.md`, `milestones.spec.ts`, `intentTokenMigration.spec.ts` (U4 too), `journey/ds-milestones-list.e2e.ts`, `STYLEGUIDE.md` | 9 | none |
 | 4 | `lib/listWalk.ts` (new), `TestRunTable.vue`, `RunListRow.vue`, `TestRunGroupedList.vue`, `CasesView.vue`, `listWalk.spec.ts` (new), `journey/list-keys.e2e.ts` (new), `journey/ds-runs-narrow.e2e.ts`, `STYLEGUIDE.md` | 9 | none |
 | 5 | `RegistryLane.vue`, `RegistryRow.vue`, `DefectsView.vue`, `defectsWorkflows.spec.ts`, `defectsFrameV3.spec.ts`, `journey/list-keys.e2e.ts`, `DESIGN.md` | 7 | none |
@@ -311,7 +311,7 @@ first, never side by side, and the other reads it: neither needs the other's cod
 | 1, 5 | `DESIGN.md` | LS 1a | after LS 1a |
 | 2a | `RegistryLane.vue` | LS 1a | after LS 1a |
 | 2a | `DashboardView.vue` | LS 1a; TF 3 | after LS 1a; first with TF 3 |
-| 2a, 3, 4 | `STYLEGUIDE.md` | LS 1a; TF 2 | after LS 1a; first with TF 2 |
+| 2a, 2b, 3, 4 | `STYLEGUIDE.md` | LS 1a; TF 2 | after LS 1a; first with TF 2 |
 | 2b, 4 | `TestRunGroupedList.vue` | LS 3 | after LS 3; 2b before 4 |
 | 2b | `journey/table-heads.e2e.ts` | lot 2a | after 2a |
 | 3 | `MilestonesTable.vue`, `milestones.spec.ts`, `journey/ds-milestones-list.e2e.ts` | TF 3 | first with TF 3 |
@@ -329,7 +329,7 @@ LS 3; then **4**; then **5**. LS 3 itself waits for LS 2 and TF 2. LS R2 and R4 
 
 ## Size
 
-As one, 36 files, tests and documents counted: not the small class (A20). By lot 8, 7, 4,
+As one, 36 files, tests and documents counted: not the small class (A20). By lot 8, 7, 5,
 9, 9 and 7: each fits, with no new screen or control. An eleventh file returns to the
 master. The order of worth is 1, 4, 5, 2a, 3, 2b: lot 1 corrects a wrong number, the
 others a form. The files allow the order above.

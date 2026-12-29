@@ -62,10 +62,22 @@ side; the deltas stay unapplied until the last one. The implementer never commit
 
 ## 2b. Lot 2b: Test runs grouped, and the law (UX24)
 
-- [ ] 2b.1 U3 red, and J4 red for Test runs grouped; the before shots saved.
-- [ ] 2b.2 `TestRunGroupedList.vue` takes the form (R6).
-- [ ] 2b.3 L32 loses the licence (R7); its fixture follows.
-- [ ] 2b.4 The mutants, the pair, the UI review.
+- [x] 2b.1 U3 red, and J4 red for Test runs grouped; the before shots saved.
+      (Red at the base: `U3-red-base.log`, `J4-red-base.log`; green: `U3-green.log`, `J4-green.log`.
+      Before shots from the base's binary: the pair of 2b.4.)
+- [x] 2b.2 `TestRunGroupedList.vue` takes the form (R6).
+      (J4; mutants `J4-size`, `J4-weight`, `J4-colour`, `J4-case`, `J4-tracking`, seven reds each,
+      one per head, and `J4-size` an eighth, the head's height; the head keeps its 36.5 px.)
+- [x] 2b.3 L32 loses the licence (R7); its fixture follows.
+      (U3; mutants `U3-th-licence-back`, `U3-form-checked-first`; `L32-grouped-capitals`, the capitals
+      back in the grouped list, reds the law's reach. `vitest-laws.log`.)
+- [x] 2b.4 The mutants, the pair, the UI review.
+      (Done: the mutants, `mutants/`; the pair,
+      `_work/shots/refine-shell-and-tables/lot2b/manifest.json`, untracked, its read `pair.log`.
+      The UI review APPROVED,
+      `_work/briefs/ui-review-refine-shell-and-tables-lot2b.opus.md`; the code review
+      APPROVED-WITH-FOLDS, `_work/briefs/code-review-refine-shell-and-tables-lot2b.opus.md`; ticked at
+      the landing.)
 
 ## 3. Lot 3: the status forms (UX24)
 

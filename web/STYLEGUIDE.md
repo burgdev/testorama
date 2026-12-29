@@ -436,14 +436,17 @@ Every table's column head is sentence case at `--tor-text-xs`, weight 500, in
   own `th` rule. Set the weight too: the reset leaves a bare `th` at 400.
 - **Section labels are another thing** (`.tor-eyebrow`, `TorSection`) and keep
   their own form.
+- **Law L32 holds the case.** A `th` or `[role=columnheader]` rule in
+  capitals fails, at a small size with `--tor-tracking-caps` too: no form
+  licenses it. The law reads selectors, so it cannot see a head named by a
+  class alone.
 - Not yet on it: compare's own tables (`ParamVariantTable`'s `.pvt-h`,
-  `CompareModeView`'s `.cmv-pdelta-table th`), under the report's type scale;
-  the dashboards' table widget (`WidgetRenderer`'s `.wtable th`, weight 600);
-  Test runs grouped (`TestRunGroupedList`), until lot 2b of openspec
-  refine-shell-and-tables.
+  `CompareModeView`'s `.cmv-pdelta-table th`), under the report's type scale,
+  and the dashboards' table widget (`WidgetRenderer`'s `.wtable th`, weight
+  600).
 
-`journey/table-heads.e2e.ts` reads Test runs, the projects table, Storage and
-the wide Defects table against the Milestones head.
+`journey/table-heads.e2e.ts` reads Test runs, flat and grouped, the projects
+table, Storage and the wide Defects table against the Milestones head.
 
 ## The copy laws
 
