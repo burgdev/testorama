@@ -209,8 +209,8 @@ the implementer's clone, copied with their record at the epoch
 contents and looks again only at what differs from the tested tip and
 what imports it. It SHALL be full only when those caches are refused or
 there are none. A `<from>` with no cache SHALL fall back to the seed,
-with a line saying so. Caches SHALL never be added beside caches that
-another record covers. The seed's `make` SHALL stay a forced check, run
+with a line saying so; a `<from>` that is no clone SHALL be an error.
+Caches SHALL never be added beside caches that another record covers. The seed's `make` SHALL stay a forced check, run
 by hand once per landing train.
 
 #### Scenario: The merged tree equals the tested tip
@@ -224,7 +224,7 @@ by hand once per landing train.
   implementer's tree did not
 - **THEN** the check reusing the caches fails naming it
 
-#### Scenario: The implementer's clone is gone
+#### Scenario: The implementer's clone holds no cache
 - **WHEN** `<from>` holds no cache
 - **THEN** the seed is applied and a line says so
 
