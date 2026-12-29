@@ -183,10 +183,15 @@ watch([project, runParam, resultParam], () => void loadAnchor(), { immediate: tr
  * availability, id and count */
 const anchorDefects = ref<Defect[]>([])
 const matrixProbeTotal = ref<number | undefined>(undefined)
+/** the result the defects above answer for ('' = none was read), and whether
+ *  its read failed: before the answer the segment says neither (R1) */
+const defectsReadFor = ref('')
+const defectsFailed = ref(false)
 let probeSeq = 0
 
 async function probeModes() {
   const my = ++probeSeq
+  defectsFailed.value = false
   if (!resultParam.value) return
   const [defs, mtx] = await Promise.all([
     api<{ data: Defect[]; page?: { total: number } }>(
@@ -201,6 +206,8 @@ async function probeModes() {
       : Promise.resolve(null),
   ])
   if (my !== probeSeq) return
+  defectsReadFor.value = defs ? resultParam.value : ''
+  defectsFailed.value = !defs
   anchorDefects.value = defs?.data ?? []
   if (mtx) matrixProbeTotal.value = mtx.page?.total ?? mtx.data?.length ?? 0
 }
@@ -391,6 +398,7 @@ let moreSeq = 0
 let walkKey = ''
 
 function resetWalk() {
+  moreSeq++ // a page still out is the former walk's
   groups.value = []
   delta.value = null
   total.value = 0
@@ -414,6 +422,11 @@ async function fetchCaseRuns(cursor = ''): Promise<CaseRunsEnvelope> {
 }
 
 function landWalk(env: CaseRunsEnvelope, append: boolean) {
+  if (!append) {
+    // the walk is back at page 1: a page asked before it would leave a hole
+    moreSeq++
+    loadingMore.value = false
+  }
   groups.value = append ? groups.value.concat(env.data ?? []) : (env.data ?? [])
   delta.value = env.delta
   total.value = env.page?.total ?? groups.value.length
@@ -603,6 +616,14 @@ function swap() {
   if (!b || !t || b === t) return
   void router.push({ query: { ...route.query, base: t }, hash: `#${encodeURIComponent(b)}` })
 }
+
+/** the rail has been read: before that there is nothing to pick a target
+ *  from, and a failed read is the rail's to say (one failure, one message) */
+const railAnswered = computed(() =>
+  mode.value === 'history' ? historyAnswered.value
+  : mode.value === 'matrix' ? matrixAnswered.value
+  : !!delta.value || !defectParam.value,
+)
 
 const canSwap = computed(() => !!baseRid.value && !!targetRid.value && baseRid.value !== targetRid.value)
 
@@ -1004,14 +1025,17 @@ const segments = computed(() => {
   const histDisabled = !caseId.value || (historyRows.value.length > 0 && historyRows.value.length < 2 && historyLoadedFor.value !== '')
   const mtxCount = matrixProbeTotal.value
   const mtxDisabled = !runParam.value || !resultParam.value || (mtxCount !== undefined && mtxCount < 2)
-  const defDisabled = anchorDefects.value.length === 0
+  const defectsAnswered = !resultParam.value || defectsReadFor.value === resultParam.value
+  const defDisabled = anchorDefects.value.length === 0 || defectsReadFor.value !== resultParam.value
+  // the document failed: the probe is never asked
+  const defectsLost = defectsFailed.value || !!anchorError.value
   return [
     {
       key: 'history' as const,
       label: 'History',
       count: histCount,
       disabled: !!histDisabled,
-      reason: 'This test has no other attempt yet.',
+      reason: historyAnswered.value ? 'This test has no other attempt yet.' : historyFailure.value || 'History, loading',
     },
     {
       key: 'matrix' as const,
@@ -1024,7 +1048,7 @@ const segments = computed(() => {
       key: 'defect' as const,
       label: 'Defect',
       disabled: defDisabled,
-      reason: 'Not linked to a defect.',
+      reason: defectsAnswered ? 'Not linked to a defect.' : defectsLost ? 'The defects could not be read.' : 'Defect, loading',
     },
   ]
 })
@@ -1771,14 +1795,12 @@ const baseMeta = computed(() => {
             </p>
             <TorSkeleton shape="rows" />
           </template>
-          <p
+          <TorErrorState
             v-else-if="walkError"
-            class="cmv-note bad"
-            role="alert"
+            :message="`The case runs failed to load: ${walkError}`"
             data-testid="dcv-error"
-          >
-            {{ walkError }}
-          </p>
+            @retry="loadWalk"
+          />
           <CaseRunGroups
             v-else
             v-model:selected-rids="selectedRids"
@@ -1897,14 +1919,14 @@ const baseMeta = computed(() => {
           />
         </template>
         <p
-          v-else-if="anchorError"
+          v-else-if="anchorError && railAnswered"
           class="cmv-note bad"
           role="alert"
         >
           {{ anchorError }}
         </p>
         <p
-          v-else
+          v-else-if="railAnswered"
           class="cmv-note"
           data-testid="cmp-selection-empty"
         >

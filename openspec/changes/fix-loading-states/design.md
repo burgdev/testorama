@@ -280,8 +280,8 @@ section and the two headers' sections gain a form each.
 | 1 | views: `TestRunsView`, `CasesView`, `DefectsView`, `MilestonesView`, `DashboardView`, `DashboardsManage`, `SpaceView`, `CaseDetailView`, `SettingsView` | R1, R2, R3 | `CaseDetailView`: `improve-web-performance` lot 2, `fix-touch-floors` lot 3; `TestRunsView`, `CasesView`, `DashboardView`, `SettingsView`: the latter |
 | 1 | `DetectionPolicyForm`, `ResolutionPolicyForm`, `CaseDescriptionCard`, `MetricHistoryPanel` | the shape, one attribute each | `CaseDescriptionCard`: `fix-touch-floors` lot 3 |
 | 2 | `TestRunReportView`, `ResultsTreeSidebar`, `ComposedResultDetail`, `RunOverviewView`, `RunAttention`, `ReportDetailBody`, `defects/DefectView` | R1, R4, R6, R8 | `improve-web-performance` lot 2, `fix-touch-floors` lot 2 |
-| 3 | `TestRunCompareView`, `CompareModeView`, `CompareResultsView`, `PairDiffPane`, `ReportCompareView` | R1, R3, R8 | `fix-touch-floors` lot 2 |
-| 3 | `DashboardsLanding`, `DashboardBoardView`, `DashboardRuntime`, `WidgetRenderer` | R3, R8; the failure line on `TorErrorState` | none |
+| 3 | `TestRunCompareView`, `CompareModeView`, `CompareResultsView`, `PairDiffPane`, `AttachmentPairView`, `ReportCompareView` | R1, R3, R8 | `fix-touch-floors` lot 2 |
+| 3 | `DashboardsLanding`, `dashboards/HeldBoard` (new), `DashboardBoardView`, `DashboardRuntime`, `WidgetRenderer` | R3, R8; the failure line on `TorErrorState` | none |
 | 3 | `ReportExternalView`, `RunGlobalsFold`, `ReportViewer`, `DefectCasesSection`, `TestRunGroupedList`, `RunsRow`, `RunsSurface`, `OverviewTab`, `ActivityTab`, `ChangeList`, `IssueComposer`, `DefectComparePicker`, `TorFilterValueStep`, `AttachmentPreview` | R8, the words and the dot | `fix-touch-floors` lot 2: `ReportExternalView`, `ChangeList`; lot 3: `DefectCasesSection`, `OverviewTab`, `IssueComposer`; `improve-web-performance` lot 2: `AttachmentPreview` |
 
 Docs: lot 1 writes `web/styleguide/TorSkeleton.md`, the chapters of the two headers and of

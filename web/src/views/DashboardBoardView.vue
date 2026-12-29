@@ -539,7 +539,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
       />
       <p
         v-else
-        class="state bad"
+        class="notice bad"
       >
         Dashboard not found.
         <router-link :to="{ name: 'dashboards', params: projectParams(project) }">
@@ -679,12 +679,14 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-.state {
+/* not `.state`: a scoped rule reaches a child's root, and TorErrorState's and
+   TorEmptyState's roots wear that class (the failed board's Retry shrank) */
+.notice {
   margin: 0;
   font-size: var(--tor-text-sm);
   color: var(--color-text-muted);
 }
-.state.bad {
+.notice.bad {
   color: var(--color-status-failed-text);
 }
 /* the empty-board verb (DESIGN.md empty-state law): ONE teal action,

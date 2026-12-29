@@ -147,7 +147,8 @@ adds files and edits no shared one.
   `unread` when that read fails; a status pill's number
   by `TorStatusCount` without a `count`, a comparison's filter chip by
   `CompareFilterBar` without a `count` (a short block, the name "Failed,
-  loading", no click; `unread` once the read has failed), the rows by
+  loading", no click; `unread` once the read has failed: the block's
+  place stays held, empty), the rows by
   `TorSkeleton` in the shape of what comes. One class, `.tor-shimmer`, owns a
   placeholder's fill and loop. A second read keeps what stands. A part
   waits for its own read only: a slow card holds its own box and the

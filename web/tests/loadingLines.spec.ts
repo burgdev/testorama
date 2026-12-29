@@ -119,6 +119,8 @@ const SWEPT: Array<[string, string]> = [
   ['components/dashboards/WidgetRenderer.vue', 'Loading the widget…'],
   ['components/report/ReportViewer.vue', 'Loading report…'],
   ['components/report/RunGlobalsFold.vue', 'Loading the full body…'],
+  ['components/report/compare/AttachmentPairView.vue', 'Loading screenshots…'],
+  ['components/report/compare/AttachmentPairView.vue', 'Loading text…'],
   ['components/report/compare/ChangeList.vue', 'Loading more…'],
   ['components/report/compare/PairDiffPane.vue', 'Loading both sides…'],
   ['components/runs/TestRunGroupedList.vue', 'Loading runs…'],

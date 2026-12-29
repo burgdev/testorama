@@ -124,8 +124,9 @@ function chipTitle(c: FilterChip): string {
           :island-props="{ count: c.count, size: 's', ...(c.tone ? { status: c.tone } : {}) }"
         />
         <span
-          v-else-if="!c.unread"
-          class="cfb-wait tor-shimmer"
+          v-else
+          class="cfb-wait"
+          :class="{ 'tor-shimmer': !c.unread }"
           aria-hidden="true"
         />
       </button>

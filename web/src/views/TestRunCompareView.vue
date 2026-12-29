@@ -146,6 +146,7 @@ let autoWalks = 0
 let hashWalks = 0
 
 function resetPairing() {
+  moreSeq++ // a page still out is the former pairing's
   rows.value = []
   delta.value = null
   total.value = 0

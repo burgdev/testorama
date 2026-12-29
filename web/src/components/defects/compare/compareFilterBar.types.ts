@@ -14,7 +14,8 @@ export interface FilterChip {
    *  number and takes no click; a short block stands where the number comes
    *  and its name says so: "Failed, loading" */
   count?: number
-  /** no number because the read FAILED: no block and no "loading" */
+  /** no number because the read FAILED: no "loading"; the block's place
+   *  stays held, empty (no fill, no motion), so the strip does not shrink */
   unread?: boolean
   pressed: boolean
   disabled?: boolean

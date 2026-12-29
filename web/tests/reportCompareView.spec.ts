@@ -109,6 +109,7 @@ afterEach(() => {
 })
 
 const { createRouter, createMemoryHistory } = await import('vue-router')
+const { default: ResultsTreeSidebar } = await import('@/components/report/ResultsTreeSidebar.vue')
 const { routes } = await import('@/router/routes')
 
 async function mountCompare(path: string) {
@@ -240,6 +241,30 @@ describe('ReportCompareView — the three-column harness', () => {
     expect(awesomeFrame(w)?.attributes('src')).toBe(`/testruns/${RUN2}/report/awesome/`)
     // the new run's boot ran (its own summary fetch)
     expect(apiMock.mock.calls.some(([u]) => String(u).includes(`/testruns/${RUN2}/report/testorama/summary.json`))).toBe(true)
+    w.unmount()
+  })
+})
+
+describe('the list head’s count (fix-loading-states R1)', () => {
+  it('a group reached from a test states no "0" while its read is out, or after it failed', async () => {
+    const { w } = await mountCompare(`/testruns/${TESTRUN}/report/compare-awesome-testorama/`)
+    let fail!: (e: Error) => void
+    const read = new Promise<never>((_, reject) => (fail = reject))
+    const healthy = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((url, opts) =>
+      String(url).includes('/results/tree') && opts?.params?.limit === 200 ? read : healthy(url, opts),
+    )
+    // the synthetic parent a selected test announces carries zero counters
+    w.findComponent(ResultsTreeSidebar).vm.$emit('select-parent', {
+      type: 'group', key: 'Demo', name: 'Demo', path: 'g:Demo', expandable: true,
+      counters: { total: 0, passed: 0, failed: 0, broken: 0, skipped: 0, unknown: 0 },
+    })
+    await flushPromises()
+    expect(w.find('.nav-list-count').exists()).toBe(false)
+    fail(new Error('down'))
+    await flushPromises()
+    expect(w.find('[data-testid="compare-nav-list"]').text()).toContain('down')
+    expect(w.find('.nav-list-count').exists()).toBe(false)
     w.unmount()
   })
 })

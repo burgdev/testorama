@@ -464,7 +464,7 @@ const awesomeHref = computed(
           <div class="nav-list-head">
             <span class="nav-list-title">{{ treeNode?.name ?? 'Results' }}</span>
             <span
-              v-if="treeNode && (treeNode.counters.total || !listLoading)"
+              v-if="treeNode && (treeNode.counters.total || !(listLoading || listError))"
               class="tor-nums nav-list-count"
             >{{ treeNode.counters.total }}</span>
           </div>

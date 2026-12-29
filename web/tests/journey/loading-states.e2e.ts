@@ -46,8 +46,9 @@
  * board, one board-shaped placeholder's cards stand at every step and no
  * sentence does; a failed read is the house error state with Retry. THE
  * FIXTURE is the demo's two nightly runs, a project of its own with one
- * confirmed defect, `zz-compare`, and one with a board of widgets,
- * `zz-board`.
+ * confirmed defect, `zz-compare` (two finished runs and no board: the
+ * default board's), one with a board of widgets, `zz-board`, and one with
+ * an empty board, `zz-empty`.
  */
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -1587,6 +1588,43 @@ async function cardsStand(page: Page, where: string): Promise<void> {
   for (const s of SENTENCES) expect.soft(text, `${where}: no "${s}"`).not.toContain(s)
 }
 
+/** where the filter bar ends: the chips may wrap, and what stands under them
+ *  must not move when a read fails */
+const stripBottom = (page: Page) =>
+  page.getByTestId('compare-filter-bar').evaluate((el) => el.getBoundingClientRect().bottom)
+
+/** there is nothing to pick before the rail is read, and none after it failed */
+const nothingToPick = (page: Page) =>
+  expect.soft(page.getByTestId('cmp-selection-empty'), 'nothing to pick yet').toHaveCount(0, { timeout: 100 })
+
+/** the placeholder's first card, or null where none stands */
+const firstCardTop = async (page: Page): Promise<number | null> =>
+  (await boardCards(page).count()) ? (await boardCards(page).first().boundingBox())!.y : null
+
+/** the board's grid stands where its cards stood */
+async function gridWhereCardsStood(page: Page, held: number | null): Promise<void> {
+  const top = (await page.getByTestId('dashboard-grid').boundingBox())!.y
+  expect.soft(held === null ? Infinity : Math.abs(held - top), 'the cards stood at the widgets\' top').toBeLessThanOrEqual(2)
+}
+
+/** the default board's runtime, the part that loads late */
+const RUNTIME_CHUNK = /\/assets\/DashboardRuntime-[^/]*\.js$/
+
+const EMPTY = 'zz-empty'
+
+/** a project of its own with one board that holds no widget; answers its id */
+async function seedEmptyBoard(): Promise<string> {
+  const send = (path: string, body: unknown) =>
+    fetch(`${BASE}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const made = await send('/api/v1/projects', { name: EMPTY })
+  if (![200, 201, 409].includes(made.status)) throw new Error(`the project ${EMPTY}: ${made.status}`)
+  const have = await getData<{ id: string }>(`/api/v1/projects/${EMPTY}/dashboards`)
+  if (have[0]) return have[0].id
+  const board = await send(`/api/v1/projects/${EMPTY}/dashboards`, { name: 'Empty board', scope: 'project', doc: { version: 1, name: 'Empty board', widgets: [] } })
+  if (board.status !== 201) throw new Error(`the board of ${EMPTY}: ${board.status} ${await board.text()}`)
+  return ((await board.json()) as { data: { id: string } }).data.id
+}
+
 for (const pose of POSES) {
   test.describe(`lot 3 at ${pose.tag}`, () => {
     test.use(pose.device)
@@ -1625,11 +1663,13 @@ for (const pose of POSES) {
       const fail = await holdThenFail(page, new RegExp(`/api/v1/projects/demo/testruns/${world.current}/compare(\\?.*)?$`))
       await page.goto(`${DEMO}/testruns/${world.current}/compare?base=${world.base}`)
       await expect(page.getByTestId('compare-loading')).toBeVisible()
+      const strip = await stripBottom(page)
       fail()
       await expect(page.getByTestId('compare-error')).toBeVisible()
       await shot(page, `j11-runs-failed-${pose.tag}`)
       if (SHOTS) await axeClean(page, `the run comparison failed, ${pose.tag}`)
       await chipsUnread(page, 'failed', 'the run comparison failed')
+      expect.soft(Math.abs(strip - (await stripBottom(page))), 'the strip holds its height').toBeLessThanOrEqual(2)
       await leave(page)
     })
 
@@ -1647,12 +1687,69 @@ for (const pose of POSES) {
       await expect.soft(page.getByTestId('dcv-loading'), 'one sentence').toHaveText('Gathering the case runs…', { timeout: 100 })
       await expect.soft(page.getByTestId('dcv-loading'), 'busy').toHaveAttribute('aria-busy', 'true', { timeout: 100 })
       await expect.soft(rail.locator('.tor-live-dot'), 'no live dot').toHaveCount(0, { timeout: 100 })
+      await nothingToPick(page)
 
       read.release()
       await expect(page.getByTestId('dcv-loading')).toHaveCount(0)
       await chipsRead(page, 'the defect comparison')
       await shot(page, `j11-defect-settled-${pose.tag}`)
       clean('the defect comparison held')
+    })
+
+    test('J11, the defect comparison failed: the error state with Retry, no number', async ({ page, request }) => {
+      const world = await defectWorld(request)
+      const fail = await holdThenFail(page, new RegExp(`/api/v1/projects/${COMPARED}/defects/${world.defect}/case-runs(\\?.*)?$`))
+      await page.goto(`${COMPARE_AT}/compare/defect?defect=${world.defect}&run=${world.run}&result=${world.result}`)
+      await expect(page.getByTestId('dcv-loading')).toBeVisible()
+      await page.waitForTimeout(500)
+      const strip = await stripBottom(page)
+      fail()
+      const failed = page.getByTestId('dcv-error')
+      await expect(failed).toBeVisible()
+      await shot(page, `j11-defect-failed-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `the defect comparison failed, ${pose.tag}`)
+      await expect.soft(failed, 'an alert').toHaveAttribute('role', 'alert', { timeout: 100 })
+      await chipsUnread(page, 'failed', 'the defect comparison failed')
+      expect.soft(Math.abs(strip - (await stripBottom(page))), 'the strip holds its height').toBeLessThanOrEqual(2)
+      await nothingToPick(page)
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
+      const retry = failed.getByRole('button', { name: 'Retry' })
+      await expect(retry, 'Retry stands').toBeVisible({ timeout: 2000 })
+      await retry.click()
+      await expect(page.getByTestId('cmp-rail-defect').locator('[data-testid^="crg-run-"]').first()).toBeVisible()
+      await chipsRead(page, 'the defect comparison after Retry')
+    })
+
+    test('J11, a pair of screenshots and texts still out: the lines are busy', async ({ page }) => {
+      const world = await demoWorld()
+      // the bytes never answer; both documents are given a screenshot and a
+      // log of their own, so the pair differs
+      await hold(page, /\/data\/attachments\//)
+      await page.route(/\/api\/v1\/projects\/demo\/testruns\/[^/]+\/results\/[^/]+\/document$/, async (route) => {
+        const response = await route.fetch()
+        const json = (await response.json()) as { attachments?: unknown[] }
+        const side = route.request().url().includes(world.base) ? 'base' : 'current'
+        json.attachments = [
+          { link: { id: `shot-${side}`, name: 'screen.png', contentType: 'image/png', contentLength: 64 } },
+          { link: { id: `text-${side}`, name: 'log.txt', contentType: 'text/plain', contentLength: 64 } },
+        ]
+        await route.fulfill({ response, json }).catch(() => {})
+      })
+      await page.goto(`${DEMO}/testruns/${world.current}/compare?base=${world.base}`)
+      await page.getByTestId('cmp-att-toggle').click()
+      const thumbs = page.getByText('Loading screenshots…').first()
+      await expect(thumbs).toBeVisible()
+      await page.locator('[data-testid^="att-toggle-log.txt"]').click()
+      const text = page.getByText('Loading text…')
+      await expect(text).toBeVisible()
+      await text.scrollIntoViewIfNeeded()
+      // the pointer rests away: a hovered row's flag is not this state
+      await page.mouse.move(0, 0)
+      await shot(page, `j11-attachments-held-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `the attachment pair held, ${pose.tag}`)
+      await expect.soft(thumbs, 'busy').toHaveAttribute('aria-busy', 'true', { timeout: 100 })
+      await expect.soft(text, 'busy').toHaveAttribute('aria-busy', 'true', { timeout: 100 })
+      await leave(page)
     })
 
     for (const mode of ['history', 'matrix'] as const) {
@@ -1671,7 +1768,10 @@ for (const pose of POSES) {
           else done = await holdThenFail(page, reads(world))
           await page.goto(`${COMPARE_AT}/compare/${mode}?run=${world.run}&result=${world.result}`)
           await expect(page.getByTestId(rail)).toBeVisible()
+          let strip = 0
           if (end === 'failed') {
+            await page.waitForTimeout(500)
+            strip = await stripBottom(page)
             done()
             await expect.soft(page.getByTestId(rail).getByRole('alert'), 'the error state').toBeVisible({ timeout: 4000 })
           } else {
@@ -1681,6 +1781,8 @@ for (const pose of POSES) {
           if (SHOTS) await axeClean(page, `the ${mode} comparison ${end}, ${pose.tag}`)
           await chipsUnread(page, end, `the ${mode} comparison`)
           await expect.soft(page.getByTestId(rail), 'no sentence of none').not.toContainText(none, { timeout: 100 })
+          if (end === 'failed') expect.soft(Math.abs(strip - (await stripBottom(page))), 'the strip holds its height').toBeLessThanOrEqual(2)
+          await nothingToPick(page)
           if (end === 'held') done()
           await leave(page)
         })
@@ -1713,10 +1815,12 @@ for (const pose of POSES) {
       await shot(page, `j12-widgets-held-${pose.tag}`)
       if (SHOTS) await axeClean(page, `the widgets held, ${pose.tag}`)
       await cardsStand(page, 'the widgets held')
+      const held = await firstCardTop(page)
 
       data.release()
       await expect(page.getByTestId('dashboard-grid')).toBeVisible()
       await expect(page.locator('.tor-skeleton')).toHaveCount(0)
+      await gridWhereCardsStood(page, held)
       await shot(page, `j12-settled-${pose.tag}`)
       const seen = await watched()
       expect.soft(seen.said, 'no sentence was ever drawn').toEqual([])
@@ -1758,5 +1862,104 @@ for (const pose of POSES) {
         await expect(page.getByTestId('dashboard-grid')).toBeVisible()
       })
     }
+
+    test('J12, a project with runs and no board: the placeholder\'s cards until the widgets land', async ({ page, clean, request }) => {
+      // the comparison's project: two finished runs, no board
+      await defectWorld(request)
+      const chunk = await hold(page, RUNTIME_CHUNK)
+      const data = await hold(page, new RegExp(`/api/v1/projects/${COMPARED}/dashboards/data$`))
+      const watched = await watchBoard(page)
+      await page.goto(`${COMPARE_AT}/dashboards`)
+      await expect.poll(() => chunk.seen(), { message: 'the runtime is on its way' }).toBeGreaterThan(0)
+      await expect(page.getByTestId('dashboards-default')).toBeVisible()
+      await page.waitForTimeout(300)
+      await shot(page, `j12-noboard-code-held-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `the default board's code held, ${pose.tag}`)
+      await cardsStand(page, 'the runtime held')
+      const first = await firstCardTop(page)
+
+      chunk.release()
+      await expect.poll(() => data.seen(), { message: 'the widgets are asked' }).toBeGreaterThan(0)
+      await page.waitForTimeout(300)
+      await shot(page, `j12-noboard-widgets-held-${pose.tag}`)
+      await cardsStand(page, 'the default board\'s widgets held')
+      const held = await firstCardTop(page)
+      expect.soft(first === null || held === null ? Infinity : Math.abs(first - held), 'the cards do not move as the code lands').toBeLessThanOrEqual(2)
+
+      data.release()
+      await expect(page.getByTestId('dashboard-grid')).toBeVisible()
+      await expect(page.locator('.tor-skeleton')).toHaveCount(0)
+      await gridWhereCardsStood(page, held)
+      await shot(page, `j12-noboard-settled-${pose.tag}`)
+      const seen = await watched()
+      expect.soft(seen.said, 'no sentence was ever drawn').toEqual([])
+      expect.soft(seen.gaps, 'frames without the cards or the board').toBe(0)
+      clean('the default board held')
+    })
+
+    test('J12, the default board whose code cannot be fetched: the error state with Retry', async ({ page, request }) => {
+      await defectWorld(request)
+      let refuse = true
+      let refused = 0
+      await page.route(RUNTIME_CHUNK, (route) => {
+        if (!refuse) return route.continue()
+        refused++
+        return route.abort()
+      })
+      await page.goto(`${COMPARE_AT}/dashboards`)
+      await expect.poll(() => refused, { message: 'the runtime is asked' }).toBeGreaterThan(0)
+      await expect(page.getByTestId('dashboards-default')).toBeVisible()
+      await page.waitForTimeout(500)
+      await shot(page, `j12-noboard-code-failed-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `the default board's code failed, ${pose.tag}`)
+      const alert = page.getByTestId('dashboards-default').getByRole('alert')
+      await expect(alert, 'the failure, as an alert').toContainText('The dashboard did not load', { timeout: 2000 })
+      refuse = false
+      await alert.getByRole('button', { name: 'Retry' }).click()
+      await expect(page.getByTestId('dashboard-grid')).toBeVisible()
+    })
+
+    test('J12, the board\'s failed read is drawn as the landing\'s: one Retry', async ({ page }) => {
+      const id = await seedWidgetBoard()
+      const heights: number[] = []
+      for (const at of [BOARD_AT, `${BOARD_AT}/${id}`]) {
+        const fail = await holdThenFail(page, new RegExp(`/api/v1/projects/${BOARD}/dashboards(\\?.*)?$`))
+        await page.goto(at)
+        await page.waitForTimeout(300)
+        fail()
+        const retry = page.locator('.board-area [role="alert"]').getByRole('button', { name: 'Retry' })
+        await expect(retry).toBeVisible()
+        heights.push((await retry.boundingBox())!.height)
+        await leave(page)
+      }
+      expect(Math.abs(heights[1]! - heights[0]!), `Retry ${heights.join(' against ')} px`).toBeLessThanOrEqual(0.5)
+    })
+
+    test('J12, a board without widgets: its empty state', async ({ page, clean }) => {
+      const id = await seedEmptyBoard()
+      await page.goto(`/spaces/general/projects/${EMPTY}/dashboards/${id}`)
+      await expect(page.getByTestId('board-empty')).toBeVisible()
+      await shot(page, `j12-board-empty-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `the empty board, ${pose.tag}`)
+      clean('the empty board')
+    })
+
+    test('J12, one widget\'s embed with its data held: lines, then the widget', async ({ page, clean }) => {
+      const id = await seedWidgetBoard()
+      const boards = await getData<{ id: string; doc: { widgets: Array<{ id: string }> } }>(`/api/v1/projects/${BOARD}/dashboards`)
+      const wid = boards.find((b) => b.id === id)!.doc.widgets[0]!.id
+      const data = await hold(page, new RegExp(`/api/v1/projects/${BOARD}/dashboards/data$`))
+      await page.goto(`${BOARD_AT}/${id}/widgets/${wid}`)
+      await expect.poll(() => data.seen(), { message: 'the widget is asked' }).toBeGreaterThan(0)
+      await page.waitForTimeout(300)
+      await shot(page, `j12-embed-held-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `the widget's embed held, ${pose.tag}`)
+      await expect.soft(page.locator('.tor-skeleton[data-shape="lines"]'), 'the widget\'s lines').toBeVisible({ timeout: 2000 })
+      data.release()
+      await expect(page.locator('.tor-skeleton')).toHaveCount(0)
+      await expect(page.getByTestId('board-focus')).toBeVisible()
+      await shot(page, `j12-embed-settled-${pose.tag}`)
+      clean('a widget\'s embed held')
+    })
   })
 }

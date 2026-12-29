@@ -48,7 +48,7 @@
  * unknowable count (a virtual project) or no such template keeps the
  * picker.
  */
-import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDashboardsStore } from '@/stores/dashboards'
 import { useProjectsStore } from '@/stores/projects'
@@ -60,11 +60,19 @@ import TorPageHeader from '@/components/ui/TorPageHeader.vue'
 import TorEmptyState from '@/components/ui/TorEmptyState.vue'
 import TorErrorState from '@/components/ui/TorErrorState.vue'
 import TorSkeleton from '@/components/ui/TorSkeleton.vue'
+import HeldBoard from '@/components/dashboards/HeldBoard.vue'
+import { latePart } from '@/lib/latePart'
 import type { DashboardTemplate } from '@/api/types'
 
 /** the runtime (and its charts) load only when a default board is drawn:
- *  the landing itself stays a small chunk on the way to a saved board */
-const DashboardRuntime = defineAsyncComponent(() => import('@/components/dashboards/DashboardRuntime.vue'))
+ *  the landing itself stays a small chunk on the way to a saved board. The
+ *  board's cards hold its place, and code that cannot be fetched is the
+ *  error state with Retry (openspec fix-loading-states, R3) */
+const DashboardRuntime = latePart(() => import('@/components/dashboards/DashboardRuntime.vue'), {
+  held: HeldBoard,
+  failed: 'The dashboard did not load',
+  pane: true,
+})
 
 const route = useRoute()
 const router = useRouter()
