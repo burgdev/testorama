@@ -450,6 +450,39 @@ Every table's column head is sentence case at `--tor-text-xs`, weight 500, in
 `journey/table-heads.e2e.ts` reads Test runs, flat and grouped, the projects
 table, Storage and the wide Defects table against the Milestones head.
 
+## A list is one tab stop
+
+A list that can run long (Test runs, Test cases) is **one** stop of the Tab
+key, whatever it holds. The arrows walk inside it. The walk is
+`lib/listWalk.ts`; a list brings its keys and draws its own stops.
+
+| Press | On | Does |
+|---|---|---|
+| Tab, Shift+Tab | the list | enters on the stop, walks that row's own controls, leaves |
+| Up, Down | a row, a group head, a foot's control | the neighbour |
+| Home, End | the same | the list's ends |
+| Right, Left | a group head | opens, closes (a row does nothing) |
+| Enter, Space | a row's open control | opens; with Ctrl, Meta or Shift the press is the browser's. Space answers on the flat and narrow rows, as today; a wide grouped run's link answers Enter alone |
+
+- **The stop is the row's own open control** (a run's link, a case's open
+  button, a head's toggle), never the row: the row takes no `tabindex`. The
+  ring is that control's own; on a narrow tier or wherever the control is
+  clipped by its box, it draws inside (`.tor-ring-inset`).
+- **A row's other controls are stops on the current row alone**: every other
+  row's carry `tabindex="-1"`.
+- **Where Tab enters**: the stop last focused (kept per list for the visit),
+  else its group's head, else the first stop. A stop outside the virtual
+  window stays mounted (`useVirtualList`'s `slots`).
+- **A walk reaches what is not mounted**: it walks the list's keys, not the
+  rows on the screen. A walk to a row outside the window mounts it, scrolls it
+  in and focuses it (`focusWalkKey` after `nextTick`).
+- **A control that goes on its press hands the focus on**: a group's "Show n
+  more", "Show all" and Retry give it to the first run they brought, to the
+  group's head while the read runs, and never to the page.
+- A short list of a few rows (the Unassigned runs strip) keeps its own stops.
+
+`journey/list-keys.e2e.ts` walks both lists, both tiers.
+
 ## The copy laws
 
 - No em dashes in UI copy, with ONE exception: `EMPTY_VALUE` (the

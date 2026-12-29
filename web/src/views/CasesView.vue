@@ -37,8 +37,15 @@
  * TorListRow (the case recipe: status, index, title over meta and
  * counts). The hand rules those replaced are gone (L27, L28, L30,
  * L34 over this file's reach).
+ *
+ * THE LIST IS ONE TAB STOP (openspec refine-shell-and-tables, UX34; the
+ * walk is lib/listWalk), flat or tree: the stop is the open verb of the row
+ * last focused, else of the first; the arrows, Home and End walk the loaded
+ * rows, mounted or not, a tree's branch heads among them; on a head right
+ * opens and left closes. Left and right on a case row do nothing: the pane
+ * pages its own cases.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, storedKey } from '@/api/client'
 import type { CaseItem, Counts, ListEnvelope } from '@/api/types'
@@ -50,6 +57,7 @@ import { useErrorCopy } from '@/composables/useErrorCopy'
 import { flakyShare, healthRank } from '@/lib/caseHealth'
 import { useViewport } from '@/lib/viewport'
 import { useVirtualList, isTailAppend } from '@/lib/virtualList'
+import { focusWalkKey, headArrow, useListWalk, walkMove, walkTarget, windowParts } from '@/lib/listWalk'
 import { useScrollFades } from '@/composables/useScrollFades'
 import { useWheelSideways } from '@/composables/useWheelSideways'
 import { useSplitWidth } from '@/composables/useSplitWidth'
@@ -443,12 +451,11 @@ const listScrollEl = ref<HTMLElement | null>(null)
 const {
     start: vStart,
     end: vEnd,
-    padTop: vPadTop,
-    padBottom: vPadBottom,
     measure: vMeasure,
     reset: vReset,
     scrollToIndex: vScrollToIndex,
     isVisible: vIsVisible,
+    slots: vSlots,
 } = useVirtualList({
     container: listScrollEl,
     count: computed(() => (tree.value ? treeRows.value.length : healthSorted.value.length)),
@@ -462,8 +469,76 @@ const {
     estimate: 44,
 })
 
-/** the flat list's windowed slice — the rows that actually mount */
-const windowedRows = computed(() => healthSorted.value.slice(vStart.value, vEnd.value))
+// ── THE WALK (refine-shell-and-tables R10 to R13) ────────────────────────
+/** one key per row in reading order: a case's id (flat and tree alike, so
+ *  the row last focused holds across the two), a branch head's path */
+const treeKey = (r: TreeRow) => (r.kind === 'group' ? `g:${r.path}` : r.leaf!.id)
+const walkKeys = computed(() =>
+  tree.value ? treeRows.value.map(treeKey) : healthSorted.value.map((c) => c.id),
+)
+const { stop: tabStop, remember } = useListWalk(() => `cases:${project.value}`, () => walkKeys.value)
+
+/** what renders: the room above, the window's rows (and the stop's row
+ *  outside it, a gap between: Tab enters at it wherever the list is
+ *  scrolled, and the window never takes the focus away with its row), the
+ *  room below */
+const windowed = computed(() =>
+  windowParts(vSlots(tabStop.value === null ? [] : [walkKeys.value.indexOf(tabStop.value)])),
+)
+const windowedRows = computed(() =>
+  windowed.value.body.map((s) =>
+    s.pad !== undefined
+      ? { key: s.pad, height: s.height, index: -1, c: undefined }
+      : { key: healthSorted.value[s.index]!.id, height: 0, index: s.index, c: healthSorted.value[s.index]! },
+  ),
+)
+
+/** the heads of the branches a tree row stands in, nearest first */
+function headsOf(index: number): string[] {
+  if (!tree.value) return []
+  const heads: string[] = []
+  let depth = treeRows.value[index]?.depth ?? 0
+  for (let i = index - 1; i >= 0 && depth > 0; i--) {
+    const r = treeRows.value[i]!
+    if (r.kind === 'group' && r.depth < depth) {
+      heads.push(treeKey(r))
+      depth = r.depth
+    }
+  }
+  return heads
+}
+
+function rememberRow(index: number) {
+  const key = walkKeys.value[index]
+  if (key !== undefined) remember(key, headsOf(index))
+}
+
+/** the walk reaches a row: it becomes the stop, so it is mounted, then
+ *  focused (the browser brings it into view) */
+async function walkTo(key: string) {
+  remember(key, headsOf(walkKeys.value.indexOf(key)))
+  await nextTick()
+  focusWalkKey(listScrollEl.value, key)
+}
+
+/** the arrows, Home and End on a row; on a branch head right and left too.
+ *  Enter and Space stay the open verb's own (a button's click) */
+function onRowKeydown(e: KeyboardEvent, index: number) {
+  const r = tree.value ? treeRows.value[index] : undefined
+  if (r?.kind === 'group') {
+    const arrow = headArrow(e, !foldedGroups.value.has(r.path))
+    if (arrow) {
+      e.preventDefault()
+      if (arrow === 'toggle') toggleFold(r.path)
+      return
+    }
+  }
+  const move = walkMove(e)
+  if (!move) return
+  e.preventDefault()
+  const to = walkTarget(walkKeys.value, walkKeys.value[index]!, move)
+  if (to !== null) void walkTo(to)
+}
 // STALE-HEIGHT GUARD (opus minor): healthSorted re-sorts on the client
 // as walk pages land (a newly-failing case jumps the queue) — a non-tail
 // change reindexes rows under the per-index height cache, so it resets;
@@ -475,8 +550,14 @@ watch(healthSorted, (rows) => {
   prevSorted = rows
   if (!tail) vReset()
 })
-/** the tree's windowed slice (groups + leaves — the flattened rows) */
-const windowedTreeRows = computed(() => treeRows.value.slice(vStart.value, vEnd.value))
+/** the tree's windowed rows (groups + leaves — the flattened rows) */
+const windowedTreeRows = computed(() =>
+  windowed.value.body.map((s) =>
+    s.pad !== undefined
+      ? { key: s.pad, height: s.height, index: -1, r: undefined }
+      : { key: treeKey(treeRows.value[s.index]!), height: 0, index: s.index, r: treeRows.value[s.index]! },
+  ),
+)
 
 /** a selection that jumps outside the mounted window (the pager's ←/→
   *  step can leap further than overscan) scrolls the row into view —
@@ -1393,7 +1474,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
         <template v-if="!tree">
           <div
             class="vpad"
-            :style="{ height: `${vPadTop}px` }"
+            :style="{ height: `${windowed.lead}px` }"
             aria-hidden="true"
           />
           <ul class="rows">
@@ -1428,85 +1509,98 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                  right of the column; in the counts it is the first
                  child beside "N runs · ago", our TreeItemInfo
                  (Allure's trailing info, flaky before the duration) -->
-            <TorListRow
-              v-for="(c, wi) in windowedRows"
-              :key="c.id"
-              :ref="(el) => vMeasure(vStart + wi, rowNode(el))"
-              class="crow"
-              :selected="c.id === selectedCase"
-              :lines="CASE_LINES"
-              hang
-              :style="{ '--tor-row-accent': `var(--color-status-${c.currentStatus || 'unknown'}-text)` }"
-              :data-case-row="c.id"
-              :title="`${caseLabel(c)} · ${c.fullName || c.stableKey}${c.muted ? ' · muted' : ''}${c.stale ? ` · not seen in ${staleDays} days` : ''}`"
-              @click="openCase(c.id)"
+            <template
+              v-for="{ key, height, index, c } in windowedRows"
+              :key="key"
             >
-              <template #status>
-                <span class="sicon">
-                  <PreactIsland
-                    class="sicon-svg"
-                    :comp="TreeItemIcon"
-                    :island-props="{ status: c.currentStatus || 'unknown' }"
+              <li
+                v-if="!c"
+                aria-hidden="true"
+                :style="{ height: `${height}px` }"
+              />
+              <TorListRow
+                v-else
+                :ref="(el) => vMeasure(index, rowNode(el))"
+                class="crow"
+                :selected="c.id === selectedCase"
+                :lines="CASE_LINES"
+                hang
+                :style="{ '--tor-row-accent': `var(--color-status-${c.currentStatus || 'unknown'}-text)` }"
+                :data-case-row="c.id"
+                :title="`${caseLabel(c)} · ${c.fullName || c.stableKey}${c.muted ? ' · muted' : ''}${c.stale ? ` · not seen in ${staleDays} days` : ''}`"
+                @click="openCase(c.id)"
+                @keydown="onRowKeydown($event, index)"
+                @focusin="rememberRow(index)"
+              >
+                <template #status>
+                  <span class="sicon">
+                    <PreactIsland
+                      class="sicon-svg"
+                      :comp="TreeItemIcon"
+                      :island-props="{ status: c.currentStatus || 'unknown' }"
+                    />
+                  </span>
+                </template>
+                <template #id>
+                  <!-- the index is the eye's place-keeper, not a fact of
+                       the case: out of the row's accessible name (the
+                       hand row's aria-hidden on its ordinal, kept) -->
+                  <span
+                    class="ord tor-nums"
+                    aria-hidden="true"
+                  >{{ index + 1 }}</span>
+                </template>
+                <template #title>
+                  <span class="label"><span class="end-bidi">{{ caseLabel(c) }}</span></span>
+                  <button
+                    class="crow-open tor-ring-inset"
+                    type="button"
+                    :aria-label="`Open ${caseLabel(c)}`"
+                    :tabindex="tabStop === c.id ? 0 : -1"
+                    :data-walk="c.id"
                   />
-                </span>
-              </template>
-              <template #id>
-                <!-- the index is the eye's place-keeper, not a fact of
-                     the case: out of the row's accessible name (the
-                     hand row's aria-hidden on its ordinal, kept) -->
-                <span
-                  class="ord tor-nums"
-                  aria-hidden="true"
-                >{{ vStart + wi + 1 }}</span>
-              </template>
-              <template #title>
-                <span class="label"><span class="end-bidi">{{ caseLabel(c) }}</span></span>
-                <button
-                  class="crow-open tor-ring-inset"
-                  type="button"
-                  :aria-label="`Open ${caseLabel(c)}`"
-                />
-              </template>
-              <template #meta>
-                <span
-                  class="crow-sub tor-mono"
-                  :title="c.fullName || c.stableKey"
-                ><span class="end-bidi">{{ caseSubtitle(c) }}</span></span>
-                <span
-                  v-if="c.muted"
-                  class="row-badge"
-                  title="An active mute suppresses this case's failures"
-                ><TorIcon
-                  name="bell-off"
-                  :size="12"
-                /> muted</span>
-                <span
-                  v-if="c.stale"
-                  class="row-badge stale"
-                  :title="`Not seen in a run within the project's stale window (${staleDays} days)`"
-                >{{ staleDays }}d</span>
-              </template>
-              <template #counts>
-                <!-- the flaky glyph leads the counts (TreeItemInfo's
-                     order: flaky, then the duration); the lead is the
-                     status and the index alone -->
-                <span
-                  v-if="c.flaky"
-                  class="leaf-marker flaky"
-                  :title="`Flaky (retries disagreed in the trailing window: ${Math.round(share(c) * 100)}%)`"
-                >
-                  <TorIcon
-                    name="flaky"
+                </template>
+                <template #meta>
+                  <span
+                    class="crow-sub tor-mono"
+                    :title="c.fullName || c.stableKey"
+                  ><span class="end-bidi">{{ caseSubtitle(c) }}</span></span>
+                  <span
+                    v-if="c.muted"
+                    class="row-badge"
+                    title="An active mute suppresses this case's failures"
+                  ><TorIcon
+                    name="bell-off"
                     :size="12"
-                  />
-                </span>
-                <span class="crow-meta tor-nums">{{ c.runs }} run{{ c.runs === 1 ? '' : 's' }}<template v-if="c.lastSeen"> · {{ relTime(c.lastSeen) }}</template></span>
-              </template>
-            </TorListRow>
+                  /> muted</span>
+                  <span
+                    v-if="c.stale"
+                    class="row-badge stale"
+                    :title="`Not seen in a run within the project's stale window (${staleDays} days)`"
+                  >{{ staleDays }}d</span>
+                </template>
+                <template #counts>
+                  <!-- the flaky glyph leads the counts (TreeItemInfo's
+                       order: flaky, then the duration); the lead is the
+                       status and the index alone -->
+                  <span
+                    v-if="c.flaky"
+                    class="leaf-marker flaky"
+                    :title="`Flaky (retries disagreed in the trailing window: ${Math.round(share(c) * 100)}%)`"
+                  >
+                    <TorIcon
+                      name="flaky"
+                      :size="12"
+                    />
+                  </span>
+                  <span class="crow-meta tor-nums">{{ c.runs }} run{{ c.runs === 1 ? '' : 's' }}<template v-if="c.lastSeen"> · {{ relTime(c.lastSeen) }}</template></span>
+                </template>
+              </TorListRow>
+            </template>
           </ul>
           <div
             class="vpad"
-            :style="{ height: `${vPadBottom}px` }"
+            :style="{ height: `${windowed.tail}px` }"
             aria-hidden="true"
           />
         </template>
@@ -1519,7 +1613,7 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
         <template v-else-if="tree">
           <div
             class="vpad"
-            :style="{ height: `${vPadTop}px` }"
+            :style="{ height: `${windowed.lead}px` }"
             aria-hidden="true"
           />
           <ul
@@ -1537,107 +1631,122 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
                  the leaf hangs (its status is the lead column over
                  both lines, the fn: line under the name), the branch
                  has no second line and does not -->
-            <TorListRow
-              v-for="(r, i) in windowedTreeRows"
-              :key="r.kind === 'case' ? r.leaf!.id : r.path"
-              :ref="(el) => vMeasure(vStart + i, rowNode(el))"
-              class="crow"
-              :class="{ group: r.kind === 'group' }"
-              :selected="r.kind === 'case' && r.leaf!.id === selectedCase"
-              :lines="r.kind === 'group' ? GROUP_LINES : CASE_LINES"
-              :hang="r.kind === 'case'"
-              :style="{
-                '--tor-row-accent': r.kind === 'case' ? `var(--color-status-${r.leaf!.currentStatus || 'unknown'}-text)` : undefined,
-                paddingLeft: `calc(${r.depth} * var(--tor-tree-indent, 24px) + 8px)`,
-              }"
-              :data-case-row="r.kind === 'case' ? r.leaf!.id : undefined"
-              :title="r.kind === 'case' ? r.leaf!.fullName || r.leaf!.stableKey : `Group ${r.name}`"
-              @click="r.kind === 'group' ? toggleFold(r.path) : openCase(r.leaf!.id)"
+            <template
+              v-for="{ key, height, index, r } in windowedTreeRows"
+              :key="key"
             >
-              <!-- the leaf: the case recipe, no index (the depth is
-                   its place); the flaky glyph rides the counts, as in
-                   the flat window -->
-              <template
-                v-if="r.kind === 'case'"
-                #status
+              <li
+                v-if="!r"
+                aria-hidden="true"
+                :style="{ height: `${height}px` }"
+              />
+              <TorListRow
+                v-else
+                :ref="(el) => vMeasure(index, rowNode(el))"
+                class="crow"
+                :class="{ group: r.kind === 'group' }"
+                :selected="r.kind === 'case' && r.leaf!.id === selectedCase"
+                :lines="r.kind === 'group' ? GROUP_LINES : CASE_LINES"
+                :hang="r.kind === 'case'"
+                :style="{
+                  '--tor-row-accent': r.kind === 'case' ? `var(--color-status-${r.leaf!.currentStatus || 'unknown'}-text)` : undefined,
+                  paddingLeft: `calc(${r.depth} * var(--tor-tree-indent, 24px) + 8px)`,
+                }"
+                :data-case-row="r.kind === 'case' ? r.leaf!.id : undefined"
+                :title="r.kind === 'case' ? r.leaf!.fullName || r.leaf!.stableKey : `Group ${r.name}`"
+                @click="r.kind === 'group' ? toggleFold(r.path) : openCase(r.leaf!.id)"
+                @keydown="onRowKeydown($event, index)"
+                @focusin="rememberRow(index)"
               >
-                <span class="sicon">
-                  <PreactIsland
-                    class="sicon-svg"
-                    :comp="TreeItemIcon"
-                    :island-props="{ status: r.leaf!.currentStatus || 'unknown' }"
-                  />
-                </span>
-              </template>
-              <!-- the title slot: the branch (the fold toggle, one stretched
-                   verb over the row) or the leaf's name and its open verb -->
-              <template #title>
-                <template v-if="r.kind === 'group'">
-                  <!-- the fold caret on a REAL box: chevron-down is an
-                       Allure icon, whose TorIcon root is display:
-                       contents, so a rotation on the icon root is dead
-                       (fix-icon-consistency B1's law; the grouping
-                       caret wears the same wrapper). Pre-existing on
-                       the branch caret, found in the fix round's
-                       tree pair: a folded branch's chevron never
-                       turned -->
+                <!-- the leaf: the case recipe, no index (the depth is
+                     its place); the flaky glyph rides the counts, as in
+                     the flat window -->
+                <template
+                  v-if="r.kind === 'case'"
+                  #status
+                >
+                  <span class="sicon">
+                    <PreactIsland
+                      class="sicon-svg"
+                      :comp="TreeItemIcon"
+                      :island-props="{ status: r.leaf!.currentStatus || 'unknown' }"
+                    />
+                  </span>
+                </template>
+                <!-- the title slot: the branch (the fold toggle, one stretched
+                     verb over the row) or the leaf's name and its open verb -->
+                <template #title>
+                  <template v-if="r.kind === 'group'">
+                    <!-- the fold caret on a REAL box: chevron-down is an
+                         Allure icon, whose TorIcon root is display:
+                         contents, so a rotation on the icon root is dead
+                         (fix-icon-consistency B1's law; the grouping
+                         caret wears the same wrapper). Pre-existing on
+                         the branch caret, found in the fix round's
+                         tree pair: a folded branch's chevron never
+                         turned -->
+                    <span
+                      class="row-caret"
+                      :class="{ folded: foldedGroups.has(r.path) }"
+                      aria-hidden="true"
+                    >
+                      <TorIcon
+                        name="chevron-down"
+                        :size="12"
+                      />
+                    </span>
+                    <span class="row-name">{{ r.name }}</span>
+                    <button
+                      class="crow-open tor-ring-inset"
+                      type="button"
+                      :aria-expanded="!foldedGroups.has(r.path)"
+                      :tabindex="tabStop === treeKey(r) ? 0 : -1"
+                      :data-walk="treeKey(r)"
+                      :aria-label="`${foldedGroups.has(r.path) ? 'Expand' : 'Collapse'} ${r.name}`"
+                    />
+                  </template>
+                  <template v-else>
+                    <span class="label"><span class="end-bidi">{{ r.name }}</span></span>
+                    <button
+                      class="crow-open tor-ring-inset"
+                      type="button"
+                      :aria-label="`Open ${r.name}`"
+                      :tabindex="tabStop === treeKey(r) ? 0 : -1"
+                      :data-walk="treeKey(r)"
+                    />
+                  </template>
+                </template>
+                <template
+                  v-if="r.kind === 'case'"
+                  #meta
+                >
                   <span
-                    class="row-caret"
-                    :class="{ folded: foldedGroups.has(r.path) }"
-                    aria-hidden="true"
+                    class="crow-sub tor-mono"
+                    :title="r.leaf!.fullName || r.leaf!.stableKey"
+                  ><span class="end-bidi">{{ caseSubtitle(r.leaf!) }}</span></span>
+                </template>
+                <template
+                  v-if="r.kind === 'case'"
+                  #counts
+                >
+                  <span
+                    v-if="r.leaf!.flaky"
+                    class="leaf-marker flaky"
+                    title="Flaky (retries disagreed in the trailing window)"
                   >
                     <TorIcon
-                      name="chevron-down"
+                      name="flaky"
                       :size="12"
                     />
                   </span>
-                  <span class="row-name">{{ r.name }}</span>
-                  <button
-                    class="crow-open tor-ring-inset"
-                    type="button"
-                    :aria-expanded="!foldedGroups.has(r.path)"
-                    :aria-label="`${foldedGroups.has(r.path) ? 'Expand' : 'Collapse'} ${r.name}`"
-                  />
+                  <span class="crow-meta tor-nums">{{ r.leaf!.runs }} run{{ r.leaf!.runs === 1 ? '' : 's' }}<template v-if="r.leaf!.lastSeen"> · {{ relTime(r.leaf!.lastSeen) }}</template></span>
                 </template>
-                <template v-else>
-                  <span class="label"><span class="end-bidi">{{ r.name }}</span></span>
-                  <button
-                    class="crow-open tor-ring-inset"
-                    type="button"
-                    :aria-label="`Open ${r.name}`"
-                  />
-                </template>
-              </template>
-              <template
-                v-if="r.kind === 'case'"
-                #meta
-              >
-                <span
-                  class="crow-sub tor-mono"
-                  :title="r.leaf!.fullName || r.leaf!.stableKey"
-                ><span class="end-bidi">{{ caseSubtitle(r.leaf!) }}</span></span>
-              </template>
-              <template
-                v-if="r.kind === 'case'"
-                #counts
-              >
-                <span
-                  v-if="r.leaf!.flaky"
-                  class="leaf-marker flaky"
-                  title="Flaky (retries disagreed in the trailing window)"
-                >
-                  <TorIcon
-                    name="flaky"
-                    :size="12"
-                  />
-                </span>
-                <span class="crow-meta tor-nums">{{ r.leaf!.runs }} run{{ r.leaf!.runs === 1 ? '' : 's' }}<template v-if="r.leaf!.lastSeen"> · {{ relTime(r.leaf!.lastSeen) }}</template></span>
-              </template>
-            </TorListRow>
+              </TorListRow>
+            </template>
           </ul>
           <div
             class="vpad"
-            :style="{ height: `${vPadBottom}px` }"
+            :style="{ height: `${windowed.tail}px` }"
             aria-hidden="true"
           />
         </template>
