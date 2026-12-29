@@ -320,6 +320,17 @@ for (const tier of TIERS) {
           expect.soft((await focused(page, IN_CASES))?.expanded, 'right opens it').toBe('true')
         }
 
+        // the stop stays enterable while its row is scrolled far away: the
+        // list's own scroller back at the top, the window without the row
+        await page.keyboard.press('End')
+        const far = await focused(page, IN_CASES)
+        await page.keyboard.press('Shift+Tab')
+        await page.getByTestId('cases-list').evaluate((el) => el.scrollTo(0, 0))
+        await expect(page.getByTestId('cases-list')).toHaveAttribute('data-vstart', '0')
+        await page.keyboard.press('Tab')
+        expect.soft(await focused(page, IN_CASES), 'Tab enters at the row last focused, scrolled away or not').toEqual(far)
+        await page.keyboard.press('Home')
+
         // back to the list from a case that is not the first
         await times(page, 'ArrowDown', 3)
         const left = await focused(page, IN_CASES)
@@ -395,6 +406,9 @@ for (const tier of TIERS) {
 
     /** the n-th passed run from the newest (every fifth number is failed) */
     const passed = (n: number) => ref(Array.from({ length: RUN_COUNT }, (_, i) => RUN_COUNT - i).filter((r) => r % 5 !== 0)[n - 1]!)
+    /** the n-th failed run from the newest: 15 in all, so the group's one
+     *  read brings every row and its last "Show n more" reveals without one */
+    const failed = (n: number) => ref(Array.from({ length: RUN_COUNT }, (_, i) => RUN_COUNT - i).filter((r) => r % 5 === 0)[n - 1]!)
 
     test(`"Show n more" ${where}: the first run it brought; held, the head waits; refused, the verb again`, async ({ page }) => {
       await atFoot(page)
@@ -445,6 +459,24 @@ for (const tier of TIERS) {
       await expect.soft(page.locator(':focus')).toHaveText('Collapse passed')
       await read.fulfill({ status: 200, contentType: 'application/json', body: '{"data":[],"page":{"total":60}}' })
       await expect.soft(page.locator(':focus'), 'never the page: the last shown run').toHaveText(passed(50))
+    })
+
+    test(`"Show n more" ${where}: the last one, of a group whose rows are all loaded, goes to the first run it revealed, never the page`, async ({ page }) => {
+      // the failed group holds 15 runs: its one read brought them all, 10
+      // show, and this press reveals the rest and takes its own control away
+      await openRuns(page, '?group_by=verdict')
+      await tabIn(page, IN_GROUPED)
+      await page.keyboard.press('ArrowDown')
+      expect(await at(page, IN_GROUPED), 'down: the failed head').toBe('Expand failed')
+      await page.keyboard.press('ArrowRight')
+      await expect(page.getByRole('button', { name: /Show 5 more/ }), 'the expand shows 10 of 15').toBeVisible()
+      await page.keyboard.press('End')
+      expect(await at(page, IN_GROUPED), "End: the group's last control").toBe('Show 5 more')
+      await watchPage(page)
+      await page.keyboard.press('Enter')
+      await expect.soft(page.locator(':focus'), 'the first run it revealed').toHaveText(failed(11))
+      expect.soft(await fell(page), 'never the page, not for a frame').toBe(0)
+      await expect(page.getByRole('button', { name: /Show \d+ more/ }), 'its control left with the note').toHaveCount(0)
     })
 
     test(`Retry ${where}: the arrows reach it; Enter waits on the head, then Retry again, then the first run`, async ({ page }) => {
@@ -638,6 +670,33 @@ async function readRing(page: Page) {
   })
 }
 
+/** one shot of the page, repainted whole first: its file, its sha256 and
+ *  what it read (axe at rest, the ring when focused). The SAME steps for
+ *  every side and every evidence cell, so two shots differ by the build */
+async function shoot(page: Page, dir: string, side: string, file: string, extra: Record<string, unknown>) {
+  await page.evaluate(() => document.fonts.ready)
+  await page.mouse.move(0, 0)
+  await page.waitForTimeout(1200)
+  // repainted whole: settled pixels keep a raster history that can
+  // differ by a level or two between two builds of one screen
+  await page.evaluate(async () => {
+    const frame = () => new Promise(requestAnimationFrame)
+    for (const filter of ['invert(1)', '']) {
+      document.documentElement.style.filter = filter
+      await frame()
+      await frame()
+    }
+  })
+  const png = await page.screenshot({
+    path: join(dir, side, file),
+    animations: 'disabled',
+    caret: 'hide',
+    // the build stamps differ between any two builds
+    mask: ['[data-testid="nav-info-text"]', '[data-testid="about-ui-build"]', '.tor-live-dot'].map((s) => page.locator(s)),
+  })
+  return { file: `${side}/${file}`, sha256: createHash('sha256').update(png).digest('hex'), ...extra }
+}
+
 test('lk keys pair (evidence): each list at rest and with a row focused, three widths, two themes, the tab stops', async ({ browser }) => {
   const dir = process.env.TOR_SHOTS_DIR
   test.skip(!dir, 'the evidence pair is shot on request (TOR_SHOTS_DIR)')
@@ -685,33 +744,12 @@ test('lk keys pair (evidence): each list at rest and with a row focused, three w
       const page = await context.newPage()
       await page.clock.setFixedTime(Number(process.env.TOR_SHOTS_NOW ?? Date.now()))
       for (const screen of screens) {
-        const shoot = async (state: string, extra: Record<string, unknown>) => {
-          await page.evaluate(() => document.fonts.ready)
-          await page.mouse.move(0, 0)
-          await page.waitForTimeout(1200)
-          // repainted whole: settled pixels keep a raster history that can
-          // differ by a level or two between two builds of one screen
-          await page.evaluate(async () => {
-            const frame = () => new Promise(requestAnimationFrame)
-            for (const filter of ['invert(1)', '']) {
-              document.documentElement.style.filter = filter
-              await frame()
-              await frame()
-            }
-          })
-          const file = `${screen.name}-${width}-${theme}-${state}.png`
-          const png = await page.screenshot({
-            path: join(dir!, side, file),
-            animations: 'disabled',
-            caret: 'hide',
-            // the build stamps differ between any two builds
-            mask: ['[data-testid="nav-info-text"]', '[data-testid="about-ui-build"]', '.tor-live-dot'].map((s) => page.locator(s)),
-          })
-          shots.push({ file: `${side}/${file}`, state, sha256: createHash('sha256').update(png).digest('hex'), ...extra })
+        const shootOne = async (state: string, extra: Record<string, unknown>) => {
+          shots.push(await shoot(page, dir!, side, `${screen.name}-${width}-${theme}-${state}.png`, { state, ...extra }))
         }
         await screen.open(page)
         const axe = await new AxeBuilder({ page }).analyze()
-        await shoot('rest', {
+        await shootOne('rest', {
           axe: axe.violations.map((v) => ({ id: v.id, impact: v.impact, targets: v.nodes.map((n) => n.target.join(' ')) })),
         })
         for (const row of screen.rows) {
@@ -725,7 +763,7 @@ test('lk keys pair (evidence): each list at rest and with a row focused, three w
               await page.keyboard.press(walks ? 'ArrowDown' : 'Tab')
             }
           }
-          await shoot(row === 'run' ? 'focus-run' : 'focus', { ring: await readRing(page) })
+          await shootOne(row === 'run' ? 'focus-run' : 'focus', { ring: await readRing(page) })
         }
         if (theme === 'light') {
           await screen.open(page)
@@ -752,5 +790,62 @@ test('lk keys pair (evidence): each list at rest and with a row focused, three w
   writeFileSync(
     join(dir!, `manifest.${side}.json`),
     `${JSON.stringify({ side, commit: process.env.TOR_SHOTS_COMMIT ?? '', now: process.env.TOR_SHOTS_NOW ?? '', shots, table }, null, 2)}\n`,
+  )
+})
+
+// ── Unassigned runs' link ring, shot on request (the lot 4 code review's
+// F5): `RunListRow`'s link draws its ring inside in EVERY host, that lane's
+// included, where its id part's overflow clipped the base's outer ring; the
+// lane keeps its row, link and picker as three stops and is no list of the
+// walk, so the pair does not shoot it. Below 1024 the lane is RunListRow's.
+//   TOR_SHOTS_DIR=<dir> TOR_SHOTS_SIDE=before|after TOR_SHOTS_COMMIT=<sha>
+//   TOR_SHOTS_NOW=<epoch ms> ... --grep "lk unassigned ring"
+// It asserts nothing but where the focus stands; the base answers it too.
+test("lk unassigned ring (evidence): Unassigned runs at rest and with a run's link focused, 820 and 390, two themes", async ({ browser }) => {
+  const dir = process.env.TOR_SHOTS_DIR
+  test.skip(!dir, 'the evidence is shot on request (TOR_SHOTS_DIR)')
+  test.setTimeout(600_000)
+  const side = process.env.TOR_SHOTS_SIDE ?? 'after'
+  mkdirSync(join(dir!, side), { recursive: true })
+  const shots: Array<Record<string, unknown>> = []
+  const lane = '[data-testid="unassigned-rows"]'
+
+  for (const width of [820, 390]) {
+    for (const theme of ['light', 'dark'] as const) {
+      const context = await browser.newContext({
+        baseURL: BASE,
+        viewport: { width, height: width === 390 ? 844 : 900 },
+        hasTouch: width === 390,
+        isMobile: width === 390,
+        colorScheme: theme,
+        reducedMotion: 'reduce',
+      })
+      const page = await context.newPage()
+      await page.clock.setFixedTime(Number(process.env.TOR_SHOTS_NOW ?? Date.now()))
+      await page.goto(`/projects/${PROJECT}/milestones?tab=unassigned`)
+      await appReady(page)
+      await expect(page.locator(lane).locator('li.tor-list-row').first()).toBeVisible()
+      const file = `unassigned-${width}-${theme}`
+      const axe = await new AxeBuilder({ page }).analyze()
+      shots.push(
+        await shoot(page, dir!, side, `${file}-rest.png`, {
+          state: 'rest',
+          width,
+          theme,
+          axe: axe.violations.map((v) => ({ id: v.id, impact: v.impact, targets: v.nodes.map((n) => n.target.join(' ')) })),
+        }),
+      )
+      // a run's link, reached as a reader reaches it: Tab into the lane
+      // stands on the row (three stops a row there), the next Tab on its link
+      await tabIn(page, lane)
+      await page.keyboard.press('Tab')
+      expect.soft(await page.locator(':focus').evaluate((el) => el.tagName.toLowerCase()), "the next Tab: a run's link").toBe('a')
+      shots.push(await shoot(page, dir!, side, `${file}-focus-link.png`, { state: 'focus-link', width, theme, ring: await readRing(page) }))
+      await context.close()
+    }
+  }
+  writeFileSync(
+    join(dir!, `unassigned.${side}.json`),
+    `${JSON.stringify({ side, commit: process.env.TOR_SHOTS_COMMIT ?? '', now: process.env.TOR_SHOTS_NOW ?? '', shots }, null, 2)}\n`,
   )
 })

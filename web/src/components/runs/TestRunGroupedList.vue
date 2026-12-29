@@ -65,7 +65,9 @@ export type { GroupNode } from './testRunGroupedList.model'
  * else its group's head (the groups come back closed), else the first head.
  * A head's filter verb is a stop on the current head alone. A key press on
  * a foot's control hands the focus to the first run it brought; while the
- * read runs it waits on the head, and it never falls to the page.
+ * read runs it waits on the head, and it never falls to the page: a control
+ * that leaves on its press without a read takes the focus to the group's
+ * head before the render drops it.
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -375,9 +377,14 @@ function onFootPress(e: MouseEvent, node: GroupNode) {
   settleSoon()
 }
 
+/** the key of the walk's control that holds the focus, none outside one */
+function heldKey(): string | undefined {
+  return (document.activeElement?.closest('[data-walk]') as HTMLElement | null)?.dataset.walk
+}
+
 function settle() {
   const node = flat.value.find((n) => n.key === waiting?.group)
-  const held = (document.activeElement?.closest('[data-walk]') as HTMLElement | null)?.dataset.walk
+  const held = heldKey()
   // the group closed, or the reader walked or tabbed elsewhere: leave them
   const free = !document.activeElement || document.activeElement === document.body
   if (!waiting || !node || !leafOpen(node) || !(free || held === headKey(node) || held === noteKey(node))) {
@@ -405,10 +412,19 @@ watch(
   [() => props.rows, () => props.loading, () => props.failed, () => props.shown, () => props.expanded, () => props.exhausted],
   () => {
     if (!waiting) return
+    const group = waiting.group
+    const node = flat.value.find((n) => n.key === group)
     // the read's flag rose: this runs before the render that disables or
     // drops the control, so the focus leaves it for the head, never the page
-    if (props.loading[waiting.group]) settle()
-    else settleSoon()
+    if (props.loading[group]) settle()
+    // a control about to leave WITHOUT a read (the last "Show n more" of a
+    // group whose rows are all loaded) would take the focus to the page with
+    // it: to the group's head first (the control still mounted), then the
+    // timer lands it on the first run the press revealed
+    else if (node && heldKey() === noteKey(node) && footControl(node) === null) {
+      focusWalkKey(root.value, headKey(node))
+      settleSoon()
+    } else settleSoon()
   },
 )
 onBeforeUnmount(() => clearTimeout(settleTimer))

@@ -112,11 +112,14 @@ side; the deltas stay unapplied until the last one. The implementer never commit
 - [x] 4.3 Test runs, flat and grouped, wide and narrow (R10, R12, R13): the run's link is
       the stop at both tiers. Unassigned runs keeps its stops.
       (J5, J6, `J-green.log`; mutants `mutants/J5-*.log`, `J6-*.log`,
-      `J5a-runlistrow-no-stop.log`.)
+      `J5a-runlistrow-no-stop.log`. The fix round: the stop's row kept mounted outside the window
+      has its mutant, `fixround/J5-stop-unmounted.log`.)
 - [x] 4.3a The foot of a group: "Show n more", "Show all n in this group", Retry (R12a).
       (J5a, `J-green.log`; "never the page, not for a frame" red before the focus moved ahead of
       the render, `J5a-flash-red.log`; mutants `mutants/J5a-notes-out-of-walk.log`,
-      `J5a-focus-left-to-control.log`.)
+      `J5a-focus-left-to-control.log`. The fix round: the last "Show n more" of a group whose
+      rows are all loaded red at the reviewed tip, `fixround/F1-red-a2e228c2.log`, green with
+      the cure, `fixround/F1-green.log`; mutant `fixround/J5a-last-reveal-falls.log`.)
 - [x] 4.4 Test cases, flat and tree (R10 to R13).
       (J5, J6, `J-green.log`; mutant `mutants/J6-arrows-bound-on-row.log`.)
 - [x] 4.5 `STYLEGUIDE.md`: a list is one tab stop.
@@ -131,7 +134,10 @@ side; the deltas stay unapplied until the last one. The implementer never commit
       `4e210892` merged, `journeys-merged.log` 136 green. The gates: `types-2.log`,
       `vitest-related-2.log`, `vitest-laws-2.log`, `land-check.log`, `lint.log`, `openspec.log`,
       `vocabulary.log`, `typos.log`. The UI review is left to the lander: it runs beside the
-      code review on the lane's tree, not in the lane.)
+      code review on the lane's tree, not in the lane. The fix round: the pair's after side
+      re-shot at its tip, `_work/shots/refine-shell-and-tables/lot4/fixround/manifest.json`
+      (24 of 24 rest shots equal), Unassigned runs' link ring before and after,
+      `.../lot4/fixround/unassigned/manifest.json`; the gates under `fixround/`.)
 
 ## 5. Lot 5: Defects (UX34)
 
