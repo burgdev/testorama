@@ -394,6 +394,24 @@ threshold is not met outside this family.
   every state (a count, zero, loading, not loaded), so the form never
   shifts when the read lands.
 
+## A column head has one form
+
+Every table's column head is sentence case at `--tor-text-xs`, weight 500, in
+`--color-text-muted`, with no letter-spacing. No capitals, no tracking.
+
+- **The sort control too.** A sortable head's button takes the head's form
+  (`font: inherit; color: inherit`, and no `letter-spacing` of its own).
+- **It is a rule, not a component.** The padding, the band's background and
+  the sort control stay each host's; the host writes these declarations in its
+  own `th` rule. Set the weight too: the reset leaves a bare `th` at 400.
+- **Section labels are another thing** (`.tor-eyebrow`, `TorSection`) and keep
+  their own form.
+- Not yet on it: compare's own tables (`ParamVariantTable`'s `.pvt-h`,
+  `CompareModeView`'s `.cmv-pdelta-table th`), under the report's type scale.
+
+`journey/table-heads.e2e.ts` reads Test runs, the projects table, Storage and
+the wide Defects table against the Milestones head.
+
 ## The copy laws
 
 - No em dashes in UI copy, with ONE exception: `EMPTY_VALUE` (the

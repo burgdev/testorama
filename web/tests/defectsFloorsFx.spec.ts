@@ -5,8 +5,10 @@
  *
  * Laws under test (all RECORDED rulings, not taste):
  *   M6/R12  — NO UPPERCASE small caps anywhere in the defect view:
- *             heads read sentence case at --tor-text-sm 600, no
- *             letter-spacing.
+ *             section heads and field-label heads read sentence case at
+ *             --tor-text-sm 600, no letter-spacing. A table's column
+ *             heads take the app's one form instead, --tor-text-xs 500
+ *             (openspec refine-shell-and-tables).
  *   M7/X7   — the 12px content floor (RECORDED USER RULING
  *             2026-11-09, verbatim in tokens.css): inside
  *             .tor-type-v1 --tor-text-2xs is 11px and carries ONLY
@@ -172,7 +174,7 @@ function stripComments(text: string): string {
  *                      rail, fix-defect-list-ux ask 3 — controls are
  *                      content: the 12px floor)
  *
- * HEADS (M6 — sentence case, --tor-text-sm 600, no tracking): left
+ * SECTION HEADS (M6 — sentence case, --tor-text-sm 600, no tracking): left
  * the 2xs/min ledger entirely: KeyboardHelp .khelp-sec h4,
  * DefectCasesSection .dcases h3, PatternEditor .pat-preview h4,
  * DefectComparePicker .cpick-field > span (Base/Current), IssueComposer
@@ -253,28 +255,16 @@ const LEDGER: Record<string, [number, number]> = {
 }
 
 describe('FX-4 floors and caps — the defect view type laws', () => {
+  // no exception: the registry's column heads (.reg th) are sentence case
+  // too, in the app's one column-head form (--tor-text-xs 500, openspec
+  // refine-shell-and-tables), pinned on screen by journey/table-heads
   it('M6: no UPPERCASE small caps anywhere in the zone (R12)', () => {
-    // the one LEDGERED exception: RegistryLane's TABLE anatomy column
-    // heads (.reg th) — FX-4's zone carved RegistryLane out (CSS
-    // values only where M7 demands; this is M6), so the one-line fix
-    // (sentence case, --tor-text-sm 600, drop transform + tracking)
-    // is flagged to the frame owner. A SECOND hit anywhere fails.
-    const KNOWN_REMAINING: string[] = [] // RegistryLane's table heads joined the law 2026-11-10
-
     const hits = zoneFiles()
       .map((f) => ({ f: rel(f), t: readFileSync(f, 'utf8') }))
       .filter(({ t }) => t.includes('text-transform: uppercase'))
       .map(({ f }) => f)
 
-    const unexpected = hits.filter((f) => !KNOWN_REMAINING.includes(f))
-    expect(
-      unexpected,
-      `R12 bans uppercase small caps in the defect view; new hits: ${unexpected.join(', ')}` +
-        ' (RegistryLane .reg th is the ledgered exception)',
-    ).toEqual([])
-    expect(hits, 'the ledgered exception must be exactly RegistryLane (or empty once fixed)').toEqual(
-      hits.filter((h) => KNOWN_REMAINING.includes(h)),
-    )
+    expect(hits, `R12 bans uppercase small caps in the defect view; hits: ${hits.join(', ')}`).toEqual([])
   })
 
   it('M7: the classification ledger matches every zone file exactly (the registry\'s three files are the floor\'s, Q1)', () => {
@@ -296,7 +286,7 @@ describe('FX-4 floors and caps — the defect view type laws', () => {
       if (aux !== want[0] || content !== want[1]) {
         drift.push(
           `${rel(f)}: ledger [aux=${want[0]}, content=${want[1]}], found [aux=${aux}, content=${content}]` +
-            ' — classify the new use (auxiliary id/chip -> 2xs + ledger, content -> --tor-text-min, head -> --tor-text-sm 600)',
+            ' — classify the new use (auxiliary id/chip -> 2xs + ledger, content -> --tor-text-min, section head -> --tor-text-sm 600)',
         )
       }
     }

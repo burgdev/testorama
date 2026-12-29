@@ -690,8 +690,6 @@ th {
   font-weight: 500;
   font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
-  text-transform: uppercase;
-  letter-spacing: var(--tor-tracking-caps);
   padding: 8px 12px;
   border-bottom: 1px solid var(--color-border-subtle);
   /* recessed strip inside the pane (the canvas step of the ramp) */
@@ -706,8 +704,6 @@ th button {
   background: none;
   font: inherit;
   color: inherit;
-  text-transform: inherit;
-  letter-spacing: var(--tor-tracking-caps);
   cursor: pointer;
   padding: 0;
   border-radius: var(--tor-radius-control);
