@@ -65,7 +65,10 @@ At 320 Metrics' select narrows from 220 to 168 px, and a label value type's to i
 **R3. The floor, as it stands.** The rulings of `fix-touch-floors` hold unchanged: 44 px of
 height, and of width for an icon; the exempt three; a band never takes a neighbour's tap,
 and the cure is room. Cures: **B** the band (`tor-hit`), **S** the square, **W** 44 wide by
-its box with the band, **G** more room, then B, **X** a 44 px box.
+its box with the band, **G** more room, then B, **X** a 44 px box. Several verbs of a row
+(`tor-cell-verbs`) carry their room themselves: 10 px above and under each, set by the shared
+rule for a verb 24 px tall, so two lines of them stand 20 px apart; a verb of another height
+sets its own.
 
 **R4. Where a box may grow (X).** Four places only: the icon picker's icons (a grid without room), a report tab's chip (it holds a line with controls), Link types' order pair, and its open or closed label and remove verb (rows of small fields). A detection type's row is the standing "row that is itself the control". Two widths move with the layout and are no floor: a text field gives or takes width on its line (Link types' label 229 to 127 at 820), and a segment of Defaults takes its label's one line (88 to 128 at 820). Link
 types' order pair changes from two stacked arrows of 22 by 14 to two side by side, 44 by 28:
@@ -196,6 +199,7 @@ its list of owed controls, its pinned boxes), at 390 and 820 with `hasTouch`.
 | K6 | The key field's right edge lies inside its pane at 390 and 820 | 4 |
 | K7 | At 320 no section of the lot scrolls sideways, `#main` read too | all |
 | K8 | `settings-sections.e2e.ts`: Server held to the width of every other section (1); axe finds no unnamed picker on Spaces, with the allowance deleted (3) | 1, 3 |
+| K9 | At 320 a milestone rule's verbs, their cell narrowed at runtime until they stand on two lines: each verb, and the "On" above them, answers over 44 px and keeps its 25 points | 1 |
 | D1 | At 1440 with a mouse no box differs and no band is drawn, on the lot's views; at 820 with a mouse the three early tables are rows, no band is drawn and no room of the floor is added (the offers stand 6 px apart) | all |
 
 `#main` is read because the document hides it: Labels at 390 reads 391 on the document
@@ -225,6 +229,11 @@ The view with the open icon picker is read inside the picker alone.
 | M16 | the shared rule's marker no longer repeated, so a scoped cell rule wins | K3 on Runtime settings |
 | M17 | a floor's room (22 px, 44 px) left in the width rule, outside `(pointer: coarse)` | D1 at 820 |
 | M18 | the band dropped from the detector editor's tier buttons | K1, Detectors |
+| M19 | the hidden chip's coarse block back above its base rule (Requirement sources), or its margin dropped (Milestone sources) | K1, three hidden entries on two lines or more |
+| M20 | the room above and under each wrapped verb dropped | K9 |
+| M21 | the wrapped chip's `margin-left: 0` dropped | K3 at 320 |
+| M22 | the band dropped from the failed rules list's Retry | K1, both reads failed |
+| M23 | the band dropped from the failed auto-create setting's Retry | K1, both reads failed |
 
 ## The tests that move
 

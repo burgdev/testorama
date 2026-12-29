@@ -104,3 +104,6 @@ source restored to its sha256 (`mutants/<m>/<m>.result`).
   a mouse and 1440; equal by their sums at 1440: 13, the other 15 by at most 75 pixels of rounding.
 - The gates: `gate-build.log`, `gate-openspec.log`, `gate-file-line.log` (none), `gate-types.log`
   (green, full check), `gate-lint.log`.
+- The fix round (`fixround/`): red at `c34b9df4` `red-c34b9df4.log`, green `green-new-cells.log`; `mutant-m19`,
+  `m19b` and `m20` to `m23`, each red; after the last edit `gate-types.log`, `vitest-named.log` (967),
+  `vitest-related.log` (1351), `gate-touch-floors-whole.log` (293); the shots in `fixround/pair/`.
