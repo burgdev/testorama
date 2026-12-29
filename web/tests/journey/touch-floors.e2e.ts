@@ -290,8 +290,11 @@ async function seedLot3(request: APIRequestContext): Promise<Lot3> {
   if (!second) second = (await ok<{ data: { id: string; name: string; runCount: number } }>(await request.post(`${API}/milestones`, { data: { name: SECOND_MS } }), 'the second milestone')).data
   if (!second.runCount) {
     const runs = (await ok<{ data: { id: string; externalRef: string }[] }>(await request.get(`${API}/testruns?limit=40`), 'runs')).data
-    const third = runs.find((r) => r.externalRef === 'checkout#3')!.id
-    await ok(await request.post(`${API}/testruns/${third}/milestone`, { data: { milestoneId: second.id } }), 'assign the second milestone')
+    const third = runs.find((r) => r.externalRef === 'checkout#3')
+    expect(third, 'the seed holds checkout#3, the second milestone\'s run').toBeTruthy()
+    // the assignment answers 204 with no body: `ok` would parse it
+    const assigned = await request.post(`${API}/testruns/${third!.id}/milestone`, { data: { milestoneId: second.id } })
+    expect(assigned.ok(), `assign the second milestone: ${assigned.status()}`).toBe(true)
   }
 
   const queue = await ok<{ data: { id: string; occurrences: number }[] }>(await request.get('/api/v1/projects/runview/triage/queue?state=open&limit=20'), 'suggestions')
@@ -1834,6 +1837,7 @@ for (const size of WIDTHS) {
     test(`J5 ${size.width}: a tap in a milestone's "1 run" band opens its runs, the rename field open`, async ({ page, clean }) => {
       await openMilestones(page)
       const link = page.getByTestId(`milestone-row-${SECOND_MS}`).locator('.runlink')
+      await expect(link, 'the second milestone holds its one run').toHaveText('1 run')
       await page.getByTestId(`milestone-menu-${SECOND_MS}`).click()
       await page.getByRole('menuitem', { name: 'Rename…' }).click()
       await expect(page.getByLabel('Milestone name')).toBeVisible()
