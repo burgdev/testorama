@@ -6,9 +6,8 @@
 # does not ignore (a lane's new files, before they are added), minus
 # archive/ _work/ node_modules/ _site/ vendor/ (and build output), must
 # find NOTHING outside the allowlist below. Every allowlist entry carries
-# its reason
-# and its owner; an entry dies when its reason does (archived changes
-# drop out via the archive/ exclusion on their own).
+# its reason and its owner; an entry dies when its reason does (archived
+# changes drop out via the archive/ exclusion on their own).
 #
 # Usage: bash scripts/check-vocabulary.sh   (exit 0 = clean; 1 = hits)
 set -euo pipefail

@@ -147,8 +147,10 @@ run at once and every finished one is archived each beat.
   and hands back a spec for the full road. THE TRIAL (the owner,
   2026-12-25): five changes, test files counted in the ten; stop if two
   of them fail on the spec. Its state on 2026-12-29: five changes had
-  landed under it by 2026-12-26, none returned on its spec, and later
-  changes kept using it; whether it stays is the owner's to rule.
+  landed under it by 2026-12-26 (which of them count toward the five is
+  not settled: two were micros, and one ran to eleven files by the
+  master's ruling), none returned on its spec, and later changes kept
+  using it; whether the trial goes on is the owner's to rule.
 
 ## Hard rules
 

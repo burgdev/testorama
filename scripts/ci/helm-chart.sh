@@ -84,7 +84,7 @@ shares_pair() { # shares_pair <render> — true when a Service selector pair als
 	job=$(job_pod_labels "$1")
 	while IFS= read -r pair; do
 		[ -z "$pair" ] && continue
-		if grep -Fxq "$pair" <<<"$job"; then
+		if grep -Fxq -- "$pair" <<<"$job"; then
 			return 0
 		fi
 	done < <(selector_pairs "$1")

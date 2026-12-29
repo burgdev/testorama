@@ -28,9 +28,7 @@ configuration](../self-hosting/configuration.md#projects-as-configuration).
 
 - **Report defaults**: the grouping tabs (`grouping_options`, an
   ordered subset of suites/behaviors/packages; empty hides all tree
-  tabs, Flat is always offered) and the tab a report opens with. A
-  custom hierarchy's levels are labels: a result missing a mid-level key
-  attaches under its nearest known parent.
+  tabs, Flat is always offered) and the tab a report opens with.
 - **The label-kind registry**: the Allure vocabulary (suite, epic,
   story, severity, ...) plus anything ingested. Each kind carries a
   display name, order, and independent toggles (tree grouping,

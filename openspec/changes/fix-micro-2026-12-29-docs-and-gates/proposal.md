@@ -48,7 +48,11 @@ index and the two standing requirements say so.
 
 What it costs: a change to the CLI help or the API spec alone reaches the
 site with the next docs page, and a web change alone takes no new
-screenshots. Each is one dispatch away. This change touches `docs-site/`,
+screenshots. Each is one dispatch away. The docs build stays checked on every
+other push: the `ci` workflow's `ci checks` job runs the strict docs build
+(`just _ci-checks`) on every push but the ledger alone, and a page under
+`docs-site/` still starts the `docs` workflow, whose run a docs change names
+as its evidence. This change touches `docs-site/`,
 so its own landing starts both.
 
 ## 7. A20 is written down
@@ -80,9 +84,12 @@ chart's version moves to 0.1.1. No standing words change.
   predicate reads, which refused a statement that carried its answer.
 - `web/pnpm-workspace.yaml` sets `verifyDepsBeforeRun: false`. Probed on
   10.28.2: with `install`, `pnpm exec` installs; with `false`, it does not.
-- Two words-spec finds, the docs ones: the retention page no longer says
-  `0` keeps a tier forever, and the projects page says where a result
-  without a mid-level key goes.
+- One words-spec find, the docs one: the retention page no longer says
+  `0` keeps a tier forever. The second is DROPPED to the settings lot 1's
+  fix round: `projects-settings.md` is that lot's zone and its diff
+  rewrites the same bullet; the sentence lands there, under **Reports**:
+  "A custom hierarchy's levels are labels: a result missing a mid-level
+  key attaches to its nearest known ancestor."
 - The visual gate's key views are no longer serial.
 
 DROPPED to the queue: the account tooltip's "Bearer credential … (Settings

@@ -800,7 +800,9 @@ docs site built from that commit (`.github/workflows/docs.yml`, openspec
 add-docs-deploy), and no other push does. The docs embed the CLI help and
 the API spec generated from the code: after a change to those alone,
 dispatch it by hand (`gh workflow run docs.yml --ref main`, or any other
-ref to re-deploy). It runs the same `just docs build` chain as the
+ref to re-deploy). The `ci` workflow's `ci checks` job still runs the
+strict docs build on every push (`just _ci-checks`), so a broken build
+reds `main` without a deploy. It runs the same `just docs build` chain as the
 release workflow's `docs` job above, under the `pages` concurrency
 group, which never cancels
 a deploy in flight. The stable cut's own docs deploy lands after its CI
