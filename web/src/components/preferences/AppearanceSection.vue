@@ -50,7 +50,7 @@ watchEffect(() => {
             type="button"
             role="radio"
             :aria-checked="theme.value.value === opt"
-            class="tor-ring-inset"
+            class="tor-ring-inset tor-hit"
             :class="{ on: theme.value.value === opt }"
             @click="theme.set(opt)"
           >
@@ -74,7 +74,7 @@ watchEffect(() => {
             type="button"
             role="radio"
             :aria-checked="density.value.value === opt"
-            class="tor-ring-inset"
+            class="tor-ring-inset tor-hit"
             :class="{ on: density.value.value === opt }"
             @click="density.set(opt)"
           >
@@ -98,7 +98,7 @@ watchEffect(() => {
             type="button"
             role="radio"
             :aria-checked="motion.value.value === opt"
-            class="tor-ring-inset"
+            class="tor-ring-inset tor-hit"
             :class="{ on: motion.value.value === opt }"
             @click="motion.set(opt)"
           >
@@ -145,5 +145,32 @@ watchEffect(() => {
   background: var(--color-nav-item-bg-active, var(--color-control-bg-hover));
   color: var(--color-text-primary);
   font-weight: 600;
+}
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) {
+  /* the segmented switches: the clip box cut the bands, so it lets them
+   * through and the end segments carry the corners it rounded */
+  .segmented {
+    overflow: visible;
+  }
+  .segmented button:first-child {
+    border-radius: var(--tor-radius-control) 0 0 var(--tor-radius-control);
+  }
+  .segmented button:last-child {
+    border-radius: 0 var(--tor-radius-control) var(--tor-radius-control) 0;
+  }
+  /* the label keeps one line: a wrapped "Follow system" painted over the
+   * border once the clip box let go (the UI review of lot 3, F-1) */
+  .segmented button {
+    white-space: nowrap;
+  }
+}
+/* the switch needs about 250 px on one line: the row's phone form (its
+ * label over its control) one tier up, where the control column is 204 */
+@media (pointer: coarse) and (max-width: 1023px) {
+  .rows :deep(.setting-row) {
+    grid-template-columns: 1fr;
+    gap: var(--tor-space-3);
+  }
 }
 </style>

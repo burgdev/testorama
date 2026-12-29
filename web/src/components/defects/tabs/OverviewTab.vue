@@ -717,7 +717,7 @@ const mutesSummary = computed(() => {
               >
             </label>
             <button
-              class="ov-btn"
+              class="ov-btn tor-hit"
               type="button"
               :disabled="ovSaving || !ovDirty"
               data-testid="resolution-override-save"
@@ -746,7 +746,7 @@ const mutesSummary = computed(() => {
         {{ matchingOn }}
       </p>
       <button
-        class="ov-signature-link"
+        class="ov-signature-link tor-hit"
         type="button"
         data-testid="overview-open-signature"
         @click="emit('open-signature')"
@@ -774,7 +774,7 @@ const mutesSummary = computed(() => {
         >
           <a
             v-if="safeHref(l.url)"
-            class="ov-issue-link"
+            class="ov-issue-link tor-hit"
             :href="safeHref(l.url)"
             target="_blank"
             rel="noopener noreferrer"
@@ -787,7 +787,7 @@ const mutesSummary = computed(() => {
             class="ov-chip-tracker"
             :name="chipTracker(l)"
             :size="12"
-          /> {{ linkLabel(l) }}</a>
+          /><span class="ov-issue-label"> {{ linkLabel(l) }}</span></a>
           <span
             v-else
             class="ov-issue-link"
@@ -800,12 +800,12 @@ const mutesSummary = computed(() => {
             class="ov-chip-tracker"
             :name="chipTracker(l)"
             :size="12"
-          /> {{ linkLabel(l) }}</span>
+          /><span class="ov-issue-label"> {{ linkLabel(l) }}</span></span>
         </li>
       </ul>
       <button
         v-else
-        class="ov-signature-link"
+        class="ov-signature-link tor-hit"
         type="button"
         data-testid="overview-open-links"
         @click="emit('open-links')"
@@ -1128,6 +1128,22 @@ const mutesSummary = computed(() => {
 @media (pointer: coarse) {
   .ov-link.ov-mono {
     min-height: 44px;
+  }
+}
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) {
+  /* the issue chip lets its band through; its label does the clipping */
+  .ov-issue-link {
+    overflow: visible;
+  }
+  /* wrapped chips stand one floor apart: a 4 px gap let each band take
+   * the lowest 6 px of the chip under it (the fix round, D-3) */
+  .ov-issues {
+    row-gap: var(--tor-space-6);
+  }
+  .ov-issue-label {
+    min-width: 0;
+    overflow: hidden;
   }
 }
 </style>

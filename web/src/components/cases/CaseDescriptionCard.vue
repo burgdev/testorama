@@ -243,7 +243,7 @@ onBeforeUnmount(() => {
       >
         <button
           ref="editTrigger"
-          class="action"
+          class="action tor-hit"
           type="button"
           data-testid="case-description-edit"
           @click="startEdit"
@@ -257,7 +257,7 @@ onBeforeUnmount(() => {
         <button
           v-if="pinned && !confirmReset"
           ref="resetTrigger"
-          class="action quiet"
+          class="action quiet tor-hit"
           type="button"
           title="Un-pin: the description follows the case's newest result again"
           data-testid="case-description-reset"
@@ -303,7 +303,7 @@ onBeforeUnmount(() => {
     >
       {{ error }}
       <button
-        class="linkbtn"
+        class="linkbtn tor-hit"
         type="button"
         @click="load()"
       >
@@ -363,7 +363,7 @@ onBeforeUnmount(() => {
       >
         <template #actions>
           <button
-            class="action quiet"
+            class="action quiet tor-hit"
             type="button"
             :disabled="saving"
             data-testid="case-description-cancel"
@@ -372,7 +372,7 @@ onBeforeUnmount(() => {
             Cancel
           </button>
           <button
-            class="action primary"
+            class="action primary tor-hit"
             type="button"
             :disabled="saving || overCap || !dirty"
             data-testid="case-description-save"

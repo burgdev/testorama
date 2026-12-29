@@ -413,7 +413,7 @@ function onEmptyNavigate(query: Record<string, string>) {
         :key="opt"
         type="button"
         role="radio"
-        class="scopebtn"
+        class="scopebtn tor-hit"
         :class="{ on: scopeKind === opt }"
         :aria-checked="scopeKind === opt"
         :tabindex="scopeKind === opt ? 0 : -1"
@@ -833,6 +833,7 @@ function onEmptyNavigate(query: Record<string, string>) {
         <dt>API</dt>
         <dd>
           <a
+            class="tor-hit"
             href="/api/v1/health"
             target="_blank"
             rel="noopener noreferrer"
@@ -1062,6 +1063,13 @@ export default { name: 'SettingsView' }
    * pattern again — no dead column beside a 220px control) */
   .scopesel {
     flex-basis: 100%;
+  }
+}
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) {
+  /* the sections are tabs: the box is the floor */
+  .nav-item {
+    min-height: 44px;
   }
 }
 </style>

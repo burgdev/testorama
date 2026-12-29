@@ -211,13 +211,109 @@ async function seedLot2(request: APIRequestContext): Promise<Lot2> {
   }
 }
 
+// ── lot 3's fixtures: on the touchfloors project, idempotent ────────────
+// a milestone with a finished run (its census, "1 run"), a case with a
+// description, a comment and a reply and a link, and a defect with a
+// linked case and two links of its own (two chips that wrap at 390). A
+// case member needs a user, which auth=none has none of: the members are
+// staged on the wire.
+//
+// THE SECOND MILESTONE and THE ALIAS (the fix round, D-1 and D-2): the
+// list orders the newest milestone first, so a second one, with a run of
+// its own, stands OVER "Autumn release" and takes the lower half of its
+// "1 run" band where the band is centred; and a third, merged into
+// "Autumn release", leaves its name there as the alias the census draws
+// as an inert chip under the filter chips.
+
+interface Lot3 {
+  /** the second defect: the one the live cell edits */
+  other: string
+  /** a pending suggestion of the runview project */
+  suggestion: string
+  /** the runview project's confirmed defect: the one with occurrences,
+   *  the only subject whose Test runs tab is enabled */
+  runs: string
+  /** a pending suggestion with two occurrences: Confirm opens the strip */
+  confirmable: string
+}
+
+const SECOND_MS = 'Spring release'
+const ALIAS_MS = 'Winter release'
+
+async function seedLot3(request: APIRequestContext): Promise<Lot3> {
+  const ms = (await ok<{ data: { id: string; name: string; runCount: number }[] }>(await request.get(`${API}/milestones`), 'milestones')).data.find((m) => m.name === 'Autumn release')!
+  if (!ms.runCount) {
+    const runs = (await ok<{ data: { id: string; externalRef: string }[] }>(await request.get(`${API}/testruns?limit=40`), 'runs')).data
+    const first = runs.find((r) => r.externalRef === 'checkout#2')!.id
+    const set = await request.post(`${API}/testruns/${first}/milestone`, { data: { milestoneId: ms.id } })
+    expect(set.ok(), `assign the milestone: ${set.status()}`).toBe(true)
+  }
+
+  const testcase = `${API}/testcases/${world.caseId}`
+  const text = 'An expired card is refused and the basket is kept.'
+  const described = await ok<{ data?: { description?: string } }>(await request.get(`${testcase}/description`), 'description')
+  if (!described.data?.description) {
+    await ok(await request.put(`${testcase}/description`, { data: { description: text } }), 'describe')
+  }
+  // the changelog's "Load more" is drawn from a second page on (30 a page):
+  // every written description is one audit row, the last one the text again
+  const log = await ok<{ page?: { total: number } }>(await request.get(`${testcase}/changelog?limit=1`), 'changelog')
+  const rows = log.page?.total ?? 0
+  if (rows <= 30) {
+    for (let n = rows; n <= 30; n++) await ok(await request.put(`${testcase}/description`, { data: { description: `${text} (${n})` } }), 'history')
+    await ok(await request.put(`${testcase}/description`, { data: { description: text } }), 'history')
+  }
+  const thread = await ok<{ data: unknown[] }>(await request.get(`${testcase}/comments`), 'comments')
+  if (!thread.data.length) {
+    const root = await ok<{ data: { id: string } }>(await request.post(`${testcase}/comments`, { data: { body: 'Seen twice this week, on the sandbox only.' } }), 'comment')
+    await ok(await request.post(`${testcase}/comments`, { data: { body: 'The provider knows about it.', parentId: root.data.id } }), 'reply')
+  }
+  const links = await ok<{ data: unknown[] }>(await request.get(`${testcase}/extlinks`), 'case links')
+  if (!links.data.length) await ok(await request.post(`${testcase}/extlinks`, { data: { url: 'https://example.com/shop/issues/118' } }), 'case link')
+
+  const defects = (await ok<{ data: { id: string; title: string }[] }>(await request.get(`${API}/defects?state=all&limit=100`), 'defects')).data
+  const main = defects.find((d) => d.title === DEFECT_A)!.id
+  const other = defects.find((d) => d.title === DEFECT_B)!.id
+  const own = await ok<{ data: { links: unknown[] } }>(await request.get(`${API}/defects/${main}/extlinks`), 'defect links')
+  for (const n of [204, 206].slice(own.data.links.length)) await ok(await request.post(`${API}/defects/${main}/extlinks`, { data: { url: `https://example.com/shop/issues/${n}` } }), 'defect link')
+  await ok(await request.post(`${API}/defects/${main}/links`, { data: { caseIds: [world.caseId] } }), 'link the case')
+
+  // the alias: one merge leaves a name resolving as "Autumn release"'s
+  const detail = await ok<{ aliases?: string[] }>(await request.get(`${API}/milestones/${ms.id}`), 'the milestone')
+  if (!detail.aliases?.length) {
+    const alias = await ok<{ data: { id: string } }>(await request.post(`${API}/milestones`, { data: { name: ALIAS_MS } }), 'the alias milestone')
+    await ok(await request.post(`${API}/milestones/${alias.data.id}/merge`, { data: { into: ms.id } }), 'merge it')
+  }
+  // the second milestone, with a run: a "1 run" that is not the last row
+  const all = (await ok<{ data: { id: string; name: string; runCount: number }[] }>(await request.get(`${API}/milestones`), 'milestones')).data
+  let second = all.find((m) => m.name === SECOND_MS)
+  if (!second) second = (await ok<{ data: { id: string; name: string; runCount: number } }>(await request.post(`${API}/milestones`, { data: { name: SECOND_MS } }), 'the second milestone')).data
+  if (!second.runCount) {
+    const runs = (await ok<{ data: { id: string; externalRef: string }[] }>(await request.get(`${API}/testruns?limit=40`), 'runs')).data
+    const third = runs.find((r) => r.externalRef === 'checkout#3')
+    expect(third, 'the seed holds checkout#3, the second milestone\'s run').toBeTruthy()
+    // the assignment answers 204 with no body: `ok` would parse it
+    const assigned = await request.post(`${API}/testruns/${third!.id}/milestone`, { data: { milestoneId: second.id } })
+    expect(assigned.ok(), `assign the second milestone: ${assigned.status()}`).toBe(true)
+  }
+
+  const queue = await ok<{ data: { id: string; occurrences: number }[] }>(await request.get('/api/v1/projects/runview/triage/queue?state=open&limit=20'), 'suggestions')
+  const confirmed = (await ok<{ data: { id: string; occurrences: number }[] }>(await request.get('/api/v1/projects/runview/defects?state=all&limit=20'), 'the runview defects')).data.find((d) => d.occurrences > 0)
+  expect(confirmed, 'the runview project holds a defect with occurrences').toBeTruthy()
+  const confirmable = queue.data.find((s) => s.occurrences > 1)
+  expect(confirmable, 'the runview queue holds a suggestion with two occurrences').toBeTruthy()
+  return { other, suggestion: queue.data[0]!.id, runs: confirmed!.id, confirmable: confirmable!.id }
+}
+
 let world: World
 let two: Lot2
+let three: Lot3
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(180_000)
   const request = await playwright.request.newContext({ baseURL: BASE })
   world = await seed(request)
   two = await seedLot2(request)
+  three = await seedLot3(request)
   await request.dispose()
 })
 
@@ -389,7 +485,9 @@ function readControls(arg: { sel: string; scope: string | null; owed: string[]; 
       for (const fy of [0.08, 0.3, 0.5, 0.7, 0.92]) {
         const h = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy)
         if (!h || h === el || el.contains(h) || (label && label.contains(h))) continue
-        const other = h.closest<HTMLElement>(arg.sel)
+        // a tap on a label is its control's tap: that control's box is what
+        // stands on this one, or does not
+        const other = (h.closest('label')?.control as HTMLElement | null | undefined) ?? h.closest<HTMLElement>(arg.sel)
         if (!other || other === el || other.contains(el)) continue
         const o = other.getBoundingClientRect()
         const nested = o.left >= r.left - 1 && o.right <= r.right + 1 && o.top >= r.top - 1 && o.bottom <= r.bottom + 1
@@ -399,7 +497,8 @@ function readControls(arg: { sel: string; scope: string | null; owed: string[]; 
       }
     }
     // the rail's labels are there, hidden for the eye: a rail item keeps its own width
-    const words = el.matches('input,select,textarea,.n-base-selection,.nav-item') || seenWords(el)
+    const box = el.matches('input[type=checkbox],input[type=radio]')
+    const words = box ? !!label && seenWords(label) : el.matches('input,select,textarea,.n-base-selection,.nav-item') || seenWords(el)
     const past = (y: number): string => {
       const h = document.elementFromPoint(cx, y)
       return h ? nameOf(h) : 'nothing'
@@ -426,28 +525,29 @@ function readControls(arg: { sel: string; scope: string | null; owed: string[]; 
   return out
 }
 
+/** runs in the page: every drawn band sits on a control, on a control's
+ *  label, or on an element that holds a control (R3: a band belongs to a
+ *  control; an inert span's band takes its neighbours' taps, and the 25
+ *  points of J2 cannot see it, for a point taken by an element outside
+ *  `sel` is nobody's theft) */
+function inertBands(arg: { sel: string }): string[] {
+  const name = (e: Element): string => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}`
+  const out: string[] = []
+  for (const el of document.querySelectorAll<HTMLElement>('.tor-hit,.tor-hit-square')) {
+    if (!el.checkVisibility()) continue
+    const r = el.getBoundingClientRect()
+    if (r.width < 2 || r.height < 2) continue
+    const label = el.closest('label')
+    if (el.matches(arg.sel) || (label && label.control) || el.querySelector(arg.sel)) continue
+    out.push(name(el))
+  }
+  return out
+}
 // ── the owed list ───────────────────────────────────────────────────────
 
-/** what lots 1 and 2 do not cure, each with its owner (design: lot 3 and
- *  "Returned"). A selector that matches a control that passes reds J1 */
+/** what this change does not cure, each with its owner (design: "Returned").
+ *  A selector that matches a control that passes reds J1 */
 const OWED: { sel: string; owner: string; at: string[] }[] = [
-  // lot 3: Milestones, the lists' heads, the section strips
-  { owner: 'lot 3', sel: '.iconbtn.exp', at: ['milestones'] },
-  { owner: 'lot 3', sel: '.menu-trigger', at: ['milestones'] },
-  { owner: 'lot 3', sel: '.scopebtn', at: ['labels'] },
-  { owner: 'lot 3', sel: 'button.nav-item', at: ['labels'] },
-  { owner: 'lot 3', sel: 'a[href="/api/v1/health"]', at: ['labels'] },
-  // the Test cases head at 390: the count line clips the bands (not in the
-  // design's tables; named to the master)
-  ...['.tor-pane-header .tor-pane-header-verb', '.tor-pane-header .tmore-btn', '.pane.list .torf .tok.add', '.pane.list .torf-input'].map(
-    (sel) => ({ sel, owner: 'lot 3', at: ['testcases@390'] }),
-  ),
-  { owner: 'lot 3', sel: '.vt-btn', at: ['testruns@820', 'failed-list@820'] },
-  { owner: 'lot 3', sel: 'button.csv', at: ['testruns@820'] },
-  { owner: 'lot 3', sel: '.quiet-toggle', at: ['testcases@820'] },
-  // the pattern editor's helper (design: lot 3, "patterns"): a suggestion's
-  // draft draws it inside the result's Defects tab
-  { owner: 'lot 3', sel: '.rxh-toggle', at: ['result-defects'] },
   // returned: the Settings forms
   ...[
     '.seg',
@@ -465,6 +565,18 @@ const OWED: { sel: string; owner: string; at: string[] }[] = [
     sel,
     owner: 'fix-touch-floors-dashboards',
     at: ['board@820'],
+  })),
+  // returned: the defect's Test runs tab, its rows holding several small
+  // controls that want a layout of their own. NOT DRAWN by the sweep's
+  // state, so not listed though the same change owes them: the failed
+  // feed's Retry (`.r-retry`), a row's attempts, retry count and
+  // properties (`.r-attempt`, `.r-retrycount`, `.r-props-more`); and, on the
+  // defect page's other surfaces, the split strip's cross (`.split-x`), the
+  // confidence link (`.next-link`) and the driving defect's (`button.m-link`)
+  ...['.r-seg-btn', '.r-quiet', '.r-gtoggle', '.r-run', '.r-expand', '.r-main'].map((sel) => ({
+    sel,
+    owner: 'fix-touch-floors-defect-runs',
+    at: ['defect-testruns'],
   })),
 ]
 
@@ -521,6 +633,58 @@ const PINS: { view: string; sel: string; h: number; w?: number; width?: number }
   { view: 'compare-history', sel: '.cmv-viewmode-btn', h: 24 },
   { view: 'compare-history', sel: '.cmv-hist-run', h: 19.5 },
   { view: 'compare-history', sel: '.ph-pager-btn', h: 24 },
+  // lot 3, read at 561b6a24; a row that stands 44 tall of its own is not
+  // pinned, and an icon that now stands 44 wide pins its height
+  { view: 'milestones', sel: '.runlink', h: 16.2 },
+  { view: 'milestones', sel: '.iconbtn.exp', h: 24 },
+  { view: 'milestones', sel: '.menu-trigger', h: 24 },
+  { view: 'milestones-census', sel: 'button.chip', h: 19 },
+  { view: 'milestones-census', sel: '.casename', h: 18 },
+  { view: 'milestones-census', sel: '.tor-eid-link', h: 12 },
+  { view: 'case-metadata', sel: 'button.action', h: 28 },
+  { view: 'case-metadata-edit', sel: 'button.action', h: 28 },
+  { view: 'case-metrics', sel: '.ctab-open', h: 17 },
+  { view: 'case-mute', sel: 'button.action', h: 32 },
+  { view: 'case-activity', sel: '.ghost.more', h: 23, width: 820 },
+  { view: 'case-comments', sel: '.reply-btn', h: 22 },
+  { view: 'case-comments', sel: '.caction', h: 28 },
+  { view: 'case-comments', sel: '.chev', w: 28, h: 28 },
+  { view: 'case-comments', sel: '.cact', h: 18 },
+  { view: 'case-comments', sel: '.mremove', h: 16 },
+  { view: 'case-comments', sel: '.madd-btn', h: 28 },
+  { view: 'case-links', sel: '.lt-typebtn', h: 22 },
+  { view: 'case-links', sel: '.lt-btn', h: 28 },
+  { view: 'case-links', sel: '.lt-iconbtn', h: 26 },
+  { view: 'defect-overview', sel: '.ov-signature-link', h: 22.4 },
+  { view: 'defect-overview', sel: '.ov-issue-link', h: 23.2 },
+  { view: 'defect-overview', sel: '.info-history-item', h: 24, width: 820 },
+  { view: 'defect-testcases', sel: '.dunlink', h: 20 },
+  { view: 'defect-testcases', sel: '[data-testid="cases-mute-cases"]', h: 28 },
+  { view: 'defect-testcases', sel: '[data-testid="link-case-open"]', h: 28 },
+  { view: 'defect-links', sel: '.lks-typebtn', h: 22 },
+  { view: 'defect-links', sel: '.lks-iconbtn', h: 26 },
+  { view: 'defect-composer', sel: '.c-fmt', h: 25.5 },
+  { view: 'defect-composer', sel: 'button.btn', h: 30 },
+  { view: 'defect-pattern', sel: '.rxh-toggle', h: 24 },
+  { view: 'defect-pattern', sel: '.crc-segbtn', h: 26 },
+  { view: 'suggestion', sel: '.s-open', h: 22.4 },
+  { view: 'testruns', sel: '.vt-btn', h: 26, width: 820 },
+  { view: 'testruns', sel: 'button.csv', h: 32, width: 820 },
+  { view: 'testcases', sel: '.quiet-toggle', h: 32, width: 820 },
+  { view: 'testcases', sel: '.tor-pane-header-verb', w: 73, h: 28, width: 390 },
+  { view: 'labels', sel: '.scopebtn', h: 33 },
+  { view: 'labels', sel: '.about a', h: 21 },
+  { view: 'preferences', sel: '.segmented button', h: 32 },
+  { view: 'zen-defects', sel: '.bc-crumb', h: 21.5 },
+  // the fix round, read at the reviewed tip 926e1f90 (none of these wore a
+  // coarse rule before): the lot's single verbs, their boxes unchanged
+  { view: 'defect-twins', sel: '.tverb', h: 24 },
+  { view: 'defect-twins', sel: '.kcopy', h: 22 },
+  { view: 'defect-twins', sel: '.tcheck input', w: 13, h: 13 },
+  { view: 'defect-pattern-checked', sel: '.svp-merge', h: 24 },
+  { view: 'defect-activity-failed', sel: '.a-more', h: 24.8 },
+  { view: 'defect-notice', sel: '.notice-x', w: 26, h: 18 },
+  { view: 'suggestion-confirm', sel: '.strip-link', h: 20.8 },
 ]
 
 // ── the reads of a view ─────────────────────────────────────────────────
@@ -674,6 +838,16 @@ const openToast = async (page: Page): Promise<void> => {
   await page.waitForTimeout(400)
 }
 
+/** the Milestones page with its two rows. The list shows the newest
+ *  milestone first, so "Autumn release" is the LAST row and the row over
+ *  it carries a "1 run" whose centred band the next row takes (D-1); the
+ *  cell proves that order, or it proves nothing */
+const openMilestones = async (page: Page): Promise<void> => {
+  await visit(page, `${HOME}/milestones`, page.getByTestId(`milestone-row-${SECOND_MS}`))
+  await expect(page.getByTestId(`milestone-row-${SECOND_MS}`).locator('.runlink'), 'a "1 run" stands in a row that is not the last').toBeVisible()
+  await expect(page.locator('[data-testid^="milestone-row-"]').last(), 'the second milestone stands over "Autumn release"').toHaveAttribute('data-testid', 'milestone-row-Autumn release')
+}
+
 const VIEWS: View[] = [
   { name: 'projects', open: (p) => visit(p, '/projects', p.locator('.tor-list-row')) },
   { name: 'storage', open: (p) => visit(p, '/storage', p.locator('.tor-list-row')) },
@@ -683,7 +857,7 @@ const VIEWS: View[] = [
   { name: 'testruns', open: (p) => visit(p, RUNS, p.locator('.tor-list-row')) },
   { name: 'testcases', open: (p) => visit(p, `${HOME}/testcases`, p.locator('.tor-list-row')) },
   { name: 'defects', open: (p) => visit(p, `${HOME}/defects`, p.getByTestId('registry-sort')) },
-  { name: 'milestones', open: (p) => visit(p, `${HOME}/milestones`, p.getByText('Autumn release')) },
+  { name: 'milestones', open: openMilestones },
   { name: 'labels', open: (p) => visit(p, '/settings?scope=project&project=demo&section=labels', p.locator('[data-testid^="pk-"]')) },
   { name: 'testcase', open: openCase },
   {
@@ -923,6 +1097,351 @@ const LOT2_VIEWS: View[] = [
 
 VIEWS.push(...LOT2_VIEWS)
 
+// ── lot 3: Milestones, the test case, a defect, the heads, the strips ───
+
+const CASE = (): string => `${HOME}/testcases/${world.caseId}`
+const DEFECT = (): string => `${HOME}/defects/${two.defect}`
+
+const openCensus = async (page: Page): Promise<void> => {
+  await openMilestones(page)
+  await page.getByTestId('milestone-expand-Autumn release').click()
+  await expect(page.locator('.census-table a.casename').first()).toBeVisible()
+  // the alias chip stands under the filter chips (D-2), or the cell proves nothing
+  await expect(page.locator('.census-aliases .chip'), 'the census draws its alias').toHaveText(ALIAS_MS)
+  await settle(page, 300)
+}
+
+/** a defect page opened on one of its tabs. The tab is ASSERTED: a disabled
+ *  tab falls back to Overview in silence, and a sweep of the Overview under
+ *  the tab's name measures the wrong verbs (D-4). Below 1024 the tab sits
+ *  in the strip or in its More menu */
+async function openDefectTab(page: Page, href: string, tab: string, label: string, ready: Locator): Promise<void> {
+  await visit(page, `${href}?tab=${tab}`, ready)
+  const strip = page.locator(`[data-testid="detail-tab-${tab}"][aria-selected="true"]`)
+  // the active tab inside the More menu: the menu's items render when it
+  // opens, so the closed menu is read by its trigger, which shows their label
+  const more = page.locator('[data-testid="detail-tabs-more"].is-active .tab-label')
+  if (await strip.count()) await expect(strip, `${tab} is the tab the page shows`).toHaveCount(1)
+  else await expect(more, `${tab} sits in the More menu and is the tab the page shows`).toHaveText(label)
+}
+
+/** the defect's Overview: its two issue chips. At 390 they wrap, so the one
+ *  stands under the other's band (D-3); the cell proves the wrap */
+const openDefectOverview = async (page: Page): Promise<void> => {
+  await visit(page, DEFECT(), page.getByTestId('defect-title'))
+  await expect(page.locator('.ov-issues .ov-issue-link')).toHaveCount(2)
+  if (page.viewportSize()!.width > 640) return
+  const tops = await page.locator('.ov-issues .ov-issue-link').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top))
+  expect(tops[1], 'the second issue chip wraps under the first').toBeGreaterThanOrEqual(tops[0]! + 20)
+}
+
+/** two members, staged (the server here has no users): their rows carry the
+ *  role select and the remove cross */
+const stageMembers = async (page: Page): Promise<void> => {
+  const member = (userId: string, role: string) => ({ userId, role, displayName: userId, login: userId, addedAt: Date.now() })
+  await page.route(/\/testcases\/[^/]+\/members(\?|$)/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [member('ada', 'reviewer'), member('lin', 'watcher')] }) }),
+  )
+}
+
+const openComments = async (page: Page): Promise<void> => {
+  await stageMembers(page)
+  await visit(page, `${CASE()}?tab=comments`, page.locator('[data-comment]'))
+  await expect(page.locator('[data-member]').first()).toBeVisible()
+  // a draft, so Comment is live
+  await page.getByTestId('comment-composer-input').fill('seen again')
+}
+
+/** the defect's quiet line: a change made elsewhere lands while the page is
+ *  open. It dwells 6 s, so nothing waits long after it. The shot waits for
+ *  the ONE pill and the category the second edit wrote: the state pill
+ *  crossfades on each change heard, and a shot in flight reads two pills
+ *  and the facts line shoved aside (the UI review's F-7) */
+const openDefectChanged = async (page: Page): Promise<void> => {
+  await visit(page, `${HOME}/defects/${three.other}`, page.getByTestId('defect-title'))
+  await page.waitForTimeout(500)
+  // there and back: two changes to hear, and the defect stays as it was
+  for (const category of ['env', 'product']) {
+    const res = await page.request.patch(`${API}/defects/${three.other}`, { data: { category } })
+    expect(res.ok(), `edit the defect: ${res.status()}`).toBe(true)
+  }
+  await expect(page.getByTestId('defect-updated-line')).toBeVisible()
+  await expect(page.getByTestId('state-pill')).toHaveCount(1)
+  await expect(page.locator('.dhead-info')).toContainText('product')
+}
+
+/** the pattern editor open with a draft, so its verbs are live (the lot's
+ *  `defect-pattern` view; the server check rides on it) */
+const openPatternEditor = async (page: Page): Promise<void> => {
+  await openDefectTab(page, DEFECT(), 'signature', 'Signature', page.locator('.pat-toggle'))
+  // the disclosure remembers its state in the session: on a page that opened
+  // it before, a click would close it
+  if ((await page.locator('.pat-toggle').getAttribute('aria-expanded')) !== 'true') await page.locator('.pat-toggle').click()
+  await expect(page.getByTestId('pattern-helper-toggle')).toBeVisible()
+  await page.getByTestId('pattern-helper-toggle').click()
+  // a draft in the message field: an empty one leaves the editor's verbs
+  // disabled, which the walk exempts
+  await page.getByTestId('pattern-editor').locator('textarea.rxf-ta').first().fill('declined')
+  await settle(page, 800)
+}
+
+/** the signature tab's twins and claims, staged on the wire (the runview
+ *  project's confirmed defect: it has a signature, so the key facts and
+ *  their claimed shapes draw; a defect made by hand has none): the detail
+ *  answer gains a root-cause group of two defects, and the fingerprint
+ *  registry two claims beside the defect's own shape */
+const RUNVIEW_DEFECT = (): string => `/spaces/general/projects/runview/defects/${three.runs}`
+const stageSignature = async (page: Page): Promise<void> => {
+  const twin = (n: number): Record<string, unknown> => ({
+    id: `dfc_01J0000000000000000000000T${n}`,
+    title: `AssertionError: expected 200 but was 40${n}`,
+    state: 'known',
+    occurrences: 2,
+    caseCount: 1,
+  })
+  const defect = three.runs
+  await page.route(new RegExp(`/defects/${defect}(\\?|$)`), async (route) => {
+    // the page's own address ends the same way: the detail read alone is answered
+    if (!['fetch', 'xhr'].includes(route.request().resourceType())) return route.fallback()
+    const res = await route.fetch()
+    const body = (await res.json()) as { data: Record<string, unknown> }
+    await route.fulfill({
+      response: res,
+      json: { ...body, data: { ...body.data, rootCauseGroup: { key: 'staged', defects: [twin(1), twin(2)], defectTotal: 2, openSuggestions: 0, openSuggestionOccurrences: 0 } } },
+    })
+  })
+  await page.route(new RegExp(`/defects/${defect}/fingerprints(\\?|$)`), (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: [
+          { fingerprint: 'a'.repeat(64), defectId: three.runs, source: 'confirm-into', createdBy: 'anonymous', createdAt: Date.now(), seedResultId: world.rid, sampleMessage: 'AssertionError: expected 402, got 500' },
+          { fingerprint: 'b'.repeat(64), defectId: three.runs, source: 'defect-merge', createdBy: 'anonymous', createdAt: Date.now(), sampleMessage: 'AssertionError: the card was declined twice' },
+          { fingerprint: 'c'.repeat(64), defectId: three.runs, source: 'confirm-into', createdBy: 'anonymous', createdAt: Date.now(), own: true },
+        ],
+      }),
+    }),
+  )
+}
+
+const LOT3_VIEWS: View[] = [
+  { name: 'milestones-census', open: openCensus },
+  {
+    name: 'milestones-menu',
+    scope: layer,
+    open: async (p) => {
+      await openMilestones(p)
+      await p.getByTestId('milestone-menu-Autumn release').click()
+      await expect(p.getByRole('menuitem', { name: 'Rename…' })).toBeVisible()
+      await settle(p, 300)
+    },
+  },
+  { name: 'case-metadata', open: (p) => visit(p, `${CASE()}?tab=metadata`, p.getByTestId('case-description-edit')) },
+  {
+    name: 'case-metadata-edit',
+    open: async (p) => {
+      await visit(p, `${CASE()}?tab=metadata`, p.getByTestId('case-description-edit'))
+      await p.getByTestId('case-description-edit').click()
+      await expect(p.getByTestId('case-description-md-write')).toBeVisible()
+      // changed, so Save is live
+      await p.getByTestId('case-description-md-input').fill('An expired card is refused; the basket is kept.')
+      await settle(p, 300)
+    },
+  },
+  { name: 'case-metrics', open: (p) => visit(p, `${CASE()}?tab=metrics`, p.locator('.ctab-open')) },
+  {
+    name: 'case-mute',
+    open: async (p) => {
+      await visit(p, CASE(), p.getByTestId('case-head'))
+      await p.getByTestId('case-actions').click()
+      await p.getByRole('menuitem', { name: /^Mute/ }).click()
+      await expect(p.getByTestId('mute-form')).toBeVisible()
+      await p.getByTestId('mute-reason').fill('the sandbox is down')
+      await settle(p, 300)
+    },
+  },
+  { name: 'case-activity', open: (p) => visit(p, `${CASE()}?tab=activity`, p.getByTestId('case-activity-tab')) },
+  { name: 'case-requirements', open: (p) => visit(p, `${CASE()}?tab=requirements`, p.getByTestId('case-requirements-panel')) },
+  { name: 'case-comments', open: openComments },
+  {
+    name: 'case-comments-reply',
+    open: async (p) => {
+      await openComments(p)
+      await p.locator('[data-testid^="thread-reply-"]').first().click()
+      await expect(p.locator('[data-testid^="reply-post-"]')).toBeVisible()
+      await p.locator('[data-testid^="reply-editor-"][data-testid$="-input"]').fill('seen')
+      await settle(p, 300)
+    },
+  },
+  {
+    name: 'case-links',
+    open: async (p) => {
+      await visit(p, `${CASE()}?tab=links`, p.locator('.lt-row'))
+      // a URL, so Link is live
+      await p.getByTestId('case-links-url').fill('https://example.com/shop/issues/119')
+    },
+  },
+  { name: 'defect-overview', open: openDefectOverview },
+  {
+    name: 'defect-more',
+    scope: '.dmenu-list',
+    open: async (p) => {
+      await visit(p, DEFECT(), p.getByTestId('defect-title'))
+      await p.getByTestId('defect-more-menu').locator('summary').first().click()
+      await settle(p, 300)
+    },
+  },
+  // THE TAB IS THE ONE SWEPT: the runview project's confirmed defect has
+  // occurrences, so its Test runs tab is enabled (the touchfloors defect's
+  // is not: its page fell back to Overview, and the sweep under this name
+  // read the Overview's verbs, D-4). The tab's own verbs stand on OWED with
+  // their owner; this view measures the page's verbs around them
+  {
+    name: 'defect-testruns',
+    open: (p) => openDefectTab(p, `/spaces/general/projects/runview/defects/${three.runs}`, 'testruns', 'Test runs', p.getByTestId('runs-tab')),
+  },
+  { name: 'defect-testcases', open: (p) => openDefectTab(p, DEFECT(), 'testcases', 'Test cases', p.locator('.dcase-link')) },
+  {
+    name: 'defect-link-case',
+    open: async (p) => {
+      await visit(p, `${DEFECT()}?tab=testcases`, p.getByTestId('link-case-open'))
+      await p.getByTestId('link-case-open').click()
+      await p.locator('.dlink-search').fill('session')
+      await expect(p.locator('.dlink-row').first()).toBeVisible()
+      await settle(p, 300)
+    },
+  },
+  {
+    name: 'defect-links',
+    open: async (p) => {
+      await openDefectTab(p, DEFECT(), 'links', 'Links', p.locator('.lks-row'))
+      await p.getByTestId('links-url-input').fill('https://example.com/shop/issues/205')
+    },
+  },
+  {
+    name: 'defect-composer',
+    scope: '[data-testid="issue-composer"]',
+    open: async (p) => {
+      await visit(p, `${DEFECT()}?tab=links`, p.getByTestId('links-compose'))
+      await p.getByTestId('links-compose').click()
+      await expect(p.getByTestId('composer-format-markdown')).toBeVisible()
+      await settle(p, 300)
+    },
+  },
+  { name: 'defect-signature', open: (p) => openDefectTab(p, DEFECT(), 'signature', 'Signature', p.locator('.pat-toggle')) },
+  {
+    name: 'defect-pattern',
+    open: openPatternEditor,
+  },
+  // the same editor after "Check on server", its answer staged on the wire:
+  // two failures of another defect would also match, so the preview draws
+  // its Merge verb (D-5: no seed makes the server say so)
+  {
+    name: 'defect-pattern-checked',
+    open: async (p) => {
+      await p.route(new RegExp(`/defects/${two.defect}/pattern/preview$`), (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            data: {
+              wouldDetach: { count: 0, sampleRids: [] },
+              wouldAbsorb: { count: 0, sampleRids: [] },
+              wouldAlsoMatch: { count: 2, defects: 1, sampleRids: [world.rid] },
+            },
+          }),
+        }),
+      )
+      await openPatternEditor(p)
+      await p.getByTestId('pattern-check-server').click()
+      await expect(p.getByTestId('pattern-nudge-merge')).toBeVisible()
+      await settle(p, 500)
+    },
+  },
+  // the signature tab's own verbs, staged on the wire (no seed makes them):
+  // two root-cause twins (the 36 px rows: the checkbox, "Merge here"), a
+  // claimed shape (its Remove), and the rows' bar once one twin is picked
+  {
+    name: 'defect-twins',
+    open: async (p) => {
+      await stageSignature(p)
+      await openDefectTab(p, RUNVIEW_DEFECT(), 'signature', 'Signature', p.getByTestId('signature-fingerprint-claim-remove'))
+      await expect(p.locator('.trow')).toHaveCount(2)
+      // one twin picked: the rows' bar draws its two verbs
+      await p.locator('.trow .tcheck label').first().click()
+      await expect(p.getByTestId('root-cause-fast-merge')).toBeVisible()
+      await settle(p, 300)
+    },
+  },
+  // the activity feed fails: its line offers Retry (D-5)
+  {
+    name: 'defect-activity-failed',
+    scope: '[data-testid="activity-tab"]',
+    staged: true,
+    open: async (p) => {
+      await p.route(new RegExp(`/defects/${two.defect}/activity\\?`), (route) => route.fulfill(boom))
+      await openDefectTab(p, DEFECT(), 'activity', 'Activity', p.getByRole('button', { name: 'Retry' }))
+      await settle(p, 300)
+    },
+  },
+  // a tracker's refusal (staged: this server has no tracker): the issue
+  // notice and its cross (D-5)
+  {
+    name: 'defect-notice',
+    scope: '[data-testid="issue-create-notice"]',
+    staged: true,
+    open: async (p) => {
+      await p.route(new RegExp(`/projects/touchfloors/trackers$`), (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { trackers: [{ name: 'Staged', enabled: true }] } }) }),
+      )
+      await p.route(new RegExp(`/defects/${two.defect}/issues/create$`), (route) =>
+        route.fulfill({
+          status: 409,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: { code: 'tracker-refused', message: 'The tracker refused the issue.', guidance: 'File it by hand, then link it here.' } }),
+        }),
+      )
+      await visit(p, DEFECT(), p.getByTestId('defect-title'))
+      await expect(p.getByRole('menuitem', { name: 'Create in Staged' })).toHaveCount(0)
+      await p.getByTestId('defect-more-menu').locator('summary').first().click()
+      await p.getByTestId('create-issue-menu').click()
+      await p.getByTestId('create-issue-Staged').click()
+      await expect(p.getByTestId('issue-create-notice')).toBeVisible()
+      await settle(p, 300)
+    },
+  },
+  // a suggestion with two occurrences confirms through the strip, whose
+  // quiet link opens the pattern editor (D-5)
+  {
+    name: 'suggestion-confirm',
+    open: async (p) => {
+      await visit(p, `/spaces/general/projects/runview/defects?s=${three.confirmable}`, p.getByTestId('defect-view'))
+      await p.getByRole('button', { name: 'Confirm', exact: true }).click()
+      await expect(p.getByTestId('queue-confirm-strip')).toBeVisible()
+      await expect(p.getByTestId('queue-confirm-strip-edit-pattern')).toBeVisible()
+      await settle(p, 300)
+    },
+  },
+  { name: 'defect-activity', open: (p) => openDefectTab(p, DEFECT(), 'activity', 'Activity', p.getByTestId('activity-tab')) },
+  { name: 'defect-changed', open: openDefectChanged },
+  { name: 'suggestion', open: (p) => visit(p, `/spaces/general/projects/runview/defects?s=${three.suggestion}`, p.getByTestId('defect-view')) },
+  {
+    name: 'defects-select',
+    open: async (p) => {
+      await visit(p, `${HOME}/defects`, p.getByTestId('registry-select'))
+      await p.getByTestId('registry-select').click()
+      await expect(p.locator('.reg-row .checkbox, .reg .checkbox').first()).toBeVisible()
+      await settle(p, 300)
+    },
+  },
+  { name: 'preferences', open: (p) => visit(p, '/preferences/appearance', p.getByTestId('pref-theme')) },
+  // zen draws the registry's own crumb row (the shell's top bar is hidden)
+  { name: 'zen-defects', open: (p) => visit(p, `${HOME}/defects?zen=1`, p.locator('.rl-crumbbar a').first()) },
+]
+
+VIEWS.push(...LOT3_VIEWS)
+
 // ── J1 and J2 ───────────────────────────────────────────────────────────
 
 async function coarse(page: Page): Promise<void> {
@@ -969,10 +1488,43 @@ for (const size of WIDTHS) {
               `J2 ${view.name} ${size.width}: a neighbour takes a point of the paint`,
             )
             .toEqual([])
+          expect.soft(await page.evaluate(inertBands, { sel: CONTROLS }), `J1 ${view.name} ${size.width}: a band on something that is no control`).toEqual([])
           expect.soft(moved(readings, pinned), `J3 ${view.name} ${size.width}: the painted box is the base's`).toEqual([])
         })
       }
     }
+
+    // F-1 (the UI review of lot 3): the segmented switch on ONE line and
+    // inside its row. At 820 "Follow system" wrapped in its 32 px segment
+    // and, the clip box let go, painted over the border and past the row
+    test(`J1 ${size.width}: the segmented switch stays on one line inside its row`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await visit(page, '/preferences/appearance', page.getByTestId('pref-theme'))
+      await coarse(page)
+      // a label's lines: one client rect per line of its text (the band's
+      // ::before reaches below the button and would feed scrollHeight)
+      const read = await page.evaluate(() => {
+        const lines = (b: HTMLElement): number => {
+          const range = document.createRange()
+          range.selectNodeContents(b)
+          return new Set([...range.getClientRects()].filter((q) => q.width > 1 && q.height > 1).map((q) => Math.round(q.top))).size
+        }
+        return [...document.querySelectorAll<HTMLElement>('.segmented')].map((s) => {
+          const r = s.getBoundingClientRect()
+          const row = s.closest('.setting-row')!.getBoundingClientRect()
+          return {
+            label: s.getAttribute('aria-label') ?? '',
+            wraps: [...s.querySelectorAll('button')].filter((b) => lines(b) > 1).length,
+            inside: r.left >= row.left - 0.5 && r.right <= row.right + 0.5 && r.top >= row.top - 0.5 && r.bottom <= row.bottom + 0.5,
+          }
+        })
+      })
+      expect(read.length).toBeGreaterThan(0)
+      expect(
+        read.filter((s) => s.wraps || !s.inside).map((s) => `${s.label}: ${s.wraps ? 'a segment wraps' : 'the switch leaves its row'}`),
+        'a segment wraps, or the switch leaves its row',
+      ).toEqual([])
+    })
   })
 }
 
@@ -1058,9 +1610,9 @@ for (const size of WIDTHS) {
 // ── J4 to J7 ────────────────────────────────────────────────────────────
 
 /** 1 px inside the band's upper edge, which must lie outside the paint */
-async function bandPoint(control: Locator): Promise<{ x: number; y: number }> {
+async function bandPoint(control: Locator, edge: 'top' | 'foot' = 'top'): Promise<{ x: number; y: number }> {
   await control.scrollIntoViewIfNeeded()
-  const p = await control.evaluate((el) => {
+  const p = await control.evaluate((el, dir) => {
     el.scrollIntoView({ block: 'center', inline: 'center' })
     const r = el.getBoundingClientRect()
     const x = Math.round(r.left + r.width / 2)
@@ -1069,16 +1621,17 @@ async function bandPoint(control: Locator): Promise<{ x: number; y: number }> {
       const h = document.elementFromPoint(x, y)
       return !!h && (h === el || el.contains(h))
     }
-    let up = 0
-    while (up < 60 && own(cy - up - 1)) up++
-    return { x, y: cy - up + 1, paint: r.top }
-  })
-  expect(p.y, 'the band answers outside the paint').toBeLessThan(p.paint)
+    let reach = 0
+    while (reach < 60 && own(cy + dir * (reach + 1))) reach++
+    return { x, y: cy + dir * (reach - 1), paint: dir < 0 ? r.top : r.bottom }
+  }, edge === 'top' ? -1 : 1)
+  if (edge === 'top') expect(p.y, 'the band answers outside the paint').toBeLessThan(p.paint)
+  else expect(p.y, 'the band answers outside the paint').toBeGreaterThan(p.paint)
   return p
 }
 
-async function tapBand(page: Page, control: Locator): Promise<void> {
-  const p = await bandPoint(control)
+async function tapBand(page: Page, control: Locator, edge: 'top' | 'foot' = 'top'): Promise<void> {
+  const p = await bandPoint(control, edge)
   await page.touchscreen.tap(p.x, p.y)
 }
 
@@ -1244,6 +1797,67 @@ for (const size of WIDTHS) {
       await expect(page).toHaveURL(new RegExp(`/testruns/${run}/report`))
     })
 
+    // lot 3: a row's chevron, a verb in the body, the head's More under "Show
+    // changes", a crumb and a segmented switch
+    test(`J5 ${size.width}: a tap in a milestone chevron's band opens its census`, async ({ page, clean }) => {
+      await visit(page, `${HOME}/milestones`, page.getByText('Autumn release'))
+      // the chevron's band hangs: under its paint, inside its row
+      await tapBand(page, page.getByTestId('milestone-expand-Autumn release'), 'foot')
+      await expect(page.getByTestId('milestone-census')).toBeVisible()
+      clean('the census')
+    })
+
+    test(`J5 ${size.width}: a tap in Open signature's band opens the tab`, async ({ page, clean }) => {
+      await visit(page, DEFECT(), page.getByTestId('overview-open-signature'))
+      await tapBand(page, page.getByTestId('overview-open-signature'))
+      await expect(page).toHaveURL(/tab=signature/)
+      clean('the signature')
+    })
+
+    test(`J5 ${size.width}: More answers at its foot while "Show changes" stands under it`, async ({ page, clean }) => {
+      await openDefectChanged(page)
+      const more = page.locator('.more-btn')
+      const box = (await more.boundingBox())!
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height - 2)
+      await expect(page.locator('.dmenu-list').first()).toBeVisible()
+      clean('the menu')
+    })
+
+    test(`J5 ${size.width}: a tap in a zen crumb's band goes up`, async ({ page, clean }) => {
+      await visit(page, `${HOME}/defects?zen=1`, page.locator('.rl-crumbbar a'))
+      await tapBand(page, page.locator('.rl-crumbbar a.root'))
+      await expect(page).toHaveURL(/\/projects(\?|$)/)
+      clean('the projects')
+    })
+
+    // D-1 (the code review of lot 3): the "1 run" band hangs UPWARD from the
+    // link, so the row under it takes none of it; with the rename field open
+    // over it (the row's first line grows to the input's 44) nothing
+    // pressable stands over the band, and a tap at its top edge opens the runs
+    test(`J5 ${size.width}: a tap in a milestone's "1 run" band opens its runs, the rename field open`, async ({ page, clean }) => {
+      await openMilestones(page)
+      const link = page.getByTestId(`milestone-row-${SECOND_MS}`).locator('.runlink')
+      await expect(link, 'the second milestone holds its one run').toHaveText('1 run')
+      await page.getByTestId(`milestone-menu-${SECOND_MS}`).click()
+      await page.getByRole('menuitem', { name: 'Rename…' }).click()
+      await expect(page.getByLabel('Milestone name')).toBeVisible()
+      // the row's first line grows to the input's 44: let it settle
+      await settle(page, 400)
+      await tapBand(page, link, 'top')
+      await expect(page).toHaveURL(/\/testruns(\?|$)/)
+      clean('the runs')
+    })
+
+    if (size.width === 820) {
+      test(`J5 ${size.width}: a tap in the Cards view's band switches to cards`, async ({ page, clean }) => {
+        await visit(page, RUNS, page.locator('li[data-testrun]'))
+        const cards = page.getByRole('button', { name: 'Card view' })
+        await tapBand(page, cards)
+        await expect(cards).toHaveAttribute('aria-pressed', 'true')
+        clean('the cards')
+      })
+    }
+
     test(`J6 ${size.width}: the top bar keeps its 48 px and the first run stays high`, async ({ page, clean }) => {
       const bar = async (): Promise<number> => (await page.locator('header.topbar').boundingBox())!.height
       await visit(page, RUNS, page.locator('li[data-testrun]'))
@@ -1316,10 +1930,14 @@ async function sortByKeys(page: Page, trigger: string, key: string, pair: string
 test.describe('touch floors, the narrow page', () => {
   for (const width of [320, 390]) {
     test(`J6 ${width}: no page scrolls sideways`, async ({ browser }) => {
+      test.setTimeout(240_000)
       const context = await browser.newContext({ viewport: { width, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' })
       const page = await context.newPage()
       const wide: string[] = []
-      for (const view of VIEWS.filter((v) => ['projects', 'testruns', 'board', 'labels', 'testcase', 'history'].includes(v.name))) {
+      // one view for each surface lot 3 moves
+      // zen-defects stays LAST: its ?zen=1 outlives the navigation on one page
+      const lot3 = ['milestones-census', 'case-metadata', 'case-comments', 'case-links', 'defect-overview', 'defect-testcases', 'defect-links', 'defect-composer', 'defect-pattern', 'defect-twins', 'defect-pattern-checked', 'suggestion-confirm', 'defect-notice', 'suggestion', 'preferences', 'zen-defects']
+      for (const view of VIEWS.filter((v) => ['projects', 'testruns', 'board', 'labels', 'testcase', 'history', ...lot3].includes(v.name))) {
         await view.open(page)
         const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
         if (over > 0) wide.push(`${view.name}: ${over}px`)
@@ -1332,18 +1950,19 @@ test.describe('touch floors, the narrow page', () => {
 
 test.describe('touch floors, a mouse at 1440', () => {
   test('D1 @pair: no band is drawn and no box differs', async ({ page, clean }) => {
-    // lot 2 adds its views; under TOR_TF_PAIRS each one's 1440 shot is kept,
+    // lots 2 and 3 add their views; under TOR_TF_PAIRS each one's 1440 shot is kept,
     // so the pair shows the wide tier unmoved (a staged failure is not
     // opened here: its 500 would fail the one fetch guard at the end)
-    test.setTimeout(300_000)
+    test.setTimeout(420_000)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await pinClock(page)
     const bands: string[] = []
     const boxes: string[] = []
     const lot2 = LOT2_VIEWS.filter((v) => !v.staged).map((v) => v.name)
-    for (const view of VIEWS.filter((v) => ['projects', 'testruns', 'testcase', 'labels', 'history', ...lot2].includes(v.name))) {
+    const lot3 = ['milestones-census', 'case-metadata', 'case-metrics', 'case-comments', 'case-links', 'defect-overview', 'defect-links', 'defect-signature', 'suggestion', 'preferences', 'zen-defects', 'defect-twins', 'defect-pattern-checked', 'suggestion-confirm']
+    for (const view of VIEWS.filter((v) => ['projects', 'testruns', 'testcase', 'labels', 'history', ...lot2, ...lot3].includes(v.name))) {
       await view.open(page)
-      if (lot2.includes(view.name)) await keep(page, `d1-${view.name}-1440`)
+      if (lot2.includes(view.name) || lot3.includes(view.name)) await keep(page, `d1-${view.name}-1440`)
       expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)
       const found = await page.evaluate(() =>
         [...document.querySelectorAll('.tor-hit,.tor-hit-square,.tor-btn,.tor-verb,.tor-copy,.theme-toggle,.user-chip,.brand,.row-toggle')]

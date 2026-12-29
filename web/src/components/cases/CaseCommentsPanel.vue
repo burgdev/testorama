@@ -305,7 +305,7 @@ onBeforeUnmount(() => {
     <template #aside>
       <button
         v-if="hasEarlier"
-        class="ghost"
+        class="ghost tor-hit"
         type="button"
         :disabled="loading"
         data-testid="comments-load-earlier"
@@ -321,7 +321,7 @@ onBeforeUnmount(() => {
     >
       {{ error.message }}
       <button
-        class="ghost"
+        class="ghost tor-hit"
         type="button"
         @click="load()"
       >
@@ -342,7 +342,7 @@ onBeforeUnmount(() => {
     >
       <template #actions>
         <button
-          class="caction primary"
+          class="caction primary tor-hit"
           type="button"
           :disabled="posting || !rootBody.trim()"
           data-testid="comment-post"
@@ -383,7 +383,7 @@ onBeforeUnmount(() => {
         >
           <button
             v-if="t.replies.length"
-            class="chev"
+            class="chev tor-hit-square"
             type="button"
             :aria-expanded="!collapsed.has(t.root.id)"
             :aria-label="collapsed.has(t.root.id) ? `Expand ${t.replies.length} replies` : `Collapse ${t.replies.length} replies`"
@@ -409,7 +409,7 @@ onBeforeUnmount(() => {
               <template v-if="!t.root.deleted">
                 <button
                   v-if="mayEdit(t.root)"
-                  class="cact"
+                  class="cact tor-hit"
                   type="button"
                   title="edit (author only)"
                   @click="startEdit(t.root)"
@@ -421,7 +421,7 @@ onBeforeUnmount(() => {
                 </button>
                 <button
                   v-if="mayDelete(t.root)"
-                  class="cact"
+                  class="cact tor-hit"
                   type="button"
                   title="delete"
                   @click="remove(t.root)"
@@ -453,7 +453,7 @@ onBeforeUnmount(() => {
             >
               <template #actions>
                 <button
-                  class="caction primary"
+                  class="caction primary tor-hit"
                   type="button"
                   :disabled="rowBusy === t.root.id"
                   data-testid="comment-edit-save"
@@ -462,7 +462,7 @@ onBeforeUnmount(() => {
                   Save
                 </button>
                 <button
-                  class="caction"
+                  class="caction tor-hit"
                   type="button"
                   @click="editing = null"
                 >
@@ -499,7 +499,7 @@ onBeforeUnmount(() => {
 
             <button
               v-if="canWrite && !t.root.deleted && replyOpen !== t.root.id && !collapsed.has(t.root.id)"
-              class="reply-btn"
+              class="reply-btn tor-hit"
               type="button"
               :data-testid="`thread-reply-${t.root.id}`"
               @click="toggleReply(t.root.id)"
@@ -525,7 +525,7 @@ onBeforeUnmount(() => {
             >
               <template #actions>
                 <button
-                  class="caction primary"
+                  class="caction primary tor-hit"
                   type="button"
                   :disabled="posting || !replyBody.trim()"
                   :data-testid="`reply-post-${t.root.id}`"
@@ -534,7 +534,7 @@ onBeforeUnmount(() => {
                   Reply
                 </button>
                 <button
-                  class="caction"
+                  class="caction tor-hit"
                   type="button"
                   @click="replyOpen = null"
                 >
@@ -570,7 +570,7 @@ onBeforeUnmount(() => {
                 <template v-if="!r.deleted">
                   <button
                     v-if="mayEdit(r)"
-                    class="cact"
+                    class="cact tor-hit"
                     type="button"
                     title="edit (author only)"
                     @click="startEdit(r)"
@@ -582,7 +582,7 @@ onBeforeUnmount(() => {
                   </button>
                   <button
                     v-if="mayDelete(r)"
-                    class="cact"
+                    class="cact tor-hit"
                     type="button"
                     title="delete"
                     @click="remove(r)"
@@ -613,7 +613,7 @@ onBeforeUnmount(() => {
               >
                 <template #actions>
                   <button
-                    class="caction primary"
+                    class="caction primary tor-hit"
                     type="button"
                     :disabled="rowBusy === r.id"
                     data-testid="comment-edit-save"
@@ -622,7 +622,7 @@ onBeforeUnmount(() => {
                     Save
                   </button>
                   <button
-                    class="caction"
+                    class="caction tor-hit"
                     type="button"
                     @click="editing = null"
                   >
@@ -658,7 +658,7 @@ onBeforeUnmount(() => {
         <!-- the collapsed summary line -->
         <button
           v-if="t.replies.length && collapsed.has(t.root.id)"
-          class="collapsed-line"
+          class="collapsed-line tor-hit"
           type="button"
           @click="toggleCollapse(t.root.id)"
         >
@@ -932,5 +932,13 @@ onBeforeUnmount(() => {
 .ghost:disabled {
   opacity: 0.5;
   cursor: default;
+}
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) {
+  /* the two icons sit side by side: each stands 44 wide under its band */
+  .cact {
+    min-width: 44px;
+    justify-content: center;
+  }
 }
 </style>

@@ -80,7 +80,7 @@ const modes: { key: CustomPatternMode; label: string; title: string }[] = [
           v-for="m in modes"
           :key="m.key"
           type="button"
-          class="crc-segbtn tor-ring-inset"
+          class="crc-segbtn tor-ring-inset tor-hit"
           :class="{ on: !standalone && mode === m.key, na: standalone }"
           :aria-pressed="!standalone && mode === m.key"
           :disabled="standalone || disabled"
@@ -247,5 +247,17 @@ const modes: { key: CustomPatternMode; label: string; title: string }[] = [
   margin: 0;
   color: var(--color-text-muted);
   font-size: var(--tor-text-min);
+}
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) {
+  .crc-seg {
+    overflow: visible;
+  }
+  .crc-segbtn:first-child {
+    border-radius: var(--tor-radius-control) 0 0 var(--tor-radius-control);
+  }
+  .crc-segbtn:last-child {
+    border-radius: 0 var(--tor-radius-control) var(--tor-radius-control) 0;
+  }
 }
 </style>

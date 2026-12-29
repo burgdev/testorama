@@ -97,7 +97,7 @@ function actorLabel(actor: string): string {
     >
       The log did not load: {{ error }}
       <button
-        class="a-more"
+        class="a-more tor-hit"
         type="button"
         @click="load(true)"
       >

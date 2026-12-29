@@ -199,19 +199,25 @@ compare head stacks four lines a few px apart, and with the band alone each line
 
 | Surface (component) | Control and size | Cure |
 |---|---|---|
-| Milestones below 1024 (`MilestonesTable`, `MilestoneRowMenu`) | readiness, row menu 24x24 i, returned by fix-narrow-tier-overflow | the title part's clip lets go; W |
-| same | "1 run" 28x16; readiness census: case names 18, chips 19, run ids 16 | G, B |
+| Milestones below 1024 (`MilestonesTable`, `MilestoneRowMenu`) | readiness, row menu 24x24 i, returned by fix-narrow-tier-overflow | the title part's clip lets go; W; the band hangs, 12 up and 32 down |
+| same | "1 run" 28x16, the band hung from its line upward (a centred one runs under the row, where the next row takes it: 32); readiness census: case names 18, chips 19, run ids 16; the alias chips are text and wear no band | G, B, the band hung |
 | test case (`CaseDescriptionCard`, `CaseDetailView`) | Edit 28; Apply mute 32; Open standalone 17 | B |
-| comments (`CaseCommentsPanel`, `CaseMembersPanel`, `TorMarkdownEditor`) | Comment 28, Reply 22, edit 18x18 i, Add member 28, Write and Preview 36 | B, S, X |
+| comments (`CaseCommentsPanel`, `CaseMembersPanel`, `TorMarkdownEditor`) | Comment 28, Reply 22, edit 18x18 i, Add member 28, Write and Preview 36; the toolbar's tools 38.6 to 42.9 wide i in a short row (44 wide: the bar scrolls) | B, S, X, W |
 | links (`CaseLinksTab`, `LinksTab`) | Link 28, type chips 22 | G |
 | defect head (`DefectHeader`) | More 44x44, hit 32: "Show changes" takes 12 px; last-runs cells 24x24 i | G, W |
-| defect body (`DefectCasesSection`, `OverviewTab`, `SuggestionOverview`) | case link 22, unlink 20x20 i, open signature 22 | X, S, B |
+| defect body (`DefectCasesSection`, `OverviewTab`, `SuggestionOverview`) | case link 22, unlink 20x20 i, open signature 22; issue chips 23, wrapped lines 24 apart | X, S, B, G |
 | patterns (`SignatureTab`, `RegexHelper`, `CustomRuleControls`) | pattern head 34, helper 24, Replace and Supplement 26, which lot 2 already carries on the shared editor (`PatternEditor.vue`: its verbs' bands and 16 px between wrapped lines; live on the result's Defects tab; the defect page's Signature tab draws them, ruled acceptable by the lot 2 UI review), unmeasured on this page | X, B, G; lot 3 measures the editor's verbs here |
-| issue text (`IssueComposer`) | Markdown, Plain text 26 | G |
+| the signature tab's own (`SignatureTab`, `ServerPreview`) | the twin rows' checkbox 13 i and "Merge here" 24, the bar's verbs 24, a claim's Remove 22, the preview's Merge 24 | S, B; the rows stand 44 and the bar's lines 24 apart (G); staged on the wire |
+| the defect page's quiet verbs (`DefectView`, `ActivityTab`) | the feed's Retry 25, the confirm strip's "Edit the pattern" 21, the notice's cross 26x18 i | B, B, S; the strip's link 12 over its verbs; staged on the wire |
+| the sentence link (`SuggestionOverview`'s candidate) | a button set as a link inside a sentence | stays: R1's sentence exemption; no fixture draws it |
+| the whole-line links (`DefectHeader`'s confidence link, `MuteOverview`'s driving defect) | buttons that are their whole line, unmeasured | owed by `fix-touch-floors-defect-runs` (Returned); no fixture draws them |
+| the split strip's cross (`SignatureTab`, `.split-x` 16 i) | one icon in a list of pinned results | owed by `fix-touch-floors-defect-runs` (Returned): reached only through the compare view's one-shot handoff, which no fixture draws, and an unmeasured band may take a neighbour's tap (R3) |
+| the defect's Test runs tab (`RunsSurface`, `RunsRow`, `RunsGroupHeader`) | the grouping switch 30, the quiet verbs 25, the run link and the row's main link 36, the carets 26 wide i | owed by `fix-touch-floors-defect-runs` (Returned) |
+| issue text (`IssueComposer`) | Markdown, Plain text 26; the option rows 44 | G; the rows keep no gap between them |
 | defect rows (`RegistryRow`) | Select mode's checkbox 20 wide i | S |
 | Test runs, Test cases, projects heads at 820 (`TestRunsView`, `CasesView`, `DashboardView`) | table and cards 26 (their frame clips), CSV 32, Show hidden 32 | G with the let-through, B |
-| Test cases head at 390 (`CasesView`) | the count line clips the verbs' bands, the add token and the filter field | G with the let-through |
-| Settings, Preferences (`SettingsView`, `PreferencesView`) | sections 33, scope 33, sections rail 37, health link 21, the theme choice 32 | G, B, X |
+| Test cases head at 390 (`CasesView`) | the count line clips the verbs' bands, the add token and the filter field | the verbs' bands hang from the top bar; the chip row 3px lower; no height added |
+| Settings, Preferences (`SettingsView`, `PreferencesView`) | sections 33, scope 33, sections rail 37, health link 21, the theme choice 32 | G, B, X; the switch's label keeps one line and its row stacks below 1024 |
 | zen (`Breadcrumbs`) | the "Projects" crumb 73x22 | B |
 
 Lots 2 and 3 carry sizes that are measured and cures that are ruled, not proven:
@@ -222,10 +228,11 @@ cure would change its look goes back to the master.
 
 | To | What, and size | Why |
 |---|---|---|
-| `fix-touch-floors-settings` | the forms of `LabelKindRegistry` (offers 22, rename 24x24 i, "Reload", "Confirm" 24), `ReportDefaultsForm` (moves 20x20 i, add tab 25), `LinkTypesEditor` (moves 22x14 i), `InheritableSetting` (24, "all layers" 20), `CaseVersionLabelForm` 24, icon buttons 30x28, "Pin auto explicitly" 24, the policy help link 20 | dense tables: 44 px needs a new row layout on a phone, a design of its own |
+| `fix-touch-floors-settings` | the forms of `LabelKindRegistry` (offers 22, rename 24x24 i, "Reload", "Confirm" 24), `ReportDefaultsForm` (moves 20x20 i, add tab 25), `LinkTypesEditor` (moves 22x14 i), `InheritableSetting` (24, "all layers" 20), `CaseVersionLabelForm` 24, icon buttons 30x28, "Pin auto explicitly" 24, the policy help link 20; Preferences' other sections (`DefaultsSection`'s switches, `MySessions`, `MyTokens`, `NotificationsSection`), unmeasured | dense tables: 44 px needs a new row layout on a phone, a design of its own |
 | `fix-touch-floors-dashboards` | tabs' menu 24x24 i, pin 24x24 i, refresh 28, templates 26, the editor's widget verbs 24x24 i, Add widget 30, the head's verbs 28 to 30, the More menu's rows 32 and "Manage dashboards" 22, the boards' row menu 26x26 | the editor's three verbs sit 2 px apart in a tile's corner |
 | `fix-filter-chip-touch` | a condition chip's parts: name 24, value 20, cross 20x20 i, grip 20x20 i; the picker's Back 25, scope pair 24, Group by's "Save this grouping as a favorite" 26 | the chip holds up to four controls in 24 px: under a finger it wants one target, which changes what a tap does |
-| `fix-touch-floors-wide` | a touch screen from 1024 up: the rail's collapse toggle 28x28 i, the table heads' sort verbs 20 | not swept by this change, which reads 390 and 820; the shared controls hold there by the same rule |
+| `fix-touch-floors-wide` | a touch screen from 1024 up: the rail's collapse toggle 28x28 i, the table heads' sort verbs 20; the defect head's compare picker (`DefectComparePicker`: its cross 24 i, its dots 22 i, its verbs 24), which below 1024 no finger reaches: the sheet's Compare links to the compare page and Shift+C alone opens it | not swept by this change, which reads 390 and 820; the shared controls hold there by the same rule |
+| `fix-touch-floors-defect-runs` | the defect's Test runs tab (`RunsSurface`, `RunsRow`, `RunsGroupHeader`): the grouping switch, the quiet verbs, rows 36, attempts 28, retry count and properties 18, the carets 26 wide i; and three controls of the defect page that no fixture draws: the split strip's cross 16 i, the confidence link, the driving defect's link | several controls in one row: a row layout of its own; the three need a staged cell first |
 | a micro | Detach's question runs off the screen on a phone: its strip starts 165 px left of the edge, so its first words cannot be read | not a floor; one line of `ResultDefectLinks` |
 
 ## Acceptance

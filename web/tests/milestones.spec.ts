@@ -1357,18 +1357,15 @@ describe('the row menu\'s trigger is named (fix-a11y-floors-and-popovers, P13)',
 // mobile viewport took that width for its layout width. THE FIX:
 // `position: relative` on `.tbl-wrap` (one declaration): the wrap becomes the
 // containing block, its guard clips the span with the table, the document
-// reads 1024. (b) THE TABLET's FLOOR: at 1024 touch the table is the wide
-// tier's and its two triggers hit 24 by 24; under `(pointer: coarse)` they
-// wear the house's band (`tor-hit`) and stand 44 wide, THE WIDE TIER's TABLE
-// ALONE (below 1024 with touch on the two triggers keep their 24 by 24 boxes:
-// the phone tier's own rows are returned, design 8). The tier reaches the row
-// menu's trigger from its host (the wide table's own class). HAZARD 5: the
-// positioned descendants inside the wrap are enumerated before and after (the
-// two head spans alone had the document's; every part inside a row keeps the
-// row, which is `position: relative`; `td.acts` keeps its own). THE MUTANTS:
-// m4-a the position dropped; m4-c the coarse block dropped; m4-e tor-hit off
-// the trigger; m4-f the coarse rule unscoped (it reaches the narrow tier).
-// jsdom computes no CSS: the DOM classes and the style are read here; the
+// reads 1024. (b) THE FLOOR UNDER A FINGER: at both tiers the two triggers
+// wear the house's band (`tor-hit`) and stand 44 wide under `(pointer:
+// coarse)` (fix-touch-floors lot 3 floored the narrow rows, whose title
+// part now lets its clip go). HAZARD 5: the positioned descendants inside
+// the wrap are enumerated before and after (the two head spans alone had
+// the document's; every part inside a row keeps the row, which is
+// `position: relative`; `td.acts` keeps its own). THE MUTANTS: m4-a the
+// position dropped; m4-e tor-hit off the trigger. jsdom computes no CSS:
+// the DOM classes and the style are read here; the
 // page is ds-milestones-list.e2e.ts (P4.2).
 // ──────────────────────────────────────────────────────────────────────
 describe('the wide table\'s wrap contains its positioned parts and its two triggers take the touch floor (fix-narrow-tier-overflow, item 4; P4.1): the source and DOM pins', () => {
@@ -1433,13 +1430,16 @@ describe('the wide table\'s wrap contains its positioned parts and its two trigg
     expect(rulesOf(styleOf(rowCss))['.tor-list-row']?.has('position: relative'), 'the row is positioned: its parts\' containing block is the row, before and after').toBe(true)
   })
 
-  it('P4.1 (b): THE BAND IS THE WIDE TIER\'s ALONE (the fix round\'s re-pin): the wide tier\'s expand verb and its row menu\'s trigger carry tor-hit — the trigger\'s by a prop its host mount sets — and the narrow tier\'s two triggers carry none; the 44 wide box is base.css\'s coarse rule keyed on the wide table\'s own marker class; the table\'s sheet holds every media on the tier lines', async () => {
+  // fix-touch-floors, lot 3: BOTH TIERS' TRIGGERS ANSWER A FINGER. The narrow rows' two triggers hit 24 by 24
+  // until the title part's clip let their bands through; now they wear the band and stand 44 wide as the wide
+  // table's two do.
+  it('P4.1 (b): both tiers\' expand verb and row menu trigger carry tor-hit; they stand 44 wide under a coarse pointer (base.css for the wide verb and the menu\'s trigger, the table\'s narrow coarse block for the narrow verb, whose title part lets its clip go); the sheets hold every media on the tier lines', async () => {
     const wide = await mountTable('wide')
     expect(wide.find('table.tbl').exists(), 'the wide tier is the table').toBe(true)
     const wideVerb = wide.find('[data-testid="milestone-expand-1.4.0"]')
     const wideMenu = wide.find('[data-testid="milestone-menu-1.4.0"]')
     expect(wideVerb.classes(), 'the wide tier\'s expand verb wears the house\'s band').toContain('tor-hit')
-    expect(wideMenu.classes(), 'the wide tier\'s trigger wears the house\'s band (m4-e takes it off)').toContain('tor-hit')
+    expect(wideMenu.classes(), 'the wide tier\'s trigger wears the house\'s band').toContain('tor-hit')
     expect(wideVerb.element.closest('.tbl'), 'the expand verb sits in the wide table').toBeTruthy()
     const wideTableClasses = wide.find('table.tbl').classes()
     wide.unmount()
@@ -1447,55 +1447,45 @@ describe('the wide table\'s wrap contains its positioned parts and its two trigg
 
     const narrow = await mountTable('narrow')
     expect(narrow.find('table.tbl').exists(), 'the narrow tier is no table').toBe(false)
-    const narrowVerb = narrow.find('[data-testid="milestone-expand-1.4.0"]')
-    expect(narrowVerb.classes(), 'the narrow tier\'s expand verb keeps its own two classes (the scope is the wide tier\'s table alone)').toEqual(['iconbtn', 'exp'])
-    expect(narrowVerb.classes(), 'no band on the narrow expand verb: its row\'s own lines eat the band (design 8)').not.toContain('tor-hit')
-    // THE FIX ROUND (the two reviews\' P1): the trigger wore the band at BOTH tiers — under touch below 1024 its hit
-    // read 24 by 34 where the tip read 24 by 24, ten pixels on the tier design 8 returns. The band is the wide
-    // tier\'s alone: the narrow row\'s slot passes no `band`, so its trigger wears none (m4-g puts it back)
+    expect(narrow.find('[data-testid="milestone-expand-1.4.0"]').classes(), 'the narrow expand verb wears the band').toEqual(['iconbtn', 'exp', 'tor-hit'])
     const narrowMenu = narrow.find('[data-testid="milestone-menu-1.4.0"]')
-    expect(narrowMenu.classes(), 'THE BAND IS THE WIDE TIER\'s ALONE: the narrow row\'s trigger wears none (m4-g: the band unconditional again)').toEqual(['menu-trigger'])
+    expect(narrowMenu.classes(), 'the narrow row\'s trigger wears the band').toEqual(['menu-trigger', 'tor-hit'])
+    expect(narrowMenu.element.closest('.rowmenu'), 'the trigger sits in the menu\'s own root, the floor\'s key').toBeTruthy()
     const narrowMarkers = narrow.findAll('.milestones-wide-table').length
     narrow.unmount()
     await new Promise((r) => setTimeout(r, 140))
 
-    // THE MARKER (the floor's key in base.css: the wide table alone wears it)
+    // THE MARKER (the wide verb's key in base.css: the wide table alone wears it)
     expect(wideTableClasses, 'the wide table wears the marker class its coarse rule in base.css is keyed on').toContain('milestones-wide-table')
-    expect(narrowMarkers, 'the narrow tier wears no marker: the coarse rule cannot reach it').toBe(0)
+    expect(narrowMarkers, 'the narrow tier wears no marker').toBe(0)
 
-    // THE PROP: the menu takes `band`, the trigger's class is bound to it; the wide table's mount passes it, the
-    // narrow row's does not (the tier reaches the trigger from its host mount)
-    expect(milestoneRowMenuSrc, 'the menu declares the band prop').toMatch(/band\?: boolean/)
-    expect(milestoneRowMenuSrc, 'the trigger\'s band is the prop\'s: a bound class, never a static one').toMatch(/<button\b[^>]*\bclass="menu-trigger"[^>]*:class="\{ 'tor-hit': band \}"/)
-    expect(milestoneRowMenuSrc, 'no static band on the trigger').not.toMatch(/class="menu-trigger tor-hit"/)
-    const mounts = milestonesTableSrc.match(/<MilestoneRowMenu\b[^>]*>/g) ?? []
-    expect(mounts, 'the two mounts: the wide table\'s actions cell, the narrow row\'s slot').toHaveLength(2)
-    expect(mounts[0]!, 'the wide table\'s mount (first in the template: the table\'s td.acts) passes the band').toMatch(/\bband\b/)
-    expect(mounts[1]!, 'the narrow row\'s mount passes none').not.toMatch(/\bband\b/)
-
-    // THE STYLE: the floor is base.css\'s (the geometry law of listsScrollTables.spec.ts, kept whole: every media
-    // in the three table sources sits on the tier lines or reduced motion), keyed on the wide table\'s marker
-    // class — a bare `.tbl .iconbtn` would reach ten other tables\' icon buttons (the class names are common)
     const baseCss = readFileSync(resolve(process.cwd(), 'src/styles/base.css'), 'utf8')
     const coarseBase = mediaBodies(baseCss).filter((m) => m.query === '(pointer: coarse)')
     const baseRules = rulesOf(coarseBase.map((m) => m.body).join('\n'))
     const declOf = (part: string): Set<string> | undefined => Object.entries(baseRules).find(([sel]) => sel.split(',').map((x) => x.trim()).includes(part))?.[1]
     expect(has(declOf('.milestones-wide-table .iconbtn'), 'min-width: 44px'), 'the wide expand verb stands 44 wide under a coarse pointer, by base.css').toBe(true)
-    expect(has(declOf('.milestones-wide-table .menu-trigger'), 'min-width: 44px'), 'the wide tier\'s trigger stands 44 wide under a coarse pointer, by base.css').toBe(true)
-    expect(declOf('.iconbtn'), 'no bare floor on every icon button (m4-f: it would reach the narrow rows and ten other tables)').toBeUndefined()
-    expect(declOf('.menu-trigger'), 'no bare floor on the trigger (m4-f: 44 wide on the narrow rows)').toBeUndefined()
+    expect(has(declOf('.rowmenu .menu-trigger'), 'min-width: 44px'), 'the row menu\'s trigger stands 44 wide under a coarse pointer, on both tiers').toBe(true)
+    expect(declOf('.iconbtn'), 'no bare floor on every icon button (it would reach ten other tables)').toBeUndefined()
+    expect(declOf('.menu-trigger'), 'no bare floor on every menu trigger').toBeUndefined()
     expect(Object.keys(baseRules).some((sel) => sel.split(',').some((x) => x.trim() === '.tbl .iconbtn' || x.trim() === '.tbl .menu-trigger')), 'the floor never keys on the common table class').toBe(false)
-    // the table's own sheet: every media on the tier lines or reduced motion (the standing pin's letter, restored
-    // strict); no floor left in it; the menu's own sheet none either
-    for (const src of [milestonesTableSrc, milestoneRowMenuSrc]) {
-      for (const m of src.match(/@media[^{]+/g) ?? []) {
-        expect(m.includes('max-width: 1023px') || m.includes('max-width: 640px') || m.includes('prefers-reduced-motion'), `the media prelude "${m.trim()}" sits on a tier line or reduced motion (listsScrollTables.spec.ts's law)`).toBe(true)
+
+    // the narrow tier's own block: the verb's width and the clip that lets go
+    const narrowRules = rulesOf(
+      mediaBodies(tableCss)
+        .filter((m) => m.query === '(pointer: coarse) and (max-width: 1023px)')
+        .map((m) => m.body)
+        .join('\n'),
+    )
+    expect(has(narrowRules['.narrow .exp'], 'min-width: 44px'), 'the narrow expand verb stands 44 wide').toBe(true)
+    expect(has(narrowRules['.narrow :deep(.tor-list-row-title)'], 'overflow: visible'), 'the title part\'s clip lets the two bands through').toBe(true)
+
+    // every media of the two sheets sits on a tier line or reduced motion (listsScrollTables.spec.ts's law)
+    for (const source of [milestonesTableSrc, milestoneRowMenuSrc]) {
+      for (const m of source.match(/@media[^{]+/g) ?? []) {
+        expect(m.includes('max-width: 1023px') || m.includes('max-width: 640px') || m.includes('prefers-reduced-motion'), `the media prelude "${m.trim()}" sits on a tier line or reduced motion`).toBe(true)
       }
     }
-    for (const [css, name] of [[tableCss, 'the table'], [menuCss, 'the menu']] as const) {
-      const floors = Object.entries(rulesOf(css)).filter(([sel, d]) => /iconbtn|menu-trigger/.test(sel) && [...d].some((x) => x.startsWith('min-width')))
-      expect(floors.map(([sel]) => sel), `${name}'s own sheet declares no min-width on its triggers (the floor is base.css's)`).toEqual([])
-    }
+    expect(menuCss, 'the menu\'s own sheet declares no width floor').not.toMatch(/min-width:\s*44px/)
   })
 })
 

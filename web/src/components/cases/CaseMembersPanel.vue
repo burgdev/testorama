@@ -187,7 +187,7 @@ onBeforeUnmount(() => {
       >no owner</span>
       <button
         v-if="canAssignMe"
-        class="assign-me"
+        class="assign-me tor-hit"
         type="button"
         data-testid="assign-me"
         :disabled="busy"
@@ -207,7 +207,7 @@ onBeforeUnmount(() => {
     >
       {{ error.message }}
       <button
-        class="ghost"
+        class="ghost tor-hit"
         type="button"
         @click="load()"
       >
@@ -246,7 +246,7 @@ onBeforeUnmount(() => {
         >{{ m.role }}</span>
         <button
           v-if="canWrite"
-          class="mremove"
+          class="mremove tor-hit"
           type="button"
           :disabled="busy"
           :title="`remove ${m.displayName || m.userId}`"
@@ -288,7 +288,7 @@ onBeforeUnmount(() => {
         @update:value="(v: string) => (addRole = v as CaseMemberRole)"
       />
       <button
-        class="madd-btn"
+        class="madd-btn tor-hit"
         type="submit"
         :disabled="busy"
       >
@@ -471,5 +471,17 @@ onBeforeUnmount(() => {
 }
 .madd-btn:disabled {
   opacity: 0.5;
+}
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) {
+  /* one floor and more from row to row: the role select's and the cross's
+   * bands end inside their own row */
+  .mrow {
+    padding-block: var(--tor-space-3);
+  }
+  .mremove {
+    min-width: 44px;
+    justify-content: center;
+  }
 }
 </style>

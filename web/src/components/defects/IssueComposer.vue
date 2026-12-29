@@ -183,7 +183,7 @@ watch(
           >
             <button
               type="button"
-              class="c-fmt tor-ring-inset"
+              class="c-fmt tor-ring-inset tor-hit"
               :aria-pressed="format === 'markdown'"
               data-testid="composer-format-markdown"
               @click="setFormat('markdown')"
@@ -192,7 +192,7 @@ watch(
             </button>
             <button
               type="button"
-              class="c-fmt tor-ring-inset"
+              class="c-fmt tor-ring-inset tor-hit"
               :aria-pressed="format === 'text'"
               data-testid="composer-format-text"
               @click="setFormat('text')"
@@ -222,14 +222,14 @@ watch(
 
     <template #footer>
       <button
-        class="btn"
+        class="btn tor-hit"
         type="button"
         @click="onRequestClose()"
       >
         Cancel
       </button>
       <button
-        class="btn primary"
+        class="btn primary tor-hit"
         type="button"
         :disabled="!body || copying"
         data-testid="issue-composer-copy"
@@ -374,5 +374,26 @@ watch(
 .btn.primary:hover:not(:disabled) {
   background: var(--color-intent-primary-bg-hover);
   color: var(--color-intent-primary-on-bg);
+}
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) {
+  /* each option is a row of its own */
+  .c-check {
+    min-height: 44px;
+  }
+  .c-format {
+    overflow: visible;
+  }
+  .c-fmt:first-child {
+    border-radius: var(--tor-radius-control) 0 0 var(--tor-radius-control);
+  }
+  .c-fmt:last-child {
+    border-radius: 0 var(--tor-radius-control) var(--tor-radius-control) 0;
+  }
+  /* each option row stands 44 of its own: the 6 px gap between rows was
+   * room the bands no longer need (the UI review of lot 3, F-6) */
+  .c-sections {
+    gap: 0;
+  }
 }
 </style>

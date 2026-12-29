@@ -544,7 +544,7 @@ defineExpose({
       <span class="mark">
         <label
           v-if="selectable"
-          class="tor-hit tor-hit-box"
+          class="tor-hit tor-hit-square tor-hit-box"
         >
           <input
             type="checkbox"
@@ -1143,6 +1143,16 @@ defineExpose({
   }
   .end-bidi {
     unicode-bidi: plaintext;
+  }
+}
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) {
+  /* Select mode's box is an icon alone, a 44 square. It stands on line 1,
+   * near the row's top left corner: a centred square would lose 4px to the
+   * window's edge and reach into the row above, so it hangs from 13px over
+   * the box's centre and 18px left of it */
+  .mark .tor-hit-square::before {
+    inset: calc(50% - 13px) calc(50% - 26px) calc(50% - 31px) calc(50% - 18px);
   }
 }
 </style>

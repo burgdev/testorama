@@ -140,7 +140,7 @@ const quietLedger = computed(() => {
       </p>
       <button
         v-if="suggestion.state === 'dismissed'"
-        class="s-open"
+        class="s-open tor-hit"
         type="button"
         :disabled="reopening"
         data-testid="suggestion-reopen"
@@ -215,7 +215,7 @@ const quietLedger = computed(() => {
         Matches on its computed fingerprint.
       </p>
       <button
-        class="s-open"
+        class="s-open tor-hit"
         type="button"
         data-testid="overview-open-signature"
         @click="emit('open-signature')"

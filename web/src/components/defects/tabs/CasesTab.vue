@@ -29,7 +29,7 @@ const emit = defineEmits<{
   >
     <p class="cases-bar">
       <button
-        class="btn"
+        class="btn tor-hit"
         type="button"
         data-testid="cases-mute-cases"
         @click="emit('mute')"

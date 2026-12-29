@@ -168,7 +168,7 @@ function pick(c: CaseItem) {
           · lifts {{ relTime(muteByCase.get(l.caseId)!.until!) }}
         </template></span>
         <button
-          class="dunlink"
+          class="dunlink tor-hit"
           type="button"
           :aria-label="`Unlink case ${l.fullName || l.name || l.caseId}`"
           :data-testid="`unlink-${l.caseId}`"
@@ -189,7 +189,7 @@ function pick(c: CaseItem) {
       class="dlink-open"
     >
       <button
-        class="btn ghost"
+        class="btn ghost tor-hit"
         type="button"
         data-testid="link-case-open"
         @click="linkOpen = true"
@@ -259,7 +259,7 @@ function pick(c: CaseItem) {
         </li>
       </ul>
       <button
-        class="btn ghost dlink-cancel"
+        class="btn ghost dlink-cancel tor-hit"
         type="button"
         @click="linkOpen = false"
       >
@@ -488,5 +488,20 @@ function pick(c: CaseItem) {
   font-size: var(--tor-text-min);
   color: var(--color-link-text);
   white-space: nowrap;
+}
+/* fix-touch-floors, lot 3 */
+@media (pointer: coarse) {
+  /* the case link and the picker's options are rows: the box is the floor */
+  .dcase-link,
+  .dlink-row {
+    min-height: 44px;
+  }
+  .dunlink {
+    min-width: 44px;
+  }
+  /* Cancel's band ends under the last option */
+  .dlink-cancel {
+    margin-top: var(--tor-space-1);
+  }
 }
 </style>
