@@ -585,6 +585,13 @@ const OWED: { sel: string; owner: string; at: string[] }[] = [
     owner: 'fix-touch-floors-settings lot 5',
     at: ['set-server', 'set-server-asked'],
   })),
+  // returned (openspec fix-touch-floors-settings, lot 5): the same card on
+  // Preferences' Connection & data, drawn for a signed-in reader
+  ...['[data-testid="settings-export"]', '[data-testid="settings-import"]'].map((sel) => ({
+    sel,
+    owner: 'fix-touch-floors-settings lot 5',
+    at: ['pref-connection', 'pref-connection-asked'],
+  })),
 ]
 
 /** J3 (R2): the painted boxes read at the base (88258110). `w` is pinned on
@@ -719,6 +726,19 @@ const PINS: { view: string; sel: string; h: number; w?: number; width?: number }
   { view: 'set-milestones-delete', sel: '.tor-dlg-foot .primary.small', h: 28 },
   { view: 'set-milestones-global', sel: '.head .primary', h: 28 },
   { view: 'set-milestones-global', sel: 'td .ghost.small', h: 24 },
+  // fix-touch-floors-settings, lot 4, read at c66cd9a2 (K2)
+  { view: 'pref-defaults', sel: '.segmented button', h: 32 },
+  { view: 'pref-notifications', sel: '.tor-section-aside .primary', h: 28 },
+  { view: 'pref-notifications', sel: '.tbl .ghost.small', h: 24 },
+  { view: 'pref-notifications', sel: '.tbl .iconbtn', w: 44, h: 24 },
+  { view: 'pref-notifications-form', sel: '.tor-iff .primary', h: 28 },
+  { view: 'pref-tokens', sel: '.tor-section-aside .primary', h: 30 },
+  { view: 'pref-tokens', sel: '.tbl .iconbtn', w: 44, h: 24 },
+  { view: 'pref-tokens', sel: '.mcp-hint a', h: 20 },
+  { view: 'pref-tokens-mint', sel: '.tor-dlg-foot .ghost', h: 30 },
+  { view: 'pref-tokens-mint', sel: '.tor-dlg-foot .primary', h: 30 },
+  { view: 'pref-tokens-reveal', sel: '.tor-dlg-foot .primary', h: 30 },
+  { view: 'pref-sessions', sel: '.tbl .iconbtn', w: 44, h: 24 },
 ]
 
 // ── the reads of a view ─────────────────────────────────────────────────
@@ -1792,6 +1812,147 @@ const FOCUS_VIEW: View = {
   },
 }
 
+// ── fix-touch-floors-settings, lot 4: Preferences ───────────────────────
+// The server here has no sign-in and runs no channel plugin, so the
+// account, its tokens and sessions, and the subscriptions are answered
+// here in the server's own wire shape.
+
+const SIGNED_IN = {
+  kind: 'user',
+  user: { id: 'usr_tf', login: 'reader', display_name: 'Touch Reader', email: 'reader@example.test', is_admin: false, created_at: 1 },
+  global_admin: false,
+  groups: [],
+  projects: [],
+}
+
+const DAY = 86_400_000
+/** the one instant the lot's cells and its pair read (2026-12-29 12:00 UTC):
+ *  the relative times take their wide words ("28d ago"), and a table that
+ *  fits "3d ago" alone is not one that fits */
+const PREF_CLOCK = WRITTEN + 28 * DAY + 4 * 3_600_000
+
+async function stagePreferences(page: Page, account: boolean): Promise<void> {
+  // one instant for both reads of a relative time
+  await page.clock.setFixedTime(Number(process.env.TOR_TF_CLOCK) || PREF_CLOCK)
+  const channels = [
+    { id: 'testorama.mail', name: 'Mail', eventTypes: ['testrun.finished'] },
+    { id: 'testorama.chat', name: 'Team chat', eventTypes: ['defect.state_changed'] },
+  ]
+  const subs = [
+    { id: 'sub-runs', audience: 'self', eventType: 'testrun.finished', channel: 'testorama.mail', projectId: 'payments-nightly', predicate: 'verdict != passed', digest: 'per-run', muted: false, updatedAt: WRITTEN },
+    { id: 'sub-defects', audience: 'self', eventType: 'defect.state_changed', channel: 'testorama.chat', digest: 'immediate', muted: true, updatedAt: WRITTEN },
+  ]
+  await page.route(/\/api\/v1\/me\/notifications(\?|$)/, answer(subs))
+  await page.route(/\/api\/v1\/me\/notifications\/channels(\?|$)/, answer(channels))
+  if (!account) return
+  const tokens = [
+    { id: 'pat-ci', name: 'ci-laptop', prefix: 'tor_9f3a', scopes: [], projects: [], revoked: false, created_by: 'reader', created_at: WRITTEN, key_version: 1 },
+    { id: 'pat-agent', name: 'release agent of the payments team', prefix: 'tor_17bc', scopes: ['read:*', 'defects:write', 'testruns:write'], projects: ['payments', 'checkout'], revoked: false, created_by: 'reader', created_at: WRITTEN - 40 * DAY, last_used_at: WRITTEN, expires_at: WRITTEN + 90 * DAY, key_version: 1 },
+  ]
+  const sessions = [
+    { id: 'ses-laptop', name: 'Firefox on the build laptop', created_at: WRITTEN - 12 * DAY, last_used_at: WRITTEN, expires_at: WRITTEN + 30 * DAY },
+    // "11mo ago", the widest the relative times reach short of a year
+    { id: 'ses-unnamed', created_at: WRITTEN - 310 * DAY, expires_at: WRITTEN + 28 * DAY },
+  ]
+  await page.route(/\/api\/v1\/me(\?|$)/, answer(SIGNED_IN))
+  await page.route(/\/api\/v1\/me\/prefs(\?|$)/, (route) => route.fulfill({ json: { data: [] } }))
+  await page.route(/\/api\/v1\/me\/tokens(\?|$)/, (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({ json: { data: { ...tokens[0], id: 'pat-new', name: 'nightly agent' }, token: 'tor_4c1d8e02a7b94f6bb0d35a1e9c77f2a1d6e0b9c4' } })
+      : route.fulfill({ json: { data: tokens } }),
+  )
+  await page.route(/\/api\/v1\/auth\/sessions(\?|$)/, answer(sessions))
+}
+
+async function openPreferences(page: Page, section: string, ready: (p: Page) => Locator, account = true): Promise<void> {
+  await stagePreferences(page, account)
+  await visit(page, `/preferences/${section}`, ready(page))
+}
+
+const defaultsPane = (p: Page) => openPreferences(p, 'defaults', (q) => q.getByTestId('pref-runs-view'), false)
+const subscriptionRows = (p: Page) => openPreferences(p, 'notifications', (q) => q.getByTestId('notif-delete-sub-runs'), false)
+const tokenRows = (p: Page) => openPreferences(p, 'tokens', (q) => q.getByTestId('pat-revoke-pat-ci'))
+const sessionRows = (p: Page) => openPreferences(p, 'sessions', (q) => q.getByTestId('session-revoke-ses-laptop'))
+const keySlot = (p: Page) => openPreferences(p, 'connection', (q) => q.getByTestId('settings-export'))
+
+const PREF_VIEWS: View[] = [
+  { name: 'pref-defaults', open: defaultsPane },
+  { name: 'pref-notifications', open: subscriptionRows },
+  {
+    name: 'pref-notifications-form',
+    open: async (p) => {
+      await subscriptionRows(p)
+      await press(p, p.getByTestId('notif-create-open'), p.getByTestId('notif-form'))
+      // a channel, so Subscribe is live
+      await p.getByTestId('notif-channel').click()
+      await p.locator('.n-base-select-option', { hasText: 'Mail' }).click()
+      await expect(p.getByTestId('notif-create')).toBeEnabled()
+      await settle(p, 400)
+    },
+  },
+  {
+    name: 'pref-notifications-asked',
+    open: async (p) => {
+      await subscriptionRows(p)
+      await press(p, p.getByTestId('notif-delete-sub-runs'), p.getByTestId('notif-confirm-sub-runs'))
+    },
+  },
+  { name: 'pref-tokens', open: tokenRows },
+  {
+    name: 'pref-tokens-mint',
+    scope: '[data-testid="pat-mint-dialog"]',
+    open: async (p) => {
+      await tokenRows(p)
+      await press(p, p.getByTestId('pat-mint-open'), p.getByTestId('pat-mint-dialog'))
+      // a name, so Mint is live
+      await p.getByTestId('pat-mint-name').fill('nightly agent')
+    },
+  },
+  {
+    name: 'pref-tokens-reveal',
+    scope: '[data-testid="pat-reveal"]',
+    open: async (p) => {
+      await tokenRows(p)
+      await press(p, p.getByTestId('pat-mint-open'), p.getByTestId('pat-mint-dialog'))
+      await p.getByTestId('pat-mint-name').fill('nightly agent')
+      // by the keyboard: at the base the table's 773 px widen the layout
+      // viewport past the device, and the foot's verb slides under the
+      // visual viewport while a pointer at it is retried; Enter on the
+      // focused verb opens the reveal on either side of the pair
+      await p.getByTestId('pat-mint-submit').focus()
+      await p.keyboard.press('Enter')
+      await expect(p.getByTestId('pat-reveal-done')).toBeVisible()
+      await expect(p.getByTestId('pat-mint-dialog')).toHaveCount(0)
+    },
+  },
+  {
+    name: 'pref-tokens-asked',
+    open: async (p) => {
+      await tokenRows(p)
+      await press(p, p.getByTestId('pat-revoke-pat-ci'), p.getByTestId('pat-confirm-pat-ci'))
+    },
+  },
+  { name: 'pref-sessions', open: sessionRows },
+  {
+    name: 'pref-sessions-asked',
+    open: async (p) => {
+      await sessionRows(p)
+      await press(p, p.getByTestId('session-revoke-ses-laptop'), p.getByTestId('session-confirm-ses-laptop'))
+    },
+  },
+  { name: 'pref-connection', open: keySlot },
+  {
+    name: 'pref-connection-asked',
+    open: async (p) => {
+      await keySlot(p)
+      await press(p, p.getByTestId('pref-reset'), p.getByTestId('pref-reset-confirm'))
+      await press(p, p.getByTestId('pref-reset-layout'), p.getByTestId('pref-reset-layout-confirm'))
+    },
+  },
+]
+
+VIEWS.push(...PREF_VIEWS)
+
 // ── J1 and J2 ───────────────────────────────────────────────────────────
 
 async function coarse(page: Page): Promise<void> {
@@ -2443,7 +2604,7 @@ function readRows(): Rows {
         if (s.borderBottomWidth !== '0px' || s.paddingTop !== '0px' || s.paddingRight !== '0px') faults.push(`${where}: the cell keeps its own hairline or padding`)
         const box = td.getBoundingClientRect()
         if (box.right > row.right + 0.5) faults.push(`${where}: the cell ends ${box.right - row.right} past its row`)
-        if (h.text === 'Name') {
+        if (h.text === 'Name' || h.text === 'Event') {
           name = box
           // what wraps under the name starts at the name's own edge
           const parts = [...td.children].map((e) => e.getBoundingClientRect())
@@ -2942,6 +3103,483 @@ for (const size of PAIRS ? EVIDENCE : []) {
           await page.evaluate(() => document.querySelectorAll('.about dd.tor-mono, .nav-info-stamp').forEach((e) => (e.textContent = 'edge-pair')))
           const table = await keep(page, `${view.name}-${theme}-${size.tag}`)
           const extra = await page.evaluate(readEvidence)
+          table(await page.evaluate(readControls, { sel: CONTROLS, scope: view.scope ?? null, owed: [], pins: [] }), extra)
+        })
+      }
+    }
+  })
+}
+
+// ── fix-touch-floors-settings, lot 4: Preferences ───────────────────────
+
+/** how far the document, the main region, the topic pane and the topic
+ *  itself reach past themselves: the pane scrolls on its own, so the
+ *  document hides it, and the pane reads 0 until a thing stands further out
+ *  than its padding, so the topic is asked too */
+const sideways = (page: Page) =>
+  page.evaluate(() => {
+    const past = (e: Element): number => e.scrollWidth - e.clientWidth
+    return {
+      document: Math.max(0, document.documentElement.scrollWidth - innerWidth),
+      // a phone's layout viewport widens past the device when the page does
+      // not fit (the base's 773 px table made it 769 at 390), and the
+      // document reads 0 then: the device's own width is asked too
+      viewport: Math.max(0, innerWidth - Math.round(visualViewport?.width ?? innerWidth)),
+      main: past(document.getElementById('main')!),
+      pane: past(document.querySelector('.prefs-pane')!),
+      topic: past(document.querySelector('.topic-body')!),
+    }
+  })
+const STILL = { document: 0, viewport: 0, main: 0, pane: 0, topic: 0 }
+/** K7's debts: a view whose sideways scroll is another lot's file. Its cell
+ *  is `fixme` until the owner cures the file and takes the entry off; the
+ *  list only shrinks */
+const EXPORT_CARD = {
+  owner: 'fix-touch-floors-settings lot 5',
+  file: 'web/src/components/settings/ExportImportCard.vue',
+  why: '`.what { min-width: 260px }` stands 17 px past a 264 px topic at 320 (pane 1, topic 17)',
+}
+const OWED_SIDEWAYS: Record<string, typeof EXPORT_CARD> = {
+  'pref-connection': EXPORT_CARD,
+  'pref-connection-asked': EXPORT_CARD,
+}
+
+/** the views whose table is rows, and the widest width it is rows at
+ *  (tokens takes the early tier too: read with its own rows the table
+ *  needs 455 px at 820 even when it may wrap, in a topic of 428) */
+const PREF_ROW_VIEWS = [
+  { name: 'pref-notifications', upTo: 1023 },
+  { name: 'pref-notifications-asked', upTo: 1023 },
+  { name: 'pref-tokens', upTo: 1023 },
+  { name: 'pref-tokens-asked', upTo: 1023 },
+]
+const PREF_TABLE_VIEWS = ['pref-sessions', 'pref-sessions-asked']
+const prefView = (name: string): View => PREF_VIEWS.find((v) => v.name === name)!
+/** a name equal to the value but for the spaces between its parts */
+const only = (value: string): RegExp =>
+  new RegExp(`^\\s*${[...value.replace(/\s/g, '')].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*')}\\s*$`)
+
+for (const width of [320, 390, 820]) {
+  test.describe(`preferences at ${width}`, () => {
+    test.use({ viewport: { width, height: width > 640 ? 1180 : 844 }, hasTouch: true, isMobile: true })
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+    })
+
+    // K3: the tables that do not fit are rows
+    for (const view of PREF_ROW_VIEWS.filter((v) => width <= v.upTo)) {
+      test(`K3 ${view.name} ${width}: the table is rows`, async ({ page, clean }) => {
+        await prefView(view.name).open(page)
+        await coarse(page)
+        const read = await page.evaluate(readRows)
+        clean(`${view.name} ${width}`)
+        expect.soft(await sideways(page), 'nothing scrolls sideways').toEqual(STILL)
+        expect(read.tables.length, 'the view holds a table').toBe(1)
+        expect.soft(read.faults, 'the rows').toEqual([])
+        const table = read.tables[0]!
+        const named = page.locator('#main').getByRole('table')
+        await expect.soft(named.getByRole('columnheader'), 'the column heads by role').toHaveCount(table.heads.length, { timeout: 1_000 })
+        await expect.soft(named.getByRole('row'), 'the rows by role').toHaveCount(table.rows + 1, { timeout: 1_000 })
+        expect(table.facts.length, 'the rows hold facts').toBeGreaterThan(5)
+        for (const fact of table.facts) {
+          const cell = page.locator('#main table > tbody > tr').nth(fact.row).locator(':scope > td').nth(fact.col)
+          // a cell's name is its value alone: the column's word comes from the head
+          await expect.soft(cell, `row ${fact.row} ${fact.word}`).toHaveAccessibleName(only(fact.value), { timeout: 500 })
+        }
+      })
+    }
+
+    // K7: no section of the lot scrolls sideways
+    if (width === 320) {
+      for (const view of PREF_VIEWS.filter((v) => !v.scope)) {
+        const debt = OWED_SIDEWAYS[view.name]
+        const cell = debt ? test.fixme : test
+        const owed = debt ? ` (owed to ${debt.owner}, ${debt.file}: ${debt.why})` : ''
+        cell(`K7 ${view.name} ${width}: nothing scrolls sideways${owed}`, async ({ page, clean }) => {
+          await view.open(page)
+          await coarse(page)
+          expect(await sideways(page)).toEqual(STILL)
+          clean(`${view.name} ${width}`)
+        })
+      }
+    }
+
+    // K4: the table that stays a table (sessions, at every width)
+    for (const name of PREF_TABLE_VIEWS) {
+      test(`K4 ${name} ${width}: a table that fits stays a table`, async ({ page, clean }) => {
+        await prefView(name).open(page)
+        await coarse(page)
+        const read = await page.evaluate(() => {
+          const main = document.getElementById('main')!
+          return {
+            heads: [...main.querySelectorAll('table thead')].map((h) => `${getComputedStyle(h).display} ${h.getBoundingClientRect().height > 10 ? 'in view' : 'out of view'}`),
+            rows: [...main.querySelectorAll('table tbody tr')].map((tr) => Math.round(tr.getBoundingClientRect().height * 10) / 10),
+          }
+        })
+        clean(`${name} ${width}`)
+        expect.soft(read.heads, 'the head row in view').toEqual(['table-header-group in view'])
+        expect.soft(await sideways(page), 'nothing scrolls sideways').toEqual(STILL)
+        expect.soft(read.rows.filter((h) => h < 45), 'every row at least 45 tall under a coarse pointer').toEqual([])
+      })
+    }
+
+    // K6: the API key field stays in its pane
+    if (width !== 320) {
+      test(`K6 ${width}: the key field ends inside its pane`, async ({ page, clean }) => {
+        await keySlot(page)
+        await coarse(page)
+        const read = await page.getByTestId('pref-api-key').evaluate((input) => {
+          const pane = document.querySelector('.prefs-pane')!
+          const edge = pane.getBoundingClientRect().right - parseFloat(getComputedStyle(pane).paddingRight)
+          const r = input.getBoundingClientRect()
+          return { past: Math.max(0, Math.round(r.right - edge)), wide: Math.round(r.width) }
+        })
+        clean(`key field ${width}`)
+        expect(read.past, 'the field ends past the pane').toBe(0)
+        expect(read.wide, 'the field is 260 at most').toBeLessThanOrEqual(260)
+      })
+    }
+  })
+}
+
+/** runs in the page: each Defaults switch, on one line inside its row or not,
+ *  and the painted width of each of its segments */
+function readSwitches(): { switches: string[]; widths: string[] } {
+  const switches = [...document.querySelectorAll<HTMLElement>('.defaults .segmented')]
+  return {
+    switches: switches.map((s) => {
+      const r = s.getBoundingClientRect()
+      const row = s.closest('.setting-row')!.getBoundingClientRect()
+      const wraps = [...s.querySelectorAll('button')].filter((b) => {
+        const range = document.createRange()
+        range.selectNodeContents(b)
+        return new Set([...range.getClientRects()].filter((q) => q.width > 1 && q.height > 1).map((q) => Math.round(q.top))).size > 1
+      }).length
+      const inside = r.left >= row.left - 0.5 && r.right <= row.right + 0.5
+      return `${s.getAttribute('aria-label')}: ${wraps ? 'a segment wraps' : inside ? 'whole' : 'the switch leaves its row'}`
+    }),
+    widths: switches.flatMap((s) => [...s.querySelectorAll('button')].map((b) => `${b.textContent!.trim()} ${Math.round(b.getBoundingClientRect().width)}`)),
+  }
+}
+
+/** the base's painted widths: a finger takes no width from a segment. At 320
+ *  the grouping switch alone gives up padding, to keep its labels on one line */
+const VIEW_SEGMENTS = ['Table 67', 'Cards 69', 'Cards 70', 'List 56']
+const GROUPING_SEGMENTS = ['Project default 128', 'Remember my choice 170']
+
+// the Defaults switches on one line inside their rows, as Appearance's; 1024
+// is a tablet lying flat, the first width past the phone tiers
+for (const [width, height] of [[320, 844], [390, 844], [820, 1180], [1024, 768]] as const) {
+  test.describe(`preferences at ${width}, the switches`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true })
+
+    test(`J1 ${width}: the Defaults switches stay on one line inside their rows`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await defaultsPane(page)
+      await coarse(page)
+      const read = await page.evaluate(readSwitches)
+      expect.soft(read.switches).toEqual(['Test runs view: whole', 'Projects view: whole', 'Report tree grouping: whole'])
+      expect.soft(await sideways(page), 'nothing scrolls sideways').toEqual(STILL)
+      if (width <= 390) expect.soft(read.widths.slice(0, 4), "the view switches keep the base's widths").toEqual(VIEW_SEGMENTS)
+      if (width === 390) expect.soft(read.widths.slice(4), "the grouping switch keeps the base's widths").toEqual(GROUPING_SEGMENTS)
+    })
+  })
+}
+
+// K5: a real tap 1 px inside the band's edge, outside the paint, acts
+for (const size of WIDTHS) {
+  test.describe(`preferences at ${size.width}, the taps`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+    })
+
+    test(`K5 ${size.width}: a tap in a Defaults segment's band chooses it`, async ({ page, clean }) => {
+      await defaultsPane(page)
+      const cards = page.getByTestId('pref-runs-view').getByRole('radio', { name: 'Cards' })
+      await expect(cards).toHaveAttribute('aria-checked', 'false')
+      await tapBand(page, cards)
+      await expect(cards).toHaveAttribute('aria-checked', 'true')
+      clean('the segment')
+    })
+
+    test(`K5 ${size.width}: a tap in a token's Revoke band asks`, async ({ page, clean }) => {
+      await tokenRows(page)
+      await tapBand(page, page.getByTestId('pat-revoke-pat-ci'))
+      await expect(page.getByTestId('pat-confirm-pat-ci')).toBeVisible()
+      clean('the question')
+    })
+  })
+}
+
+// D1: a mouse sees no difference at 1440, and no room of the floor anywhere
+
+/** runs in the page: the topic's and the dialog's controls and the table's
+ *  rows as boxes, the bands drawn and the room a floor rule gives */
+function readPrefBoxes(): { bands: string[]; rows: string[]; controls: string[]; roomed: string[]; heads: string[] } {
+  const roots = [...document.querySelectorAll<HTMLElement>('.prefs-pane, .tor-dlg')]
+  const all = (sel: string): HTMLElement[] => roots.flatMap((r) => [...r.querySelectorAll<HTMLElement>(sel)])
+  const size = (el: Element): string => {
+    const r = el.getBoundingClientRect()
+    return `${Math.round(r.width)}x${Math.round(r.height)}`
+  }
+  const tables = all('table')
+  return {
+    bands: [...document.querySelectorAll('.tor-hit,.tor-hit-square,.tor-btn,.tor-verb')]
+      .filter((el) => {
+        const b = getComputedStyle(el, '::before')
+        return b.content !== 'none' && b.position === 'absolute' && b.height === '44px'
+      })
+      .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`),
+    rows: tables.map((t) => [...t.querySelectorAll('tbody tr')].map((tr) => Math.round(tr.getBoundingClientRect().height)).join(' ')),
+    controls: all('button, a[href], input').filter((c) => c.getBoundingClientRect().width > 1).map((c) => `${c.getAttribute('aria-label') ?? c.textContent?.trim() ?? ''} ${size(c)}`),
+    roomed: all('td, button, .mcp-hint')
+      .filter((el) => {
+        const s = getComputedStyle(el)
+        return s.minHeight === '44px' || s.minWidth === '44px' || s.height === '45px' || (el.matches('.mcp-hint') && s.marginBottom !== '0px')
+      })
+      .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`),
+    heads: tables.map((t) => (t.querySelector('thead')!.getBoundingClientRect().height > 10 ? 'in view' : 'out of view')),
+  }
+}
+
+/** the boxes read at the base (c66cd9a2) with a mouse at 1440, every view
+ *  of the lot: each table row's height, then each control of the topic and
+ *  of its dialog by its name and size (TOR_TF_DUMP writes them) */
+const PREF_BOXES_AT_1440: Record<string, { rows: string[]; controls: string[] }> = {
+  "pref-defaults": {
+    rows: [],
+    controls: [
+      "Table 67x32",
+      "Cards 69x32",
+      "Cards 70x32",
+      "List 56x32",
+      "Project default 128x32",
+      "Remember my choice 170x32",
+      "Reset 63x28",
+      "Reset 63x28",
+    ],
+  },
+  "pref-notifications": {
+    rows: ["40 40"],
+    controls: [
+      "Subscribe 109x28",
+      "Mute 52x24",
+      "Delete testrun.finished 24x24",
+      "Unmute 68x24",
+      "Delete defect.state_changed 24x24",
+    ],
+  },
+  "pref-notifications-form": {
+    rows: ["40 40"],
+    controls: [
+      "Subscribe 109x28",
+      " 270x28",
+      " 270x28",
+      " 270x28",
+      "Subscribe 89x28",
+      "Mute 52x24",
+      "Delete testrun.finished 24x24",
+      "Unmute 68x24",
+      "Delete defect.state_changed 24x24",
+    ],
+  },
+  "pref-notifications-asked": {
+    rows: ["39 86 40"],
+    controls: [
+      "Subscribe 109x28",
+      "Mute 52x24",
+      "Delete 68x28",
+      "Cancel 69x28",
+      "Unmute 68x24",
+      "Delete defect.state_changed 24x24",
+    ],
+  },
+  "pref-tokens": {
+    rows: ["40 84"],
+    controls: [
+      "Mint token 118x30",
+      "Copy MCP endpoint URL 74x24",
+      "agent guide 68x20",
+      "Revoke ci-laptop 24x24",
+      "Revoke release agent of the payments team 24x24",
+    ],
+  },
+  "pref-tokens-mint": {
+    rows: ["40 84"],
+    controls: [
+      "Mint token 118x30",
+      "Copy MCP endpoint URL 74x24",
+      "agent guide 68x20",
+      "Revoke ci-laptop 24x24",
+      "Revoke release agent of the payments team 24x24",
+      "Close Mint a personal token 28x28",
+      " 454x30",
+      " 454x30",
+      " 454x30",
+      "Cancel 73x30",
+      "Mint 58x30",
+    ],
+  },
+  "pref-tokens-reveal": {
+    rows: ["40 40 84"],
+    controls: [
+      "Mint token 118x30",
+      "Copy MCP endpoint URL 74x24",
+      "agent guide 68x20",
+      "Revoke nightly agent 24x24",
+      "Revoke ci-laptop 24x24",
+      "Revoke release agent of the payments team 24x24",
+      "Close Token minted 28x28",
+      "Copy the token 74x24",
+      "Done 64x30",
+    ],
+  },
+  "pref-tokens-asked": {
+    rows: ["36 88 84"],
+    controls: [
+      "Mint token 118x30",
+      "Copy MCP endpoint URL 74x24",
+      "agent guide 68x20",
+      "Revoke 73x28",
+      "Cancel 69x28",
+      "Revoke release agent of the payments team 24x24",
+    ],
+  },
+  "pref-sessions": {
+    rows: ["40 40"],
+    controls: [
+      "Revoke session Firefox on the build laptop 24x24",
+      "Revoke session unnamed device 24x24",
+    ],
+  },
+  "pref-sessions-asked": {
+    rows: ["36 86 40"],
+    controls: [
+      "Revoke 73x28",
+      "Cancel 69x28",
+      "Revoke session unnamed device 24x24",
+    ],
+  },
+  "pref-connection": {
+    rows: [],
+    controls: [
+      " 260x32",
+      "Show 61x28",
+      "Test 53x28",
+      "Save 56x28",
+      "Reset preferences 143x28",
+      "Reset layout 106x28",
+      "Export 88x30",
+      "Import… 102x30",
+    ],
+  },
+  "pref-connection-asked": {
+    rows: [],
+    controls: [
+      " 260x32",
+      "Show 61x28",
+      "Test 53x28",
+      "Save 56x28",
+      "Yes, reset 89x28",
+      "Cancel 69x28",
+      "Yes, reset 89x28",
+      "Cancel 69x28",
+      "Export 88x30",
+      "Import… 102x30",
+    ],
+  },
+}
+
+test.describe('preferences, a mouse', () => {
+  test('D1 preferences 1440: no band is drawn and no box differs', async ({ page, clean }) => {
+    test.setTimeout(180_000)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    for (const view of PREF_VIEWS) {
+      await view.open(page)
+      const read = await page.evaluate(readPrefBoxes)
+      if (DUMP) appendFileSync(DUMP, JSON.stringify({ d1: view.name, rows: read.rows, controls: read.controls }) + '\n')
+      expect.soft(read.bands, `${view.name}: a 44 px band under a fine pointer`).toEqual([])
+      expect.soft(read.roomed, `${view.name}: room of the floor under a fine pointer`).toEqual([])
+      expect.soft({ rows: read.rows, controls: read.controls }, `${view.name}: the boxes are the base's`).toEqual(PREF_BOXES_AT_1440[view.name])
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
+    }
+    clean('D1 preferences 1440')
+  })
+
+  test('D1 preferences 820: the early table is rows, with no band and no room of the floor', async ({ page, clean }) => {
+    test.setTimeout(180_000)
+    await page.setViewportSize({ width: 820, height: 1180 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    for (const view of PREF_VIEWS) {
+      await view.open(page)
+      const read = await page.evaluate(readPrefBoxes)
+      const rows = view.name.startsWith('pref-notifications') || view.name.startsWith('pref-tokens')
+      if (read.heads.length) expect.soft([...new Set(read.heads)], `${view.name}: the head row`).toEqual([rows ? 'out of view' : 'in view'])
+      expect.soft(read.bands, `${view.name}: a 44 px band under a fine pointer`).toEqual([])
+      expect.soft(read.roomed, `${view.name}: room of the floor under a fine pointer`).toEqual([])
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
+    }
+    clean('D1 preferences 820')
+  })
+})
+
+// ── E: lot 4's evidence pair (under TOR_TF_PAIRS alone) ─────────────────
+
+/** reached by the keyboard, so the ring is drawn */
+async function focusByKeys(page: Page, control: Locator, ring: 'outline' | 'inset'): Promise<void> {
+  await control.focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  await expect(control).toBeFocused()
+  if (ring === 'outline') expect(await control.evaluate(ringRead), 'the ring stands whole').toBe('whole')
+  // an inset ring is a shadow inside the box: no ancestor can cut it
+  else expect(await control.evaluate((el) => el.matches(':focus-visible') && getComputedStyle(el).boxShadow.includes('inset')), 'the inset ring is drawn').toBe(true)
+}
+
+/** shots alone, at 390 and 820 with touch: a row's verb and a segment
+ *  focused. No J1 cell: the screens are pref-tokens' and pref-defaults' own */
+const PREF_FOCUS_VIEWS: View[] = [
+  {
+    name: 'pref-tokens-focus',
+    open: async (p) => {
+      await tokenRows(p)
+      await focusByKeys(p, p.getByTestId('pat-revoke-pat-ci'), 'outline')
+    },
+  },
+  {
+    name: 'pref-defaults-focus',
+    open: async (p) => {
+      await defaultsPane(p)
+      await focusByKeys(p, p.getByTestId('pref-grouping').getByRole('radio', { name: 'Remember my choice' }), 'inset')
+    },
+  },
+]
+
+/** the Defaults switches' own extra size: a tablet lying flat, tall enough
+ *  that the shot reaches the grouping switch */
+const FLAT_TABLET = { tag: '1024', width: 1024, height: 1400, touch: true } as const
+
+for (const size of PAIRS ? [...EVIDENCE, FLAT_TABLET] : []) {
+  test.describe(`preferences evidence at ${size.tag}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch })
+
+    for (const theme of ['light', 'dark'] as const) {
+      const rings = size.tag === '390' || size.tag === '820' ? PREF_FOCUS_VIEWS : []
+      const views = size.tag === '1024' ? [prefView('pref-defaults')] : [...PREF_VIEWS, ...rings]
+      for (const view of views) {
+        test(`E @pair preferences-lot4 ${view.name} ${theme} ${size.tag}`, async ({ page }) => {
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await view.open(page)
+          await page.evaluate(() => document.querySelectorAll('.nav-info-stamp').forEach((e) => (e.textContent = 'edge-pair')))
+          const table = await keep(page, `${view.name}-${theme}-${size.tag}`)
+          const read = (await page.evaluate(readEvidence)) as Record<string, unknown>
+          const extra = {
+            ...read,
+            sideways: await sideways(page),
+            topic: await page.evaluate(() => Math.round(document.querySelector('.topic-body')!.getBoundingClientRect().height)),
+            axeNodes: (await new AxeBuilder({ page }).analyze()).violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ')}`)),
+          }
           table(await page.evaluate(readControls, { sel: CONTROLS, scope: view.scope ?? null, owed: [], pins: [] }), extra)
         })
       }

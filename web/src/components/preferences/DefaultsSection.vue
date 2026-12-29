@@ -4,6 +4,17 @@
  * start page, list views, compare mode, report grouping, dashboards and
  * history columns (read-only rows with Reset). Every value is a
  * registered account pref through the ONE store; instant apply.
+ *
+ * The three switches under a finger (openspec fix-touch-floors-settings,
+ * lot 4, R3 and R4): as `AppearanceSection` does it. Each segment wears
+ * `tor-hit`, the house's 44 px band; the clip box let the bands through
+ * and the end segments carry the corners it rounded; a label keeps one
+ * line (a segment MAY widen to keep it). The grouping switch needs 300 px
+ * on one line and the control column is narrower than that from 641 up to
+ * a wide window (204 at 820, 228 at 1024), so under a coarse pointer the
+ * row takes its phone form (the label over its control) at every width;
+ * below 360 that switch alone gives up side padding. A fine pointer keeps
+ * every box.
  */
 import { computed } from 'vue'
 import { NSelect } from 'naive-ui'
@@ -117,7 +128,7 @@ const dashCount = computed(() => Object.keys(dashboards.value.value).length)
             type="button"
             role="radio"
             :aria-checked="runsView.value.value === opt.value"
-            class="tor-ring-inset"
+            class="tor-ring-inset tor-hit"
             :class="{ on: runsView.value.value === opt.value }"
             @click="runsView.set(opt.value as 'table' | 'cards')"
           >
@@ -141,7 +152,7 @@ const dashCount = computed(() => Object.keys(dashboards.value.value).length)
             type="button"
             role="radio"
             :aria-checked="projectsView.value.value === opt.value"
-            class="tor-ring-inset"
+            class="tor-ring-inset tor-hit"
             :class="{ on: projectsView.value.value === opt.value }"
             @click="projectsView.set(opt.value as 'cards' | 'list')"
           >
@@ -167,7 +178,7 @@ const dashCount = computed(() => Object.keys(dashboards.value.value).length)
         help="Remember the grouping you picked per project, or always start from the project's default."
       >
         <div
-          class="segmented"
+          class="segmented grouping"
           role="radiogroup"
           aria-label="Report tree grouping"
           data-testid="pref-grouping"
@@ -176,7 +187,7 @@ const dashCount = computed(() => Object.keys(dashboards.value.value).length)
             type="button"
             role="radio"
             :aria-checked="!groupingOwns"
-            class="tor-ring-inset"
+            class="tor-ring-inset tor-hit"
             :class="{ on: !groupingOwns }"
             @click="setGrouping(false)"
           >
@@ -186,7 +197,7 @@ const dashCount = computed(() => Object.keys(dashboards.value.value).length)
             type="button"
             role="radio"
             :aria-checked="groupingOwns"
-            class="tor-ring-inset"
+            class="tor-ring-inset tor-hit"
             :class="{ on: groupingOwns }"
             @click="setGrouping(true)"
           >
@@ -269,5 +280,42 @@ const dashCount = computed(() => Object.keys(dashboards.value.value).length)
   margin: var(--tor-space-2) 0 0;
   font-size: var(--tor-text-sm);
   color: var(--color-text-muted);
+}
+/* the floor under a finger (openspec fix-touch-floors-settings, lot 4):
+   as AppearanceSection's switches */
+@media (pointer: coarse) {
+  /* the segmented switches: the clip box cut the bands, so it lets them
+   * through and the end segments carry the corners it rounded */
+  .segmented {
+    overflow: visible;
+  }
+  .segmented button:first-child {
+    border-radius: var(--tor-radius-control) 0 0 var(--tor-radius-control);
+  }
+  .segmented button:last-child {
+    border-radius: 0 var(--tor-radius-control) var(--tor-radius-control) 0;
+  }
+  /* the label keeps one line: a wrapped "Remember my choice" painted over
+   * the border once the clip box let go */
+  .segmented button {
+    white-space: nowrap;
+  }
+}
+/* the grouping switch's two labels need 235 px of text, and it stands 300
+   wide with the house's padding: below a 360 window the topic is narrower
+   than that (264 at 320), so this switch's padding steps down with the
+   window, 16 px again from 360 up, and no other switch gives any */
+@media (pointer: coarse) and (max-width: 640px) {
+  .segmented.grouping button {
+    padding: 0 clamp(var(--tor-space-1-5), calc((100vw - 296px) / 4), var(--tor-space-4));
+  }
+}
+/* the row's phone form (its label over its control) at every width: the
+   control column beside the label is narrower than the grouping switch */
+@media (pointer: coarse) {
+  .rows :deep(.setting-row) {
+    grid-template-columns: 1fr;
+    gap: var(--tor-space-3);
+  }
 }
 </style>

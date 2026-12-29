@@ -598,8 +598,8 @@ section for the living FLIP / expand / reveal demos.
   fix-touch-floors-settings, R1, R2): the List anatomy's two-line rows are
   the list pages' own; a table inside a Settings or Preferences topic stays
   a semantic table and wears `tor-tbl-rows`, base.css's ONE rule, at 640
-  and below, and `tor-tbl-rows-early` beside it for the three that fit only
-  at 1024 (Runtime settings, Label kinds, My notifications). A row: the
+  and below, and `tor-tbl-rows-early` beside it for the four that do not fit
+  below 1024 (Runtime settings, Label kinds, My notifications, My tokens). A row: the
   name (`tor-cell-name`) with ONE verb at its right (`tor-cell-verb`) on
   the first line; then a line for each other column (`tor-cell-fact`): the
   column's word, muted and in the interface's face, in an 88 px lane

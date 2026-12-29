@@ -5,6 +5,18 @@
  * which event, to which channel, optionally filtered by project + a
  * predicate over the event payload, digest-batched, quiet-hours-gated.
  * The admin plane (/notifications) is the M3-members surface — not here.
+ *
+ * Below 1024 the table is ROWS (openspec fix-touch-floors-settings, lot 4,
+ * R1, R2: 601 px wide in a 390 phone, and 601 in 428 at 820): `tor-tbl-rows
+ * tor-tbl-rows-early` wears base.css's shared rule, the event on
+ * a first line, each other column on a line with its word, the verbs last. The roles
+ * are WRITTEN here (table, rowgroup, row, columnheader, cell): a changed
+ * display can drop them, and the head row is hidden from the eye alone.
+ * Each cell says which it is (`tor-cell-name`, `tor-cell-fact` with its
+ * column's word in `data-word`, `tor-cell-verbs`: two verbs, a last line
+ * of their own). The verbs carry the floor (R3): the band on Mute, the
+ * band and 44 wide on Delete, the band on Subscribe; the verbs' line has
+ * the room the shared rule gives it.
  */
 import { nextTick, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
@@ -150,7 +162,7 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
   >
     <template #aside>
       <button
-        class="primary"
+        class="primary tor-hit"
         type="button"
         data-testid="notif-create-open"
         @click="showForm = !showForm"
@@ -255,7 +267,7 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
       </label>
       <template #actions>
         <button
-          class="primary"
+          class="primary tor-hit"
           type="button"
           :disabled="creating || !fChannel"
           data-testid="notif-create"
@@ -288,44 +300,76 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
 
     <table
       v-else
-      class="tbl"
+      class="tbl tor-tbl-rows tor-tbl-rows-early"
+      role="table"
     >
-      <thead>
-        <tr>
-          <th>Event</th>
-          <th>Channel</th>
-          <th>Scope</th>
-          <th>Predicate</th>
-          <th>Digest</th>
-          <th>Updated</th>
-          <th>Actions</th>
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader">Event</th>
+          <th role="columnheader">Channel</th>
+          <th role="columnheader">Scope</th>
+          <th role="columnheader">Predicate</th>
+          <th role="columnheader">Digest</th>
+          <th role="columnheader">Updated</th>
+          <th role="columnheader">Actions</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         <template
           v-for="s in subs"
           :key="s.id"
         >
           <tr
             :class="{ muted: s.muted }"
+            role="row"
           >
-            <td class="tor-mono ev">
+            <td
+              class="tor-mono ev tor-cell-name"
+              role="cell"
+            >
               {{ s.eventType }}
             </td>
-            <td>{{ channelName(s.channel) }}</td>
-            <td class="tor-mono scope">
+            <td
+              class="tor-cell-fact"
+              data-word="Channel"
+              role="cell"
+            >
+              {{ channelName(s.channel) }}
+            </td>
+            <td
+              class="tor-mono scope tor-cell-fact"
+              data-word="Scope"
+              role="cell"
+            >
               {{ s.projectId || 'all' }}
             </td>
-            <td class="tor-mono pred">
+            <td
+              class="tor-mono pred tor-cell-fact"
+              data-word="Predicate"
+              role="cell"
+            >
               {{ s.predicate || '·' }}
             </td>
-            <td>{{ s.digest }}</td>
-            <td class="upd">
+            <td
+              class="tor-cell-fact"
+              data-word="Digest"
+              role="cell"
+            >
+              {{ s.digest }}
+            </td>
+            <td
+              class="upd tor-cell-fact"
+              data-word="Updated"
+              role="cell"
+            >
               {{ relTime(s.updatedAt) }}
             </td>
-            <td class="acts">
+            <td
+              class="acts tor-cell-verbs"
+              role="cell"
+            >
               <button
-                class="ghost small"
+                class="ghost small tor-hit"
                 type="button"
                 :data-testid="`notif-mute-${s.id}`"
                 @click="toggleMute(s)"
@@ -335,7 +379,7 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
               <button
                 v-if="confirmingId !== s.id"
                 :ref="setRowTrigger(s.id)"
-                class="iconbtn"
+                class="iconbtn tor-hit"
                 type="button"
                 :aria-label="`Delete ${s.eventType}`"
                 :data-testid="`notif-delete-${s.id}`"
@@ -352,8 +396,12 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
           <tr
             v-if="confirmingId === s.id"
             class="confirm-row"
+            role="row"
           >
-            <td :colspan="7">
+            <td
+              :colspan="7"
+              role="cell"
+            >
               <ConsequenceStrip
                 :label="`Delete ${s.eventType} subscription`"
                 :copy="removeCopy(s)"
@@ -517,5 +565,14 @@ tr.muted {
 .iconbtn:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+/* the floor under a finger (openspec fix-touch-floors-settings, R3: W):
+   the icon stands 44 wide by its box beside nothing to press, its height
+   kept; the band is `tor-hit`'s. A fine pointer keeps the 24 px box */
+@media (pointer: coarse) {
+  .iconbtn {
+    min-width: 44px;
+    justify-content: center;
+  }
 }
 </style>

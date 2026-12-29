@@ -44,11 +44,11 @@ stays open, its deltas unapplied, until lot 5 lands. The implementer never commi
 
 ## 4. Lot 4: Preferences
 
-- [ ] 4.1 K1, K3, K6 red. My notifications staged by the cell's own answer.
-- [ ] 4.2 `DefaultsSection` as `AppearanceSection` does it.
-- [ ] 4.3 Notifications and tokens as rows; sessions; the "agent guide" link (R5). The handoff gives Preferences' heights before and after.
-- [ ] 4.4 The key field inside its pane (R6).
-- [ ] 4.5 M1 on My tokens, M9, M11, M14.
+- [x] 4.1 K1, K3, K6 red. My notifications staged by the cell's own answer.
+- [x] 4.2 `DefaultsSection` as `AppearanceSection` does it.
+- [x] 4.3 Notifications and tokens as rows; sessions; the "agent guide" link (R5). The handoff gives Preferences' heights before and after.
+- [x] 4.4 The key field inside its pane (R6).
+- [x] 4.5 M1 on My tokens, M9, M11, M14.
 
 ## 5. Lot 5: detectors, the id chip, export and import
 
@@ -107,3 +107,38 @@ source restored to its sha256 (`mutants/<m>/<m>.result`).
 - The fix round (`fixround/`): red at `c34b9df4` `red-c34b9df4.log`, green `green-new-cells.log`; `mutant-m19`,
   `m19b` and `m20` to `m23`, each red; after the last edit `gate-types.log`, `vitest-named.log` (967),
   `vitest-related.log` (1351), `gate-touch-floors-whole.log` (293); the shots in `fixround/pair/`.
+
+## Evidence of lot 4 (the lane's logs, under `~/.tmp-ci/tf-settings-impl-lot4-logs/`)
+
+The first lane (Sonnet) built the base binary (`testorama-base`, `edge-c66cd9a2`), seeded the world and wrote lot 4's
+cells; the continuation (GLM-5.4, A19) wrote the cure, the D1 boxes, the mutants and the pair, and ran every gate.
+Each log is named; a mutant's log names its edit (`mutants/<m>/<m>.diff`, the before copy and the mutant beside it)
+and the source restored to its sha256 (`mutants/<m>/<m>.result`).
+
+- 4.1: red at the base `base-cells.log` (60 cells: 50 red, 10 green: K1 on every view at 390 and 820, K3 at 320, 390
+  and 820, K4, K6 at 820, K5, the Defaults switches at 820, D1); green at the tip `cont-tip6-final-lot4.log` (62 of 64:
+  the two reds are K7 on Connection & data at 320, lot 5's `ExportImportCard` standing 17 px past a 264 px topic, red
+  at the base with the same reading: `cont-wide-connection-320.log`).
+- 4.2: the three switches banded, the clip box let go under a coarse pointer, the labels on one line, the row's phone
+  form from 641 to 1023; at 320 the segments' padding steps down a token so both labels keep one line in 264 px
+  (with 16 px the switch stood 300 wide and scrolled the pane by 20).
+- 4.3: My notifications and My tokens as rows, the tokens in the EARLY tier (below 1024), not the 640 one the design
+  reads: with the cell's own rows the table stood 781 px wide at 820, its pane scrolling by 321, and given room to
+  wrap about 460 px at its columns' minimums with the Activity column 54 wide on eleven lines
+  (`cont-tokens-table-820.log`); the handoff gives Preferences' heights before and after (the pair's READ.md).
+  My sessions keeps its table: rows 45 and Revoke 44 wide under a coarse pointer. The "agent guide" link banded, its
+  paragraph 12 px of room (R5).
+- 4.4: the key field takes its slot's width, 260 at most; K6 green at 390 and 820 (`cont-tip6-final-lot4.log`).
+- 4.5: `mutant-m1.log` (K3 red at 320, 390 and 820), `mutant-m9.log` (K1 and K5 red), `mutant-m11.log` (K6 red at
+  820), `mutant-m14.log` (D1 red at 1440 and 820), each restored by its sum; M1 and M14 re-run on the final source
+  after the Activity column kept its one line on the wide tier (the first round under `mutants/round1-*`).
+- 6.1: `gate-land-check.log` (token lint, design law, vocabulary, typos 2 of 2, GREEN), `gate-vitest.log` (10 files by
+  name, 198 passed, 1 skipped), `gate-vitest-related.log` (68 files, 1228).
+- 6.2: `gate-touch-floors-whole.log` (355 on a fresh world at port 8964, 353 passed; the same 2 reds as above; a
+  second whole run `gate-touch-floors-whole-2.log` agrees), `gate-nav-whole.log` (16, 1 skipped),
+  `gate-settings-sections-whole.log` (79, 20 pair-only skipped), `gate-control-look-whole.log` (50, 82 pair-only
+  skipped), `gate-loading-states-settings.log` (4), `gate-visual.log` (`coarseFloor`, `a11y`: 14).
+- The pair (6.3's after side): `_work/shots/fix-touch-floors-settings/lot4/` (untracked): `before/` at `c66cd9a2`,
+  `after/` at the tip, `READ.md` by `readpair.py`: 120 shots a side, light and dark at 320, 390, 820, 820 with a mouse
+  and 1440; at 1440 16 equal by their sums, the other 8 by 6 px in the rail's foot.
+- The gates: `gate-build.log`, `gate-openspec.log`, `gate-file-line.log` (none), `gate-types.log`, `gate-lint.log`.
