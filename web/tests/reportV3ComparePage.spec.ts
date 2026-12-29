@@ -1229,3 +1229,66 @@ describe('compare opens on what there is (fix-false-facts)', () => {
     w.unmount()
   })
 })
+
+// openspec fix-loading-states, R1: a former pairing's late page is nobody's
+describe('a former pairing’s late page lands in nothing (fix-loading-states R1)', () => {
+  /** page 1 names a next page and one class short, so the walk asks for it;
+   *  that page and the other base's first page wait until released */
+  function heldPages() {
+    let releaseLate!: () => void
+    let releaseNext!: () => void
+    const late = new Promise<CompareEnvelope>((resolve) => {
+      releaseLate = () => resolve(envelope({ data: [pair('case-late', 'newly-failing', side('b-late', 'passed', 1), side('c-late', 'failed', 2))], delta: { ...DELTA, newlyFailing: 9 } }))
+    })
+    const next = new Promise<CompareEnvelope>((resolve) => {
+      releaseNext = () => resolve(envelope({ data: [PAGE1[1]!], delta: { ...DELTA, newlyFailing: 0 }, page: { limit: 200, total: 1 }, base: { id: 'r-other', resolved: 'explicit' } }))
+    })
+    const healthy = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((url, opts) => {
+      const params = (opts as { params?: Record<string, string> } | undefined)?.params ?? {}
+      if (!String(url).endsWith('/compare')) return healthy(url, opts)
+      if (params.cursor) return late
+      if (params.base === 'r-other') return next
+      return Promise.resolve(envelope({ delta: { ...DELTA, newlyFailing: 2 }, links: { next: `/api/v1/projects/${PROJECT}/testruns/${CUR}/compare?cursor=c1&base=${BASE}` } }))
+    })
+    return { releaseLate, releaseNext }
+  }
+  const settle = async () => {
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+  }
+  const strip = (w: VueWrapper) => w.find('[data-testid="compare-filter-bar"] .cfb-chips').text()
+  const row = (w: VueWrapper, id: string) => w.find(`[data-testid="cmp-pair-${id}"]`).exists()
+  const askedMore = () => compareCalls().filter(([, o]) => o?.params?.cursor).length
+
+  it('released while the new pairing is held: no number, no former row', async () => {
+    const pages = heldPages()
+    const { w, router } = await mountView()
+    expect(askedMore(), 'the next page is out').toBe(1)
+    await router.push({ query: { base: 'r-other' } })
+    await settle()
+    pages.releaseLate()
+    await settle()
+    expect(strip(w)).not.toMatch(/\d/)
+    expect(row(w, 'case-late')).toBe(false)
+    w.unmount()
+  })
+
+  it('released after the new pairing answered: the new rows and numbers alone', async () => {
+    const pages = heldPages()
+    const { w, router } = await mountView()
+    await router.push({ query: { base: 'r-other' } })
+    await settle()
+    pages.releaseNext()
+    await settle()
+    const settled = strip(w)
+    expect(settled).toMatch(/\d/)
+    pages.releaseLate()
+    await settle()
+    expect(strip(w)).toBe(settled)
+    expect(row(w, 'case-late')).toBe(false)
+    expect(row(w, 'case-fx')).toBe(true)
+    w.unmount()
+  })
+})

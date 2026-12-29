@@ -21,6 +21,7 @@ number (the headers' `counting` and `TorStatusCount` hold those).
 |---|---|---|---|
 | `shape` | `'table' \| 'rows' \| 'detail' \| 'lines' \| 'board' \| 'cards'` | `table` | what comes |
 | `rows` | `number` | `8` | the row, line or card count of `table`, `rows`, `lines` and `cards`: the host's constant (short panels pass 3 or 6), never a total read from the data to come |
+| `titled` | `boolean` | `true` | `board` alone: `false` leaves the title out, for a board whose head is drawn while its widgets are read |
 
 | Shape | Draws | For |
 |---|---|---|
@@ -28,7 +29,7 @@ number (the headers' `counting` and `TorStatusCount` hold those).
 | `rows` | a round mark, a long line over a short one, at the list row's height (45 under a coarse pointer) | a list in a pane (Test cases, Defects), or one with no columns (a space's members) |
 | `detail` | a title, a line of facts, three sections of lines | a test case page, a defect, an unread run's overview |
 | `lines` | text lines | a card, a description, a form, a Settings section whose project or space is unread |
-| `board` | a title and four cards | a dashboard |
+| `board` | a title and four cards | a dashboard, from the dashboards' address to its widgets |
 | `cards` | a grid of card frames in the cards' columns (280px floor), each with three bars | the Projects cards from 1024 up (the host passes `table` below, which draws rows) |
 
 ## The contract

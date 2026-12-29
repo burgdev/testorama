@@ -68,6 +68,7 @@ vi.mock('vue-router', async (importOriginal) => {
 
 import CompareModeView from '@/views/CompareModeView.vue'
 import CaseRunGroups from '@/components/defects/compare/CaseRunGroups.vue'
+import MuteDefectCases from '@/components/defects/MuteDefectCases.vue'
 import CompareFilterBar from '@/components/defects/compare/CompareFilterBar.vue'
 import { takeSplitHandoff, peekSplitHandoff, pinSplitOccurrences } from '@/components/defects/compare/splitHandoff'
 import type { CaseRunGroup, CaseRunRow, CaseRunsEnvelope, ResultDetail } from '@/api/types'
@@ -770,6 +771,196 @@ describe('a11y — role=tree + the keyboard walk', () => {
       const expanded = w.find(`[data-testid="crg-group-case-${i}"]`).attributes('aria-expanded')
       expect(expanded).toBe(i < 5 ? 'true' : 'false')
     }
+    w.unmount()
+  })
+})
+
+// ── openspec fix-loading-states, R1: nothing is said before it is read ──────────
+
+describe('the walk not yet read (fix-loading-states R1)', () => {
+  /** the healthy world with the case-runs read answered by `answer` */
+  function caseRuns(answer: () => Promise<unknown>) {
+    mockApi([envelope([sketchGroup()])])
+    const healthy = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string, o?: unknown) =>
+      path.endsWith('/defects/d1/case-runs') ? answer() : healthy(path, o),
+    )
+  }
+  async function open() {
+    const w = mount(CompareModeView, {
+      attachTo: document.body,
+      global: { components: { RouterLink: { props: ['to'], template: '<a><slot /></a>' } } },
+    })
+    await flushPromises()
+    await flushPromises()
+    return w
+  }
+  const chips = (w: VueWrapper) => w.findAll('[data-testid="compare-filter-bar"] .cfb-chip')
+
+  it('held: no chip states a number, each says it is loading, the pairs\' rows stand', async () => {
+    caseRuns(() => new Promise(() => {}))
+    const w = await open()
+    expect(chips(w).length).toBeGreaterThan(1)
+    for (const c of chips(w)) {
+      expect(`${c.text()} ${c.attributes('aria-label')} ${c.attributes('title')}`).not.toMatch(/\d/)
+      expect(c.attributes('aria-label')).toMatch(/, loading$/)
+      expect(c.attributes('disabled')).toBeDefined()
+      expect(c.find('.cfb-wait.tor-shimmer').exists()).toBe(true)
+    }
+    const rail = w.find('[data-testid="cmp-rail-defect"]')
+    expect(rail.find('.tor-skeleton[data-shape="rows"]').exists()).toBe(true)
+    expect(rail.find('[data-testid="dcv-loading"]').text()).toBe('Gathering the case runs…')
+    expect(rail.find('.tor-live-dot').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('failed: no chip states a number or claims a wait', async () => {
+    caseRuns(() => Promise.reject(new Error('down')))
+    const w = await open()
+    expect(chips(w).length).toBeGreaterThan(1)
+    for (const c of chips(w)) {
+      expect(`${c.text()} ${c.attributes('aria-label')} ${c.attributes('title')}`).not.toMatch(/\d|loading/)
+      expect(c.attributes('disabled')).toBeDefined()
+      // the number's place stays held, empty: no fill, no motion (R2)
+      expect(c.find('.cfb-wait').exists()).toBe(true)
+      expect(c.find('.tor-shimmer').exists()).toBe(false)
+    }
+    w.unmount()
+  })
+
+  it('a second read of the same walk keeps what stands', async () => {
+    let held = false
+    apiMock.mockClear()
+    caseRuns(() => (held ? new Promise(() => {}) : Promise.resolve(envelope([sketchGroup()]))))
+    const w = await open()
+    w.findComponent(CaseRunGroups).vm.$emit('update:selectedRids', ['cr-fail2'])
+    await flushPromises()
+    await w.find('[data-testid="dcv-bulk-mute"]').trigger('click')
+    held = true
+    w.findComponent(MuteDefectCases).vm.$emit('done')
+    await flushPromises()
+    expect(apiMock.mock.calls.filter(([p]) => String(p).endsWith('/case-runs')).length).toBe(2)
+    expect(w.find('[data-testid="crg-chip-failed"]').text()).toContain('2')
+    expect(w.find('[data-testid="crg-run-cr-fail2"]').exists()).toBe(true)
+    expect(w.find('[data-testid="dcv-loading"]').exists()).toBe(false)
+    w.unmount()
+  })
+})
+
+// ── openspec fix-loading-states, R1: a former walk's late page is nobody's ──────
+
+describe('a former walk’s late page lands in nothing (fix-loading-states R1)', () => {
+  const late: CaseRunRow = {
+    rid: 'cr-late', testrunId: runId('EEEEEEE'), runTitle: 'Python demo suite #9', at: now - 90 * H,
+    status: 'failed', match: true, body: 'message',
+  }
+  const fresh: CaseRunRow = { ...late, rid: 'cr-new', testrunId: runId('FFFFFFF') }
+  const nextPage = { next: '/api/v1/projects/p1/defects/d1/case-runs?cursor=c1&base=cr-base' }
+  const groupOf = (runs: CaseRunRow[]): CaseRunGroup => ({ caseId: 'case-1', caseName: 'test_issue_1', matches: runs.length, runs })
+
+  /** d1's page 1 names a next page; that page, and the other defect's first
+   *  page, wait until released */
+  async function heldPages() {
+    let releaseLate!: () => void
+    let releaseNext!: () => void
+    const lateRead = new Promise<CaseRunsEnvelope>((resolve) => {
+      releaseLate = () => resolve(envelope([groupOf([late, { ...late, rid: 'cr-late2' }, { ...late, rid: 'cr-late3' }])]))
+    })
+    const nextRead = new Promise<CaseRunsEnvelope>((resolve) => {
+      releaseNext = () => resolve(envelope([groupOf([fresh])], { base: { rid: 'cr-new', resolved: 'explicit' } }))
+    })
+    mockApi([envelope([sketchGroup()], { links: nextPage })])
+    const healthy = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string, o?: { params?: Record<string, string> }) => {
+      if (path.endsWith('/defects/d2/case-runs')) return nextRead
+      if (path.endsWith('/defects/d2')) return Promise.resolve(detailBody)
+      if (path.endsWith('/defects/d1/case-runs') && o?.params?.cursor) return lateRead
+      return healthy(path, o)
+    })
+    const w = mount(CompareModeView, {
+      attachTo: document.body,
+      global: { components: { RouterLink: { props: ['to'], template: '<a><slot /></a>' } } },
+    })
+    await flushPromises()
+    await flushPromises()
+    w.findComponent(CaseRunGroups).vm.$emit('more')
+    await flushPromises()
+    expect(apiMock.mock.calls.filter(([, o]) => (o as { params?: { cursor?: string } })?.params?.cursor).length, 'the next page is out').toBeGreaterThan(0)
+    return { w, releaseLate, releaseNext }
+  }
+  const strip = (w: VueWrapper) => w.find('[data-testid="compare-filter-bar"] .cfb-chips').text()
+  const settle = async () => {
+    await flushPromises()
+    await flushPromises()
+  }
+
+  it('released while the other defect’s walk is held: no number, no former row', async () => {
+    const { w, releaseLate } = await heldPages()
+    route.query = { defect: 'd2' }
+    await settle()
+    releaseLate()
+    await settle()
+    expect(strip(w)).not.toMatch(/\d/)
+    expect(w.find('[data-testid="crg-run-cr-late"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('released after the other defect’s walk answered: its rows and numbers alone', async () => {
+    const { w, releaseLate, releaseNext } = await heldPages()
+    route.query = { defect: 'd2' }
+    await settle()
+    releaseNext()
+    await settle()
+    const settled = strip(w)
+    expect(settled).toMatch(/\d/)
+    releaseLate()
+    await settle()
+    expect(strip(w)).toBe(settled)
+    expect(w.find('[data-testid="crg-run-cr-late"]').exists()).toBe(false)
+    expect(w.find('[data-testid="crg-run-cr-new"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('a second read of the same walk answers page 1: the page asked before it is not appended', async () => {
+    const { w, releaseLate } = await heldPages()
+    w.findComponent(CaseRunGroups).vm.$emit('update:selectedRids', ['cr-fail2'])
+    await flushPromises()
+    await w.find('[data-testid="dcv-bulk-mute"]').trigger('click')
+    w.findComponent(MuteDefectCases).vm.$emit('done')
+    await settle()
+    releaseLate()
+    await settle()
+    expect(w.find('[data-testid="crg-run-cr-late"]').exists()).toBe(false)
+    expect(w.find('[data-testid="crg-run-cr-fail2"]').exists()).toBe(true)
+    w.unmount()
+  })
+})
+
+// ── openspec fix-loading-states, R1 and the shell delta: the other words ────────
+
+describe('the defect walk’s failure (fix-loading-states)', () => {
+  it('a failed first read is the error state with Retry, and Retry lands the rows', async () => {
+    let fail = true
+    mockApi([envelope([sketchGroup()])])
+    const healthy = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string, o?: unknown) =>
+      path.endsWith('/defects/d1/case-runs') && fail ? Promise.reject(new Error('down')) : healthy(path, o),
+    )
+    const w = mount(CompareModeView, {
+      attachTo: document.body,
+      global: { components: { RouterLink: { props: ['to'], template: '<a><slot /></a>' } } },
+    })
+    await flushPromises()
+    await flushPromises()
+    const failed = w.find('[data-testid="dcv-error"]')
+    expect(failed.attributes('role')).toBe('alert')
+    expect(failed.text()).toContain('The case runs failed to load: down')
+    expect(w.find('[data-testid="cmp-selection-empty"]').exists()).toBe(false)
+    fail = false
+    await failed.find('button.retry').trigger('click')
+    await flushPromises()
+    await flushPromises()
+    expect(w.find('[data-testid="crg-run-cr-fail2"]').exists()).toBe(true)
     w.unmount()
   })
 })

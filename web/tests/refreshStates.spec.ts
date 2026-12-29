@@ -16,7 +16,7 @@
  * TestRunsView (B4): a failed refresh keeps the table (inline note;
  * ErrorState only when nothing is loaded); the poll-fallback refresh
  * preserves groupRows — expanded groups never flash back to
- * "loading runs…" — and a failed group-row fetch keeps cached rows
+ * "Loading runs…" — and a failed group-row fetch keeps cached rows
  * (a never-loaded group gets the honest retry note, not a lie).
  *
  * CasesView (B4): the same keep-the-table law.
@@ -597,12 +597,12 @@ describe('TestRunsView: a failed refresh keeps the loaded table (B4)', () => {
 
     // a refresh lands while the group-row refetch HANGS: the old rows
     // must stay on screen (the pre-fix code wiped groupRows → every
-    // expanded group flashed to "loading runs…" on every poll tick)
+    // expanded group flashed to "Loading runs…" on every poll tick)
     hangGroupRows = true
     const firstRow = w.findAll('.grow')[0]!
     await w.find('[data-testid="manual-refresh"]').trigger('click')
     await flushPromises()
-    expect(w.text()).not.toContain('loading runs')
+    expect(w.text()).not.toContain('Loading runs')
     const grows = w.findAll('.grow')
     expect(grows.length).toBe(2)
     expect(grows[0]!.element).toBe(firstRow.element) // same DOM node: no rebuild

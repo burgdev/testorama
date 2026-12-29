@@ -45,6 +45,7 @@ import { markBoardRefreshed, useBoardRefreshState } from './boardRefresh'
 import { usePref } from '@/stores/prefs'
 import { chartFormKey, storedChartForm, viewMark } from '@/lib/chartForms'
 import { TV_SCALE } from './tvScale'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 import WidgetRenderer from './WidgetRenderer.vue'
 import type { DashboardDoc, Widget, WidgetDataResult } from '@/api/types'
 
@@ -78,6 +79,8 @@ const sel = computed<FilterSelection>(() => props.selection ?? defaultSelection(
 const results = ref(new Map<string, WidgetDataResult>())
 const refreshing = ref(false)
 const loadError = ref('')
+/** a batch has landed: until then the widgets' places are held */
+const answered = ref(false)
 /** the request sequence id: stale responses are dropped (§4.2) */
 let fetchSeq = 0
 
@@ -96,12 +99,17 @@ const singleWidget = computed(() =>
   singleId.value ? docV2.value.widgets.find((w) => w.id === singleId.value) ?? null : null,
 )
 
+/** the widgets a load asks for. Solo fetches ONE widget (an embed must
+ *  not pay for the whole board); focus keeps the whole board loaded (Esc
+ *  returns for free) */
+const asked = computed(() =>
+  props.solo ? docV2.value.widgets.filter((w) => w.id === props.solo) : docV2.value.widgets ?? [],
+)
+/** none of them has answered yet, from the first frame */
+const awaiting = computed(() => !answered.value && asked.value.length > 0)
+
 async function load() {
-  // solo fetches ONE widget (an embed must not pay for the whole
-  // board); focus keeps the whole board loaded (Esc returns for free)
-  const widgets = props.solo
-    ? docV2.value.widgets.filter((w) => w.id === props.solo)
-    : docV2.value.widgets ?? []
+  const widgets = asked.value
   if (!widgets.length) return
   const seq = ++fetchSeq
   refreshing.value = true
@@ -116,6 +124,7 @@ async function load() {
     }
     if (seq !== fetchSeq) return // a newer request superseded this one
     results.value = out
+    answered.value = true
     markBoardRefreshed() // the bare header's "updated HH:MM" stamp
   } catch (err) {
     // visibility failures fail the WHOLE batch closed (the spec) — a
@@ -268,12 +277,15 @@ const gridStyle = computed(() => {
     >
       Widget data refused: {{ loadError }}
     </p>
-    <p
-      v-else-if="refreshing && !results.size"
-      class="state"
-    >
-      Loading widgets…
-    </p>
+    <!-- the board's cards, the placeholder the board page came with
+         (openspec fix-loading-states, R3); a single widget's embed is
+         lines -->
+    <TorSkeleton
+      v-else-if="awaiting"
+      :shape="props.solo ? 'lines' : 'board'"
+      :rows="4"
+      :titled="false"
+    />
     <div
       v-else-if="singleWidget"
       class="focuswrap"

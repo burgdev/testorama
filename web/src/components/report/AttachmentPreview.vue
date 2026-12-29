@@ -270,17 +270,15 @@ const STRIP: Record<string, string> = {
       <div
         v-if="branch === 'echarts' || branch === 'md'"
         class="att-echarts-loading"
+        aria-busy="true"
         :data-testid="room === 'row' && branch === 'echarts' ? 'echarts-loading' : undefined"
       >
-        <span
-          class="tor-live-dot"
-          aria-hidden="true"
-        />
         <span>{{ branch === 'echarts' ? 'Rendering chart…' : 'Loading…' }}</span>
       </div>
       <span
         v-else
         class="att-loading"
+        aria-busy="true"
       >Loading…</span>
     </template>
   </div>

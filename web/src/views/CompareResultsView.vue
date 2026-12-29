@@ -375,7 +375,7 @@ const RESULTS_SEGMENTS = [{ key: 'results', label: 'Results', disabled: false, r
       class="cmp-loading"
       aria-busy="true"
     >
-      <span class="tor-live-dot" /> loading both result docs…
+      Loading both result docs…
     </div>
 
     <template v-else-if="headerDiff">

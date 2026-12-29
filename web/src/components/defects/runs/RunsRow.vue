@@ -425,8 +425,9 @@ function statusWord(r: RunsRowData): string {
       <p
         v-if="doc === 'loading'"
         class="r-note"
+        aria-busy="true"
       >
-        loading the failure text…
+        Loading the failure text…
       </p>
       <ResultErrorBlock
         v-else-if="doc"

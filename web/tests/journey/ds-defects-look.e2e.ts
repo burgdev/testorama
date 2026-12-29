@@ -1216,7 +1216,7 @@ for (const width of ['1440', '390'] as const) {
     await appReady(page)
     await timeline
     await expect(page.getByTestId('overview-provenance').or(page.getByTestId('overview-failures'))).toBeVisible()
-    await expect(page.getByText(/loading the/)).toHaveCount(0)
+    await expect(page.getByText(/Loading the/)).toHaveCount(0)
     await shot(page, `no-failures-${width}-light`)
     await expect.soft(page.getByText('No failures kept for this defect yet.'), 'one line').toBeVisible(SOON)
     // the Overview's own words: the disabled "Test runs" tab keeps its

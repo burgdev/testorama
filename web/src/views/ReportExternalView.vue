@@ -89,7 +89,7 @@ const title = computed(() => result.value?.name || result.value?.fullName || res
       class="ext-state"
       aria-busy="true"
     >
-      loading result…
+      Loading result…
     </p>
     <p
       v-else-if="error"

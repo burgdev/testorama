@@ -199,7 +199,7 @@ const vsDisabledReason = computed(() => {
       class="cpick-empty"
       aria-busy="true"
     >
-      <span class="tor-live-dot" /> loading the defect's runs…
+      Loading the defect's runs…
     </p>
     <p
       v-else-if="!canPick"

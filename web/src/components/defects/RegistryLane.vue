@@ -2043,7 +2043,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
       class="lane-empty"
       aria-busy="true"
     >
-      loading linked cases…
+      Loading linked cases…
     </p>
     <MuteDefectCases
       v-if="bulkMuteCases"
@@ -3117,7 +3117,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
 .lane-wait :deep(.skel-rows) {
   padding-top: 0;
 }
-/* the loading line (the bulk Mute… strip's "loading linked cases"):
+/* the loading line (the bulk Mute… strip's "Loading linked cases"):
  * a muted inline note wearing aria-busy; the pane's EMPTY state is
  * TorEmptyState's (D12, L35) */
 .lane-empty {

@@ -330,7 +330,6 @@ const ZONE_CONFLICT: Record<string, number> = {
   // badge keeps its two status reads (the not-seen window reads as the
   // failure family, the pre-redesign posture)
   'src/views/CasesView.vue': 2, // .row-badge.stale text + border
-  'src/views/DashboardsLanding.vue': 1,
   'src/views/DashboardsManage.vue': 6,
   'src/views/DashboardBoardView.vue': 1,
   'src/components/defects/tabs/LinksTab.vue': 1, // .lks-err (the add-bar failure line — the IssuesTab carryover)
