@@ -109,7 +109,7 @@ describe('the older redirects follow the list (N3)', () => {
     [{ tab: 'admin' }, 'global/server'],
     [{ tab: 'admin', section: 'runtime' }, 'global/server'],
     [{ tab: 'admin', scope: 'project' }, 'global/server'],
-    [{ tab: 'admin', scope: 'space', space: 'sp1' }, 'global/server'],
+    [{ tab: 'admin', scope: 'space', space: 'sp1' }, 'global/spaces'],
     [{ tab: 'admin', section: 'nope' }, 'global/server'],
     [{ tab: 'admin', section: 'general' }, 'global/server'],
     [{ tab: 'admin', section: 'labels' }, 'global/labels'],

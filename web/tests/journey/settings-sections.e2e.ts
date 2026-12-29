@@ -6,7 +6,10 @@
  * current, its headings, no empty page, no sideways scroll. J2 (R7, N4):
  * the switch keeps the section, opens the scope's first where the section
  * is missing, Back returns, and the project survives both ways. J3 (R2): a
- * viewer and a maintainer see the same nine sections.
+ * viewer and a maintainer see the same nine sections. N3 (A18, the screen
+ * reached): an old `tab=admin` address settles on Spaces at the Space scope,
+ * and on Global by its section without one; the Space cells shoot the arrival
+ * for the pair.
  *
  * THE EVIDENCE PAIR is this file's: with SETTINGS_SHOTS set, every J1 cell
  * shoots before it asserts, in light and in dark, and writes the shot's
@@ -127,6 +130,16 @@ const SERVER_WIDTH_AT_390 = 720
  *  those disabled selects is let through; the manifest records them */
 const SPACES_PICKER = /^label: div\[aria-labelledby="bucket-lbl-[^"]+"\] > \.n-base-selection\.n-base-selection--disabled /
 
+/** old addresses and the section each settles on, all at Global (N3, R6):
+ *  `tab=admin` names Global whatever `scope` says, and at the Space scope opens
+ *  Spaces whatever its section says. A `shot` cell stages the Space scope */
+const ARRIVALS = [
+  { query: 'tab=admin&scope=space', section: 'spaces', shot: 'arrival-admin-space' },
+  { query: 'tab=admin&scope=space&section=server', section: 'spaces', shot: 'arrival-admin-space-server' },
+  { query: 'tab=admin', section: 'server', shot: '' },
+  { query: 'tab=admin&section=labels', section: 'labels', shot: '' },
+]
+
 for (const scheme of SCHEMES) {
   for (const { width, device } of WIDTHS) {
     test.describe(`J1 @${width} ${scheme}: each section at its scope`, () => {
@@ -141,6 +154,17 @@ for (const scheme of SCHEMES) {
           await page.goto(address(cell.scope, cell.section))
           await settled(page)
           const found = await evidence(page, `${cell.scope}-${cell.section}-${width}-${scheme}`)
+          // the anchored allowance is BOUNDED and SHRINK-ONLY, the a11y gate's
+          // own rule for its known list: on Spaces it lets the pickers'
+          // findings and nothing else, and it still fires; on every other page
+          // nothing matches it; once the finding is fixed the cell says to
+          // delete it
+          const letThrough = found.filter((f) => SPACES_PICKER.test(f))
+          if (SHOTS && cell.section === 'spaces') {
+            expect(letThrough.length, 'the Spaces finding still fires: delete SPACES_PICKER once it is fixed').toBeGreaterThan(0)
+            expect(letThrough.length, 'nothing else is let through on Spaces').toBe(found.length)
+          }
+          if (SHOTS && cell.section !== 'spaces') expect(letThrough, "the allowance is the Spaces page's alone").toEqual([])
           expect.soft(found.filter((f) => !SPACES_PICKER.test(f)), 'axe').toEqual([])
           if (SHOTS && width === 390 && cell.section === 'server') {
             // the table's width zooms the phone out, and a full page shot
@@ -193,6 +217,35 @@ for (const scheme of SCHEMES) {
           await fetch(`${BASE}/api/v1/admin/spaces/${space!.id}`, { method: 'DELETE' })
         }
       })
+    })
+
+    test.describe(`N3 @${width} ${scheme}: the screen an old address reaches`, () => {
+      test.use(device)
+      test.beforeEach(async ({ page }) => {
+        await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+        if (CLOCK) await page.clock.setFixedTime(CLOCK)
+      })
+
+      for (const arrival of ARRIVALS) {
+        test(`N3 ?${arrival.query}`, async ({ page, clean }) => {
+          await page.goto(`/settings?${arrival.query}`)
+          await settled(page)
+          // shot before asserting: a wrong screen leaves its picture
+          if (arrival.shot) {
+            const found = await evidence(page, `${arrival.shot}-${width}-${scheme}`)
+            expect.soft(found.filter((f) => !SPACES_PICKER.test(f)), 'axe').toEqual([])
+          }
+
+          const reached = GLOBAL_CELLS.find((c) => c.section === arrival.section)!
+          await expect(nav(page).locator('[aria-current="page"]'), 'its place in the list').toHaveText(reached.label)
+          await expect(page.getByTestId('settings-scope-global')).toBeChecked()
+          await expect(entries(page), 'the list of the scope').toHaveText(GLOBAL_CELLS.map((c) => c.label))
+          await expect(page.locator('.settings-body h2').first(), 'its heading').toHaveText(reached.headings[0]!)
+          const query = new URL(page.url()).searchParams
+          expect(Object.fromEntries(query), 'the address is put right').toEqual({ scope: 'global', section: arrival.section })
+          clean(`N3 ${arrival.query}`)
+        })
+      }
     })
   }
 }

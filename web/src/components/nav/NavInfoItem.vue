@@ -7,7 +7,7 @@
  * EXPANDED (G3, the user ruling): the stamp is INLINE TEXT — the (i)
  * info glyph + the short "sha · HH:MM UTC" in mono, muted, ellipsized
  * to one line. NOT a button: no tooltip round trip, nothing to
- * toggle; the full string is the Settings → About stamp. (Owner round
+ * toggle; the full string is the stamp in About (Settings, Global scope, Server). (Owner round
  * 2026-11-09: "Do not use question mark icon, but (i) info" — the
  * concept is `info`, never `help`.)
  *

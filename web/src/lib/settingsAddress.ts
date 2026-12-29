@@ -64,7 +64,7 @@ export function resolveSettingsAddress(
   const personal = PERSONAL[rawSection]
   if (personal) return { preferences: personal }
 
-  const space = tab !== 'admin' && rawScope === 'space'
+  const space = rawScope === 'space'
   const named: SettingsScope = tab === 'admin' || rawScope === 'global' ? 'global' : 'project'
 
   let key = ALIAS[rawSection] ?? rawSection
