@@ -10,8 +10,8 @@
  * same determinism prep — an axe scan of a half-loaded page is noise.
  *
  * THE REVIEW'S FOUR SITES (fix-a11y-floors-and-popovers, design 8 P15):
- * Milestones (light and dark), Settings › General in the project and
- * the global scope, the builder in edit mode (at the tiers where it
+ * Milestones (light and dark), Settings › General in the project scope
+ * and Settings › Server in the global one, the builder in edit mode (at the tiers where it
  * renders, its 390 signpost too) and the side nav on Defects at 1440
  * light — the cells the full UI review of 2026-12-07 measured its three
  * critical failures on (button-name on the Milestones row menu, label
@@ -249,13 +249,13 @@ test.describe.serial('the a11y gate — zero serious/critical (§8.1)', () => {
     }
   })
 
-  test('the review\'s four sites: Settings › General, the project and the global scope, both themes (the import file input named)', async ({ page }) => {
+  test('the review\'s four sites: Settings › General at the project scope and Server at the global one, both themes (the import file input named)', async ({ page }) => {
     const now = await frozenNow()
     for (const theme of ['light', 'dark'] as const) {
-      for (const scope of ['project', 'global'] as const) {
-        await prepareView(page, theme, `/settings?scope=${scope}&section=general`, 'settings-import', now)
+      for (const [scope, section] of [['project', 'general'], ['global', 'server']] as const) {
+        await prepareView(page, theme, `/settings?scope=${scope}&section=${section}`, 'settings-import', now)
         await test.expect(page.getByTestId('settings-import')).toBeVisible()
-        await scan(page, `a11y-settings-general-${scope}-${theme}`)
+        await scan(page, `a11y-settings-${section}-${scope}-${theme}`)
       }
     }
   })

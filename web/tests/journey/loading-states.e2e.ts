@@ -24,7 +24,7 @@
  * its short id in the trail and the selectors, never by its full id, and its
  * switcher draws no dot. J5 (R1): a space's counter bar waits for every
  * member; its head and its error state keep their place. J6 (R1): Settings
- * says "No projects yet" and "No spaces visible" only of a list it has read.
+ * says "No projects yet" only of a list it has read.
  * R3: the test case page and the four parts of one attribute each draw their
  * own shape. THE FIXTURE is the seeded demo project and its two nightly runs.
  *
@@ -776,7 +776,6 @@ async function generalSpace(): Promise<{ members: number; total: number }> {
 
 const SPACE = { root: '[data-testid="space-landing"]', column: '[data-testid="space-landing"]' }
 const PROJECTS_READ = /\/api\/v1\/projects(\?.*)?$/
-const SPACES_READ = /\/api\/v1\/admin\/spaces(\?.*)?$/
 const emptyList = { status: 200, contentType: 'application/json', body: '{"data":[]}' }
 
 /** the parts that are no table, and the shape each placeholder draws */
@@ -974,29 +973,6 @@ for (const pose of POSES) {
       await expect.soft(alert, 'the error state, never "none"').toHaveCount(1)
       if (SHOTS) await axeClean(page, `Settings, the projects unread, ${pose.tag}`)
       await expect.soft(settings).not.toContainText('No projects yet', { timeout: 100 })
-    })
-
-    test('J6: Settings, the space list held, then empty', async ({ page }) => {
-      const read = await hold(page, SPACES_READ)
-      await page.goto('/settings?scope=space')
-      const settings = page.locator('section.settings')
-      await expect(page.getByTestId('settings-space-select')).toBeVisible()
-      await page.waitForTimeout(500)
-      expect(read.seen(), 'the list was asked, and held').toBeGreaterThan(0)
-      await shot(page, `j6-spaces-held-${pose.tag}`)
-      if (SHOTS) await axeClean(page, `Settings, the spaces held, ${pose.tag}`)
-      await expect.soft(settings, 'no "No spaces visible"').not.toContainText('No spaces visible', { timeout: 100 })
-      await expect.soft(settings, 'no "No space selected"').not.toContainText('No space selected', { timeout: 100 })
-      await expect.soft(settings.locator('.settings-body .skel'), "the section's place").toBeVisible({ timeout: 100 })
-      read.release()
-      await settingsSettled(page)
-      await shot(page, `j6-spaces-settled-${pose.tag}`)
-
-      await leave(page)
-      await page.route(SPACES_READ, (route) => route.fulfill(emptyList))
-      await page.goto('/settings?scope=space')
-      await expect(page.getByTestId('settings-space-select')).toContainText('No spaces visible')
-      await expect(settings.locator('.settings-body')).toContainText('No space selected')
     })
 
     for (const part of SHAPED) {

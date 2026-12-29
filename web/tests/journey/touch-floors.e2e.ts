@@ -673,7 +673,8 @@ const PINS: { view: string; sel: string; h: number; w?: number; width?: number }
   { view: 'testcases', sel: '.quiet-toggle', h: 32, width: 820 },
   { view: 'testcases', sel: '.tor-pane-header-verb', w: 73, h: 28, width: 390 },
   { view: 'labels', sel: '.scopebtn', h: 33 },
-  { view: 'labels', sel: '.about a', h: 21 },
+  // About's health link: a block of Server since simplify-settings-sections
+  { view: 'about', sel: '.about a', h: 21 },
   { view: 'preferences', sel: '.segmented button', h: 32 },
   { view: 'zen-defects', sel: '.bc-crumb', h: 21.5 },
   // the fix round, read at the reviewed tip 926e1f90 (none of these wore a
@@ -859,6 +860,8 @@ const VIEWS: View[] = [
   { name: 'defects', open: (p) => visit(p, `${HOME}/defects`, p.getByTestId('registry-sort')) },
   { name: 'milestones', open: openMilestones },
   { name: 'labels', open: (p) => visit(p, '/settings?scope=project&project=demo&section=labels', p.locator('[data-testid^="pk-"]')) },
+  // About alone: the rest of Server is fix-touch-floors-settings'
+  { name: 'about', open: (p) => visit(p, '/settings?scope=global&section=server', p.locator('.about a')), scope: '.about' },
   { name: 'testcase', open: openCase },
   {
     name: 'testcase-asked',
@@ -1960,7 +1963,7 @@ test.describe('touch floors, a mouse at 1440', () => {
     const boxes: string[] = []
     const lot2 = LOT2_VIEWS.filter((v) => !v.staged).map((v) => v.name)
     const lot3 = ['milestones-census', 'case-metadata', 'case-metrics', 'case-comments', 'case-links', 'defect-overview', 'defect-links', 'defect-signature', 'suggestion', 'preferences', 'zen-defects', 'defect-twins', 'defect-pattern-checked', 'suggestion-confirm']
-    for (const view of VIEWS.filter((v) => ['projects', 'testruns', 'testcase', 'labels', 'history', ...lot2, ...lot3].includes(v.name))) {
+    for (const view of VIEWS.filter((v) => ['projects', 'testruns', 'testcase', 'labels', 'about', 'history', ...lot2, ...lot3].includes(v.name))) {
       await view.open(page)
       if (lot2.includes(view.name) || lot3.includes(view.name)) await keep(page, `d1-${view.name}-1440`)
       expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)

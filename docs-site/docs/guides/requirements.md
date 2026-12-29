@@ -77,6 +77,6 @@ to the project ratio.
 ## Scan notes
 
 A value the source's `keyPattern` does not match is ignored and
-recorded, never fatal. The scan-notes list (Requirements settings)
-shows every ignored value with counts, so a pattern gap is visible
+recorded, never fatal. The scan-notes list (Settings, Requirement
+sources) shows every ignored value with counts, so a pattern gap is visible
 instead of silent.

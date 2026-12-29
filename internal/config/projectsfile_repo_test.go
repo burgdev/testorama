@@ -44,7 +44,7 @@ const repoEntryPrefix = "projects:\n  - id: checkout\n    name: Checkout\n"
 // named, the truth that the file never removes a link — and never the
 // route's "use DELETE" wording in the file's mouth (the API route keeps
 // the law's one wording for the route).
-const repoHalfPairTail = "set `url` and `provider` together; the file never removes a link (to remove one: the project's Links settings or the API)"
+const repoHalfPairTail = "set `url` and `provider` together; the file never removes a link (to remove one: the project's General settings or the API)"
 
 // repoRefusal builds the WHOLE expected refusal for an entry cell.
 func repoRefusal(line int, what string) string {

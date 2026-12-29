@@ -114,9 +114,14 @@ describe('analytics shim (lib/analytics.ts)', () => {
   it('the sections the shim knows are the settings topics', async () => {
     const { readFileSync } = await import('node:fs')
     const view = readFileSync('src/views/SettingsView.vue', 'utf8')
-    const topics = view.slice(view.indexOf('const TOPICS'), view.indexOf('const MY_ACCOUNT'))
+    const from = view.indexOf('const TOPICS')
+    const topics = view.slice(from, view.indexOf('\n]', from))
     const { SETTINGS_SECTIONS } = await loadShim()
     expect([...SETTINGS_SECTIONS]).toEqual([...topics.matchAll(/key: '([^']+)'/g)].map((m) => m[1]))
+    expect([...SETTINGS_SECTIONS]).toEqual([
+      'general', 'spaces', 'virtual-projects', 'reports', 'filters', 'labels', 'defects',
+      'detection-policy', 'detectors', 'requirements', 'milestones', 'links', 'variables', 'server',
+    ])
   })
 
   it('unknown/missing route names degrade to "unknown", never leak paths', async () => {

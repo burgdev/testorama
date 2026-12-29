@@ -1,14 +1,14 @@
 <script setup lang="ts">
 /**
- * ScopeEmptyState (add-settings-inheritance-ux W1): the ONE empty
- * state for every topic that has no surface at the current scope —
- * consistent markup, teaching copy, and (when another scope owns the
- * topic) one action that switches there, keeping the section. The
- * audit's P6: empty states were three different shapes of nothing.
+ * ScopeEmptyState (add-settings-inheritance-ux W1): the empty state of a
+ * Settings page with nothing to edit, with one action that switches the
+ * scope. ONE CASE REMAINS (openspec simplify-settings-sections, R2): a
+ * server without projects, at the project scope; a section the scope
+ * cannot change is not listed, so no page only says where to go.
  *
- * The action is data, not routing: {label, query} describes the target
- * URL query; the parent (SettingsView) owns the router. This keeps the
- * component presentational and testable.
+ * The action is data, not routing: {label, query} describes the target;
+ * the parent (SettingsView) owns the router. This keeps the component
+ * presentational and testable.
  */
 import TorIcon from '@/components/ui/TorIcon.vue'
 

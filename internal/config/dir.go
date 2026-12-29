@@ -883,10 +883,10 @@ const (
 	// declaredRepoHalfPair is R1's answer in the file's own mouth (the
 	// fix-micro-2026-12-24-owner-defaults ruling): the two keys named,
 	// the truth that the file never removes a link — the removal's road
-	// is the project's Links settings or the API. The API route keeps
+	// is the project's General settings or the API. The API route keeps
 	// the law's one wording for the route (repo.ParseRepoAddress's R1):
 	// one law, one wording per mouth.
-	declaredRepoHalfPair = "set `url` and `provider` together; the file never removes a link (to remove one: the project's Links settings or the API)"
+	declaredRepoHalfPair = "set `url` and `provider` together; the file never removes a link (to remove one: the project's General settings or the API)"
 	declaredSpaceLaw     = `space must be a space's slug, its spc_ id or "general"`
 )
 

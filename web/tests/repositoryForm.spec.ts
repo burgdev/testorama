@@ -45,7 +45,7 @@ const routeQuery = reactive<Record<string, string>>({})
 const replaceMock = vi.fn()
 const pushMock = vi.fn()
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: {}, query: routeQuery }),
+  useRoute: () => ({ name: 'settings', params: {}, query: routeQuery }),
   useRouter: () => ({ replace: replaceMock, push: pushMock, resolve: (r: { name?: string }) => ({ href: `/${r.name ?? ''}` }) }),
 }))
 
@@ -328,15 +328,14 @@ describe('RepositoryForm: read-only without the maintain scope (W4)', () => {
   })
 })
 
-describe('SettingsView: the Links topic at the project scope (W1)', () => {
-  it('the Repository section mounts ahead of the standing guidance, with heading, help, provider and address', async () => {
+describe('SettingsView: the repository on the project\'s General page (W1)', () => {
+  it('the Repository section mounts ahead of Export / import, with heading, help, provider and address', async () => {
     routeQuery.scope = 'project'
     routeQuery.project = 'demo'
-    routeQuery.section = 'links'
+    routeQuery.section = 'general'
     apiMock.mockImplementation(async (path: string) => {
       if (typeof path === 'string' && path === '/api/v1/projects/demo') return PROJECT_BARE
       if (typeof path === 'string' && path.startsWith('/api/v1/projects')) return { data: [{ id: 'demo', createdAt: 1, testruns: 1 }] }
-      if (path === '/api/v1/admin/spaces') return { data: [{ id: 'sp1', name: 'Payments', position: 0 }] }
       if (path === '/api/v1/status') return { data: { version: 'v1.2.3' } }
       return { data: [] }
     })
@@ -350,10 +349,8 @@ describe('SettingsView: the Links topic at the project scope (W1)', () => {
     expect(form.find('[data-testid="repo-provider"]').exists()).toBe(true)
     expect(form.find('input[data-testid="repo-url"]').exists()).toBe(true)
 
-    // AHEAD of the standing guidance: the org-wide note follows the form
-    const html = w.html()
-    expect(html.indexOf('data-testid="repo-form"')).toBeGreaterThan(-1)
-    expect(html.indexOf('Link types are org-wide')).toBeGreaterThan(html.indexOf('data-testid="repo-form"'))
+    // the page opens with it: Export / import follows the form
+    expect(w.findAll('.settings-body h2, .settings-body h3').map((h) => h.text())).toEqual(['Repository', 'Export / import'])
     w.unmount()
   })
 
@@ -361,7 +358,6 @@ describe('SettingsView: the Links topic at the project scope (W1)', () => {
     routeQuery.scope = 'global'
     routeQuery.section = 'links'
     apiMock.mockImplementation(async (path: string) => {
-      if (path === '/api/v1/admin/spaces') return { data: [{ id: 'sp1', name: 'Payments', position: 0 }] }
       if (path === '/api/v1/status') return { data: { version: 'v1.2.3' } }
       return { data: [] }
     })
@@ -377,7 +373,6 @@ describe('SettingsView: the Links topic at the project scope (W1)', () => {
     routeQuery.section = 'labels'
     apiMock.mockImplementation(async (path: string) => {
       if (typeof path === 'string' && path.startsWith('/api/v1/projects')) return { data: [{ id: 'demo', createdAt: 1, testruns: 1 }] }
-      if (path === '/api/v1/admin/spaces') return { data: [{ id: 'sp1', name: 'Payments', position: 0 }] }
       if (path === '/api/v1/status') return { data: { version: 'v1.2.3' } }
       return { data: [] }
     })

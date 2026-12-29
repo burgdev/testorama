@@ -175,7 +175,7 @@ function removeCopy(s: ReqSourceRow): string {
           id="grs-h"
           :level="2"
           inset="none"
-          title="Traceability sources"
+          title="Requirement sources"
         />
         <p class="hint">
           The base list every project inherits. Projects add their own

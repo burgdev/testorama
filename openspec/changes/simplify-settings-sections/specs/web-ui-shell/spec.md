@@ -58,3 +58,49 @@ SHALL add no entry to the known list.
   builder item's role or the chip's pair is reverted
 - **THEN** the site's cell fails naming the rule (`button-name`,
   `label`, `aria-required-parent` or `color-contrast`)
+
+### Requirement: A page states nothing it has not read
+
+Until a read has answered for the first time, no page SHALL show a number, a status pill
+with a number, a pager total or a sentence such as "none" or "No projects yet" that stands
+for what the read holds. This SHALL hold for the count lines and tabs of Test runs, Test
+cases, Defects, Milestones, Projects, Manage dashboards and a space, for the status pills of
+Test cases and the report, for the overview beside Test cases, for the pager over an open
+defect, for the chips of the comparisons and for the project select of Settings
+with the guidance under it. A status pill that waits SHALL keep its icon and SHALL say
+that it is loading; it SHALL NOT take a click. The first read is the first of what the page
+shows: after a switch to another project, no number and no row of the former project SHALL
+stand while the new project is read. A retry of a failed first read is still before the
+first answer.
+
+A first read that fails SHALL show the error state, never a zero. A number that sums several
+reads SHALL wait for all of them: a space's counter bar SHALL stand only when the latest run
+of every member was read. A space's roll-up by verdict is no such sum: it counts each
+project once its latest run is read and an unread one in no row ("A pass rate names the run
+it comes from"). A later read of the same thing SHALL leave what stands until it answers.
+
+#### Scenario: Test cases on a slow line
+- **WHEN** Test cases opens at 390 or 1440 and its first read is held back
+- **THEN** no "0 test cases" and no pill with a number is on the page, and the overview
+  does not say "No cases in this window yet."; passing the count while the list loads
+  reds the cell
+
+#### Scenario: Another project is picked
+- **WHEN** Test runs, Test cases, Defects or Milestones has answered and the reader switches
+  to another project whose reads are held back
+- **THEN** no number and no row of the former project is on the page, and the placeholder and
+  the held count line stand; a state not keyed by project reds the cell
+
+#### Scenario: A list that is empty
+- **WHEN** the first read answers with nothing
+- **THEN** the count line reads "0 milestones" and the empty state stands
+
+#### Scenario: A space with one slow member
+- **WHEN** the latest run of one of a space's projects is held back
+- **THEN** no counter bar stands; when it answers the bar shows the whole sum; a bar over
+  the members read so far reds the cell
+
+#### Scenario: Settings before the projects are read
+- **WHEN** Settings opens at the project scope and the project list is held back
+- **THEN** neither the select nor the guidance under it says "No projects yet"; with an empty
+  list both do

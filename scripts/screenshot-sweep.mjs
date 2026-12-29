@@ -750,17 +750,28 @@ async function ensureRunsScale(ent) {
 // PART 3 — the route matrix (materialization + explicit surfaces)
 // ════════════════════════════════════════════════════════════════════
 
+// the sections of each scope (openspec simplify-settings-sections, R1):
+// Global's, and the Project's beside its General cells below
 const SETTINGS_TOPICS = [
-  'general',
-  'defects',
-  'links',
-  'labels',
-  'filters',
-  'requirements',
-  'milestones',
-  'variables',
   'spaces',
   'virtual-projects',
+  'labels',
+  'defects',
+  'requirements',
+  'milestones',
+  'links',
+  'variables',
+  'server',
+]
+const SETTINGS_PROJECT_TOPICS = [
+  'reports',
+  'filters',
+  'labels',
+  'defects',
+  'detection-policy',
+  'detectors',
+  'requirements',
+  'milestones',
 ]
 const PREFS_SECTIONS = ['appearance', 'defaults', 'notifications', 'connection']
 const PREFS_ACCOUNT = ['profile', 'tokens', 'sessions'] // signed-in only
@@ -848,11 +859,11 @@ function materialize(rec, ent) {
     settings: [
       { name: 'settings-global-general', path: `/settings?scope=global&section=general` },
       ...SETTINGS_TOPICS.map((t) => ({ name: `settings-global-${t}`, path: `/settings?scope=global&section=${t}` })),
-      { name: 'settings-space-general', path: `/settings?scope=space&space=${ent.space}&section=general` },
-      { name: 'settings-space-requirements', path: `/settings?scope=space&space=${ent.space}&section=requirements` },
       { name: 'settings-project-general', path: `/settings?scope=project&project=${ent.project}&section=general` },
-      // add-project-git-link task 8.1: the project Links topic with the
-      // repository form (the seeds set no repository: the fresh pair)
+      ...SETTINGS_PROJECT_TOPICS.map((t) => ({ name: `settings-project-${t}`, path: `/settings?scope=project&project=${ent.project}&section=${t}` })),
+      // add-project-git-link task 8.1: the repository form (the seeds set
+      // no repository: the fresh pair). The old Links address, which opens
+      // General now: two landed recipes read the cell
       { name: 'settings-project-links', path: `/settings?scope=project&project=${ent.project}&section=links` },
     ],
     preferences: [

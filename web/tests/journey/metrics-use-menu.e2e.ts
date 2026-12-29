@@ -10,7 +10,7 @@
 import { expect, test } from './helpers'
 
 test('both uses of a column read whole in the select and its menu', async ({ page, clean }) => {
-  await page.goto('/settings?scope=project&project=demo&section=general')
+  await page.goto('/settings?scope=project&project=demo&section=reports')
   await page.getByTestId('mx-add-dim').click()
   const select = page.locator('[data-testid^="metric-dim-class-"]').last()
   await select.click()
