@@ -211,7 +211,9 @@ adds files and edits no shared one.
   go), and the open section's entry brought whole and clear of the fade by
   `composables/useStripReveal`, the one composable the report's
   `PaneTabStrip` and Preferences' rail (at 640 and below) share: only the
-  strip moves, at once, never the page. The entries stay navigation
+  strip moves, at once, never the page. A strip whose every entry is a tab
+  stop states `scroll-padding-inline: var(--tor-space-6)`, and the composable
+  brings an entry focused by the keyboard that far in. The entries stay navigation
   (buttons in Settings, links in Preferences, the open one
   `aria-current="page"`, inside a named `nav`), never the tab role. The
   count line comes from the header's `count` prop

@@ -99,7 +99,13 @@ last open) and the phone's states under no motion preference.
 - 2.7: red `19-mutant-U6a` to `U6f` and `20-mutant-J4a` to `J6c`, each restored by its sum; the pair
   `_work/shots/simplify-settings-sections/lot2/manifest.json` (untracked; 50 shots a side, light
   and dark at 390, 820 and 1440, every sha256, axe and the computed ratios per shot; logs `09`,
-  `10`); the gates `21-vitest-related.log` (198 files, 5371 passed), `22b-types.log`, `23-dev-build.log`,
+  `10`); the gates `21-vitest-related.log` (198 files, 5371 passed), `fixround/08-types.log` (the final
+  type check, after the fix round's last edit), `23-dev-build.log`,
   `18-a11y.log` (12), `15-journey-nav.log`, `16-journey-popover-engine.log`,
   `24-openspec-vocabulary-tokens.log`, `25-typos.log`, then lint and land-check (the handoff names
   their logs). The UI review is the reviewers'.
+- The fix round (the code and UI reviews of `740bb16b`; logs under `fixround/`): Preferences' entries
+  wear `.tor-ring-inset`; both strips state `scroll-padding-inline`, and `useStripReveal` brings an
+  entry focused by the keyboard that far in (Chromium leaves a partly visible one where it is, so the
+  CSS line alone moved nothing: `04-new-cells-css-only.log`). Red at `740bb16b`: `02-red-at-tip.log`;
+  green: `10-settings-sections-whole.log`; the mutants: `mutant-*.log`.

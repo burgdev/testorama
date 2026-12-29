@@ -10,7 +10,7 @@
  * tokens, Sessions), THIS BROWSER (Connection & data). The topic pane
  * follows §3.2: content max 880px, sections with hairlines, instant
  * apply with the sync status line announced politely
- * (aria-live=polite). Compact widths (<768px) collapse the rail into a
+ * (aria-live=polite). Compact widths (640 and below) collapse the rail into a
  * horizontal section list (the master-detail ladder's first rung; the
  * full compact treatment is R3's).
  *
@@ -160,7 +160,7 @@ useStripReveal(
           <router-link
             v-for="s in g.sections"
             :key="s.key"
-            class="rail-item"
+            class="rail-item tor-ring-inset"
             :to="{ name: 'preferences', params: { section: s.key } }"
             :class="{ active: isActive(s.key) }"
             :aria-current="isActive(s.key) ? 'page' : undefined"
@@ -314,6 +314,7 @@ useStripReveal(
     display: flex;
     gap: var(--tor-space-2);
     overflow-x: auto;
+    scroll-padding-inline: var(--tor-space-6);
     scrollbar-width: none;
     padding: var(--tor-space-3) 0;
   }

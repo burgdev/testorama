@@ -47,13 +47,11 @@ export function useScrollFades(el: Ref<HTMLElement | null>): Ref<ScrollFadeState
   }
 
   /** the strip's children, each watched once (an entry that came late is
-   *  watched from the moment it stands there); the strip itself with them
-   *  (observed again is observed no further: the observer's own rule) */
+   *  watched from the moment it stands there); the strip itself with them */
   function watchEntries(node: HTMLElement) {
     if (typeof ResizeObserver === 'undefined') return
     ro ??= new ResizeObserver(read)
-    ro.observe(node)
-    for (const t of node.children) {
+    for (const t of [node, ...node.children]) {
       if (watched.has(t)) continue
       watched.add(t)
       ro.observe(t)

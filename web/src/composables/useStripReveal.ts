@@ -11,6 +11,13 @@
  * ResizeObserver on the strip and on what stands in it; a MutationObserver
  * on the entries that come and go).
  *
+ * AN ENTRY FOCUSED BY THE KEYBOARD stands clear too, in a strip that states a
+ * `scroll-padding` (Settings', Preferences'): every entry there is a tab stop,
+ * focus alone opens nothing, and the browser's own focus scroll leaves a
+ * partly visible entry where it is, under the fade, padding or no. So the
+ * strip brings it in itself, by the padding its CSS states. A pointer's focus
+ * moves nothing: the entry must not slide from under the finger.
+ *
  * TWO LAWS, from PaneTabStrip's own: ONLY THE STRIP MOVES (scrollIntoView
  * would move every scrolling ancestor too, and a pick never moves the page),
  * and IT MOVES AT ONCE (`behavior: 'instant'`, whatever the strip's
@@ -37,19 +44,32 @@ export function useStripReveal(
   find: () => HTMLElement | null | undefined,
   sources: WatchSource[] = [],
 ): void {
-  /** bring the open entry inside the visible part of a strip wider than its
-   *  pane: clear of the fade at either edge; an entry already clear, or a
-   *  strip that fits, moves nothing */
-  function reveal() {
+  /** bring an entry inside the visible part of a strip wider than its pane,
+   *  `clear` px from either edge; an entry already clear, or a strip that
+   *  fits, moves nothing */
+  function bringIn(target: HTMLElement | null | undefined, clear: number) {
     const node = strip.value
-    const target = find()
     if (!node || !target || node.scrollWidth <= node.clientWidth) return
     const box = node.getBoundingClientRect()
     const at = target.getBoundingClientRect()
-    const past = at.left < box.left + FADE_PX
-      ? at.left - box.left - FADE_PX
-      : Math.max(0, at.right - box.right + FADE_PX)
+    const past = at.left < box.left + clear
+      ? at.left - box.left - clear
+      : Math.max(0, at.right - box.right + clear)
     if (past !== 0) node.scrollBy?.({ left: past, behavior: 'instant' })
+  }
+
+  /** the open entry, clear of the fade */
+  function reveal() {
+    bringIn(find(), FADE_PX)
+  }
+
+  /** the entry the keyboard reached, clear of the strip's scroll-padding */
+  function revealFocused(event: Event) {
+    const node = strip.value
+    const target = event.target as HTMLElement
+    if (!node || !target.matches(':focus-visible')) return
+    const clear = parseFloat(getComputedStyle(node).scrollPaddingLeft)
+    if (clear > 0) bringIn(target, clear)
   }
 
   let resizes: ResizeObserver | undefined
@@ -70,13 +90,15 @@ export function useStripReveal(
 
   watch(
     strip,
-    (node) => {
+    (node, prev) => {
+      prev?.removeEventListener('focusin', revealFocused)
       resizes?.disconnect()
       entries?.disconnect()
       resizes = undefined
       entries = undefined
       watched.clear()
       if (!node) return
+      node.addEventListener('focusin', revealFocused)
       watchSizes(node)
       if (typeof MutationObserver !== 'undefined') {
         // the entries that come and go (Preferences' account group after the
@@ -95,6 +117,7 @@ export function useStripReveal(
   if (sources.length > 0) watch(sources, reveal, { flush: 'post' })
 
   onBeforeUnmount(() => {
+    strip.value?.removeEventListener('focusin', revealFocused)
     resizes?.disconnect()
     entries?.disconnect()
   })

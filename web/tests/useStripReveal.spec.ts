@@ -9,28 +9,18 @@
  * caseDefectLinks, mobileDefectsLayout, intentTokenMigration) stay green
  * unedited; here it is mounted once, to pin that it wears the composable.
  *
- * The fade's cells are useScrollFades.spec's, unedited; the one lot 2 adds
- * is here: an entry that comes after the strip is drawn moves the fade. The
- * reveal module is asked for inside its cells, so the fade's cells run (and
- * red on their assertion) where the module does not exist.
+ * The fade's cells are useScrollFades.spec's, unedited; the two lot 2 adds
+ * are here: an entry that comes after the strip is drawn moves the fade.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h, nextTick, ref, type Ref, type WatchSource } from 'vue'
+import { defineComponent, h, nextTick, ref, type Ref } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { useScrollFades } from '@/composables/useScrollFades'
+import { useStripReveal } from '@/composables/useStripReveal'
 import PaneTabStrip from '@/components/report/PaneTabStrip.vue'
 
 /** the fade's width: the open entry stands clear of it */
 const FADE_PX = 24
-
-/** the composable, asked for inside a cell: the specifier is built at run
- *  time (vite-node leaves it to Node, which strips the types), so where the
- *  module does not exist (the base) the reveal's cells red on that and the
- *  fade's cells still run, and red on their assertion */
-const revealModule = async (): Promise<{ useStripReveal: Reveal }> => {
-  const specifier = ['../src/composables/', 'useStripReveal.ts'].join('')
-  return import(specifier)
-}
 
 /** a scripted strip: jsdom has no layout, so the geometry is the test's own.
  *  `scrollBy` is recorded and moves the fake scrollLeft, which the entries'
@@ -103,13 +93,12 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
-
-type Reveal = (strip: Ref<HTMLElement | null>, find: () => HTMLElement | null | undefined, sources?: WatchSource[]) => void
 
 /** a host that pipes the strip into the composable; `open` is the source
  *  the views pass (the open entry's key) */
-function mountHost(strip: HTMLElement, useStripReveal: Reveal, open?: Ref<string>) {
+function mountHost(strip: HTMLElement, open?: Ref<string>) {
   const Host = defineComponent({
     setup() {
       const r = ref<HTMLElement | null>(strip)
@@ -138,44 +127,40 @@ function mountFadeHost(el: HTMLElement | null) {
 
 describe('useStripReveal (R9: the open entry in view, the strip alone moving, at once)', () => {
   it('the open entry beyond the far edge: the strip scrolls it clear of the fade', async () => {
-    const { useStripReveal } = await revealModule()
     const s = stripOf(100, 300, ['a', 'b'])
     s.children[0]!.removeAttribute('data-open')
     s.children[1]!.setAttribute('data-open', '')
     s.place(s.children[1]!, 250, 50)
-    mountHost(s.el, useStripReveal)
+    mountHost(s.el)
     expect(s.calls, 'one scroll, by the strip alone').toEqual([{ left: 300 - 100 + FADE_PX, behavior: 'instant' }])
     expect(s.geo.scrollLeft, 'clamped to the strip').toBe(200)
   })
 
   it('the open entry behind the near edge, inside the fade: the strip scrolls back', async () => {
-    const { useStripReveal } = await revealModule()
     const s = stripOf(100, 300, ['a', 'b'])
     s.place(s.children[0]!, 0, 50)
     s.geo.scrollLeft = 200
-    mountHost(s.el, useStripReveal)
+    mountHost(s.el)
     expect(s.calls).toEqual([{ left: -200 - FADE_PX, behavior: 'instant' }])
     expect(s.geo.scrollLeft, 'back to the start').toBe(0)
   })
 
   it('everything fits, or the entry stands clear: nothing moves', async () => {
-    const { useStripReveal } = await revealModule()
     const fits = stripOf(300, 300, ['a'])
-    mountHost(fits.el, useStripReveal)
+    mountHost(fits.el)
     expect(fits.calls, 'no overflow, no scroll').toEqual([])
     const clear = stripOf(100, 300, ['a'])
     clear.place(clear.children[0]!, 40, 30)
-    mountHost(clear.el, useStripReveal)
+    mountHost(clear.el)
     expect(clear.calls, 'the entry already clear of the fade').toEqual([])
   })
 
   it('the open entry changes: revealed again, after the DOM', async () => {
-    const { useStripReveal } = await revealModule()
     const s = stripOf(100, 300, ['a', 'b'])
     s.place(s.children[0]!, 40, 30)
     s.place(s.children[1]!, 250, 50)
     const open = ref('a')
-    mountHost(s.el, useStripReveal, open)
+    mountHost(s.el, open)
     expect(s.calls).toEqual([])
     s.children[0]!.removeAttribute('data-open')
     s.children[1]!.setAttribute('data-open', '')
@@ -185,10 +170,9 @@ describe('useStripReveal (R9: the open entry in view, the strip alone moving, at
   })
 
   it('the strip is resized: it and every entry in it are watched, and the reveal follows', async () => {
-    const { useStripReveal } = await revealModule()
     const s = stripOf(300, 300, ['a'])
     s.place(s.children[0]!, 250, 50)
-    mountHost(s.el, useStripReveal)
+    mountHost(s.el)
     expect(s.calls).toEqual([])
     const ro = FakeRO.all.at(-1)
     expect(ro, 'the composable keeps a ResizeObserver').toBeTruthy()
@@ -200,10 +184,9 @@ describe('useStripReveal (R9: the open entry in view, the strip alone moving, at
   })
 
   it('an entry comes late: revealed again, and watched from then', async () => {
-    const { useStripReveal } = await revealModule()
     const s = stripOf(100, 100, ['a'])
     s.place(s.children[0]!, 0, 100)
-    mountHost(s.el, useStripReveal)
+    mountHost(s.el)
     expect(s.calls).toEqual([])
     // the scope's list changes under the open section: new entries stand in
     // the strip and the open one now lies beyond the far edge
@@ -216,6 +199,54 @@ describe('useStripReveal (R9: the open entry in view, the strip alone moving, at
     await vi.waitFor(() => expect(s.calls.length, 'the strip revealed the late entry').toBe(1))
     expect(s.calls[0]).toEqual({ left: 224, behavior: 'instant' })
     expect(FakeRO.all.at(-1)!.seen.has(late), 'the late entry is watched too').toBe(true)
+  })
+
+  /** a strip that states a scroll-padding (or none), and whether the focus it
+   *  takes is the keyboard's */
+  function focusable(padding: string, keyboard: boolean) {
+    vi.spyOn(window, 'getComputedStyle').mockReturnValue({ scrollPaddingLeft: padding } as CSSStyleDeclaration)
+    const s = stripOf(100, 300, ['a', 'b'])
+    s.place(s.children[0]!, 40, 30)
+    s.place(s.children[1]!, 80, 50)
+    s.children[1]!.matches = (selector: string) => selector === ':focus-visible' && keyboard
+    return s
+  }
+  const focus = (el: HTMLElement) => el.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+
+  it('an entry focused by the keyboard is brought clear of the strip\'s scroll-padding', () => {
+    const s = focusable('24px', true)
+    mountHost(s.el)
+    focus(s.children[1]!)
+    expect(s.calls).toEqual([{ left: 80 + 50 - 100 + FADE_PX, behavior: 'instant' }])
+  })
+
+  it('a pointer\'s focus, or a strip that states no padding, moves nothing', () => {
+    const pointer = focusable('24px', false)
+    mountHost(pointer.el)
+    focus(pointer.children[1]!)
+    expect(pointer.calls, 'the entry stays under the finger').toEqual([])
+    const bare = focusable('auto', true)
+    mountHost(bare.el)
+    focus(bare.children[1]!)
+    expect(bare.calls, 'the report\'s strip states none').toEqual([])
+  })
+
+  it('on unmount the observers and the focus listener are gone', async () => {
+    const s = focusable('24px', true)
+    const w = mountHost(s.el)
+    const ro = FakeRO.all.at(-1)!
+    expect(ro.seen.size, 'the strip and its entries were watched').toBe(3)
+    w.unmount()
+    expect(ro.seen.size, 'the ResizeObserver let go').toBe(0)
+    focus(s.children[1]!)
+    expect(s.calls, 'no focus listener').toEqual([])
+    const late = document.createElement('button')
+    late.setAttribute('data-open', '')
+    s.children[0]!.removeAttribute('data-open')
+    s.place(late, 250, 50)
+    s.el.appendChild(late)
+    await new Promise((done) => setTimeout(done, 0))
+    expect(s.calls, 'no MutationObserver: a late entry is nobody\'s').toEqual([])
   })
 
   it('PaneTabStrip wears it: a tab switch brings the open tab in', async () => {
@@ -264,6 +295,35 @@ describe('useScrollFades: the entries that come and go (lot 2, R9)', () => {
     geo.scrollWidth = 300
     el.appendChild(document.createElement('button'))
     await vi.waitFor(() => expect(state(), 'the right edge fades now').toBe('start'))
+  })
+
+  it('on unmount the scroll listener and the observers are gone', async () => {
+    const el = document.createElement('div')
+    const geo = { scrollWidth: 300, clientWidth: 100, scrollLeft: 0 }
+    Object.defineProperty(el, 'scrollWidth', { get: () => geo.scrollWidth, configurable: true })
+    Object.defineProperty(el, 'clientWidth', { get: () => geo.clientWidth, configurable: true })
+    Object.defineProperty(el, 'scrollLeft', { get: () => geo.scrollLeft, configurable: true })
+    el.appendChild(document.createElement('button'))
+    let state!: Ref<string>
+    const w = mount(
+      defineComponent({
+        setup() {
+          state = useScrollFades(ref(el))
+          return () => h('i')
+        },
+      }),
+    )
+    const ro = FakeRO.all.at(-1)!
+    expect(ro.seen.size, 'the strip and its entry were watched').toBe(2)
+    expect(state.value).toBe('start')
+    w.unmount()
+    expect(ro.seen.size, 'the ResizeObserver let go').toBe(0)
+    geo.scrollLeft = 200
+    el.dispatchEvent(new Event('scroll'))
+    expect(state.value, 'no scroll listener').toBe('start')
+    el.appendChild(document.createElement('button'))
+    await new Promise((done) => setTimeout(done, 0))
+    expect(state.value, 'no MutationObserver').toBe('start')
   })
 
   it('an entry that leaves moves the fade back', async () => {

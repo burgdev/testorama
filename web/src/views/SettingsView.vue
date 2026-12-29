@@ -739,6 +739,7 @@ export default { name: 'SettingsView' }
     flex-direction: row;
     flex-wrap: nowrap;
     overflow-x: auto;
+    scroll-padding-inline: var(--tor-space-6);
     scrollbar-width: none;
     gap: 2px;
   }

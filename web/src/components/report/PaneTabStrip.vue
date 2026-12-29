@@ -63,7 +63,8 @@ const panelId = (key: string) =>
 const tabEl = (key: string) =>
   stripEl.value?.querySelector<HTMLButtonElement>(`[data-testid="${props.idPrefix}-${key}"]`)
 
-// a count that lands widens its tab, so the list is a source too
+// the tabs' keys: a tab that comes or goes is a source. A count that lands
+// widens its tab, and the composable watches the sizes itself
 const shape = computed(() => props.tabs.map((t) => t.key).join(' '))
 /** bring the open tab inside the visible part of a strip wider than its
  *  pane, clear of the fade: the strip alone moves, at once */
