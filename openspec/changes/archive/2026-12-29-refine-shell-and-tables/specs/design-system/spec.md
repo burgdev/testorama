@@ -29,8 +29,7 @@ the scan by their form; their move onto `.tor-eyebrow` SHALL be their
 lanes' task for the four the re-reviews named: `cases/CaseMembersPanel.vue` (A2),
 `analytics/LastRunsStrip.vue` (C), `CompareModeView.vue` (D) and
 `PreferencesView.vue`'s rail (F). The form's other copies (chips,
-control and column labels, Settings' `.nav-group` sub-nav groups)
-SHALL pass the scan by their form and stay; the licensed style is not
+control and column labels) SHALL pass the scan by their form and stay; the licensed style is not
 made the form's one source in this change.
 
 #### Scenario: A planted violation fails red

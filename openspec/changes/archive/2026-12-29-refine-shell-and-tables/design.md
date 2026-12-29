@@ -282,7 +282,15 @@ green unchanged; no lot edits it.
   and filter verb, whose outline the title part's overflow clipped to an arc, take
   `tor-ring-inset` (a whole ring inside, the same colour); and `RunListRow`'s link draws its
   ring inside in every host, Unassigned runs' included (its id part's overflow clips an outer
-  ring). Both are lot 4 rulings.
+  ring). Both are lot 4 rulings. In lot 5 one focused-state pixel moves: the report's Defects
+  tab with the current row's checkbox focused shows the row's cursor perimeter
+  (`.reg-row.cursor`, the pre-existing mark that follows the open verb's focus), because Tab
+  now reaches that checkbox through the verb; at rest 20 of 20 are equal. In lot 5, in a
+  test run report's Defects tab, the current row carries the pre-existing j/k cursor
+  mark while its checkbox holds the focus: Tab reaches the box through the row's open
+  verb, whose focus sets the cursor, and the mark (the focus ring's own colour, a 1-px
+  outline round the row, no new decoration) shows with the box's own ring inside it. A
+  lot-5 ruling, recorded here.
 
 The before is built at the lot's base, the after at its tip, one recipe for both.
 

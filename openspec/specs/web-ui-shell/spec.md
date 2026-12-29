@@ -2534,7 +2534,11 @@ A nav item's new-items badge SHALL read the same grammar on both nav surfaces: t
 link's accessible name SHALL be the label, the badge's shown form, then the words
 ("Test runs 1: 1 new test run"), its hover title the words only ("Test runs, 1 new test
 run"): on the expanded rail with the count chip beside the label, on the bottom bar with
-the mini DOT in the tab's icon slot and no count chip. Visiting the surface SHALL clear
+the mini DOT in the tab's icon slot and no count chip. On a page without a project in its
+address (Projects, a space, Storage, Settings, Preferences) the title of each of the five
+project entries SHALL also name the project it opens, after the label ("Test runs · demo,
+1 new test run"; without a badge "Test runs · demo"); the accessible name SHALL stay as
+above. Visiting the surface SHALL clear
 the name, the title and the badge to the label alone. The navigation journey
 (`web/tests/journey/nav.e2e.ts`) is this law's pin on both surfaces, green on a fresh
 seed; a journey that reads a retired grammar is a red journey on a sound tree.
@@ -2560,6 +2564,13 @@ seed; a journey that reads a retired grammar is a red journey on a sound tree.
 - **WHEN** the words-only form is restored as the name, or the shown forms are put in
   the title, or the bar's tab renders the chip instead of the mini dot
 - **THEN** the leg's own assertion fails (the name, the title, the dot)
+
+#### Scenario: The title names the project away from it
+
+- **WHEN** a reader leaves the project `demo` for Storage
+- **THEN** the Test runs entry's title starts with "Test runs · demo" on the rail at both
+  widths and on the bottom bar, its accessible name holds no project, and back inside
+  `demo` the title is the label and the badge's words alone
 
 ### Requirement: A carried query keeps only safe keys
 
@@ -3755,4 +3766,133 @@ entries SHALL stay navigation: buttons in Settings and links in Preferences, the
   or of Preferences' at 390, with the first section open
 - **THEN** each focused entry stands whole and clear of an edge that fades, and the page has not
   scrolled; a strip that leaves the scroll to the browser reds the cell
+
+### Requirement: The shell acts on one project
+
+The shell SHALL act on one and the same project in its five project entries, their badges,
+the `g` keys, the links to Settings and a Settings page without a project in its address:
+the address's project; else, on Settings, its `project` query; else the project remembered
+in this browser, while the listing still holds it; else the first listed. A badge SHALL
+show only a count read for that project: on a switch the project counts SHALL clear until
+the new answer, an answer for another project SHALL be dropped, and a failed read SHALL
+never leave another project's count up. The storage badge is the instance's and SHALL not
+clear.
+
+#### Scenario: Storage after a visit to the second project
+
+- **WHEN** a reader leaves `demo`, which is not the first project listed, for Storage
+- **THEN** the five entries link into `demo`, the badge request names `demo`, the Defects
+  badge shows `demo`'s counts, and `g` then `d` opens `demo`'s Defects
+
+#### Scenario: Settings follows its own pick
+
+- **WHEN** Settings opens with `?project=mobile`, and then without a project
+- **THEN** the first shows `mobile` in the entries, the badges and the page; the second
+  edits the project the entries link into
+
+#### Scenario: A late answer for the project just left
+
+- **WHEN** the counts of the previous project arrive after the switch, or the new
+  project's read fails
+- **THEN** no badge shows the previous project's number
+
+### Requirement: The rail names the project its entries open
+
+On a page without a project in its address the expanded rail SHALL show the name of the
+project its five entries open, in one line of text above them: at `--tor-text-min`, muted,
+cut with an ellipsis, the whole name in its title. The line SHALL be no control and no
+heading, SHALL show a listed name and never a raw id, SHALL hold its room without text
+while the listing is unread, and SHALL be absent when there is no project. On a page with
+a project in its address there SHALL be no line. The line SHALL move the entries by at
+most 16 px, so that a press at an entry's place on a project's page meets the same entry.
+The line SHALL stand above the list, outside it. The collapsed rail and the bottom bar
+SHALL show no line and move no entry. The rail's list of the five entries, expanded or
+collapsed, SHALL take the project as its accessible name on those pages; the bottom bar
+holds its four tabs without a list, and there the project is named on arrival, by the
+page's title and the breadcrumb's select. The highlighted entry SHALL be the page's own;
+an entry of a project the page is not about SHALL never be highlighted.
+
+#### Scenario: The five pages at 1440
+
+- **WHEN** a reader leaves `demo` for Projects, a space, Storage, Settings or Preferences
+- **THEN** the rail reads "demo" above Dashboards; Storage, Settings and Preferences
+  highlight their own entry, and Projects and a space highlight none
+
+#### Scenario: Inside a project
+
+- **WHEN** the reader opens `demo`'s Test runs
+- **THEN** the rail shows no project line and the breadcrumb's select names `demo`
+
+#### Scenario: The collapsed rail and the phone
+
+- **WHEN** Storage opens at 820 and at 390 after a visit to `demo`
+- **THEN** at 820 each entry stands where it stands inside `demo` and the list's
+  accessible name is "demo"; at 390 each tab stands where it stands inside `demo`, and
+  Test runs opened from the bar lands on `demo`'s list, its title reading
+  "Test runs · demo · Testorama"
+
+### Requirement: A long list is one tab stop
+
+Test runs, Test cases and Defects SHALL each be one tab stop, flat, grouped or as a tree,
+at every tier, a test run report's Defects tab (the same list) included. Tab SHALL enter
+at the row last focused, else at the first. The row last focused SHALL be kept in memory
+for the visit, per list; a reload starts at the first row. When the list does not show that
+row, Tab SHALL enter at its group's head, else at the first row. The up and down arrows SHALL
+move the focus to the neighbouring row, group head or note control, Home and End to the
+ends; a target outside the mounted window SHALL be mounted, scrolled to and focused, and
+at an end the key SHALL do nothing. On a group's head the right arrow SHALL open it and
+the left arrow close it; on a row the two SHALL do nothing (left and right page an open
+detail from the detail's own pane, as before). The stop SHALL be the row's own open
+control (the run's link in Test runs at both tiers, the title in Test cases and Defects,
+the toggle on a group's head, the one control of a group's note row: "Show n more", "Show
+all n in this group", Retry); the row itself SHALL be no stop. The focus ring SHALL be the
+control's own: round the row where the control lies over it, round the link, the title or
+the toggle elsewhere. A key press on a note's control SHALL put the focus on the first run it
+brought; while the read runs the focus SHALL wait on the group's head, and a read that
+brings no run SHALL give it to the note's control, else to the group's last shown run,
+never to the page. Other controls of a row SHALL be tab stops on the current row
+only; on the Defects page the checkbox SHALL be none, `x` and Shift+X selecting from the
+row; in a test run report's Defects tab, which has no such keys, the checkbox SHALL be a
+stop on the current row. No hit area SHALL shrink and nothing at rest SHALL move.
+
+#### Scenario: Through the list by Tab
+
+- **WHEN** a reader tabs into Test runs with 18 rows and presses Tab again
+- **THEN** the focus passes one run's link and then leaves the list
+
+#### Scenario: Past the mounted rows
+
+- **WHEN** the focus is on the first test case of a windowed list and the reader presses
+  the down arrow 40 times, and then End
+- **THEN** the focus stands on the 41st row, and then on the last
+
+#### Scenario: Back to the list
+
+- **WHEN** a reader opens a run from its row by Enter and goes back
+- **THEN** Tab enters the list at that run, or at the head of its group when the group has
+  come back closed
+
+#### Scenario: A link stays a link
+
+- **WHEN** the reader presses Ctrl+Enter on a focused run, at 1440 or at 390
+- **THEN** the run opens in a new tab
+
+#### Scenario: Selecting a defect
+
+- **WHEN** the focus is on a defect's title on the Defects page and the reader presses `x`
+- **THEN** its checkbox is checked, and Tab does not stop at the checkbox
+
+#### Scenario: Selecting a defect in a test run's report
+
+- **WHEN** the reader tabs into the list of a test run report's Defects tab, and presses
+  Tab and then Space
+- **THEN** the checkbox of the current row takes the focus and is checked, and no other
+  row's checkbox is a stop
+
+#### Scenario: The control in a group's foot
+
+- **WHEN** a group holds more runs than it shows, and the reader presses the down arrow on
+  its last shown run, and then Enter
+- **THEN** the arrow puts the focus on "Show n more", Enter shows the next runs, and the
+  focus stands on the first of them
 

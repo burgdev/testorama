@@ -15,11 +15,24 @@
  *        left and right page an open test case from its pane, and do nothing
  *        on a row
  *
+ *   J7   Defects flat and grouped, at both tiers: as J5 (the rows are all
+ *        mounted: down 40 and End scroll to them); `x` and Shift+X select from
+ *        the row and Tab passes no checkbox; `j` and `k` cross into a closed
+ *        group and open it; on a head right opens and left closes; the verb of
+ *        a wide row is a stop on the current row alone
+ *   J7a  a test run report's Defects tab: Tab in, the current row's checkbox,
+ *        which Space checks, then out; the arrows, Home and End
+ *   J8   axe on the Defects tree: no finding
+ *
  * The world is this file's own project, seeded here once (idempotent): enough
  * runs and test cases that neither windowed list mounts them all, a verdict
  * group past the 50 rows one read brings, and runs with and without one
- * property. Its id sorts after every other project's, so no other journey's
- * rail moves. The `lk keys pair` cell shoots the evidence pair on request.
+ * property. The defects stand in a second project: one run with three failed
+ * results (one suggestion confirmed), enough defects written by hand that the
+ * list is longer than the screen, in three states, and one mute. Both ids
+ * sort after every other project's, so no other journey's rail moves. The
+ * `lk keys pair` cell shoots the evidence pair on request, `lk defects pair`
+ * the Defects one.
  */
 import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -30,6 +43,15 @@ import type { APIRequestContext, BrowserContext, Page, Route } from '@playwright
 
 const PROJECT = 'zz-listkeys'
 const BASE = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
+const DPROJECT = 'zz-listkeys-defects'
+const DEFECTS = `/projects/${DPROJECT}/defects`
+/** defects written by hand: with the confirmed one and the two suggestions
+ *  and the mute the flat list holds 48 rows */
+const HAND = 44
+const OPEN_ONES = 20
+const CLOSED_ONES = 8
+/** the flat list's rows: 2 suggestions, 45 defects, 1 mute */
+const DEFECT_ROWS = 48
 const RUNS = `/projects/${PROJECT}/testruns`
 const CASES = `/projects/${PROJECT}/testcases`
 /** the runs seeded: every fifth failed, so 60 passed (past one read of 50) */
@@ -80,10 +102,69 @@ async function seed(api: APIRequestContext) {
   }
 }
 
+/** the defects' project; the run of its report's Defects tab */
+let defectRun = ''
+
+async function seedDefects(api: APIRequestContext) {
+  const base = `/api/v1/projects/${DPROJECT}`
+  const external = 'lkd-run'
+  const runs = await api.get(`${base}/testruns?limit=10`)
+  if (runs.ok()) {
+    const held = ((await runs.json()).data ?? []) as Array<{ id: string; externalRef?: string; external_ref?: string }>
+    defectRun = held.find((r) => (r.externalRef ?? r.external_ref) === external)?.id ?? ''
+  }
+  if (!defectRun) {
+    const made = await api.post(`${base}/testruns`, { data: { external_ref: external, title: 'List keys defects' } })
+    expect(made.status(), 'the defects run created').toBe(201)
+    const body = await made.json()
+    defectRun = (body.data ?? body).id as string
+    const start = Date.now() - 3_600_000
+    const results = ['the token was refused', 'the voucher was ignored', 'the total was off by one'].map((message, i) => ({
+      uuid: `lkd-${i}-${start}`,
+      historyId: `lkd-case-${i + 1}`,
+      name: `shop ${i + 1}`,
+      fullName: `zz.shop.case${i + 1}`,
+      status: 'failed',
+      stage: 'finished',
+      start: start + i * 10,
+      stop: start + i * 10 + 5,
+      statusDetails: { message },
+    }))
+    expect((await api.post(`${base}/testruns/${defectRun}/results`, { data: results })).ok(), 'its results').toBe(true)
+    expect((await api.post(`${base}/testruns/${defectRun}/finish`, { data: { finish_reason: 'explicit' } })).ok()).toBe(true)
+    const queue = `${base}/triage/queue?state=open&limit=10`
+    await expect.poll(async () => ((await (await api.get(queue)).json()).data ?? []).length, { message: 'three suggestions', timeout: 30_000 }).toBe(3)
+    const first = (((await (await api.get(queue)).json()).data ?? []) as Array<{ id: string; sampleMessage?: string }>).find((q) =>
+      (q.sampleMessage ?? '').includes('token'),
+    )!
+    expect((await api.post(`${base}/triage/queue/${first.id}/confirm`, { data: {} })).ok(), 'one confirmed').toBe(true)
+  }
+  const counted = await api.get(`${base}/defects?limit=1&state=all`)
+  const have = ((await counted.json()).page?.total ?? 1) as number
+  for (let n = have; n <= HAND; n++) {
+    const made = await api.post(`${base}/defects`, {
+      data: { title: `lkd defect ${two(n)}`, category: ['product', 'test', 'env'][n % 3] },
+    })
+    expect(made.status(), `defect ${n}`).toBe(201)
+    const id = (await made.json()).data.id as string
+    const to = n <= OPEN_ONES ? 'known' : n <= OPEN_ONES + CLOSED_ONES ? 'invalid' : ''
+    if (!to) continue
+    const moved = await api.post(`${base}/defects/${id}/transition`, { data: { to, note: 'list keys' } })
+    expect(moved.ok(), `defect ${n} to ${to}: ${await moved.text()}`).toBe(true)
+  }
+  const mutes = await api.get(`${base}/mutes?limit=1`)
+  if (!((await mutes.json()).page?.total ?? 0)) {
+    const cases = ((await (await api.get(`${base}/testcases?limit=5`)).json()).data ?? []) as Array<{ id: string }>
+    const muted = await api.post(`${base}/mutes`, { data: { caseId: cases[0]!.id, reason: 'list keys mute' } })
+    expect(muted.status(), `mute: ${await muted.text()}`).toBe(201)
+  }
+}
+
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(240_000)
   const api = await playwright.request.newContext({ baseURL: BASE })
   await seed(api)
+  await seedDefects(api)
   await api.dispose()
 })
 
@@ -623,6 +704,285 @@ test('J6: left and right page an open test case from its pane, and do nothing on
   await expect.poll(open, 'and left pages back').toBe(first)
 })
 
+// ── J7, J7a, J8: Defects ─────────────────────────────────────────────────
+
+/** the Defects list: the tree, or the wide table's body */
+const IN_DEFECTS = '[data-testid="registry-list"], [data-testid="registry-table"] tbody'
+const IN_TAB = '[data-testid="run-defects-body"] [data-testid="registry-list"]'
+
+const tree = (page: Page) => page.getByTestId('registry-list')
+const head = (page: Page, key: string) => page.locator(`[data-group="${key}"]`)
+/** the list's row that holds the focus */
+const rowId = (page: Page) =>
+  page.evaluate(() => document.activeElement?.closest('[data-row-id]')?.getAttribute('data-row-id') ?? null)
+const box = (page: Page, id: string) => page.locator(`[data-row-id="${id}"] input[type="checkbox"]`)
+
+async function openDefects(page: Page, query = '') {
+  await page.goto(DEFECTS + query)
+  await appReady(page)
+  await expect(tree(page).locator('button').first()).toBeVisible()
+  // every page of the walk has landed: the whole-set count, and no "loading N of M"
+  await expect(page.getByTestId('tor-pane-header-count').first()).toContainText(`${DEFECT_ROWS} defects`)
+  await expect(page.locator('.rl-pane-head')).not.toContainText('loading')
+}
+
+/** the flat list's ids, in its order */
+const rowIds = (page: Page) => tree(page).locator('[data-row-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-row-id')!))
+
+/** leave the list by a link of the app and come back: the lane mounts anew */
+async function leaveAndBack(page: Page) {
+  await page.locator(`a[href$="/projects/${DPROJECT}/testruns"]:visible`).first().click()
+  await expect(page).toHaveURL(/\/testruns$/)
+  await page.goBack()
+  await expect(tree(page).locator('button').first()).toBeVisible()
+  await expect(page.getByTestId('tor-pane-header-count').first()).toContainText(`${DEFECT_ROWS} defects`)
+}
+
+for (const tier of TIERS) {
+  const where = `@${tier.width}`
+
+  test.describe(`J7 ${where}`, () => {
+    test.use({ viewport: tier })
+
+    test(`Defects flat ${where}: one stop, End and the arrows reach the rows off screen, back enters at the row`, async ({ page }) => {
+      await openDefects(page)
+      const ids = await rowIds(page)
+      expect(ids.length).toBe(DEFECT_ROWS)
+      await tabIn(page, IN_DEFECTS)
+      const top = await focused(page, IN_DEFECTS)
+      expect.soft(top?.tag, 'Tab enters at a title, never a checkbox').toBe('button')
+      expect.soft(await rowId(page), 'the first row').toBe(ids[0])
+      await page.keyboard.press('Tab')
+      expect.soft(await focused(page, IN_DEFECTS), 'the next Tab leaves the list').toBeNull()
+      await page.keyboard.press('Shift+Tab')
+      expect.soft(await rowId(page), 'Shift+Tab comes back to the stop').toBe(ids[0])
+
+      await times(page, 'ArrowDown', 40)
+      expect.soft(await rowId(page), 'down 40 times: the 41st row').toBe(ids[40])
+      await expect.soft(page.locator(':focus')).toBeInViewport()
+      await page.keyboard.press('End')
+      expect.soft(await rowId(page), 'End: the last row').toBe(ids[DEFECT_ROWS - 1])
+      await expect.soft(page.locator(':focus')).toBeInViewport()
+      await page.keyboard.press('ArrowDown')
+      expect.soft(await rowId(page), 'at the end the key does nothing').toBe(ids[DEFECT_ROWS - 1])
+      await page.keyboard.press('Home')
+      expect.soft(await rowId(page), 'Home: the first row').toBe(ids[0])
+      await expect.soft(page.locator(':focus')).toBeInViewport()
+      await page.keyboard.press('ArrowUp')
+      expect.soft(await rowId(page)).toBe(ids[0])
+      await page.keyboard.press('ArrowRight')
+      await page.keyboard.press('ArrowLeft')
+      expect.soft(await rowId(page), 'left and right on a row do nothing').toBe(ids[0])
+
+      // the stop stays enterable while its row is scrolled away
+      await page.keyboard.press('End')
+      await page.keyboard.press('Shift+Tab')
+      await page.locator('.lane-scroll').evaluate((el) => el.scrollTo(0, 0))
+      await page.keyboard.press('Tab')
+      expect.soft(await rowId(page), 'Tab enters at the row last focused').toBe(ids[DEFECT_ROWS - 1])
+
+      // back from a row that is not the first
+      await page.keyboard.press('Home')
+      await times(page, 'ArrowDown', 3)
+      await page.keyboard.press('Enter')
+      await expect(page).toHaveURL(/\/defects\/|[?&][sm]=/)
+      await page.keyboard.press('Escape')
+      await expect(page).toHaveURL(new RegExp(`${DEFECTS}$`))
+      await leaveAndBack(page)
+      await tabIn(page, IN_DEFECTS)
+      expect.soft(await rowId(page), 'back: Tab enters at the row left').toBe(ids[3])
+    })
+
+    test(`Defects flat ${where}: x and Shift+X select from the row, Tab passes no checkbox`, async ({ page }) => {
+      await openDefects(page)
+      const ids = await rowIds(page)
+      await tabIn(page, IN_DEFECTS)
+      // the two suggestions and the mute stand by their age: the first two
+      // rows a selection may hold
+      const picks: number[] = []
+      for (let i = 0; i < ids.length && picks.length < 3; i++) if (await box(page, ids[i]!).count()) picks.push(i)
+      await times(page, 'ArrowDown', picks[0]!)
+      await page.keyboard.press('x')
+      await expect.soft(box(page, ids[picks[0]!]!), 'x checks the row under the focus').toBeChecked()
+      await times(page, 'ArrowDown', picks[2]! - picks[0]!)
+      await page.keyboard.press('Shift+X')
+      for (const i of picks) await expect.soft(box(page, ids[i]!), `Shift+X takes the range: row ${i + 1}`).toBeChecked()
+      await expect.soft(box(page, ids[picks[2]!]!), 'the box stays a checkbox').toBeEnabled()
+      await page.keyboard.press('Tab')
+      expect.soft(await focused(page, IN_DEFECTS), 'Tab from the row passes no checkbox').toBeNull()
+      await page.keyboard.press('Shift+Tab')
+      expect.soft((await focused(page, IN_DEFECTS))?.tag).toBe('button')
+    })
+
+    test(`Defects grouped ${where}: the heads open and close, the arrows stop at them, back enters at the group's head`, async ({ page }) => {
+      await openDefects(page, '?group_by=status')
+      await expect(head(page, 'new'), 'New starts closed').toHaveAttribute('aria-expanded', 'false')
+      await tabIn(page, IN_DEFECTS)
+      expect.soft(await at(page, IN_DEFECTS), 'Tab enters at the first head').toBe('Suggested')
+      await page.keyboard.press('Tab')
+      expect.soft(await focused(page, IN_DEFECTS), 'the next Tab leaves the list').toBeNull()
+      await page.keyboard.press('Shift+Tab')
+
+      await page.keyboard.press('ArrowRight')
+      await expect.soft(head(page, 'suggested'), 'right on an open head stays open').toHaveAttribute('aria-expanded', 'true')
+      await page.keyboard.press('ArrowLeft')
+      await expect.soft(head(page, 'suggested'), 'left closes').toHaveAttribute('aria-expanded', 'false')
+      await page.keyboard.press('ArrowLeft')
+      await expect.soft(head(page, 'suggested'), 'left on a closed head stays closed').toHaveAttribute('aria-expanded', 'false')
+      await page.keyboard.press('ArrowRight')
+      await expect.soft(head(page, 'suggested'), 'right opens').toHaveAttribute('aria-expanded', 'true')
+      expect.soft(await at(page, IN_DEFECTS), 'the head keeps the focus').toBe('Suggested')
+
+      // two suggestions, then the closed New head, then Open: a head is
+      // walked and no group opens on the way
+      await times(page, 'ArrowDown', 3)
+      expect.soft(await at(page, IN_DEFECTS), 'down: the closed head').toBe('New')
+      await page.keyboard.press('ArrowDown')
+      expect.soft(await at(page, IN_DEFECTS), 'and on past it').toBe('Open')
+      await expect.soft(head(page, 'new'), 'the arrows open no group').toHaveAttribute('aria-expanded', 'false')
+      await page.keyboard.press('ArrowDown')
+      expect.soft(await rowId(page), "down: the group's first row").not.toBeNull()
+      await page.keyboard.press('Tab')
+      expect.soft(await focused(page, IN_DEFECTS), 'one stop with a row current').toBeNull()
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press('Home')
+      expect.soft(await at(page, IN_DEFECTS), 'Home: the first head').toBe('Suggested')
+      await page.keyboard.press('End')
+      expect.soft(await at(page, IN_DEFECTS), 'End: the last head, closed').toBe('Muted')
+    })
+
+    test(`Defects grouped ${where}: j and k walk rows only and open a closed group on the way`, async ({ page }) => {
+      await openDefects(page, '?group_by=status')
+      await tabIn(page, IN_DEFECTS)
+      await times(page, 'ArrowDown', 2)
+      const last = await rowId(page)
+      expect(last, "the Suggested group's last row").not.toBeNull()
+      await page.keyboard.press('j')
+      await expect.soft(head(page, 'new'), 'j opens the closed group').toHaveAttribute('aria-expanded', 'true')
+      const first = await rowId(page)
+      expect.soft(first, 'and lands on a row of it').not.toBeNull()
+      expect.soft(await page.locator(`[data-row-id="${first}"]`).getAttribute('aria-level')).toBe('2')
+      expect.soft(first).not.toBe(last)
+      await page.keyboard.press('k')
+      expect.soft(await rowId(page), 'k: back over the head').toBe(last)
+      await expect.soft(head(page, 'new'), 'a group under k never closes').toHaveAttribute('aria-expanded', 'true')
+
+      // from a head: the next row after it, its group opened
+      await page.keyboard.press('End')
+      expect(await at(page, IN_DEFECTS)).toBe('Muted')
+      await page.keyboard.press('k')
+      await expect.soft(head(page, 'closed'), 'k from a head opens the group above').toHaveAttribute('aria-expanded', 'true')
+      expect.soft(await rowId(page), 'on its last row').not.toBeNull()
+      await expect.soft(head(page, 'muted')).toHaveAttribute('aria-expanded', 'false')
+      await page.keyboard.press('ArrowDown')
+      expect.soft(await at(page, IN_DEFECTS)).toBe('Muted')
+      await page.keyboard.press('j')
+      await expect.soft(head(page, 'muted'), 'j from a closed head opens it').toHaveAttribute('aria-expanded', 'true')
+      await expect.soft(page.locator(':focus').locator('xpath=ancestor::*[@data-mute]'), 'on its row').toHaveCount(1)
+
+      // the row left stands in a group that comes back closed: its head
+      await page.keyboard.press('Home')
+      await times(page, 'ArrowDown', 3)
+      expect(await at(page, IN_DEFECTS)).toBe('New')
+      await page.keyboard.press('ArrowDown')
+      expect(await rowId(page)).toBe(first)
+      await leaveAndBack(page)
+      await expect(head(page, 'new'), 'the groups come back as they start').toHaveAttribute('aria-expanded', 'false')
+      await tabIn(page, IN_DEFECTS)
+      expect.soft(await at(page, IN_DEFECTS), "back: Tab enters at its group's head").toBe('New')
+    })
+  })
+}
+
+test.describe('J7 @1440 the table', () => {
+  test.use({ viewport: TIERS[0]! })
+
+  test("Defects as a table @1440: one stop a row, the current row's verb behind it, no checkbox", async ({ page }) => {
+    await openDefects(page)
+    await page.getByTestId('registry-menu').click()
+    await page.getByRole('menuitem', { name: 'Show as table' }).click()
+    const table = page.getByTestId('registry-table')
+    await expect(table).toBeVisible()
+    await expect(page.getByTestId('bulk-all'), 'select all shown stays a stop').not.toHaveAttribute('tabindex', '-1')
+    const rows = table.locator('tbody tr')
+    const verbs = await rows.evaluateAll((els) => els.map((e) => !!e.querySelector('button.verb')))
+    await tabIn(page, IN_DEFECTS)
+    const first = await rowId(page)
+    expect.soft((await focused(page, IN_DEFECTS))?.tag).toBe('button')
+    const stops = await tabThrough(page, IN_DEFECTS)
+    expect.soft(stops.map((s) => s.tag), "the first row's stops").toEqual(verbs[0] ? ['button', 'button'] : ['button'])
+
+    // a row with a verb: the title, then the verb, then out
+    const withVerb = verbs.indexOf(true)
+    expect(withVerb, 'a suggestion or a mute').toBeGreaterThanOrEqual(0)
+    await page.keyboard.press('Shift+Tab')
+    if (verbs[0]) await page.keyboard.press('Shift+Tab')
+    expect.soft(await rowId(page)).toBe(first)
+    await times(page, 'ArrowDown', withVerb)
+    const two_ = await tabThrough(page, IN_DEFECTS)
+    expect.soft(two_.map((s) => s.tag), 'the title and its verb').toEqual(['button', 'button'])
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('ArrowDown')
+    expect.soft(await rowId(page), 'the arrows walk from the verb too').not.toBeNull()
+    await page.keyboard.press('End')
+    await expect.soft(page.locator(':focus')).toBeInViewport()
+    expect.soft(await rowId(page), 'End: the last row').toBe(await rows.last().getAttribute('data-row-id'))
+    await page.keyboard.press('Home')
+    expect.soft(await rowId(page), 'Home: the first row').toBe(first)
+  })
+})
+
+for (const tier of TIERS) {
+  const where = `@${tier.width}`
+
+  test.describe(`J7a ${where}`, () => {
+    test.use({ viewport: tier })
+
+    test(`the report's Defects tab ${where}: Tab in, the current row's checkbox, which Space checks, out`, async ({ page }) => {
+      await page.goto(`/projects/${DPROJECT}/testruns/${defectRun}/report#tab=defects`)
+      await appReady(page)
+      const list = page.locator(IN_TAB)
+      await expect(list.locator('[data-row-id]')).toHaveCount(3)
+      const ids = await list.locator('[data-row-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-row-id')!))
+      await tabIn(page, IN_TAB)
+      expect.soft((await focused(page, IN_TAB))?.tag, 'Tab enters at the title').toBe('button')
+      expect.soft(await rowId(page)).toBe(ids[0])
+      await page.keyboard.press('Tab')
+      expect.soft((await focused(page, IN_TAB))?.tag, "then the row's checkbox").toBe('input[checkbox]')
+      expect.soft(await rowId(page)).toBe(ids[0])
+      await page.keyboard.press('Space')
+      await expect.soft(box(page, ids[0]!), 'Space checks it').toBeChecked()
+      await page.keyboard.press('Tab')
+      expect.soft(await focused(page, IN_TAB), "no other row's checkbox is a stop: out").toBeNull()
+      await page.keyboard.press('Shift+Tab')
+      expect.soft((await focused(page, IN_TAB))?.tag, 'back: the checkbox').toBe('input[checkbox]')
+      await page.keyboard.press('Shift+Tab')
+      expect.soft((await focused(page, IN_TAB))?.tag, 'and the title').toBe('button')
+
+      await page.keyboard.press('ArrowDown')
+      expect.soft(await rowId(page), 'down').toBe(ids[1])
+      await page.keyboard.press('End')
+      expect.soft(await rowId(page), 'End').toBe(ids[2])
+      await page.keyboard.press('ArrowDown')
+      expect.soft(await rowId(page)).toBe(ids[2])
+      await page.keyboard.press('Home')
+      expect.soft(await rowId(page), 'Home').toBe(ids[0])
+      await page.keyboard.press('ArrowRight')
+      expect.soft(await rowId(page), 'left and right on a row do nothing').toBe(ids[0])
+      await page.keyboard.press('ArrowDown')
+      expect.soft((await tabThrough(page, IN_TAB)).map((s) => s.tag), 'the stops follow the current row').toEqual(['button', 'input[checkbox]'])
+    })
+  })
+}
+
+for (const query of ['', '?group_by=status']) {
+  test(`J8: axe on the Defects tree${query ? ' grouped' : ''} finds nothing`, async ({ page }) => {
+    await openDefects(page, query)
+    const axe = await new AxeBuilder({ page }).include('[data-testid="registry-list"]').analyze()
+    expect(axe.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target.join(' ')) }))).toEqual([])
+  })
+}
+
 // ── the evidence pair, shot on request ───────────────────────────────────
 //   TOR_SHOTS_DIR=<dir> TOR_SHOTS_SIDE=before|after TOR_SHOTS_COMMIT=<sha>
 //   TOR_SHOTS_NOW=<epoch ms> ... --grep "lk keys pair"
@@ -847,5 +1207,126 @@ test("lk unassigned ring (evidence): Unassigned runs at rest and with a run's li
   writeFileSync(
     join(dir!, `unassigned.${side}.json`),
     `${JSON.stringify({ side, commit: process.env.TOR_SHOTS_COMMIT ?? '', now: process.env.TOR_SHOTS_NOW ?? '', shots }, null, 2)}\n`,
+  )
+})
+
+// ── the Defects evidence pair, shot on request (lot 5) ───────────────────
+//   TOR_SHOTS_DIR=<dir> TOR_SHOTS_SIDE=before|after TOR_SHOTS_COMMIT=<sha>
+//   TOR_SHOTS_NOW=<epoch ms> ... --grep "lk defects pair"
+// It asserts nothing: the base answers it too. A focused shot reaches its
+// control the way its side has: by Tab, and past a group's head by the down
+// arrow where the list walks (there the head is the list's one stop).
+
+/** Tab into the list, then on until the focus stands on `target` */
+async function tabTo(page: Page, list: string, target: string) {
+  await tabIn(page, list)
+  const walks = (await page.locator(list).locator('[data-walk]').count()) > 0
+  for (let i = 0; i < 8; i++) {
+    const at = await page.evaluate(
+      (s) => ({ there: !!document.activeElement?.matches(s), head: !!document.activeElement?.matches('.ghead-toggle') }),
+      target,
+    )
+    if (at.there) return true
+    await page.keyboard.press(walks && at.head ? 'ArrowDown' : 'Tab')
+  }
+  return false
+}
+
+test('lk defects pair (evidence): each Defects list at rest and with a control focused, three widths, two themes, the tab stops', async ({ browser }) => {
+  const dir = process.env.TOR_SHOTS_DIR
+  test.skip(!dir, 'the evidence pair is shot on request (TOR_SHOTS_DIR)')
+  test.setTimeout(1_200_000)
+  const side = process.env.TOR_SHOTS_SIDE ?? 'after'
+  mkdirSync(join(dir!, side), { recursive: true })
+  const shots: Array<Record<string, unknown>> = []
+  const table: Array<Record<string, unknown>> = []
+
+  const tab = async (page: Page) => {
+    await page.goto(`/projects/${DPROJECT}/testruns/${defectRun}/report#tab=defects`)
+    await appReady(page)
+    await expect(page.locator(IN_TAB).locator('[data-row-id]')).toHaveCount(3)
+  }
+  const title = 'button.dopen'
+  const checkbox = 'input[type="checkbox"]'
+  const screens = [
+    { name: 'flat', list: IN_DEFECTS, open: (p: Page) => openDefects(p), targets: { title } },
+    { name: 'grouped', list: IN_DEFECTS, open: (p: Page) => openDefects(p, '?group_by=status'), targets: { head: '.ghead-toggle', title } },
+    { name: 'report-tab', list: IN_TAB, open: tab, targets: { title, checkbox } },
+    {
+      name: 'table',
+      list: IN_DEFECTS,
+      only: 1440,
+      open: async (p: Page) => {
+        await openDefects(p)
+        await p.getByTestId('registry-menu').click()
+        await p.getByRole('menuitem', { name: 'Show as table' }).click()
+        await expect(p.getByTestId('registry-table').locator('tbody tr')).toHaveCount(DEFECT_ROWS)
+        // the pick is not kept across a load: once the menu is gone and has
+        // handed its focus back, Tab starts at the top of the page again
+        await expect(p.getByRole('menuitem')).toHaveCount(0)
+        await p.waitForTimeout(400)
+        await p.evaluate(() => {
+          document.body.tabIndex = -1
+          document.body.focus()
+          document.body.blur()
+          document.body.removeAttribute('tabindex')
+        })
+      },
+      targets: { title },
+    },
+  ]
+
+  for (const width of [1440, 820, 390]) {
+    for (const theme of ['light', 'dark'] as const) {
+      const context = await browser.newContext({
+        baseURL: BASE,
+        viewport: { width, height: width === 390 ? 844 : 900 },
+        hasTouch: width === 390,
+        isMobile: width === 390,
+        colorScheme: theme,
+        reducedMotion: 'reduce',
+      })
+      const page = await context.newPage()
+      await page.clock.setFixedTime(Number(process.env.TOR_SHOTS_NOW ?? Date.now()))
+      for (const screen of screens) {
+        if (screen.only && screen.only !== width) continue
+        const shootOne = async (state: string, extra: Record<string, unknown>) => {
+          shots.push(await shoot(page, dir!, side, `${screen.name}-${width}-${theme}-${state}.png`, { state, ...extra }))
+        }
+        await screen.open(page)
+        const axe = await new AxeBuilder({ page }).analyze()
+        await shootOne('rest', {
+          axe: axe.violations.map((v) => ({ id: v.id, impact: v.impact, targets: v.nodes.map((n) => n.target.join(' ')) })),
+        })
+        for (const [state, target] of Object.entries(screen.targets)) {
+          await screen.open(page)
+          const reached = await tabTo(page, screen.list, target!)
+          await shootOne(`focus-${state}`, { reached, ring: await readRing(page) })
+        }
+        if (theme === 'light') {
+          await screen.open(page)
+          const first = await tabIn(page, screen.list)
+          const stops = await tabThrough(page, screen.list)
+          await screen.open(page)
+          await tabIn(page, screen.list)
+          const from = await rowId(page)
+          await page.keyboard.press('ArrowDown')
+          table.push({
+            screen: screen.name,
+            width,
+            firstStopAt: first,
+            stopsInside: stops.length,
+            capped: stops.length >= 160,
+            firstStops: stops.slice(0, 4).map((s) => `${s.tag} ${s.text.slice(0, 40)}`),
+            arrowDownMoves: (await rowId(page)) !== from,
+          })
+        }
+      }
+      await context.close()
+    }
+  }
+  writeFileSync(
+    join(dir!, `manifest.${side}.json`),
+    `${JSON.stringify({ side, commit: process.env.TOR_SHOTS_COMMIT ?? '', now: process.env.TOR_SHOTS_NOW ?? '', shots, table }, null, 2)}\n`,
   )
 })
