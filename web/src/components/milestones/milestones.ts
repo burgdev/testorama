@@ -48,7 +48,7 @@ export const SEMVER_PRESET =
 // ── verdict ──────────────────────────────────────────────────────────────────
 
 export interface VerdictBadge {
-  /** the status-tone class for the chip (tor-status-chip vocabulary) */
+  /** the status the row's TorStatusLabel wears (its vocabulary) */
   tone: string
   label: string
   /** '' = no case stamps yet: no data, no verdict */
@@ -58,7 +58,8 @@ export interface VerdictBadge {
 /** The §2 verdict vocabulary: failed > broken > known > unknown > passed
  *  (worst class wins), '' when no case stamps. 'known' is NOT a result
  *  status: it maps to the skipped/amber tone deliberately — a known-fail
- *  verdict is "failing, but owned by an open defect". */
+ *  verdict is "failing, but owned by an open defect". No case stamps is
+ *  nothing measured, so no status colour: the neutral hollow mark. */
 export function verdictBadge(verdict: string): VerdictBadge {
   switch (verdict) {
     case 'failed':
@@ -72,7 +73,7 @@ export function verdictBadge(verdict: string): VerdictBadge {
     case 'passed':
       return { tone: 'passed', label: 'passed', empty: false }
     default:
-      return { tone: 'unknown', label: 'no case data', empty: true }
+      return { tone: 'no-results', label: 'no case data', empty: true }
   }
 }
 

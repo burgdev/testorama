@@ -13,7 +13,7 @@ import { FIXTURE_RUN_VERDICTS } from '../fixtures'
   >
     <h2>TorStatusChip</h2>
     <p class="sec-note">
-      The filled capsule that names a status in a word — for lists where the status is a first-class column.
+      The filled capsule that names a status in a word: the form of a status in the head of a page, a pane or a card.
     </p>
 
     <div class="pane">

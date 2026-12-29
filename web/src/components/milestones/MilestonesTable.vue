@@ -32,7 +32,7 @@ import TorIcon from '@/components/ui/TorIcon.vue'
 import TorEntityId from '@/components/ui/TorEntityId.vue'
 import TorListRow from '@/components/ui/TorListRow.vue'
 import type { TorListRowSlot } from '@/components/ui/torListRow.types'
-import TorStatusChip from '@/components/ui/TorStatusChip.vue'
+import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
 import { deleteMilestone, fetchMilestone, fetchMilestoneCases, mergeMilestones, patchMilestone } from './api'
 import { readinessOf, readinessSummary, verdictBadge, verdictFrozen, dayStamp } from './milestones'
 import { failText } from '@/lib/errorText'
@@ -373,7 +373,7 @@ function openDefectsLabel(n: number): string {
           <th>Milestone</th>
           <th>Status</th>
           <!-- the verdict column's law, where the wide head can carry it
-               (the narrow form's pill keeps it in its own title) -->
+               (the narrow form's verdict keeps it in its own title) -->
           <th title="Recomputed as runs finish; frozen at release">
             Verdict
           </th>
@@ -470,18 +470,16 @@ function openDefectsLabel(n: number): string {
             </td>
             <td>
               <span
-                class="mst-verdict"
-                :class="verdictBadge(m.verdict).tone"
+                class="verdict"
                 :data-testid="`milestone-verdict-${m.name}`"
                 :title="verdictFrozen(m) && m.verdictAt
                   ? `frozen at release (${absTime(m.verdictAt)})`
                   : 'recomputed as runs finish'"
               >
-                <span
-                  class="dot"
-                  aria-hidden="true"
+                <TorStatusLabel
+                  :status="verdictBadge(m.verdict).tone"
+                  :label="verdictBadge(m.verdict).label"
                 />
-                {{ verdictBadge(m.verdict).label }}
                 <TorIcon
                   v-if="verdictFrozen(m) && !verdictBadge(m.verdict).empty"
                   class="frozen"
@@ -651,10 +649,7 @@ function openDefectsLabel(n: number): string {
                         >{{ c.fullName || c.caseId }}</router-link>
                       </td>
                       <td>
-                        <TorStatusChip
-                          :status="c.status"
-                          compact
-                        />
+                        <TorStatusLabel :status="c.status" />
                         <span
                           v-if="c.known"
                           class="known"
@@ -773,18 +768,16 @@ function openDefectsLabel(n: number): string {
           <template #status>
             <!-- line 1: the verdict leads as the status -->
             <span
-              class="mst-verdict"
-              :class="verdictBadge(m.verdict).tone"
+              class="verdict"
               :data-testid="`milestone-verdict-${m.name}`"
               :title="verdictFrozen(m) && m.verdictAt
                 ? `frozen at release (${absTime(m.verdictAt)})`
                 : 'recomputed as runs finish'"
             >
-              <span
-                class="dot"
-                aria-hidden="true"
+              <TorStatusLabel
+                :status="verdictBadge(m.verdict).tone"
+                :label="verdictBadge(m.verdict).label"
               />
-              {{ verdictBadge(m.verdict).label }}
               <TorIcon
                 v-if="verdictFrozen(m) && !verdictBadge(m.verdict).empty"
                 class="frozen"
@@ -842,7 +835,7 @@ function openDefectsLabel(n: number): string {
             <!-- line 2: the readiness, the figures with their nouns, and
                  the date line (the compact tier drops the date: the
                  line's budget, D6 "mobile shows less"); a milestone with
-                 no case stamps reads it once, on its verdict pill (the
+                 no case stamps reads it once, on its verdict (the
                  wide table's Readiness placeholder is not repeated here) -->
             <span class="ncounts">
               <span
@@ -1001,10 +994,7 @@ function openDefectsLabel(n: number): string {
                     >{{ c.fullName || c.caseId }}</router-link>
                   </td>
                   <td>
-                    <TorStatusChip
-                      :status="c.status"
-                      compact
-                    />
+                    <TorStatusLabel :status="c.status" />
                     <span
                       v-if="c.known"
                       class="known"
@@ -1216,62 +1206,13 @@ td {
 .statusword.archived {
   color: var(--color-text-muted);
 }
-.mst-verdict {
+/* a milestone's verdict is a status in a row: the dot and the word
+ * (TorStatusLabel), a frozen one's lock beside them */
+.verdict {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 1px 8px;
-  border-radius: var(--tor-radius-control);
-  font-size: var(--tor-text-xs);
-  line-height: 18px;
-  border: 1px solid var(--tor-chip-border);
   white-space: nowrap;
-}
-.mst-verdict .dot {
-  width: 7px;
-  height: 7px;
-  border-radius: var(--tor-radius-pill);
-  background: var(--color-text-muted);
-}
-.mst-verdict.failed {
-  color: var(--color-status-failed-text);
-  background: var(--color-status-failed-bg-subtle);
-  border-color: var(--color-status-failed-border);
-}
-.mst-verdict.failed .dot {
-  background: var(--color-status-failed-text);
-}
-.mst-verdict.broken {
-  color: var(--color-status-broken-text);
-  background: var(--color-status-broken-bg-subtle);
-  border-color: var(--color-status-broken-border);
-}
-.mst-verdict.broken .dot {
-  background: var(--color-status-broken-text);
-}
-.mst-verdict.skipped {
-  color: var(--color-status-skipped-text);
-  background: var(--color-status-skipped-bg-subtle);
-  border-color: var(--color-status-skipped-border);
-}
-.mst-verdict.skipped .dot {
-  background: var(--color-status-skipped-text);
-}
-.mst-verdict.unknown {
-  color: var(--color-status-unknown-text);
-  background: var(--color-status-unknown-bg-subtle);
-  border-color: var(--color-status-unknown-border);
-}
-.mst-verdict.unknown .dot {
-  background: var(--color-status-unknown-text);
-}
-.mst-verdict.passed {
-  color: var(--color-status-passed-text);
-  background: var(--color-status-passed-bg-subtle);
-  border-color: var(--color-status-passed-border);
-}
-.mst-verdict.passed .dot {
-  background: var(--color-status-passed-text);
 }
 .frozen {
   color: var(--color-text-muted);
@@ -1458,6 +1399,11 @@ button.chip.on {
   list-style: none;
   min-width: 0;
 }
+/* the verdict and the lifecycle word are two facts: with no pill between
+ * them the line's own 6px reads as a word space, so the gap doubles */
+.narrow .verdict {
+  margin-right: var(--tor-space-1-5);
+}
 /* the title slot: the chevron stays, the name takes the rest and
  * ellipsizes (the title part's own law), never below its content's
  * floor without the ellipsis; the rename input fills the slot */
@@ -1531,7 +1477,7 @@ button.chip.on {
  * fixed columns, every cell one line with an ellipsis (the case name's
  * full key rides the link's title: the opus UI review's P2, a
  * 25-character key broke over two lines at 390 before), the status cell
- * may wrap its "known" badge under the chip, the stamping run keeps the
+ * may wrap its "known" badge under the word, the stamping run keeps the
  * short id's width */
 .narrow .census {
   max-width: none;
@@ -1608,6 +1554,20 @@ button.chip.on {
   }
   .ncounts .census-bar {
     width: 56px;
+  }
+  /* the census's status column holds the longest status word whole (a
+   * share of a phone's line cuts "unknown"); the case name takes the rest */
+  .narrow .census-table th:first-child,
+  .narrow .census-table td:first-child {
+    width: auto;
+  }
+  .narrow .census-table th:nth-child(2),
+  .narrow .census-table td:nth-child(2) {
+    width: 5.25rem;
+  }
+  .narrow .census-table th:nth-child(4),
+  .narrow .census-table td:nth-child(4) {
+    width: 18%;
   }
 }
 </style>

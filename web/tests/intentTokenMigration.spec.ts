@@ -211,12 +211,6 @@ const STATUS_TRUE: Record<string, Record<string, string>> = {
   // status surfaces — any NEW status-hue selector there fails this
   // spec until it is classified here (that is the law working).
   'src/components/milestones/MilestonesTable.vue': {
-    '.mst-verdict.failed': 'review-verified .mst-verdict: milestone verdict pill',
-    '.mst-verdict.failed .dot': 'review-verified .mst-verdict: milestone verdict pill',
-    '.mst-verdict.broken': 'review-verified .mst-verdict: milestone verdict pill',
-    '.mst-verdict.broken .dot': 'review-verified .mst-verdict: milestone verdict pill',
-    '.mst-verdict.passed': 'review-verified .mst-verdict: milestone verdict pill',
-    '.mst-verdict.passed .dot': 'review-verified .mst-verdict: milestone verdict pill',
     '.seg.failed': 'status segments of the verdict bar',
     '.seg.broken': 'status segments of the verdict bar',
     '.seg.passed': 'status segments of the verdict bar',
@@ -414,6 +408,48 @@ describe('status hues never carry UI intent (explicit-allowlist gate)', () => {
     ])
     // template lines and comments are never readers
     expect(readers.every((r) => r.line > 2 && r.line < 10)).toBe(true)
+  })
+})
+
+// U4 (openspec refine-shell-and-tables, R8 and R9): a status in a row is the
+// dot and the word (TorStatusLabel); the filled pill (TorStatusChip) is a
+// head's. The scan names every mount of the pill and counts them, so a pill
+// back in a row host reds, and so does a second one in a head's file.
+describe('the filled status pill stands in heads alone (U4)', () => {
+  const PILL_MOUNTS: Record<string, number> = {
+    // the heads: the test run report's, the detail header's, the two cards'
+    'src/views/TestRunReportView.vue': 1,
+    'src/components/ui/TorDetailHeader.vue': 1,
+    'src/components/entity/cards/RunCard.vue': 1,
+    'src/components/entity/cards/CaseCard.vue': 1,
+    // RETURNED to the queue (refine-compare-row-statuses): two rows that
+    // still wear the pill; each entry leaves with that change
+    'src/components/defects/PatternEditor.vue': 1,
+    'src/views/ReportCompareView.vue': 1,
+    // the styleguide's specimen of the pill itself
+    'src/views/styleguide/sections/TorStatusChip.vue': 1,
+  }
+
+  const sources = walkVue(SRC).map((file) => ({
+    file: 'src/' + file.slice(SRC.length + 1),
+    text: readFileSync(file, 'utf8'),
+  }))
+
+  it('TorStatusChip is mounted by the named heads and returned rows alone', () => {
+    const found: Record<string, number> = {}
+    for (const { file, text } of sources) {
+      // the primitive's own file paints the class; it mounts nothing
+      if (file === 'src/components/ui/TorStatusChip.vue') continue
+      const template = text.replace(/<!--[\s\S]*?-->/g, '').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, '')
+      // the tag in either case, and the class written by hand
+      const mounts = template.match(/<(TorStatusChip|tor-status-chip)(?![\w-])|class="(?:[^"]*\s)?tor-status-chip(?:\s[^"]*)?"/g)
+      if (mounts) found[file] = mounts.length
+    }
+    expect(found).toEqual(PILL_MOUNTS)
+  })
+
+  it('no .mst-verdict rule or class remains: the bordered pill is retired', () => {
+    expect(sources.filter((s) => /mst-verdict/.test(s.text)).map((s) => s.file)).toEqual([])
   })
 })
 

@@ -317,6 +317,26 @@ adds files and edits no shared one.
   inline). No icon per form. A widget whose form differs from its
   document's wears the muted mark "your view: <form>".
 
+## A status has two forms
+
+Where a test status or a verdict stands decides its form. There is no third.
+
+| Where | Form | Component |
+|---|---|---|
+| a row of a list or a table (a first-class status column included) | the dot and the word, no fill, no border | `TorStatusLabel` |
+| the head of a page, a pane or a card | the filled pill | `TorStatusChip` |
+
+- A verdict with its own words keeps them (`label`): a milestone's "new
+  failed" and "known fail", its lock beside it when frozen.
+- Nothing measured is no status: "no case data" takes the neutral hollow mark
+  of "no results", never a status colour.
+- Not under this rule: the report's tree (Allure's status icon), a count pill,
+  a chart mark, a lifecycle word, a triage chip, a match tag, a defect's glyph.
+- Two rows still wear the pill and move in their own change
+  (`refine-compare-row-statuses`): the pattern editor's preview and the report
+  comparison's list. `intentTokenMigration.spec.ts` names every mount of the
+  pill.
+
 ## The plugin state chips (the detection policy)
 
 A plugin type's row states one of seven facts about the plugin that

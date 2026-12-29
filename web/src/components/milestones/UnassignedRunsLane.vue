@@ -20,7 +20,7 @@ import { relTime } from '@/lib/format'
 import TorErrorState from '@/components/ui/TorErrorState.vue'
 import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 import TorEmptyState from '@/components/ui/TorEmptyState.vue'
-import TorStatusChip from '@/components/ui/TorStatusChip.vue'
+import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
 import MilestoneCombobox from './MilestoneCombobox.vue'
 import RunListRow from '@/components/runs/RunListRow.vue'
 import { windowMedianMs } from '@/lib/runStability'
@@ -198,10 +198,9 @@ async function onAssigned(run: TestRunItem, milestoneId: string) {
             >{{ r.title || r.externalRef || r.id }}</router-link>
           </td>
           <td>
-            <TorStatusChip
+            <TorStatusLabel
               v-if="r.verdict"
               :status="r.verdict"
-              compact
             />
             <span
               v-else

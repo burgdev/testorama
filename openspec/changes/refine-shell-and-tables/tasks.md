@@ -69,13 +69,24 @@ side; the deltas stay unapplied until the last one. The implementer never commit
 
 ## 3. Lot 3: the status forms (UX24)
 
-- [ ] 3.1 U4 and U5 red; the before shots saved.
-- [ ] 3.2 Milestones and Unassigned runs take `TorStatusLabel` (R8). `PatternEditor` and
+- [x] 3.1 U4 and U5 red; the before shots saved.
+      (Red at the base: `U-red-base.log`, the journey cell `J-red-base.log`; green: `U-green.log`,
+      `J-green.log`. Before shots from the base's binary: the pair of 3.5.)
+- [x] 3.2 Milestones and Unassigned runs take `TorStatusLabel` (R8). `PatternEditor` and
       `ReportCompareView` are not touched: they are returned.
-- [ ] 3.3 `.mst-verdict` goes, with its six token entries; `verdictBadge`'s empty case in
+      (U4, U5; mutants `U4-pill-back-unassigned`, `U4-pill-back-census`. At 640 and below the census's
+      status column takes 5.25rem, which holds "unknown" whole; `J-width` reds without it.)
+- [x] 3.3 `.mst-verdict` goes, with its six token entries; `verdictBadge`'s empty case in
       `milestones.ts` takes the neutral mark (R9).
-- [ ] 3.4 The two component pages and `STYLEGUIDE.md` say which form goes where.
+      (U4, U5; mutants `U4-bordered-rule-back`, `U5-empty-is-unknown`, `U5-lock-dropped-wide`,
+      `U5-lock-dropped-narrow`.)
+- [x] 3.4 The two component pages and `STYLEGUIDE.md` say which form goes where.
+      (`styleguide/TorStatusChip.md`, `styleguide/TorStatusLabel.md`, `STYLEGUIDE.md` "A status has
+      two forms"; `law-readers.log`.)
 - [ ] 3.5 The mutants, the pair with its contrast ratios, the UI review.
+      (The implementer's part done: `mutants/summary.log`, `mutants/J-width.log`; the pair,
+      `_work/shots/refine-shell-and-tables/lot3/manifest.json`, untracked. The UI review is the
+      reviewers': the lander ticks this.)
 
 ## 4. Lot 4: Test runs and Test cases (UX34)
 
