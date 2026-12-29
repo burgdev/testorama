@@ -3177,13 +3177,17 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
 }
 .reg th {
   text-align: left;
-  font-weight: 600;
-  font-size: var(--tor-text-sm);
+  font-weight: 500;
+  font-size: var(--tor-text-xs);
   color: var(--color-text-muted);
   padding: 6px 8px;
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-bg-canvas);
   white-space: nowrap;
+  /* the head keeps its 35px (openspec refine-shell-and-tables, R6): the
+     checkbox cell's line, set by its baseline-aligned label, loses half a
+     pixel with the smaller type */
+  height: 35px;
 }
 .th-sort {
   display: inline-flex;

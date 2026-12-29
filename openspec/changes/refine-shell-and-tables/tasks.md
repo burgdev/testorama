@@ -39,13 +39,23 @@ side; the deltas stay unapplied until the last one. The implementer never commit
 
 ## 2a. Lot 2a: four column heads (UX24)
 
-- [ ] 2a.1 J4 red for Test runs, the projects table, Storage and the wide Defects table; the
+- [x] 2a.1 J4 red for Test runs, the projects table, Storage and the wide Defects table; the
       before shots saved.
-- [ ] 2a.2 The four hosts take the form (R6).
-- [ ] 2a.3 The note in `defectsFloorsFx.spec.ts` follows the registry's heads.
-- [ ] 2a.4 `STYLEGUIDE.md`: the form of a column head.
+      (Red at the base: `J4-red-base.log`; green: `J4-green.log`. Before shots from the base's
+      binary: the pair of 2a.5.)
+- [x] 2a.2 The four hosts take the form (R6).
+      (J4. The wide Defects table also holds its head at 35px, which the smaller type lost half
+      a pixel of; mutant `case`, the height pin's red.)
+- [x] 2a.3 The note in `defectsFloorsFx.spec.ts` follows the registry's heads.
+      (`vitest-laws.log`.)
+- [x] 2a.4 `STYLEGUIDE.md`: the form of a column head.
+      ("A column head has one form"; `land-check.log`.)
 - [ ] 2a.5 The mutants, the pair, the `runs` baselines, the UI review. The `defects`
       baselines do not move.
+      (Done: the mutants, `mutants/`; the pair,
+      `_work/shots/refine-shell-and-tables/lot2a/manifest.json`, untracked; the `runs` baselines,
+      `visual-update.log` and `visual-final.log`; the `defects` baselines unmoved,
+      `visual-compare.log` and `baseline-sums.log`. Owed: the UI review, ticked at the landing.)
 
 ## 2b. Lot 2b: Test runs grouped, and the law (UX24)
 

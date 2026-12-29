@@ -636,9 +636,8 @@ td {
 
 thead th {
   font-size: var(--tor-text-xs);
+  font-weight: 500;
   color: var(--color-text-muted);
-  text-transform: uppercase;
-  letter-spacing: var(--tor-tracking-caps);
 }
 
 tbody tr:last-child td,
