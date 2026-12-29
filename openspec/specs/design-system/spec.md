@@ -3187,8 +3187,10 @@ the cell SHALL never be loosened to pass it.
 
 THE ICON-ONLY RULE IS GENERAL (STYLEGUIDE "A11y floors";
 fix-a11y-floors-and-popovers, design R8): on any surface, a trigger with
-no visible text SHALL stand 44 px wide under `@media (pointer: coarse)`
-with its height kept, whether or not it sits in the table above. The
+no visible text SHALL have a hit area 44 px wide under `@media (pointer: coarse)`
+with its painted height kept, whether or not it sits in the table above: by
+the house's square band (`tor-hit-square`, openspec fix-touch-floors) where
+nothing to press stands beside it, else by standing 44 px wide itself. The
 first site outside the table is the filter bar (`filter/TorFilter.vue`):
 its add-a-condition action, and its save and expand actions where a
 filter is present (openspec simplify-filter-field: the two are not
@@ -3208,8 +3210,9 @@ editor's row verbs and the attachment chip's island verbs are measured
 at 390, 820 and 1024 with touch on (the chip's on both its mounts: the
 sheet below 1024, the wide plane from 1024), and the milestones table's
 two triggers at 1024 with touch on (the wide tier's table alone: its
-row is not read by the 390 scenario, the narrow tier's rows keeping
-their 24 by 24 triggers, returned). The attachment chip's floor stands
+row is not read by the 390 scenario; the narrow tier's two triggers hold
+the floor by "Every control answers a finger over 44 px", measured at 390
+and 820). The attachment chip's floor stands
 under `@media (pointer: coarse)` alone (on the tip it stood under the
 width line `max-width: 640px`, and the chip's verbs hit 24 by 24 at 820
 and 1024 with touch on); the editor's row verbs take the box floor, 44
@@ -3305,7 +3308,7 @@ keyboard focus indicators stay intact on every device.
 #### Scenario: The milestones table's triggers on a tablet
 
 - **WHEN** the Milestones page renders its table at 1024 with touch on, in either theme
-- **THEN** the expand verb and the row menu's trigger each hit at least 44 by 44 (the trigger read once the wrap scrolls its Actions column into view) while the row keeps the height it has with a mouse; below 1024 with touch on the two triggers keep their 24 by 24 boxes (the narrow tier's rows are returned: a TorListRow budget ruling); with the coarse rule dropped both hit 24 by 24; at 1440 with a mouse both boxes are 24 by 24 as before
+- **THEN** the expand verb and the row menu's trigger each hit at least 44 by 44 (the trigger read once the wrap scrolls its Actions column into view) while the row keeps the height it has with a mouse; below 1024 with touch on the narrow rows' two triggers hold 44 by 44 by "Every control answers a finger over 44 px"; with the coarse rule dropped both hit 24 by 24; at 1440 with a mouse both boxes are 24 by 24 as before
 
 #### Scenario: Tapped controls keep resting paint on touch while keeping hover on fine pointers
 
@@ -4609,4 +4612,76 @@ elements keep the forms ruled for them.
 - **WHEN** run compare has no newly failing pair
 - **THEN** the disabled chip "Newly failing 0" is dimmed together with its red
   badge, and its label reads at least 3:1
+
+### Requirement: Every control answers a finger over 44 px
+
+Every live control of the views below SHALL answer a tap over at least 44 px of
+height under `(pointer: coarse)` at 390 and at 820 px wide, and one without visible text over at
+least 44 px of width too, measured where the tap lands: from its centre, 1 px at a
+time, while `document.elementFromPoint` answers with the control. Its painted box
+SHALL NOT change: the hit area grows, not the control; a row that is itself the control
+and an icon that stands 44 px wide among neighbours are the two exceptions. Three things are exempt: a
+disabled control, a link inside a sentence, and a link whose whole row opens the same
+page. A row that is itself the control SHALL stand at least 44 px tall by its own box,
+its stretched link's share included where the row wears a hairline.
+
+The shared controls SHALL carry the floor themselves, so a new use needs nothing: the
+button family (`.tor-btn`, `.tor-verb`), the copy button, the failed states' Retry, the
+dialog's close, the page head's description button, the zen pill, a toast's close,
+`TorListRow`.
+
+| Lot | Views |
+|---|---|
+| 1 | the shared controls wherever they stand; the shell; the sign-in form; the Projects, space, boards, Test runs, Test cases, Milestones' narrow and storage rows; Detach; History's run toggle; both sort menus |
+| 2 | the report, the result view, the external result, the compare views |
+| 3 | Milestones, the test case page, the defect page and sheet (its Test runs tab, the split strip's cross, the confidence link and the driving defect's link are owed by `fix-touch-floors-defect-runs`), the list heads, the section strips of Settings and Preferences |
+
+A control still owed by a later lot or a named change SHALL stand on the cell's own
+list with its owner, and a listed control that meets the floor SHALL red the cell, so
+the list only shrinks.
+
+#### Scenario: The sweep of a view
+- **WHEN** a view of a landed lot renders at 390 and at 820 with touch on, at rest and
+  with its menus and dialogs open
+- **THEN** every live control meets the floor or stands on the list with its owner; the
+  family's selector removed from the band's rule reds the cell naming the dialogs' verbs
+
+#### Scenario: The look is kept
+- **WHEN** the same controls are read on a coarse pointer before and after
+- **THEN** each painted box is equal, but for the two exceptions; Detach given a
+  44 px box reds the cell
+
+#### Scenario: A row under a hairline
+- **WHEN** the Projects list renders on a coarse pointer
+- **THEN** each row's link answers over 44 px; a row 44 px tall with the hairline counted
+  in it leaves the link 43 and reds the cell
+
+#### Scenario: A tap in the band
+- **WHEN** a finger lands 1 px inside the band's edge, outside the paint, of Detach, the
+  theme switch, Retry, History's run toggle, Sign in and a dialog's Cancel
+- **THEN** each does what a tap at its centre does
+
+#### Scenario: A mouse sees no difference
+- **WHEN** the same views render at 1440 with a fine pointer
+- **THEN** no control's box differs, no band is drawn, and the visual baselines pass
+  unchanged
+
+### Requirement: A touch band never takes a neighbour's tap
+
+Every point inside a control's own painted box SHALL answer to that control, whatever
+bands stand near it; where a control stands on a row or in a field that is itself a
+control, the points of its paint and of its hit area are its own. Where two controls stand closer than their bands reach, a coarse
+pointer SHALL get more room between them; the band SHALL NOT be cut short, and no
+control SHALL give up part of its own paint.
+
+#### Scenario: Two verbs on two lines
+- **WHEN** Settings, Labels renders at 390 with touch on and a kind's Confirm and Hide
+  wrap onto two lines
+- **THEN** 25 points spread inside Confirm all answer to Confirm, and both verbs answer
+  over 44 px; without the room, 8 of the 25 answer to Hide and the cell reds
+
+#### Scenario: Two icons side by side
+- **WHEN** the top bar renders at 820 with touch on
+- **THEN** the account chip and the theme switch each answer over 44 by 44, and neither
+  answers inside the other's paint
 
