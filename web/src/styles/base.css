@@ -1123,6 +1123,7 @@ a:hover {
   .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows,
   .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows tbody {
     --tbl-rows-room: 44px;
+    --tbl-verb-room: 10px;
     --tbl-row-h: auto;
     display: block;
     width: 100%;
@@ -1158,7 +1159,12 @@ a:hover {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    column-gap: var(--tor-space-2);
     overflow-wrap: anywhere;
+  }
+  /* the gap is the column gap's alone: a chip that wraps starts at the edge */
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-name > * + * {
+    margin-left: 0;
   }
   .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-fact {
     flex: 1 0 100%;
@@ -1210,6 +1216,7 @@ a:hover {
   .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early,
   .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early tbody {
     --tbl-rows-room: 44px;
+    --tbl-verb-room: 10px;
     --tbl-row-h: auto;
     display: block;
     width: 100%;
@@ -1245,7 +1252,12 @@ a:hover {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    column-gap: var(--tor-space-2);
     overflow-wrap: anywhere;
+  }
+  /* the gap is the column gap's alone: a chip that wraps starts at the edge */
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early .tor-cell-name > * + * {
+    margin-left: 0;
   }
   .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early .tor-cell-fact {
     flex: 1 0 100%;
@@ -1294,10 +1306,10 @@ a:hover {
 }
 /* THE ROOM IS THE FLOOR'S (R3), under the pointer's media alone. A table
  * that stayed a table stands its rows at 45 under a coarse pointer (44 and
- * the hairline: a verb in a 44 px row answers over 43); a row of the row
+ * the hairline, as `TorListRow` stands); a row of the row
  * layout gives its first line, its verbs' line and a line that holds a
  * button the 44 the band needs, so no band reaches into a neighbour. Both
- * read a property the width blocks set (`--tbl-rows-room`, `--tbl-row-h`:
+ * read a property the width blocks set (`--tbl-rows-room`, `--tbl-row-h`, `--tbl-verb-room`:
  * the rule's own, not design tokens, so no `--tor-` name): under a fine
  * pointer, or above the tier, there is nothing to read and nothing is
  * added. */
@@ -1310,5 +1322,15 @@ a:hover {
   .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-fact:has(button) {
     min-height: var(--tbl-rows-room, 0px);
     align-items: center;
+  }
+  /* verbs that wrap: each keeps (44 - 24) / 2 above and under its paint, so
+   * two lines stand 20 px apart and no band reaches the line above the verbs
+   * or the row below them; one line is 44 as before. A margin on the verb,
+   * not a cell's padding: unset above the tier, it adds nothing to a table */
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-verbs {
+    row-gap: 0;
+  }
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-verbs > * {
+    margin-block: var(--tbl-verb-room, 0px);
   }
 }

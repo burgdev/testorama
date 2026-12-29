@@ -56,7 +56,7 @@ Label kinds fits at 820 today, but its four chips wrap in a narrow column: with 
 floor a row is 134 tall as a table and 126 as rows, on one line of chips.
 The others stay tables at 820, where rows would make Requirement sources and
 Milestone sources one and a half to two times as tall for nothing. They get 45 px rows there (44 and the
-hairline: a verb in a 44 px row answers over 43).
+hairline, as `TorListRow` stands).
 The style guide's List body (rows below 1024) is about list pages; a table inside a
 Settings topic follows this ruling, and the guide says so.
 Not changed: Metrics' columns and a label's value types, which fit at 390, and My sessions.
@@ -172,7 +172,7 @@ Height of the section, in px. The rows' own heights are in brackets.
 | Labels and properties | 5,044 to 6,884 (a kind 121 to 213, a key 173 to 244) | 3,274 to 4,399 (65 to 126) |
 | Milestone sources | 2,491 to 1,791 (410 to 243) | 900 to 900 |
 | Requirement sources | 489 to 766 (83 to 227) | 317 to 349 (39 to 45) |
-| Server | 1,323 to 1,280 (115 to 113) | 1,178 to 1,114 (115 to 110) |
+| Server | 1,323 to 1,280 (115 to 110, 131 where a value wraps) | 1,178 to 1,114 (115 to 110) |
 | Reports | 1,158 to 1,322 | 862 to 963 |
 | Link types | 636 to 848 | 310 to 310 |
 | Detection policy | 1,760 to 1,820 | 1,215 to 1,355 |
@@ -191,7 +191,7 @@ its list of owed controls, its pinned boxes), at 390 and 820 with `hasTouch`.
 | K1 | J1 and J2 on each view of the lot: every live control meets the floor and keeps its 25 points. The lot takes its own entries off the owed list; what a later lot owes on the same view goes on it, by name. Lot 2 also narrows a key's last line at runtime, so Confirm and Hide wrap | all |
 | K2 | J3: the painted box of each control in the lot's table equals the base's, except R4's (its two widths too), the 44 px width of an icon, and what the row layout moves | all |
 | K3 | Rows: at 320 and 390, and at 820 for the three tables, neither the document NOR `#main` is wider than itself; every value has its column's word in view before it; the table's rows and column heads are still found by role, the roles stand in the markup, and each value cell's accessible name is its value without the column's word | 1, 2, 4, 5 |
-| K4 | At 820 the five other tables keep their head row in view and do not scroll | 1, 2, 4 |
+| K4 | At 820 the five other tables keep their head row in view and do not scroll; each of their rows stands at least 45 px tall | 1, 2, 4 |
 | K5 | A real tap 1 px inside the band's edge, outside the paint, acts: Delete on a runtime setting asks, a milestone rule's On turns off (1); an offer toggles, "all layers" opens (2); Link types' second arrow moves its row, Rename opens a space's field (3); a segment of Defaults is chosen, a token's Revoke asks (4); Export downloads, the preview's Cancel closes (5) | all |
 | K6 | The key field's right edge lies inside its pane at 390 and 820 | 4 |
 | K7 | At 320 no section of the lot scrolls sideways, `#main` read too | all |
@@ -213,7 +213,7 @@ The view with the open icon picker is read inside the picker alone.
 | M4 | a cell's word dropped | K3 |
 | M5 | the head row taken out with `display: none` | K3 (the column heads by role) |
 | M6 | the 22 px between Label kinds' lines of chips dropped | K1 (J2) |
-| M7 | a table's 45 px row at 820 set to 44 | K1, Requirement sources' Delete |
+| M7 | a table's 45 px row at 820 set to 44 | K4, the rows' height (under Chromium's collapsed hairline Delete still answers over 44) |
 | M8 | the order pair stacked again with its bands | K1 (J2) |
 | M9 | the switch's clip back in Defaults | K1, K5 |
 | M10 | Hide in Requirement sources given a 44 px box | K2 |

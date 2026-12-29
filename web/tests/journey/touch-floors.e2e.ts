@@ -1562,8 +1562,16 @@ async function stageSettings(page: Page): Promise<void> {
   await page.route(/\/api\/v1\/projects\/[^/]+\/milestones\/sources(\/[^/?]+)?(\?|$)/, rules(projectRules))
 }
 
-async function openSettings(page: Page, section: string, scope: 'project' | 'global', ready: (p: Page) => Locator): Promise<void> {
+async function openSettings(
+  page: Page,
+  section: string,
+  scope: 'project' | 'global',
+  ready: (p: Page) => Locator,
+  over?: (p: Page) => Promise<void>,
+): Promise<void> {
   await stageSettings(page)
+  // a later route answers first: a view's own lists over the shared stage
+  await over?.(page)
   const project = scope === 'project' ? `&project=${PROJECT}` : ''
   await visit(page, `/settings?scope=${scope}${project}&section=${section}`, ready(page))
 }
@@ -1666,6 +1674,123 @@ const SETTINGS_VIEWS: View[] = [
 ]
 
 VIEWS.push(...SETTINGS_VIEWS)
+
+// The fix round's views, in stages of their own: the fourteen above stay as
+// they are (their boxes and their pair read one stage).
+
+/** three hidden globals, their names long enough that the chips stand on
+ *  more than one line at 390 and at 820 */
+const HIDDEN_GLOBALS = ['north', 'south', 'coast'].map((region) => `Global payment specifications ${region}`)
+
+const answer = (data: unknown) => (route: Route) => (route.request().method() === 'GET' ? route.fulfill({ json: { data } }) : route.fallback())
+
+/** the reads that a band's theft needs: two chips on two lines, their verbs
+ *  standing one over the other */
+async function chipsWrap(page: Page): Promise<void> {
+  const verbs = page.locator('#main .hidden-chip .unhide')
+  await expect(verbs).toHaveCount(HIDDEN_GLOBALS.length)
+  const boxes = await verbs.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect))
+  expect(
+    boxes.some((a) => boxes.some((b) => b.top > a.top + 1 && b.left < a.right && a.left < b.right)),
+    'two chips on two lines, their verbs overlapping across',
+  ).toBe(true)
+}
+
+const SETTINGS_ROUND_VIEWS: View[] = [
+  {
+    name: 'set-sources-hidden',
+    open: async (p) => {
+      await openSettings(p, 'requirements', 'project', (q) => q.getByRole('button', { name: 'Delete Stories' }), async (q) => {
+        await q.route(
+          /\/api\/v1\/projects\/[^/]+\/requirements\/sources(\?|$)/,
+          answer([
+            stagedSource('ps-stories', 'Stories', 'story', 'project', 4),
+            ...HIDDEN_GLOBALS.map((name, i) => stagedSource(`gs-hidden-${i}`, name, `spec${i}`, 'global', i + 1, true)),
+          ]),
+        )
+      })
+      await chipsWrap(p)
+    },
+  },
+  {
+    name: 'set-milestones-hidden',
+    open: async (p) => {
+      await openSettings(p, 'milestones', 'project', (q) => q.getByTestId('ms-row-pr-train'), async (q) => {
+        await q.route(
+          /\/api\/v1\/projects\/[^/]+\/milestones\/sources(\?|$)/,
+          answer([
+            stagedRule('pr-train', 'Train', 'project', 4),
+            ...HIDDEN_GLOBALS.map((name, i) => stagedRule(`gr-hidden-${i}`, name, 'global', i + 1, true)),
+          ]),
+        )
+      })
+      await chipsWrap(p)
+    },
+  },
+  {
+    // both reads failed: the rules list and the auto-create setting
+    name: 'set-milestones-failed',
+    staged: true,
+    open: async (p) => {
+      await openSettings(p, 'milestones', 'project', (q) => q.getByTestId('ms-retry'), async (q) => {
+        await q.route(/\/api\/v1\/projects\/[^/]+\/milestones\/sources(\?|$)/, (r) => r.fulfill(boom))
+        await q.route(/\/api\/v1\/projects\/[^/]+\/settings(\?|$)/, (r) => r.fulfill(boom))
+      })
+      await expect(p.getByTestId('ms-auto-retry')).toBeVisible()
+    },
+  },
+]
+
+VIEWS.push(...SETTINGS_ROUND_VIEWS)
+
+/** runs in the page: a focused control's ring, cut by no clipping ancestor */
+function ringRead(el: Element): string {
+  const s = getComputedStyle(el)
+  if (!el.matches(':focus-visible') || s.outlineStyle === 'none') return 'no ring'
+  const out = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset)
+  const r = el.getBoundingClientRect()
+  for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+    if (getComputedStyle(a).overflow === 'visible') continue
+    const b = a.getBoundingClientRect()
+    if (r.left - out < b.left || r.right + out > b.right || r.top - out < b.top || r.bottom + out > b.bottom) return `cut by ${a.tagName}.${a.className}`
+  }
+  return 'whole'
+}
+
+/** no staged row wraps its verbs by itself (four of them take 253 of 254 px
+ *  at 320): the rule's cell is narrowed until they stand on two lines */
+async function narrowVerbs(page: Page): Promise<void> {
+  const cell = page.getByTestId('ms-row-pr-train').locator('td.tor-cell-verbs')
+  await cell.evaluate((td) => {
+    ;(td as HTMLElement).style.maxWidth = '200px'
+  })
+  const lines = await cell.locator('button').evaluateAll((bs) => new Set(bs.map((b) => Math.round(b.getBoundingClientRect().top))).size)
+  expect(lines, 'the verbs stand on two lines').toBe(2)
+}
+
+/** a shot alone, at 320: the verbs wrapped (K9 reads the taps) */
+const WRAPPED_VIEW: View = {
+  name: 'set-milestones-wrapped',
+  widths: [320],
+  open: async (p) => {
+    await projectRuleRows(p)
+    await narrowVerbs(p)
+  },
+}
+
+/** a shot alone (the evidence cells): a runtime setting's Delete reached by
+ *  keyboard. No J1 cell: the screen is set-server's own */
+const FOCUS_VIEW: View = {
+  name: 'set-server-focus',
+  open: async (p) => {
+    await serverRows(p)
+    await p.getByTestId('global-del-mail.smtp_password').focus()
+    await p.keyboard.press('Tab')
+    const del = p.getByTestId('global-del-retention.results.days')
+    await expect(del).toBeFocused()
+    expect(await del.evaluate(ringRead), 'the ring stands whole').toBe('whole')
+  },
+}
 
 // ── J1 and J2 ───────────────────────────────────────────────────────────
 
@@ -2269,6 +2394,8 @@ interface Rows {
   over: number
   mainOver: number
   faults: string[]
+  /** how many lines of a name cell wrapped under its first */
+  wrapped: number
   tables: { heads: string[]; rows: number; facts: { row: number; col: number; word: string; value: string; field: boolean }[] }[]
 }
 
@@ -2276,6 +2403,7 @@ interface Rows {
 function readRows(): Rows {
   const main = document.getElementById('main')!
   const faults: string[] = []
+  let wrapped = 0
   const probe = document.body.appendChild(document.createElement('span'))
   probe.style.cssText = 'color: var(--color-text-muted); font-family: var(--tor-font-ui)'
   const muted = getComputedStyle(probe).color
@@ -2317,6 +2445,13 @@ function readRows(): Rows {
         if (box.right > row.right + 0.5) faults.push(`${where}: the cell ends ${box.right - row.right} past its row`)
         if (h.text === 'Name') {
           name = box
+          // what wraps under the name starts at the name's own edge
+          const parts = [...td.children].map((e) => e.getBoundingClientRect())
+          parts.forEach((part, k) => {
+            if (!k || part.top < parts[k - 1]!.bottom - 1) return
+            wrapped++
+            if (Math.abs(part.left - box.left) > 1) faults.push(`${where}: a wrapped line starts ${part.left - box.left} in`)
+          })
           return
         }
         if (h.sr || h.text === 'Actions') {
@@ -2369,6 +2504,7 @@ function readRows(): Rows {
     over: document.documentElement.scrollWidth - innerWidth,
     mainOver: main.scrollWidth - main.clientWidth,
     faults,
+    wrapped,
     tables,
   }
 }
@@ -2391,6 +2527,8 @@ for (const width of [320, 390, 820]) {
         expect.soft({ document: read.over > 0 ? read.over : 0, main: read.mainOver }, 'nothing scrolls sideways').toEqual({ document: 0, main: 0 })
         expect(read.tables.length, 'the view holds a table').toBeGreaterThan(0)
         expect.soft(read.faults, 'the rows').toEqual([])
+        // the reading above is empty unless a chip did wrap: at 320 one does
+        if (width === 320 && view.name === 'set-server') expect(read.wrapped, 'a chip wraps under its name').toBeGreaterThan(0)
         for (const [t, table] of read.tables.entries()) {
           const node = page.locator('#main table').nth(t)
           const named = page.locator('#main').getByRole('table').nth(t)
@@ -2407,6 +2545,24 @@ for (const width of [320, 390, 820]) {
       })
     }
 
+    // K9: verbs that wrap to a second line keep their taps, and leave the
+    // fact line's verb above and the row below theirs. No staged row wraps by
+    // itself (four verbs take 253 of 254 px): the cell is narrowed
+    if (width === 320) {
+      test(`K9 set-milestones ${width}: wrapped verbs take no neighbour's tap`, async ({ page, clean }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' })
+        await projectRuleRows(page)
+        await coarse(page)
+        await narrowVerbs(page)
+        const readings = await page.evaluate(readControls, { sel: CONTROLS, scope: '[data-testid="ms-table"]', owed: [], pins: [] })
+        const live = readings.filter((r) => !r.exempt)
+        expect(live.length, 'the sweep read the table').toBeGreaterThan(10)
+        expect.soft(live.filter(short).map(told), 'J1: under the floor').toEqual([])
+        expect.soft(live.filter((r) => r.stolen).map((r) => `${r.name}: ${r.stolen} of 25 points answer ${r.by}`), 'J2: a neighbour takes a point of the paint').toEqual([])
+        clean('wrapped verbs')
+      })
+    }
+
     // K4: at 820 the other tables keep their head row and do not scroll
     if (width === 820) {
       for (const view of SETTINGS_VIEWS.filter((v) => v.name !== RULE_DIALOG && !SERVER_VIEWS.includes(v.name))) {
@@ -2420,7 +2576,7 @@ for (const width of [320, 390, 820]) {
               over: Math.max(0, document.documentElement.scrollWidth - innerWidth),
               mainOver: main.scrollWidth - main.clientWidth,
               heads: [...main.querySelectorAll('table thead')].map((h) => `${getComputedStyle(h).display} ${h.getBoundingClientRect().height > 10 ? 'in view' : 'out of view'}`),
-              // the hairline is the row's own: a 44 px row would leave its verb 43
+              // the hairline is the row's own: 44 and 1
               rows: [...main.querySelectorAll('table tbody tr')].map((tr) => Math.round(tr.getBoundingClientRect().height * 10) / 10),
             }
           })
@@ -2775,7 +2931,8 @@ for (const size of PAIRS ? EVIDENCE : []) {
     test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch })
 
     for (const theme of ['light', 'dark'] as const) {
-      for (const view of SETTINGS_VIEWS) {
+      const round = size.touch ? [...SETTINGS_ROUND_VIEWS, FOCUS_VIEW, WRAPPED_VIEW].filter((v) => !v.widths || v.widths.includes(size.width)) : []
+      for (const view of [...SETTINGS_VIEWS, ...round]) {
         test(`E @pair settings-rows ${view.name} ${theme} ${size.tag}`, async ({ page }) => {
           await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
           await pinClock(page)

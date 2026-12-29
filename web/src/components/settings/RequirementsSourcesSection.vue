@@ -518,16 +518,6 @@ tr.disabled { opacity: 0.5; }
 }
 .iconbtn:hover { background: var(--color-control-bg-hover); color: var(--color-text-primary); }
 
-/* the floor under a finger (openspec fix-touch-floors-settings, R3): W,
-   the icon stands 44 wide by its box beside Hide, its height kept; G, the
-   hidden chip's 12 px of room above and under it, so the unhide verb's
-   band takes no neighbour's tap. The bands are `tor-hit`'s. A fine
-   pointer keeps the boxes */
-@media (pointer: coarse) {
-  .iconbtn { min-width: 44px; justify-content: center; }
-  .hidden-chip { margin-block: 12px; }
-}
-
 .hidden-section { padding-top: var(--tor-space-2); border-top: 1px dashed var(--color-border-subtle); }
 .hidden-hint { margin: 0 0 6px; font-size: var(--tor-text-xs); color: var(--color-text-muted); }
 .hidden-chip {
@@ -537,4 +527,14 @@ tr.disabled { opacity: 0.5; }
 }
 .unhide { border: none; background: none; color: var(--color-link-text); font-size: var(--tor-text-2xs); cursor: pointer; padding: 0; }
 .unhide:hover { text-decoration: underline; }
+
+/* the floor under a finger (openspec fix-touch-floors-settings, R3): W,
+   the icon stands 44 wide by its box beside Hide, its height kept; G, the
+   hidden chip's 12 px of room above and under it, so the unhide verb's
+   band takes no neighbour's tap. The bands are `tor-hit`'s. A fine
+   pointer keeps the boxes */
+@media (pointer: coarse) {
+  .iconbtn { min-width: 44px; justify-content: center; }
+  .hidden-chip { margin-block: 12px; }
+}
 </style>

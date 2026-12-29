@@ -85,14 +85,14 @@ source restored to its sha256 (`mutants/<m>/<m>.result`).
   red `mutant-m1.log`, `mutant-m15.log`, `mutant-m16.log`. The rows read 110 and 131 at 390, 110 at
   820: the prototype's own readings (`cure6.json`).
 - 1.1: red at the base `base-j1j2.log` (28 J1), `base-k3-k4-k5-d1-k8.log` (K3, K5, D1 820, K8),
-  `base-j3-pins.log`; K4 green at the base (it holds what must not change: M2 and M3 red it);
+  `base-j3-pins.log`; K4's head row and scroll green at the base (they hold what must not change: M3 reds them); its 45 px reading was added after that run, and the base's rows read 36 to 40 in the pair;
   green at the tip `tip-lot1-set-final.log` (75). `SERVER_WIDTH_AT_390` deleted.
 - 1.2: `base.css`, the two tiers and the 45 px row; token lint green (`gate-land-check-2.log`).
 - 1.3: the five components; the rows read 157, 203 and 251, 219 and 267 at 390 (`READ.md`).
 - 1.4: `web/STYLEGUIDE.md`, two bullets under "A11y floors".
 - 1.5: the owed list holds Export and Import for lot 5 (`touch-floors.e2e.ts`, `OWED`).
-- 1.6: `mutant-m1` to `m5`, `m7`, `m10`, `m14` to `m17`, each red; 1.6's cells: K3 (M1, M4, M5,
-  M15, M16), K4 (M3, M7), D1 (M2, M14, M17), J3 (M10). M7 reds through K4's reading of the row's
+- 1.6: `mutant-m1` to `m5`, `m7`, `m10`, `m14` to `m17`, each red; 1.6's cells: K3 (M1, M2, M4, M5,
+  M15, M16), K4 (M3, M7), D1 (M14, M17), J3 (M10). M7 reds through K4's reading of the row's
   height: under Chromium's collapsed hairline a 44 px `td` still leaves the verb its 44 by the hit.
 - 6.1: `gate-land-check-2.log` (token lint, the law specs, typos 2 of 2, vocabulary, GREEN),
   `gate-vitest-2.log` (30 files by name, 967; `related` 72 files, 1351).
@@ -104,4 +104,3 @@ source restored to its sha256 (`mutants/<m>/<m>.result`).
   a mouse and 1440; equal by their sums at 1440: 13, the other 15 by at most 75 pixels of rounding.
 - The gates: `gate-build.log`, `gate-openspec.log`, `gate-file-line.log` (none), `gate-types.log`
   (green, full check), `gate-lint.log`.
-

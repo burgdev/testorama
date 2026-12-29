@@ -205,7 +205,7 @@ keyboard focus indicators stay intact on every device.
 #### Scenario: A table that fits stays a table
 
 - **WHEN** the property keys of Value types, Milestone sources, Requirement sources, Template variables and My tokens render at 820 with touch on
-- **THEN** the head row is in view, nothing scrolls sideways, and the Delete of a requirement source hits 44 by 44; a row of 44 px with its hairline leaves it 43 and reds the cell
+- **THEN** the head row is in view, nothing scrolls sideways, and the Delete of a requirement source hits 44 by 44, every row at least 45 px tall; a row set to 44 px reds the cell
 
 #### Scenario: The API key field stays in its pane
 
