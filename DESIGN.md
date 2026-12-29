@@ -489,7 +489,8 @@ only; its internals keep Allure parity (section 9).
 
 **The rail names its project on a page without one.** The shell acts
 on ONE project: the address's, else Settings' `?project=`, else the
-last one visited in this browser, else the first listed
+last one visited in this browser while the listing still holds
+it, else the first listed
 (`web/src/lib/shellProject.ts`); the entries, their badges, the `g`
 keys and Settings read that answer, and a badge counts that project
 only. On a page with no project in its address (Projects, a space,

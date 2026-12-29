@@ -30,9 +30,12 @@ side; the deltas stay unapplied until the last one. The implementer never commit
       (`DESIGN.md`, under "Page anatomy"; `land-check.log`.)
 - [x] 1.6 `App.vue`, the template comment that opens "RIGHT-ANCHORED ROWS" (verbatim, no
       logic) becomes: `<!-- ICON-FIRST ROWS (owner round 2026-11-10: "Why is normal left navbar text right oriented? Should be left.", superseding the 2026-11-09 right-anchor grammar): [icon][label][chip] — the glyphs form one crisp column at the inline-start grid (the centerline law below), labels read left from it; the chip stays beside the label (G6). Mini keeps the same grid (labels clip out of flow, chips unmount). -->`
-- [ ] 1.7 The mutants, the pair, the `projects-overview` baselines, the UI review.
+- [x] 1.7 The mutants, the pair, the `projects-overview` baselines, the UI review.
       (Done: the mutants, `mutants/`; the pair, `_work/shots/refine-shell-and-tables/lot1/manifest.json`,
-      untracked; the baselines, `visual-final.log`. Open: the UI review.)
+      untracked; the baselines, `visual-final.log`. The UI review APPROVED,
+      `_work/briefs/ui-review-refine-shell-and-tables-lot1.opus.md`; the code review
+      APPROVED-WITH-FOLDS, `_work/briefs/code-review-refine-shell-and-tables-lot1.opus.md`; ticked at
+      the landing by the master's ruling of 2026-12-29.)
 
 ## 2a. Lot 2a: four column heads (UX24)
 

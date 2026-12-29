@@ -420,7 +420,9 @@ function switchProject(id: string | null) {
 }
 
 /** nav hrefs need a project even on the landing (no :project param):
- *  fall back to the first known project, else back to the landing.
+ *  they open the shell's one project (lib/shellProject.ts: the address,
+ *  Settings' ?project=, the remembered one, the first listed), else back
+ *  to the landing.
  *  Built via router.resolve({name, params}) — the router's own truth:
  *  route NAME ≠ URL segment (cases → /testcases), so hand-concatenated
  *  paths 404 on the first mismatch (the 'Test cases' NotFound bug). */
