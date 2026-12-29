@@ -2,13 +2,11 @@
  * One column head (openspec refine-shell-and-tables, UX24, R6; the delta
  * "A column head has one form").
  *
- *   J4    at 1440 each head of Test runs, the projects table, Storage and the
- *         wide Defects table computes the size, weight, colour, case and
- *         tracking of the Milestones table's heads, its sort control included,
- *         and the head keeps the height it had before the form (the base's,
- *         pinned below)
- *
- * Test runs grouped joins the hosts in lot 2b.
+ *   J4    at 1440 each head of Test runs, Test runs grouped, the projects
+ *         table, Storage and the wide Defects table computes the size, weight,
+ *         colour, case and tracking of the Milestones table's heads, its sort
+ *         control included, and the head keeps the height it had before the
+ *         form (the base's, pinned below)
  *
  * Reads only: no API write. The projects table's list form and the registry's
  * table view are picked by their own controls, in the context's own browser.
@@ -39,6 +37,21 @@ const HOSTS: Host[] = [
       // the table from 1024 up, the two-line list below it (no head)
       await expect(page.locator('[data-testid="testrun-table"] a.ref, [data-testid="testrun-list"] li a').first()).toBeVisible()
       return page.locator('[data-testid="testrun-table"] thead')
+    },
+    height: 36.5,
+  },
+  {
+    name: 'Test runs grouped',
+    slug: 'testruns-grouped',
+    open: async (page) => {
+      await page.goto('/projects/demo/testruns?group_by=verdict')
+      await appReady(page)
+      const grouped = page.getByTestId('grouped-runs')
+      // one group opened, so a shot shows the head over its run rows too
+      await grouped.locator('[data-testid^="group-toggle-"]').first().click()
+      await expect(grouped.locator('a.ref, [data-testid="grouped-rows"] a').first()).toBeVisible()
+      // the grid from 1024 up, two-line rows below it (no head)
+      return grouped.locator('thead')
     },
     height: 36.5,
   },
@@ -160,7 +173,7 @@ async function milestonesHead(page: Page): Promise<Form> {
   })
 }
 
-test('J4: at 1440 the heads of the four tables read the Milestones head, and keep their height', async ({ page, clean }) => {
+test('J4: at 1440 the heads of the five tables read the Milestones head, and keep their height', async ({ page, clean }) => {
   const reference = await milestonesHead(page)
   expect(reference, 'the reference head is the sentence case, unspaced one').toMatchObject({
     weight: '500',
@@ -181,16 +194,16 @@ test('J4: at 1440 the heads of the four tables read the Milestones head, and kee
     const box = await thead.boundingBox()
     expect.soft(box!.height, `${host.name}: the head's height`).toBeCloseTo(host.height, 1)
   }
-  clean('one column head on four tables')
+  clean('one column head on five tables')
 })
 
-// ── THE EVIDENCE PAIR (A18): the four hosts and the reference shot on the
+// ── THE EVIDENCE PAIR (A18): the five hosts and the reference shot on the
 // base's build and on the tip's, over one world. Run on request only:
 //   TOR_SHOTS_DIR=<dir> TOR_SHOTS_SIDE=before|after TOR_SHOTS_COMMIT=<sha>
 //   TOR_SHOTS_NOW=<epoch ms> ... --grep "heads pair"
 // It asserts nothing: the base answers it too.
 
-test('table heads pair (evidence): the four hosts and Milestones, at three widths in two themes', async ({ page }) => {
+test('table heads pair (evidence): the five hosts and Milestones, at three widths in two themes', async ({ page }) => {
   const dir = process.env.TOR_SHOTS_DIR
   test.skip(!dir, 'the evidence pair is shot on request (TOR_SHOTS_DIR)')
   test.setTimeout(600_000)

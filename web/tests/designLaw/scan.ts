@@ -2011,14 +2011,18 @@ function titleCompounds(selector: string): string[] {
   return out
 }
 
-/** L32's by-form license: `.tor-eyebrow`, a `th` or `[role=columnheader]`
- *  selector, or a label at 2xs/xs with the caps tracking (keyed on SIZE
- *  and TRACKING, never on the text colour) */
+/** a selector that names a column head, wherever it names it: the `th`
+ *  tag (`.grid th`, `th button`, `:deep(th)`) or the columnheader role */
+const COLUMN_HEAD = /(?:^|[\s>+~(,])th(?![\w-])|\[\s*role\s*=\s*["']?columnheader["']?\s*\]/i
+
+/** L32's by-form license: `.tor-eyebrow`, or a label at 2xs/xs with the
+ *  caps tracking (keyed on SIZE and TRACKING, never on the text colour).
+ *  A column head is licensed by no form (openspec refine-shell-and-tables,
+ *  R7), so it is refused before either is read */
 function uppercaseLicensedByForm(rule: CssRule): boolean {
+  if (COLUMN_HEAD.test(rule.selector)) return false
   const compounds = rule.selector.split(',').flatMap(selectorCompounds)
   if (compounds.some((c) => classesOf(c).includes('tor-eyebrow'))) return true
-  if (compounds.some((c) => typeOf(c) === 'th')) return true
-  if (/\[\s*role\s*=\s*["']?columnheader["']?\s*\]/.test(rule.selector)) return true
   return (
     declares(rule.body, 'font-size', String.raw`var\(--tor-text-(?:2xs|xs)\)`) &&
     declares(rule.body, 'letter-spacing', String.raw`var\(--tor-tracking-caps\)`)
@@ -2335,7 +2339,8 @@ export const ANATOMY_SCANS: Record<AnatomyLawId, AnatomyLaw> = {
   },
 
   /** L32: no `text-transform: uppercase` outside ui/, except the
-   *  licensed set: by form (the grammar) or by file (the list) */
+   *  licensed set: by form (the grammar) or by file (the list); no form
+   *  licenses a column head */
   L32: (files) => {
     const out: Violation[] = []
     for (const [file, content] of files) {
@@ -2346,7 +2351,10 @@ export const ANATOMY_SCANS: Record<AnatomyLawId, AnatomyLaw> = {
         if (!declares(r.body, 'text-transform', 'uppercase')) continue
         if (uppercaseLicensedByForm(r)) continue
         if (lineIsWaived(lines, r.line - 1, 'L32')) continue
-        out.push({ file, line: r.line, text: `L32: ${r.selector.trim()} declares text-transform: uppercase outside the licensed set (a section heading is TorSection; the one licensed uppercase style is .tor-eyebrow)` })
+        const why = COLUMN_HEAD.test(r.selector)
+          ? 'on a column head (a column head is sentence case)'
+          : 'outside the licensed set (a section heading is TorSection; the one licensed uppercase style is .tor-eyebrow)'
+        out.push({ file, line: r.line, text: `L32: ${r.selector.trim()} declares text-transform: uppercase ${why}` })
       }
     }
     return out
