@@ -282,10 +282,7 @@ green unchanged; no lot edits it.
   and filter verb, whose outline the title part's overflow clipped to an arc, take
   `tor-ring-inset` (a whole ring inside, the same colour); and `RunListRow`'s link draws its
   ring inside in every host, Unassigned runs' included (its id part's overflow clips an outer
-  ring). The narrow group head's toggle and filter verb draw their
-  ring inside (`tor-ring-inset`, the system's cure for a clipped outline;
-  the base's was cut to an arc) — a lot-4 ruling, recorded here, the ring
-  whole where the base's was not.
+  ring). Both are lot 4 rulings.
 
 The before is built at the lot's base, the after at its tip, one recipe for both.
 
@@ -355,7 +352,8 @@ others a form. The files allow the order above.
 - **`RegistryRow`'s `aria-keyshortcuts`** names `x` in the report's tab, where no key
   answers: a micro after lot 5, which gives the lane the host's word it needs.
 - **Space on the wide grouped run row**: it scrolls the page; its narrow twin and the flat
-  row open. The row's keydown goes through `onRunKeydown` as the narrow row's.
+  row open. On Space the row clicks its own link, whose route carries a
+  hidden run's `?show=hidden`; `onRunKeydown`'s `open` drops it.
 
 ## Ruled
 

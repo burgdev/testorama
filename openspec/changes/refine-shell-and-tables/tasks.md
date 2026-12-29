@@ -133,8 +133,9 @@ side; the deltas stay unapplied until the last one. The implementer never commit
       scroll in the journey world), 100 skipped by their own gates; on the tree with `main`
       `4e210892` merged, `journeys-merged.log` 136 green. The gates: `types-2.log`,
       `vitest-related-2.log`, `vitest-laws-2.log`, `land-check.log`, `lint.log`, `openspec.log`,
-      `vocabulary.log`, `typos.log`. The UI review is left to the lander: it runs beside the
-      code review on the lane's tree, not in the lane. The fix round: the pair's after side
+      `vocabulary.log`, `typos.log`. The UI review: `ui-review-refine-shell-and-tables-lot4.opus.md`,
+      approved with folds, and the re-check of the fix round,
+      `recheck-refine-shell-and-tables-lot4.opus.md`. The fix round: the pair's after side
       re-shot at its tip, `_work/shots/refine-shell-and-tables/lot4/fixround/manifest.json`
       (24 of 24 rest shots equal), Unassigned runs' link ring before and after,
       `.../lot4/fixround/unassigned/manifest.json`; the gates under `fixround/`.)
