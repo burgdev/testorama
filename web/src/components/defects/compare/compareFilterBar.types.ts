@@ -10,7 +10,13 @@
 export interface FilterChip {
   key: string
   label: string
-  count: number
+  /** absent: not read (openspec fix-loading-states, R1). The chip states no
+   *  number and takes no click; a short block stands where the number comes
+   *  and its name says so: "Failed, loading" */
+  count?: number
+  /** no number because the read FAILED: no "loading"; the block's place
+   *  stays held, empty (no fill, no motion), so the strip does not shrink */
+  unread?: boolean
   pressed: boolean
   disabled?: boolean
   /** the Counter island's status tint ('' = the neutral aggregate) */

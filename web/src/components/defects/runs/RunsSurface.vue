@@ -1072,8 +1072,9 @@ const emptyCopy = computed(() => {
     <p
       v-if="loading && !groups.length"
       class="r-note"
+      aria-busy="true"
     >
-      loading test runs…
+      Loading test runs…
     </p>
     <p
       v-else-if="error"

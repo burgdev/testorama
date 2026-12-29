@@ -62,10 +62,7 @@ function onLoad() {
       class="viewer-loading"
       aria-busy="true"
     >
-      <span
-        class="tor-live-dot"
-        aria-hidden="true"
-      /> loading report…
+      Loading report…
     </div>
     <iframe
       ref="frame"

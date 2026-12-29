@@ -19,7 +19,8 @@
  *                   testids and one-pressed-at-a-time state
  *
  * The bar is presentation + the `/` law only; counts are ALWAYS the
- * host's whole-set numbers (never recomputed here).
+ * host's whole-set numbers (never recomputed here). A chip whose number
+ * the host has not read states none (openspec fix-loading-states, R1).
  */
 import { onBeforeUnmount, ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
@@ -66,7 +67,11 @@ const unregisterFilterKey = registerKey({
 })
 onBeforeUnmount(() => unregisterFilterKey())
 
+/** the words of a chip without its number */
+const said = (c: FilterChip) => (c.unread ? c.label : `${c.label}, loading`)
+
 function chipTitle(c: FilterChip): string {
+  if (c.count === undefined) return said(c)
   if (c.title) return c.title
   return `${c.pressed ? 'Hide' : 'Show'} ${c.label.toLowerCase()} (${c.count} of the whole set)`
 }
@@ -105,16 +110,24 @@ function chipTitle(c: FilterChip): string {
         class="cfb-chip tor-hit"
         :class="c.toneClass ? `tone-${c.toneClass}` : ''"
         :aria-pressed="c.pressed"
-        :disabled="c.disabled && !c.pressed"
+        :disabled="c.count === undefined || (c.disabled && !c.pressed)"
+        :aria-label="c.count === undefined ? said(c) : undefined"
         :data-testid="c.testid ?? `cfb-chip-${c.key}`"
         :title="chipTitle(c)"
         @click="emit('chip', c.key)"
       >
         <span class="cfb-chip-label">{{ c.label }}</span>
         <PreactIsland
+          v-if="c.count !== undefined"
           class="cfb-count"
           :comp="Counter"
           :island-props="{ count: c.count, size: 's', ...(c.tone ? { status: c.tone } : {}) }"
+        />
+        <span
+          v-else
+          class="cfb-wait"
+          :class="{ 'tor-shimmer': !c.unread }"
+          aria-hidden="true"
         />
       </button>
     </div>
@@ -199,6 +212,13 @@ function chipTitle(c: FilterChip): string {
 .cfb-count {
   display: inline-flex;
   font-weight: 600;
+}
+/* the short block where a waiting chip's number comes (the status pill's) */
+.cfb-wait {
+  display: inline-block;
+  width: 2ch;
+  height: 8px;
+  border-radius: var(--tor-radius-control);
 }
 /* the diff tone: a DATA mark, never a status hue — Counter has no
  * amber status, so the wrapper carries the token and the neutral

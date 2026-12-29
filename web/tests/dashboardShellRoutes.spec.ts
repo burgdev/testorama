@@ -339,6 +339,8 @@ interface LandingWorld {
   templates?: unknown[]
   /** how many board-list GETs fail before one answers */
   failLists?: number
+  /** the board list, or the widgets' batch, never answers */
+  held?: 'lists' | 'data'
   /** the create is refused */
   refuse?: boolean
 }
@@ -363,8 +365,11 @@ function landingWorld(o: LandingWorld = {}) {
       boards.push(made)
       return Promise.resolve({ data: made })
     }
-    if (p.endsWith('/dashboards/data')) return Promise.resolve({ data: { results: [] } })
+    if (p.endsWith('/dashboards/data')) {
+      return o.held === 'data' ? new Promise(() => {}) : Promise.resolve({ data: { results: [] } })
+    }
     if (p.endsWith('/dashboards')) {
+      if (o.held === 'lists') return new Promise(() => {})
       if (fails > 0) {
         fails--
         return Promise.reject(new Error('staged failure'))
@@ -379,6 +384,8 @@ function landingWorld(o: LandingWorld = {}) {
 const AT = '/spaces/general/projects/demo/dashboards'
 const saysNone = (w: ReturnType<typeof mount>) =>
   w.text().includes('No dashboards yet') || w.text().includes('0 dashboards')
+/** the board placeholder's cards on the page */
+const cards = (w: ReturnType<typeof mount>) => w.findAll('.tor-skeleton[data-shape="board"] .skel-card').length
 
 async function settle() {
   await flushPromises()
@@ -387,7 +394,7 @@ async function settle() {
 }
 
 describe('the landing speaks only from a settled read (fix-false-facts R1)', () => {
-  it('boards known and the board page on its way: the opening line, never "No dashboards yet"', async () => {
+  it('boards known and the board page on its way: the placeholder, never "No dashboards yet"', async () => {
     landingWorld({ boards: BOARDS })
     const pinia = createPinia()
     setActivePinia(pinia)
@@ -403,7 +410,7 @@ describe('the landing speaks only from a settled read (fix-false-facts R1)', () 
     const w = mount(Harness, { global: { plugins: [pinia, router] }, attachTo: document.body })
     await settle()
     expect(router.currentRoute.value.name).toBe('dashboards')
-    expect(w.text()).toContain('Opening…')
+    expect(cards(w)).toBe(4)
     expect(saysNone(w)).toBe(false)
     expect(w.find('[data-testid="dashboard-template-picker"]').exists()).toBe(false)
     release()
@@ -412,10 +419,51 @@ describe('the landing speaks only from a settled read (fix-false-facts R1)', () 
     w.unmount()
   })
 
+  it('a board by its address while the list is read: the placeholder, never "not found"', async () => {
+    landingWorld({ boards: BOARDS, held: 'lists' })
+    const { w } = await boot(`${AT}/p1`)
+    expect(cards(w)).toBe(4)
+    expect(w.findAll('.tor-skeleton[data-shape="board"] .skel-title')).toHaveLength(1)
+    expect(w.text()).not.toContain('not found')
+    w.unmount()
+  })
+
+  it('a board by its address, the read failed: the error state with Retry, never "not found"', async () => {
+    // the shell's read and the board page's may be two
+    landingWorld({ boards: BOARDS, failLists: 2 })
+    const { w } = await boot(`${AT}/p1`)
+    expect(w.find('.board-area [role="alert"]').text()).toContain('Dashboards failed to load')
+    expect(w.text()).not.toContain('not found')
+    for (let i = 0; i < 2 && w.find('button.retry').exists(); i++) {
+      await w.find('button.retry').trigger('click')
+      await settle()
+    }
+    expect(w.find('[data-testid="board-header"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('a board the read list does not hold is "not found"', async () => {
+    landingWorld({ boards: BOARDS })
+    const { w } = await boot(`${AT}/gone`)
+    expect(w.text()).toContain('Dashboard not found.')
+    expect(cards(w)).toBe(0)
+    w.unmount()
+  })
+
+  it('the widgets still out: the four cards under the board\'s head, no title\'s place, no sentence', async () => {
+    landingWorld({ boards: BOARDS, held: 'data' })
+    const { w } = await boot(`${AT}/p1`)
+    expect(w.find('[data-testid="board-header"]').exists()).toBe(true)
+    expect(cards(w)).toBe(4)
+    expect(w.findAll('.tor-skeleton[data-shape="board"] .skel-title')).toHaveLength(0)
+    expect(w.text()).not.toContain('Loading widgets')
+    w.unmount()
+  })
+
   it('Retry after a failed read opens the board it finds, with the query and hash', async () => {
     landingWorld({ boards: BOARDS, failLists: 2 })
     const { router, w } = await boot(`${AT}?group_by=external_ref#x`)
-    expect(w.text()).toContain('Dashboards failed to load')
+    expect(w.find('.board-area [role="alert"]').text()).toContain('Dashboards failed to load')
     expect(saysNone(w)).toBe(false)
     // the shell's read and the landing's share one flight or take both failures
     for (let i = 0; i < 2 && router.currentRoute.value.name === 'dashboards'; i++) {
@@ -500,10 +548,10 @@ describe('runs and no board: the read-only default board (fix-false-facts R12)',
     w.unmount()
   })
 
-  it('while the number of runs is being read: the opening line', async () => {
+  it('while the number of runs is being read: the placeholder', async () => {
     landingWorld({ project: 'held' })
     const { w } = await boot(AT)
-    expect(w.text()).toContain('Opening…')
+    expect(cards(w)).toBe(4)
     expect(saysNone(w)).toBe(false)
     expect(w.find('[data-testid="dashboard-template-picker"]').exists()).toBe(false)
     w.unmount()
