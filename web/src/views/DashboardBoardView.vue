@@ -54,6 +54,8 @@ import { dirtyAskArmed, popLayer, pushLayer, resolveDirtyAsk, type LayerHandle }
 import { installKeyRegistry, registerKey } from '@/components/ui/keys'
 import TorPageHeader from '@/components/ui/TorPageHeader.vue'
 import DashboardRuntime from '@/components/dashboards/DashboardRuntime.vue'
+import TorErrorState from '@/components/ui/TorErrorState.vue'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 import DashboardFilterBar from '@/components/dashboards/DashboardFilterBar.vue'
 import DashboardBuilder from '@/components/dashboards/DashboardBuilder.vue'
 import BoardBareHeader from '@/components/dashboards/BoardBareHeader.vue'
@@ -77,6 +79,10 @@ const dashboardId = computed(() => (route.params.dashboardId as string) ?? '')
 const editing = computed(() => route.name === 'board-edit')
 
 const loading = computed(() => store.projects[project.value]?.loading ?? false)
+/** the board list has been read: "not found" may stand on nothing less
+ *  (openspec fix-loading-states, R1) */
+const listRead = computed(() => !!store.projects[project.value]?.loaded)
+const listError = computed(() => store.projects[project.value]?.error ?? '')
 const dashboard = computed<Dashboard | null>(() => store.board(project.value, dashboardId.value))
 const saving = ref(false)
 
@@ -518,21 +524,29 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
       :show-name="tv"
     />
 
-    <p
-      v-if="loading"
-      class="state"
-    >
-      Loading dashboard…
-    </p>
-    <p
-      v-else-if="!dashboard"
-      class="state bad"
-    >
-      Dashboard not found.
-      <router-link :to="{ name: 'dashboards', params: projectParams(project) }">
-        Back to dashboards
-      </router-link>
-    </p>
+    <!-- a board that stands is kept through a second read (R1); until one
+         does, the placeholder, a failed read's error state, or "not found"
+         once the list has been read -->
+    <template v-if="!dashboard">
+      <TorErrorState
+        v-if="listError"
+        :message="`Dashboards failed to load: ${listError}`"
+        @retry="store.load(project, true)"
+      />
+      <TorSkeleton
+        v-else-if="!listRead || loading"
+        shape="board"
+      />
+      <p
+        v-else
+        class="state bad"
+      >
+        Dashboard not found.
+        <router-link :to="{ name: 'dashboards', params: projectParams(project) }">
+          Back to dashboards
+        </router-link>
+      </p>
+    </template>
 
     <template v-else-if="dashboard.doc">
       <template v-if="!editing">

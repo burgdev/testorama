@@ -70,6 +70,8 @@ import ModeSwitch from '@/components/report/compare/ModeSwitch.vue'
 import ParamVariantTable from '@/components/report/compare/ParamVariantTable.vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
+import TorErrorState from '@/components/ui/TorErrorState.vue'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 import { useZen } from '@/composables/useZen'
 import PairDiffPane from '@/components/report/compare/PairDiffPane.vue'
 import DualReport from '@/components/report/compare/DualReport.vue'
@@ -213,15 +215,24 @@ watch([() => anchorDoc.value?.id, resultParam], () => void probeModes())
 
 const historyRows = ref<HistoryItem[]>([])
 const historyLoadedFor = ref('')
-const historyLoading = ref(false)
+const historyError = ref('')
 let hseq = 0
+
+/** the address names an attempt whose document has not answered yet */
+const anchorPending = computed(
+  () => !!runParam.value && !!resultParam.value && !anchorDoc.value && !anchorError.value,
+)
 
 async function loadHistory(force = false) {
   const key = `${project.value}:${caseId.value}`
   if (!caseId.value) return
-  if (!force && historyLoadedFor.value === key) return
+  if (!force && historyLoadedFor.value === key) {
+    hseq++ // these rows stand: an answer still out is another test's
+    historyError.value = ''
+    return
+  }
   const my = ++hseq
-  historyLoading.value = true
+  historyError.value = ''
   try {
     const env = await api<ListEnvelope<HistoryItem>>(
       `/api/v1/projects/${encodeURIComponent(project.value)}/testcases/${encodeURIComponent(caseId.value)}/results`,
@@ -230,18 +241,43 @@ async function loadHistory(force = false) {
     if (my !== hseq) return
     historyRows.value = env.data ?? []
     historyLoadedFor.value = key
-  } catch {
-    if (my === hseq) historyRows.value = []
-  } finally {
-    if (my === hseq) historyLoading.value = false
+  } catch (err) {
+    if (my !== hseq) return
+    historyRows.value = []
+    historyLoadedFor.value = ''
+    historyError.value = (err as Error).message || 'the server did not answer'
   }
+}
+
+// nothing is said before it is read (openspec fix-loading-states, R1): the
+// rail's rows and the chips' numbers are the read's, held until it answers
+const historyRead = computed(
+  () => !!caseId.value && historyLoadedFor.value === `${project.value}:${caseId.value}`,
+)
+/** read, or there is nothing to read: no case named and no attempt's
+ *  document on its way or lost (a bare /compare address) */
+const historyAnswered = computed(
+  () => historyRead.value || (!caseId.value && !anchorPending.value && !anchorError.value),
+)
+const historyFailure = computed(() => {
+  if (historyRead.value) return ''
+  const why = historyError.value || (caseId.value ? '' : anchorError.value)
+  return why ? `The attempts failed to load: ${why}` : ''
+})
+const historyWaiting = computed(
+  () => !historyAnswered.value && !historyFailure.value && (!!caseId.value || anchorPending.value),
+)
+
+function retryHistory() {
+  if (caseId.value) void loadHistory(true)
+  else void loadAnchor()
 }
 
 // --- MATRIX mode data (M3) ---------------------------------------------------------------
 
 const variants = ref<MatrixVariant[]>([])
 const matrixLoadedFor = ref('')
-const matrixLoading = ref(false)
+const matrixError = ref('')
 let xseq = 0
 
 function variantOfItem(r: ResultItem, anchor: ResultDetail | null): MatrixVariant {
@@ -266,13 +302,21 @@ function variantOfItem(r: ResultItem, anchor: ResultDetail | null): MatrixVarian
   }
 }
 
+const matrixKey = computed(
+  () => `${project.value}:${runParam.value}:${resultParam.value}:${anchorDoc.value?.fullName}`,
+)
+
 async function loadMatrix() {
   const fullName = anchorDoc.value?.fullName
-  const key = `${project.value}:${runParam.value}:${resultParam.value}:${fullName}`
+  const key = matrixKey.value
   if (!fullName) return
-  if (matrixLoadedFor.value === key) return
+  if (matrixLoadedFor.value === key) {
+    xseq++ // these variants stand: an answer still out is another test's
+    matrixError.value = ''
+    return
+  }
   const my = ++xseq
-  matrixLoading.value = true
+  matrixError.value = ''
   try {
     const env = await api<ListEnvelope<ResultItem>>(
       `/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(runParam.value)}/results`,
@@ -294,11 +338,31 @@ async function loadMatrix() {
     }
     matrixLoadedFor.value = key
     matrixProbeTotal.value = variants.value.length
-  } catch {
-    if (my === xseq) variants.value = []
-  } finally {
-    if (my === xseq) matrixLoading.value = false
+  } catch (err) {
+    if (my !== xseq) return
+    variants.value = []
+    matrixLoadedFor.value = ''
+    matrixError.value = (err as Error).message || 'the server did not answer'
   }
+}
+
+const matrixRead = computed(() => !!anchorDoc.value?.fullName && matrixLoadedFor.value === matrixKey.value)
+/** read, or there is nothing to read (the history's own rule) */
+const matrixAnswered = computed(
+  () => matrixRead.value || (!anchorDoc.value?.fullName && !anchorPending.value && !anchorError.value),
+)
+const matrixFailure = computed(() => {
+  if (matrixRead.value) return ''
+  const why = matrixError.value || (anchorDoc.value ? '' : anchorError.value)
+  return why ? `The variants failed to load: ${why}` : ''
+})
+const matrixWaiting = computed(
+  () => !matrixAnswered.value && !matrixFailure.value && (!!anchorDoc.value || anchorPending.value),
+)
+
+function retryMatrix() {
+  if (anchorDoc.value) void loadMatrix()
+  else void loadAnchor()
 }
 
 // --- DEFECT mode data (M4) — the case-runs walk (the DefectCompareView law) --------------
@@ -323,6 +387,8 @@ const loadingMore = ref(false)
 const moreError = ref('')
 let walkSeq = 0
 let moreSeq = 0
+/** the walk that stands: its project, defect and pinned base */
+let walkKey = ''
 
 function resetWalk() {
   groups.value = []
@@ -369,7 +435,10 @@ async function loadWalk() {
   const my = ++walkSeq
   walkLoading.value = true
   walkError.value = ''
-  resetWalk()
+  // a second read of the same walk keeps what stands (R1)
+  const key = `${project.value}:${defectParam.value}:${baseParam.value}`
+  if (key !== walkKey) resetWalk()
+  walkKey = key
   try {
     const [env, det] = await Promise.all([
       fetchCaseRuns(),
@@ -615,7 +684,9 @@ const dchips = computed<FilterChip[]>(() =>
   caseRunChips(delta.value).map((c) => ({
     key: c.key,
     label: c.label,
-    count: c.count,
+    // no number before the walk answers, and none from a failed one (R1)
+    count: delta.value || !defectParam.value ? c.count : undefined,
+    unread: !!walkError.value,
     pressed: c.key === 'matches' ? dFilter.value.onlyMatches : dFilter.value.statuses.has(c.key),
     disabled: c.count === 0,
     tone: c.tone,
@@ -681,7 +752,8 @@ const hChips = computed<FilterChip[]>(() => {
     ...['failed', 'broken', 'passed', 'skipped'].map((s) => ({
       key: s,
       label: chipLabel(s),
-      count: counts.get(s) ?? 0,
+      count: historyAnswered.value ? (counts.get(s) ?? 0) : undefined,
+      unread: !historyAnswered.value && !historyWaiting.value,
       pressed: hFilter.value.statuses.has(s),
       disabled: (counts.get(s) ?? 0) === 0 && !hFilter.value.statuses.has(s),
       tone: s,
@@ -690,7 +762,8 @@ const hChips = computed<FilterChip[]>(() => {
     {
       key: 'differs',
       label: 'Differs from base',
-      count: differs,
+      count: historyAnswered.value ? differs : undefined,
+      unread: !historyAnswered.value && !historyWaiting.value,
       pressed: hFilter.value.differsOnly,
       disabled: differs === 0 && !hFilter.value.differsOnly,
       toneClass: 'diff' as const,
@@ -707,7 +780,8 @@ const mChips = computed<FilterChip[]>(() => {
     ...['failed', 'broken', 'passed', 'skipped'].map((s) => ({
       key: s,
       label: chipLabel(s),
-      count: counts.get(s) ?? 0,
+      count: matrixAnswered.value ? (counts.get(s) ?? 0) : undefined,
+      unread: !matrixAnswered.value && !matrixWaiting.value,
       pressed: mFilter.value.statuses.has(s),
       disabled: (counts.get(s) ?? 0) === 0 && !mFilter.value.statuses.has(s),
       tone: s,
@@ -716,7 +790,8 @@ const mChips = computed<FilterChip[]>(() => {
     {
       key: 'differs',
       label: 'Differs from base',
-      count: differs,
+      count: matrixAnswered.value ? differs : undefined,
+      unread: !matrixAnswered.value && !matrixWaiting.value,
       pressed: mFilter.value.differsOnly,
       disabled: differs === 0 && !mFilter.value.differsOnly,
       toneClass: 'diff' as const,
@@ -1484,12 +1559,17 @@ const baseMeta = computed(() => {
           data-testid="cmp-rail-history"
         >
           <p
-            v-if="historyLoading"
+            v-if="historyWaiting"
             class="cmv-note"
             aria-busy="true"
           >
-            loading the test's attempts…
+            Loading the test's attempts…
           </p>
+          <TorErrorState
+            v-else-if="historyFailure"
+            :message="historyFailure"
+            @retry="retryHistory"
+          />
           <template v-else>
             <ul class="cmv-hist-list">
               <li
@@ -1571,7 +1651,7 @@ const baseMeta = computed(() => {
               No attempts match the current filter.
             </p>
             <p
-              v-if="!historyRows.length && !historyLoading"
+              v-if="!historyRows.length"
               class="cmv-note"
             >
               No other attempt for this test yet.
@@ -1586,12 +1666,17 @@ const baseMeta = computed(() => {
           data-testid="cmp-rail-matrix"
         >
           <p
-            v-if="matrixLoading"
+            v-if="matrixWaiting"
             class="cmv-note"
             aria-busy="true"
           >
-            loading parameter variants…
+            Loading parameter variants…
           </p>
+          <TorErrorState
+            v-else-if="matrixFailure"
+            :message="matrixFailure"
+            @retry="retryMatrix"
+          />
           <ParamVariantTable
             v-else
             :variants="variants.filter(mFilterPasses)"
@@ -1676,14 +1761,16 @@ const baseMeta = computed(() => {
               Clear
             </button>
           </div>
-          <p
-            v-if="walkLoading"
-            class="cmv-note"
-            aria-busy="true"
-            data-testid="dcv-loading"
-          >
-            <span class="tor-live-dot" /> gathering the case runs…
-          </p>
+          <template v-if="walkLoading && !delta">
+            <p
+              class="cmv-note"
+              aria-busy="true"
+              data-testid="dcv-loading"
+            >
+              Gathering the case runs…
+            </p>
+            <TorSkeleton shape="rows" />
+          </template>
           <p
             v-else-if="walkError"
             class="cmv-note bad"

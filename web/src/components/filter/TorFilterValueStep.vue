@@ -164,8 +164,9 @@ function addFree() {
     <p
       v-if="loading"
       class="vstep-note"
+      aria-busy="true"
     >
-      suggesting values…
+      Suggesting values…
     </p>
     <ul
       v-else

@@ -7,7 +7,9 @@
  *  (text), `board` (a title and four cards) and `cards` (the card grid of
  *  the Projects overview from 1024 up: a frame a card, the entity card's
  *  three bars in it). How many rows, lines or cards stand is the host's
- *  constant, never read from the data to come.
+ *  constant, never read from the data to come. `titled: false` leaves the
+ *  board's title out: a board that has answered draws its own head, and
+ *  the four cards stand under it until the widgets land.
  *
  *  The blocks are hidden from assistive technology; beside them stands
  *  the word "Loading…" in a region that is busy and not live. The fill
@@ -15,7 +17,11 @@
  *  it under reduced motion: no block here sets a fill of its own (R4). */
 import type { TorSkeletonShape } from '@/components/ui/torSkeleton.types'
 
-withDefaults(defineProps<{ shape?: TorSkeletonShape; rows?: number }>(), { shape: 'table', rows: 8 })
+withDefaults(defineProps<{ shape?: TorSkeletonShape; rows?: number; titled?: boolean }>(), {
+  shape: 'table',
+  rows: 8,
+  titled: true,
+})
 
 /** a table row's six column blocks; below 1024 the first three are the
  *  row's mark and its two lines, the rest leave */
@@ -99,7 +105,10 @@ const LENGTHS = ['w25', 'w20', 'w12'] as const
         </div>
       </template>
       <template v-else-if="shape === 'board'">
-        <div class="skel-block skel-title tor-shimmer" />
+        <div
+          v-if="titled"
+          class="skel-block skel-title tor-shimmer"
+        />
         <div class="skel-board-cards">
           <div
             v-for="c in 4"

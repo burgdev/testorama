@@ -38,6 +38,16 @@
  * shows the detail's skeleton from the first frame, never "resolving".
  * THE FIXTURE is the demo project's runs and first defect, and the run of
  * 600 results.
+ *
+ * J11 (lot 3, R1 and R3): both comparisons held, and the two other modes of
+ * the unified one: no chip holds a number, each says "loading" and takes no
+ * click; the pairs' places hold two-line rows; a failed read states no
+ * number either. J12 (lot 3, R3): from the dashboards' address to a held
+ * board, one board-shaped placeholder's cards stand at every step and no
+ * sentence does; a failed read is the house error state with Retry. THE
+ * FIXTURE is the demo's two nightly runs, a project of its own with one
+ * confirmed defect, `zz-compare`, and one with a board of widgets,
+ * `zz-board`.
  */
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -45,9 +55,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import AxeBuilder from '@axe-core/playwright'
-import type { Locator, Page } from '@playwright/test'
+import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { test, expect } from './helpers'
-import { PHONE, WIDE } from './falseFactsWorld'
+import { mkRun, PHONE, WIDE } from './falseFactsWorld'
 
 const ROOT = resolve(fileURLToPath(new URL('../../..', import.meta.url)))
 const BASE = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
@@ -1428,6 +1438,324 @@ for (const pose of POSES) {
         read.release()
         await expect(page.locator(part.block)).toHaveCount(0)
         clean(`the ${part.name} released`)
+      })
+    }
+  })
+}
+
+// ── compare and the dashboards (lot 3) ───────────────────────────────────
+
+const COMPARED = 'zz-compare'
+const COMPARE_AT = `/spaces/general/projects/${COMPARED}`
+
+/** a project of its own for the unified comparison (the demo holds no defect
+ *  with an occurrence): two runs of one failing test and its variant, the
+ *  first suggestion confirmed. Made once, found afterwards */
+async function defectWorld(request: APIRequestContext): Promise<{ defect: string; run: string; result: string; testcase: string }> {
+  const made = await request.post('/api/v1/projects', { data: { name: COMPARED } })
+  expect([200, 201, 409], `project ${COMPARED}`).toContain(made.status())
+  const start = Date.UTC(2026, 11, 20)
+  for (const [n, variant] of [[1, 'failed'], [2, 'passed']] as const) {
+    await mkRun(request, COMPARED, `${COMPARED}#${n}`, {
+      results: [
+        { name: 'checkout', fullName: 'shop.checkout', historyId: 'h-checkout', status: 'failed', start: start + n * 1000, message: 'TimeoutError: checkout did not settle' },
+        { name: 'checkout', fullName: 'shop.checkout', historyId: 'h-checkout-b', status: variant, start: start + n * 1000 + 1 },
+      ],
+      finish: true,
+    })
+  }
+  const api = `/api/v1/projects/${COMPARED}`
+  const open = async () => ((await (await request.get(`${api}/defects?limit=1&state=open`)).json()) as { data?: { id: string }[] }).data?.[0]?.id
+  let defect = await open()
+  if (!defect) {
+    let sug: { id: string } | undefined
+    await expect
+      .poll(async () => {
+        sug = ((await (await request.get(`${api}/triage/queue?limit=1`)).json()) as { data?: { id: string }[] }).data?.[0]
+        return !!sug
+      }, { message: 'the failure is suggested', timeout: 20_000 })
+      .toBe(true)
+    const confirmed = await request.post(`${api}/triage/queue/${sug!.id}/confirm`, { data: {} })
+    expect(confirmed.ok(), 'the suggestion is confirmed').toBe(true)
+    defect = ((await confirmed.json()) as { data: { defectId: string } }).data.defectId
+  }
+  const detail = (await (await request.get(`${api}/defects/${defect}`)).json()) as { data: { occurrences: Array<{ resultId: string; testrunId: string; caseId: string }> } }
+  const at = detail.data.occurrences[0]
+  if (!at) throw new Error('the defect has no occurrence')
+  return { defect, run: at.testrunId, result: at.resultId, testcase: at.caseId }
+}
+
+const chips = (page: Page) => page.locator('[data-testid="compare-filter-bar"] .cfb-chip')
+
+/** every chip's words, name and title, and whether it takes a click */
+async function chipFacts(page: Page): Promise<Array<{ text: string; name: string; title: string; disabled: boolean }>> {
+  return chips(page).evaluateAll((els) =>
+    els.map((el) => ({
+      text: (el.textContent ?? '').trim(),
+      name: el.getAttribute('aria-label') ?? '',
+      title: el.getAttribute('title') ?? '',
+      disabled: (el as HTMLButtonElement).disabled,
+    })),
+  )
+}
+
+/** no chip states a number; while a read is out each says so and takes no click */
+async function chipsUnread(page: Page, end: 'held' | 'failed', where: string): Promise<void> {
+  await expect(chips(page).first(), `${where}: the chips stand`).toBeVisible()
+  const facts = await chipFacts(page)
+  expect.soft(facts.length, `${where}: chips`).toBeGreaterThan(1)
+  for (const f of facts) {
+    expect.soft(`${f.text} ${f.name} ${f.title}`, `${where}: no number in "${f.text}"`).not.toMatch(/\d/)
+    expect.soft(f.disabled, `${where}: "${f.text}" takes no click`).toBe(true)
+    if (end === 'held') expect.soft(f.name, `${where}: "${f.text}" says it is loading`).toMatch(/, loading$/)
+    else expect.soft(`${f.name} ${f.title}`, `${where}: "${f.text}" claims no wait`).not.toContain('loading')
+  }
+}
+
+/** every chip states its number again */
+async function chipsRead(page: Page, where: string): Promise<void> {
+  await expect
+    .poll(async () => (await chipFacts(page)).every((f) => /\d/.test(f.text)), { message: `${where}: the numbers land` })
+    .toBe(true)
+}
+
+const placedAt = (l: Locator) =>
+  l.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return { left: r.left, width: r.width, top: r.top }
+  })
+
+const BOARD = 'zz-board'
+const BOARD_AT = `/spaces/general/projects/${BOARD}/dashboards`
+
+/** a project of its own with one board that has widgets; answers its id */
+async function seedWidgetBoard(): Promise<string> {
+  const send = (path: string, body: unknown) =>
+    fetch(`${BASE}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const made = await send('/api/v1/projects', { name: BOARD })
+  if (![200, 201, 409].includes(made.status)) throw new Error(`the project ${BOARD}: ${made.status}`)
+  const have = await getData<{ id: string }>(`/api/v1/projects/${BOARD}/dashboards`)
+  if (have[0]) return have[0].id
+  const templates = await getData<{ key: string; name: string; doc: unknown }>(`/api/v1/projects/${BOARD}/dashboards/templates`)
+  const t = templates.find((x) => x.key === 'last-test-runs') ?? templates[0]
+  if (!t) throw new Error('the server ships no dashboard template')
+  const board = await send(`/api/v1/projects/${BOARD}/dashboards`, { name: 'Held board', scope: 'project', doc: t.doc })
+  if (board.status !== 201) throw new Error(`the board of ${BOARD}: ${board.status} ${await board.text()}`)
+  return ((await board.json()) as { data: { id: string } }).data.id
+}
+
+const boardCards = (page: Page) => page.locator('.tor-skeleton[data-shape="board"] .skel-card')
+const SENTENCES = ['Opening…', 'Loading dashboard…', 'Loading widgets…', 'Dashboard not found']
+
+/** from the first script on: which of the sentences were ever drawn, and how
+ *  many frames had neither the placeholder's cards nor the board's grid once
+ *  the cards had stood. A general-space address is answered by the server's
+ *  move to the flat /projects/ form, whose resolver says "Opening…" while it
+ *  reads the project list: that deep-link line stays (R9), so nothing drawn
+ *  on the flat address counts */
+async function watchBoard(page: Page): Promise<() => Promise<{ said: string[]; gaps: number }>> {
+  await page.addInitScript((words) => {
+    const w = window as unknown as { said: Set<string>; gaps: number; stood: boolean }
+    w.said = new Set()
+    w.gaps = 0
+    w.stood = false
+    new MutationObserver(() => {
+      if (location.pathname.startsWith('/projects/')) return
+      for (const s of words) if (document.body?.textContent?.includes(s)) w.said.add(s)
+    }).observe(document, { subtree: true, childList: true, characterData: true })
+    const look = () => {
+      const cards = document.querySelector('.tor-skeleton[data-shape="board"] .skel-card')
+      const grid = document.querySelector('[data-testid="dashboard-grid"]')
+      if (cards) w.stood = true
+      else if (w.stood && !grid) w.gaps++
+      requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+  }, SENTENCES)
+  return () =>
+    page.evaluate(() => {
+      const w = window as unknown as { said: Set<string>; gaps: number }
+      return { said: [...w.said], gaps: w.gaps }
+    })
+}
+
+/** the placeholder's four cards stand, and no sentence */
+async function cardsStand(page: Page, where: string): Promise<void> {
+  await expect.soft(boardCards(page), `${where}: the placeholder's cards`).toHaveCount(4, { timeout: 4000 })
+  await expect.soft(boardCards(page).first(), `${where}: seen`).toBeVisible({ timeout: 1000 })
+  const text = await page.locator('.content').first().innerText()
+  for (const s of SENTENCES) expect.soft(text, `${where}: no "${s}"`).not.toContain(s)
+}
+
+for (const pose of POSES) {
+  test.describe(`lot 3 at ${pose.tag}`, () => {
+    test.use(pose.device)
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ colorScheme: pose.scheme, reducedMotion: 'reduce' })
+      if (CLOCK) await page.clock.setFixedTime(CLOCK)
+    })
+
+    test('J11, the run comparison held: no chip with a number, the pairs\' rows', async ({ page, clean }) => {
+      const world = await demoWorld()
+      const read = await hold(page, new RegExp(`/api/v1/projects/demo/testruns/${world.current}/compare(\\?.*)?$`))
+      await page.goto(`${DEMO}/testruns/${world.current}/compare?base=${world.base}`)
+      await expect.poll(() => read.seen(), { message: 'the pairing is asked' }).toBeGreaterThan(0)
+      await expect(page.getByTestId('compare-loading')).toBeVisible()
+      await shot(page, `j11-runs-held-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `the run comparison held, ${pose.tag}`)
+      await chipsUnread(page, 'held', 'the run comparison')
+      const rows = page.getByTestId('compare-loading').locator('.tor-skeleton[data-shape="rows"]')
+      await expect.soft(rows, 'the pairs\' places are rows').toBeVisible({ timeout: 2000 })
+      await expect.soft(page.getByTestId('testrun-compare'), 'no sentence').not.toContainText(/pairing the two runs/i, { timeout: 100 })
+      await expect.soft(page.locator('[data-testid="testrun-compare"] .tor-live-dot'), 'no live dot').toHaveCount(0, { timeout: 100 })
+      const held = (await rows.count()) ? await placedAt(rows) : null
+
+      read.release()
+      await expect(page.getByTestId('compare-body').locator('.clist-row').first()).toBeVisible()
+      await chipsRead(page, 'the run comparison')
+      const list = await placedAt(page.getByTestId('compare-body').locator('.cv-list'))
+      expect.soft(held && Math.abs(held.left - list.left), 'the rows stood where the list stands: left').toBeLessThanOrEqual(2)
+      expect.soft(held && Math.abs(held.width - list.width), 'the rows stood where the list stands: width').toBeLessThanOrEqual(2)
+      await shot(page, `j11-runs-settled-${pose.tag}`)
+      clean('the run comparison held')
+    })
+
+    test('J11, the run comparison failed: no chip with a number', async ({ page }) => {
+      const world = await demoWorld()
+      const fail = await holdThenFail(page, new RegExp(`/api/v1/projects/demo/testruns/${world.current}/compare(\\?.*)?$`))
+      await page.goto(`${DEMO}/testruns/${world.current}/compare?base=${world.base}`)
+      await expect(page.getByTestId('compare-loading')).toBeVisible()
+      fail()
+      await expect(page.getByTestId('compare-error')).toBeVisible()
+      await shot(page, `j11-runs-failed-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `the run comparison failed, ${pose.tag}`)
+      await chipsUnread(page, 'failed', 'the run comparison failed')
+      await leave(page)
+    })
+
+    test('J11, the defect comparison held: no chip with a number, the pairs\' rows', async ({ page, clean, request }) => {
+      const world = await defectWorld(request)
+      const read = await hold(page, new RegExp(`/api/v1/projects/${COMPARED}/defects/${world.defect}/case-runs(\\?.*)?$`))
+      await page.goto(`${COMPARE_AT}/compare/defect?defect=${world.defect}&run=${world.run}&result=${world.result}`)
+      await expect.poll(() => read.seen(), { message: 'the case runs are asked' }).toBeGreaterThan(0)
+      await expect(page.getByTestId('dcv-loading')).toBeVisible()
+      await shot(page, `j11-defect-held-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `the defect comparison held, ${pose.tag}`)
+      await chipsUnread(page, 'held', 'the defect comparison')
+      const rail = page.getByTestId('cmp-rail-defect')
+      await expect.soft(rail.locator('.tor-skeleton[data-shape="rows"]'), 'the pairs\' places are rows').toBeVisible({ timeout: 2000 })
+      await expect.soft(page.getByTestId('dcv-loading'), 'one sentence').toHaveText('Gathering the case runs…', { timeout: 100 })
+      await expect.soft(page.getByTestId('dcv-loading'), 'busy').toHaveAttribute('aria-busy', 'true', { timeout: 100 })
+      await expect.soft(rail.locator('.tor-live-dot'), 'no live dot').toHaveCount(0, { timeout: 100 })
+
+      read.release()
+      await expect(page.getByTestId('dcv-loading')).toHaveCount(0)
+      await chipsRead(page, 'the defect comparison')
+      await shot(page, `j11-defect-settled-${pose.tag}`)
+      clean('the defect comparison held')
+    })
+
+    for (const mode of ['history', 'matrix'] as const) {
+      const reads = (world: { testcase: string; run: string }) =>
+        mode === 'history'
+          ? new RegExp(`/api/v1/projects/${COMPARED}/testcases/${world.testcase}/results(\\?.*)?$`)
+          : new RegExp(`/api/v1/projects/${COMPARED}/testruns/${world.run}/results\\?.*full_name`)
+      const rail = mode === 'history' ? 'cmp-rail-history' : 'cmp-rail-matrix'
+      const none = /No other attempt|No attempts match|No variants|No parameter/
+
+      for (const end of ['held', 'failed'] as const) {
+        test(`J11, the ${mode} comparison ${end}: no chip with a number`, async ({ page, request }) => {
+          const world = await defectWorld(request)
+          let done: () => void
+          if (end === 'held') done = (await hold(page, reads(world))).release
+          else done = await holdThenFail(page, reads(world))
+          await page.goto(`${COMPARE_AT}/compare/${mode}?run=${world.run}&result=${world.result}`)
+          await expect(page.getByTestId(rail)).toBeVisible()
+          if (end === 'failed') {
+            done()
+            await expect.soft(page.getByTestId(rail).getByRole('alert'), 'the error state').toBeVisible({ timeout: 4000 })
+          } else {
+            await page.waitForTimeout(500)
+          }
+          await shot(page, `j11-${mode}-${end}-${pose.tag}`)
+          if (SHOTS) await axeClean(page, `the ${mode} comparison ${end}, ${pose.tag}`)
+          await chipsUnread(page, end, `the ${mode} comparison`)
+          await expect.soft(page.getByTestId(rail), 'no sentence of none').not.toContainText(none, { timeout: 100 })
+          if (end === 'held') done()
+          await leave(page)
+        })
+      }
+    }
+
+    test('J12, from the dashboards\' address to a held board: the placeholder\'s cards at every step', async ({ page, clean }) => {
+      await seedWidgetBoard()
+      const list = await hold(page, new RegExp(`/api/v1/projects/${BOARD}/dashboards(\\?.*)?$`))
+      const chunk = await hold(page, /\/assets\/DashboardBoardView-[^/]*\.js$/)
+      const data = await hold(page, new RegExp(`/api/v1/projects/${BOARD}/dashboards/data$`))
+      const watched = await watchBoard(page)
+      await page.goto(BOARD_AT)
+
+      await expect.poll(() => list.seen(), { message: 'the board list is asked' }).toBeGreaterThan(0)
+      await page.waitForTimeout(300)
+      await shot(page, `j12-list-held-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `the board list held, ${pose.tag}`)
+      await cardsStand(page, 'the list held')
+
+      list.release()
+      await expect.poll(() => chunk.seen(), { message: 'the board page is on its way' }).toBeGreaterThan(0)
+      await page.waitForTimeout(300)
+      await shot(page, `j12-page-held-${pose.tag}`)
+      await cardsStand(page, 'the board page held')
+
+      chunk.release()
+      await expect.poll(() => data.seen(), { message: 'the widgets are asked' }).toBeGreaterThan(0)
+      await expect(page.getByTestId('board-header')).toBeVisible()
+      await shot(page, `j12-widgets-held-${pose.tag}`)
+      if (SHOTS) await axeClean(page, `the widgets held, ${pose.tag}`)
+      await cardsStand(page, 'the widgets held')
+
+      data.release()
+      await expect(page.getByTestId('dashboard-grid')).toBeVisible()
+      await expect(page.locator('.tor-skeleton')).toHaveCount(0)
+      await shot(page, `j12-settled-${pose.tag}`)
+      const seen = await watched()
+      expect.soft(seen.said, 'no sentence was ever drawn').toEqual([])
+      expect.soft(seen.gaps, 'frames without the cards or the board').toBe(0)
+      clean('the dashboards held')
+    })
+
+    test('J12, a board by its address: the placeholder, then no "not found"', async ({ page, clean }) => {
+      const id = await seedWidgetBoard()
+      const list = await hold(page, new RegExp(`/api/v1/projects/${BOARD}/dashboards(\\?.*)?$`))
+      const watched = await watchBoard(page)
+      await page.goto(`${BOARD_AT}/${id}`)
+      await expect.poll(() => list.seen()).toBeGreaterThan(0)
+      await page.waitForTimeout(300)
+      await shot(page, `j12-direct-held-${pose.tag}`)
+      await cardsStand(page, 'by address, the list held')
+      await expect.soft(page.locator('.tor-skeleton[data-shape="board"] .skel-title'), 'the title\'s place').toBeVisible({ timeout: 1000 })
+      list.release()
+      await expect(page.getByTestId('dashboard-grid')).toBeVisible()
+      expect.soft((await watched()).said, 'no sentence was ever drawn').toEqual([])
+      clean('a board by its address')
+    })
+
+    for (const at of ['landing', 'board'] as const) {
+      test(`J12, the ${at}'s failed read: the error state with Retry`, async ({ page }) => {
+        const id = await seedWidgetBoard()
+        const url = new RegExp(`/api/v1/projects/${BOARD}/dashboards(\\?.*)?$`)
+        const fail = await holdThenFail(page, url)
+        await page.goto(at === 'landing' ? BOARD_AT : `${BOARD_AT}/${id}`)
+        await page.waitForTimeout(300)
+        fail()
+        const alert = page.locator('.board-area [role="alert"]')
+        await expect.soft(alert, 'the failure, as an alert').toContainText('failed to load', { timeout: 4000 })
+        await shot(page, `j12-${at}-failed-${pose.tag}`)
+        if (SHOTS) await axeClean(page, `the ${at} failed, ${pose.tag}`)
+        await expect.soft(page.locator('.board-area'), 'never "not found"').not.toContainText('not found', { timeout: 100 })
+        await page.unrouteAll({ behavior: 'ignoreErrors' })
+        await alert.getByRole('button', { name: 'Retry' }).click()
+        await expect(page.getByTestId('dashboard-grid')).toBeVisible()
       })
     }
   })

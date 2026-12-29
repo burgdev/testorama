@@ -68,6 +68,7 @@ vi.mock('vue-router', async (importOriginal) => {
 
 import CompareModeView from '@/views/CompareModeView.vue'
 import CaseRunGroups from '@/components/defects/compare/CaseRunGroups.vue'
+import MuteDefectCases from '@/components/defects/MuteDefectCases.vue'
 import CompareFilterBar from '@/components/defects/compare/CompareFilterBar.vue'
 import { takeSplitHandoff, peekSplitHandoff, pinSplitOccurrences } from '@/components/defects/compare/splitHandoff'
 import type { CaseRunGroup, CaseRunRow, CaseRunsEnvelope, ResultDetail } from '@/api/types'
@@ -770,6 +771,76 @@ describe('a11y — role=tree + the keyboard walk', () => {
       const expanded = w.find(`[data-testid="crg-group-case-${i}"]`).attributes('aria-expanded')
       expect(expanded).toBe(i < 5 ? 'true' : 'false')
     }
+    w.unmount()
+  })
+})
+
+// ── openspec fix-loading-states, R1: nothing is said before it is read ──────────
+
+describe('the walk not yet read (fix-loading-states R1)', () => {
+  /** the healthy world with the case-runs read answered by `answer` */
+  function caseRuns(answer: () => Promise<unknown>) {
+    mockApi([envelope([sketchGroup()])])
+    const healthy = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string, o?: unknown) =>
+      path.endsWith('/defects/d1/case-runs') ? answer() : healthy(path, o),
+    )
+  }
+  async function open() {
+    const w = mount(CompareModeView, {
+      attachTo: document.body,
+      global: { components: { RouterLink: { props: ['to'], template: '<a><slot /></a>' } } },
+    })
+    await flushPromises()
+    await flushPromises()
+    return w
+  }
+  const chips = (w: VueWrapper) => w.findAll('[data-testid="compare-filter-bar"] .cfb-chip')
+
+  it('held: no chip states a number, each says it is loading, the pairs\' rows stand', async () => {
+    caseRuns(() => new Promise(() => {}))
+    const w = await open()
+    expect(chips(w).length).toBeGreaterThan(1)
+    for (const c of chips(w)) {
+      expect(`${c.text()} ${c.attributes('aria-label')} ${c.attributes('title')}`).not.toMatch(/\d/)
+      expect(c.attributes('aria-label')).toMatch(/, loading$/)
+      expect(c.attributes('disabled')).toBeDefined()
+      expect(c.find('.cfb-wait.tor-shimmer').exists()).toBe(true)
+    }
+    const rail = w.find('[data-testid="cmp-rail-defect"]')
+    expect(rail.find('.tor-skeleton[data-shape="rows"]').exists()).toBe(true)
+    expect(rail.find('[data-testid="dcv-loading"]').text()).toBe('Gathering the case runs…')
+    expect(rail.find('.tor-live-dot').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('failed: no chip states a number or claims a wait', async () => {
+    caseRuns(() => Promise.reject(new Error('down')))
+    const w = await open()
+    expect(chips(w).length).toBeGreaterThan(1)
+    for (const c of chips(w)) {
+      expect(`${c.text()} ${c.attributes('aria-label')} ${c.attributes('title')}`).not.toMatch(/\d|loading/)
+      expect(c.attributes('disabled')).toBeDefined()
+      expect(c.find('.cfb-wait').exists()).toBe(false)
+    }
+    w.unmount()
+  })
+
+  it('a second read of the same walk keeps what stands', async () => {
+    let held = false
+    apiMock.mockClear()
+    caseRuns(() => (held ? new Promise(() => {}) : Promise.resolve(envelope([sketchGroup()]))))
+    const w = await open()
+    w.findComponent(CaseRunGroups).vm.$emit('update:selectedRids', ['cr-fail2'])
+    await flushPromises()
+    await w.find('[data-testid="dcv-bulk-mute"]').trigger('click')
+    held = true
+    w.findComponent(MuteDefectCases).vm.$emit('done')
+    await flushPromises()
+    expect(apiMock.mock.calls.filter(([p]) => String(p).endsWith('/case-runs')).length).toBe(2)
+    expect(w.find('[data-testid="crg-chip-failed"]').text()).toContain('2')
+    expect(w.find('[data-testid="crg-run-cr-fail2"]').exists()).toBe(true)
+    expect(w.find('[data-testid="dcv-loading"]').exists()).toBe(false)
     w.unmount()
   })
 })

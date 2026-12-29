@@ -1086,22 +1086,22 @@ describe('the Overview says none only after the answer (fix-false-facts)', () =>
   it('held occurrences, timeline answered: two loading lines and no "No retained"', async () => {
     const held = holding({ ends: true })
     const wrapper = await mountDetail()
-    expect(failureSec(wrapper).text()).toContain('loading the latest failure…')
-    expect(provSec(wrapper).text()).toContain('loading the occurrences…')
+    expect(failureSec(wrapper).text()).toContain('Loading the latest failure…')
+    expect(provSec(wrapper).text()).toContain('Loading the occurrences…')
     expect(wrapper.text()).not.toContain('No retained')
     await held.release()
     expect(provSec(wrapper).text()).toContain('Created from')
     expect(provSec(wrapper).text()).toContain('Last found')
-    expect(wrapper.text()).not.toContain('loading the occurrences…')
+    expect(wrapper.text()).not.toContain('Loading the occurrences…')
     wrapper.unmount()
   })
 
   it('Provenance names both ends while the timeline still loads', async () => {
     holding({ timeline: true })
     const wrapper = await mountDetail()
-    expect(wrapper.find('[data-testid="overview-timeline"]').text()).toContain('loading the run timeline…')
+    expect(wrapper.find('[data-testid="overview-timeline"]').text()).toContain('Loading the run timeline…')
     expect(provSec(wrapper).text()).toContain('Created from')
-    expect(provSec(wrapper).text()).not.toContain('loading')
+    expect(provSec(wrapper).text()).not.toContain('Loading')
     wrapper.unmount()
   })
 
@@ -1116,8 +1116,8 @@ describe('the Overview says none only after the answer (fix-false-facts)', () =>
     await flushPromises()
     expect(provSec(wrapper).text()).toContain('Created from')
     expect(provSec(wrapper).text()).toContain('Last found')
-    expect(provSec(wrapper).text()).not.toContain('loading')
-    expect(failureSec(wrapper).text()).not.toContain('loading')
+    expect(provSec(wrapper).text()).not.toContain('Loading')
+    expect(failureSec(wrapper).text()).not.toContain('Loading')
     expect(failureSec(wrapper).text()).toContain('expected 200, got 500')
     // the held reads did begin: the refetched defect moved updatedAt
     expect(apiMock.mock.calls.filter(([p]) => String(p).endsWith('/occurrences')).length).toBeGreaterThan(2)

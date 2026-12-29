@@ -551,8 +551,9 @@ const finalOption = computed(() => {
       <p
         v-if="loading"
         class="wstate"
+        aria-busy="true"
       >
-        loading…
+        Loading the widget…
       </p>
       <p
         v-else-if="error"

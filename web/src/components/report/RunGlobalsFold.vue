@@ -324,7 +324,8 @@ function downloadFull() {
         <span
           v-else-if="fullLoading"
           class="rgf-modal-loading"
-        >loading…</span>
+          aria-busy="true"
+        >Loading the full body…</span>
         <pre
           v-else
           class="rgf-modal-pre"

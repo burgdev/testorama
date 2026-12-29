@@ -81,7 +81,7 @@ const counterpart = computed(() => {
         aria-busy="true"
         data-testid="cmp-pair-loading"
       >
-        <span class="tor-live-dot" /> loading both sides…
+        Loading both sides…
       </p>
       <p
         v-else-if="error"

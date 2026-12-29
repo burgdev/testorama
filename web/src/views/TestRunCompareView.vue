@@ -41,6 +41,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useZen } from '@/composables/useZen'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
@@ -819,14 +820,21 @@ watch(baseId, () => void loadContext())
  *  honest. Wide renders every chip. */
 const { compact } = useViewport()
 const stripChips = computed<FilterChip[]>(() => {
-  // nothing is pressed before the pairing's first answer (R6)
-  const on = (f: CompareFilter) => delta.value !== null && filter.value === f
+  // nothing is pressed before the pairing's first answer (R6), and no
+  // number is stated (openspec fix-loading-states, R1): a pairing that
+  // failed, or that has no base, was not counted
+  const answered = delta.value !== null
+  const unread = !answered && (!!loadError.value || !!loadGuidance.value)
+  const counted = (n: number) => (answered ? n : undefined)
+  const on = (f: CompareFilter) => answered && filter.value === f
+  const changed = filterCount('changed', delta.value ?? EMPTY_DELTA, total.value)
   const all: FilterChip[] = [
-  { key: 'changed', label: 'Changed', count: filterCount('changed', delta.value ?? EMPTY_DELTA, total.value), pressed: on('changed'), testid: 'cmp-delta-changed', title: `The four transition classes (${filterCount('changed', delta.value ?? EMPTY_DELTA, total.value)} of the whole pairing)` },
+  { key: 'changed', label: 'Changed', count: counted(changed), unread, pressed: on('changed'), testid: 'cmp-delta-changed', title: `The four transition classes (${changed} of the whole pairing)` },
   ...TRANSITION_ORDER.map((c) => ({
     key: c as CompareFilter,
     label: TRANSITIONS[c].label,
-    count: delta.value?.[TRANSITIONS[c].deltaKey] ?? 0,
+    count: counted(delta.value?.[TRANSITIONS[c].deltaKey] ?? 0),
+    unread,
     pressed: on(c as CompareFilter),
     disabled: (delta.value?.[TRANSITIONS[c].deltaKey] ?? 0) === 0 && filter.value !== c,
     tone: c === 'newly-failing' || c === 'still-failing' ? 'failed' : c === 'fixed' ? 'passed' : '',
@@ -834,10 +842,10 @@ const stripChips = computed<FilterChip[]>(() => {
     testid: `cmp-delta-${c}`,
     title: `Show only ${TRANSITIONS[c].label.toLowerCase()} pairs (${delta.value?.[TRANSITIONS[c].deltaKey] ?? 0} of the whole pairing)`,
   })),
-  { key: 'all', label: 'All', count: total.value, pressed: on('all'), testid: 'cmp-delta-all', title: `Show every pair (${total.value})` },
+  { key: 'all', label: 'All', count: counted(total.value), unread, pressed: on('all'), testid: 'cmp-delta-all', title: `Show every pair (${total.value})` },
   ]
   if (!compact.value) return all
-  return all.filter((ch) => ch.key === 'changed' || ch.key === 'all' || ch.count > 0 || ch.pressed)
+  return all.filter((ch) => ch.key === 'changed' || ch.key === 'all' || (ch.count ?? 0) > 0 || ch.pressed)
 })
 
 const EMPTY_DELTA: CompareEnvelope['delta'] = {
@@ -994,14 +1002,20 @@ const EMPTY_DELTA: CompareEnvelope['delta'] = {
       />
     </div>
 
-    <!-- the body -->
+    <!-- the body; while the pairing is read, the pairs' rows stand where
+         the change list will (openspec fix-loading-states, R3) -->
     <div
       v-if="loading"
-      class="cv-state"
-      aria-busy="true"
+      class="cv-body"
       data-testid="compare-loading"
     >
-      <span class="tor-live-dot" /> pairing the two runs…
+      <aside
+        class="cv-list"
+        aria-label="Change list"
+      >
+        <TorSkeleton shape="rows" />
+      </aside>
+      <section class="cv-right cv-right-held" />
     </div>
     <div
       v-else-if="loadError"
@@ -1131,9 +1145,10 @@ const EMPTY_DELTA: CompareEnvelope['delta'] = {
               class="cv-mini"
               data-testid="cmp-selection-load-more"
               :disabled="loadingMore"
+              :aria-busy="loadingMore || undefined"
               @click="loadMore(); resolveKey(selectedKey.slice('missing:'.length))"
             >
-              {{ loadingMore ? 'loading…' : 'Load more pages' }}
+              {{ loadingMore ? 'Loading more pages…' : 'Load more pages' }}
             </button>
           </template>
           <p v-else>
@@ -1326,6 +1341,10 @@ const EMPTY_DELTA: CompareEnvelope['delta'] = {
 }
 .cv-state.bad {
   color: var(--color-intent-danger-text);
+}
+/* the held pairing's right pane: the third track, the divider's left out */
+.cv-right-held {
+  grid-column: 3;
 }
 .cv-mini {
   border: 1px solid var(--color-border-default);

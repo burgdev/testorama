@@ -290,10 +290,11 @@ function select(p: ComparePairW) {
           type="button"
           class="clist-more-btn"
           :disabled="loadingMore"
+          :aria-busy="loadingMore || undefined"
           data-testid="cmp-list-more"
           @click="emit('more')"
         >
-          {{ loadingMore ? 'loading…' : moreError ? 'retry' : 'Load more' }}
+          {{ loadingMore ? 'Loading more…' : moreError ? 'retry' : 'Load more' }}
         </button>
       </div>
       <p

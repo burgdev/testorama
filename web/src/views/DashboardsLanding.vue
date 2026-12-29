@@ -30,13 +30,14 @@
  * template picker as the body under ONE TorEmptyState ("No dashboards
  * yet", the hint as its `hint`, the "or" line with DashboardNewPopover
  * after it). The hand `h1.empty-title` rule (the eleventh copy of the
- * page-title rule: L27's finding) is retired. The loading and error
- * branches keep their lines.
+ * page-title rule: L27's finding) is retired. While it reads the page is
+ * the board's placeholder, and a failed read is the house error state
+ * (openspec fix-loading-states, R3).
  *
  * IT SPEAKS ONLY FROM A SETTLED READ (openspec fix-false-facts R1): the
  * zero-board page needs a board list that has been read and holds no
  * board. Until then, and from boards known until the board route takes
- * this one's place, the page is the opening line. The landing is resolved
+ * this one's place, the page is the board's placeholder. The landing is resolved
  * when the read settles, not when the page mounts, so a Retry that finds
  * boards opens them.
  *
@@ -57,6 +58,8 @@ import DashboardTemplatePicker from '@/components/dashboards/DashboardTemplatePi
 import DashboardNewPopover from '@/components/dashboards/DashboardNewPopover.vue'
 import TorPageHeader from '@/components/ui/TorPageHeader.vue'
 import TorEmptyState from '@/components/ui/TorEmptyState.vue'
+import TorErrorState from '@/components/ui/TorErrorState.vue'
+import TorSkeleton from '@/components/ui/TorSkeleton.vue'
 import type { DashboardTemplate } from '@/api/types'
 
 /** the runtime (and its charts) load only when a default board is drawn:
@@ -171,30 +174,18 @@ watch(
 </script>
 
 <template>
-  <!-- the loading and error lines: `.notice`, never `.state` (the
-       TorEmptyState root's own class: a parent's scoped rule reaches the
-       child's root, and this file's old `.state` padding overrode the
-       primitive's, so the picker's cards sat on the frame's border: the
-       opus UI review of record, item 4's 390 half) -->
-  <p
+  <!-- the placeholder stands from this address to the board's widgets
+       (openspec fix-loading-states, R3): the board page and its runtime
+       draw it on -->
+  <TorSkeleton
     v-if="phase === 'opening'"
-    class="notice"
-  >
-    Opening…
-  </p>
-  <p
+    shape="board"
+  />
+  <TorErrorState
     v-else-if="phase === 'failed'"
-    class="notice bad"
-  >
-    Dashboards failed to load: {{ error }}.
-    <button
-      class="retry"
-      type="button"
-      @click="store.load(project, true)"
-    >
-      Retry
-    </button>
-  </p>
+    :message="`Dashboards failed to load: ${error}`"
+    @retry="store.load(project, true)"
+  />
   <!-- ONE PAGE, TWO BODIES, one header (L26). With runs and no board
        (R12) it is the default board: the template from the project's own
        data, read-only (no board id: the runtime draws no widget menu), with
@@ -276,29 +267,6 @@ watch(
 </template>
 
 <style scoped>
-.notice {
-  margin: 0;
-  padding: var(--tor-space-6) 0;
-  color: var(--color-text-muted);
-  font-size: var(--tor-text-sm);
-}
-.notice.bad {
-  color: var(--color-status-failed-text);
-}
-.retry {
-  margin-left: var(--tor-space-2);
-  padding: 2px 10px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--tor-radius-control);
-  background: var(--color-control-bg);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--tor-text-sm);
-  cursor: pointer;
-}
-.retry:hover {
-  background: var(--color-control-bg-hover);
-}
 .landing {
   display: flex;
   flex-direction: column;
