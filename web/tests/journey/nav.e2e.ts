@@ -217,7 +217,10 @@ test('nav: Settings renders with the build stamp (layer 4 + lane G3)', async ({ 
   // with the user menu) — accept the query, the surface is what matters
   await expect(page).toHaveURL(/\/settings(?:\?|$)/)
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
-  // the UI build stamp in the About footer — stale-serving at a glance
+  // the UI build stamp in About, Server's block at the global scope
+  // (openspec simplify-settings-sections) — stale-serving at a glance
+  await page.getByTestId('settings-scope-global').click()
+  await page.getByTestId('settings-nav-server').click()
   await expect(page.getByTestId('about-ui-build')).toBeVisible()
   // lane G3 (the user ruling "when open show the info text, not the
   // button"): the rail's tail shows the stamp INLINE — mono, muted,

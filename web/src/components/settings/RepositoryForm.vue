@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /**
- * RepositoryForm (openspec add-project-git-link, design §6.1): the
- * Settings page's Links topic at the project scope — THE PAIR on the
- * project row, set and cleared as a whole.
+ * RepositoryForm (openspec add-project-git-link, design §6.1): the head of
+ * the Settings page's General section at the project scope (openspec
+ * simplify-settings-sections, R4) — THE PAIR on the project row, set and
+ * cleared as a whole.
  *
  *   Provider  the NSelect (GitLab | GitHub); no value when the project
  *             has none

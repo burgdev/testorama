@@ -1,10 +1,10 @@
 /**
  * The settings shell's Detection policy topic (openspec add-policy-picker,
- * task 13; design.md D7, D8, §7): the nav entry exists after Detectors,
- * the project scope mounts the form, global and space render the ONE
- * empty state with the exact titles and the "Open a project" action, and
- * the `focus` passthrough: a malformed focus is removed by a replace, a
- * well-formed one reaches the form.
+ * task 13; design.md D7, D8, §7): the nav entry exists before JS detectors
+ * at the project scope alone, the project scope mounts the form, the
+ * global scope's address opens it there (openspec simplify-settings-sections,
+ * R2, R6), and the `focus` passthrough: a malformed focus is removed by a
+ * replace, a well-formed one reaches the form.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
@@ -104,11 +104,14 @@ async function mountView() {
 }
 
 describe('the Detection policy topic', () => {
-  it('the nav entry sits right after Detectors, at every scope', async () => {
+  it('the nav entry sits before JS detectors, at the project scope alone', async () => {
     const w = await mountView()
     const labels = w.findAll('[data-testid^="settings-nav-"]').map((l) => l.text())
-    expect(labels.slice(0, 5)).toEqual(['General', 'Defects', 'Detectors', 'Detection policy', 'Links'])
-    expect(w.find('[data-testid="settings-nav-detection-policy"]').exists()).toBe(true)
+    expect(labels.indexOf('JS detectors')).toBe(labels.indexOf('Detection policy') + 1)
+    w.unmount()
+    routeQuery.scope = 'global'
+    const global = await mountView()
+    expect(global.find('[data-testid="settings-nav-detection-policy"]').exists()).toBe(false)
   })
 
   it('the project scope mounts the form for the selected project', async () => {
@@ -122,34 +125,17 @@ describe('the Detection policy topic', () => {
     expect(w.find('[data-testid="detection-policy-form"]').exists()).toBe(true)
   })
 
-  it('the global scope (the instance plane): the exact empty state and "Open a project", the topic kept', async () => {
-    routeQuery.section = 'detection-policy'
-    routeQuery.scope = 'global'
-    const w = await mountView()
-    expect(w.findComponent(DetectionPolicyForm).exists()).toBe(false)
-    expect(w.find('[data-testid="scope-empty"]').exists()).toBe(true)
-    expect(w.find('[data-testid="scope-empty"] h2').text()).toBe('The detection policy is edited per project')
-    expect(w.find('[data-testid="scope-empty"] p').text()).toBe(
-      "The server-wide policy is an operator setting (the triage.fingerprint row under General on this scope). It never names JS detectors. Projects inherit it; set a project's policy to override.",
-    )
-    await w.find('[data-testid="scope-empty-action"]').trigger('click')
-    await flushPromises()
-    const lastCall = pushMock.mock.calls[pushMock.mock.calls.length - 1][0]
-    expect(lastCall.query).toEqual({ section: 'detection-policy', scope: 'project' })
-  })
-
-  it('the space scope: the exact empty state and the same action', async () => {
-    routeQuery.section = 'detection-policy'
-    routeQuery.scope = 'space'
-    routeQuery.space = 'sp1'
-    const w = await mountView()
-    expect(w.findComponent(DetectionPolicyForm).exists()).toBe(false)
-    expect(w.find('[data-testid="scope-empty"] h2').text()).toBe('No space-level detection policy editor yet')
-    expect(w.find('[data-testid="scope-empty"] p').text()).toBe(
-      'A space can carry a detection policy through the admin API, but this screen does not edit it yet. Projects in the space inherit it.',
-    )
-    expect(w.find('[data-testid="scope-empty-action"]').text()).toBe('Open a project')
-  })
+  for (const scope of ['global', 'space']) {
+    it(`an address at the ${scope} scope opens ${scope === 'global' ? 'the form at the project' : 'Global, Spaces'}`, async () => {
+      routeQuery.section = 'detection-policy'
+      routeQuery.scope = scope
+      const w = await mountView()
+      expect(w.findComponent(DetectionPolicyForm).exists()).toBe(scope === 'global')
+      expect(w.find('[data-testid="scope-empty"]').exists()).toBe(false)
+      const replaced = replaceMock.mock.calls.at(-1)![0].query
+      expect(replaced).toEqual(scope === 'global' ? { scope: 'project', section: 'detection-policy' } : { scope: 'global', section: 'spaces' })
+    })
+  }
 
   it('the project scope without a project: the honest empty state, no form', async () => {
     routeQuery.section = 'detection-policy'

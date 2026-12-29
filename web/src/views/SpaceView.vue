@@ -239,7 +239,7 @@ onMounted(async () => {
     <TorEmptyState
       v-else-if="!members.length"
       title="No projects in this space"
-      hint="Either this space has no member projects yet, or the space id is unknown: projects appear here the moment an admin assigns them (Settings → Space plane)."
+      hint="Either this space has no member projects yet, or the space id is unknown: projects appear here the moment an admin assigns them (Settings, Global scope, Spaces)."
     />
     <template v-else>
       <!-- aggregate health: the space's current shape at a glance -->

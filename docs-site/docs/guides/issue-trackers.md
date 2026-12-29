@@ -112,7 +112,7 @@ refused immediately. Preview against a real run
 
 **The project's repository**: the commit, branch and merge request
 links need no template. Set the repository on the project (Settings,
-Links, at the project scope, or the project's `repo` API; see
+General, at the project scope, or the project's `repo` API; see
 [Projects and settings](projects-settings.md#the-repository)) and
 every run of that project gains the three links from the git context
 it carries, with the provider deciding the URL shapes. Templates of

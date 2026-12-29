@@ -433,7 +433,16 @@ describe('U6 each publishing view writes its name under the right id', () => {
     expect(names.byId.settings).toBe('Labels and properties')
     wrapper?.unmount()
     names = await mountView(view, '/settings?section=integrations')
-    expect(names.byId.settings).toBe('Variables')
+    expect(names.byId.settings).toBe('Template variables')
+    wrapper?.unmount()
+    names = await mountView(view, '/settings?section=reports')
+    expect(names.byId.settings).toBe('Reports')
+    wrapper?.unmount()
+    names = await mountView(view, '/settings?section=filters')
+    expect(names.byId.settings).toBe('Filter groups')
+    wrapper?.unmount()
+    names = await mountView(view, '/settings?scope=global&section=general')
+    expect(names.byId.settings).toBe('Server')
   })
 
   it('Preferences: the open section', async () => {

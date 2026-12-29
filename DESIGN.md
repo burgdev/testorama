@@ -446,15 +446,15 @@ as the search row; Group by in the `quick` slot) → the widget grid
 only one). The order of the work is design 6's lane C.
 
 **Settings.** `TorPageHeader` carries the PAGE name ("Settings",
-"Preferences"); the scope switch (Settings only) sits under it; then
-the sub-nav (its group labels wear the muted caps form today, by size
-and tracking, as hand copies of it: Preferences' rail through its own
-`.rail-eyebrow` rule, `PreferencesView.vue:178`, which F moves onto
-the licensed `.tor-eyebrow` (item 3 of the re-review); Settings'
-`.nav-group`, `SettingsView.vue:390` and `:412` with its rule at
-`:861`, passes L32 by its form and STAYS, no task moves it (the fourth
-review, item 2: `.tor-eyebrow` is worn today only by `App.vue:1338`
-and the styleguide)) and the topic column. The TOPIC's heading is a `TorPaneHeader` level 2 (an h2
+"Preferences"); the scope switch (Settings only: Project, then Global)
+sits under it; then the sub-nav and the topic column. Settings' list
+holds the sections its scope can change and no other, with no caption
+and no group headings: the switch above says which scope
+(`simplify-settings-sections`, R2, R8). Preferences' rail keeps its
+group labels in the muted caps form, by size and tracking, through its
+own `.rail-eyebrow` rule, which F moves onto the licensed
+`.tor-eyebrow` (item 3 of the re-review; `.tor-eyebrow` is worn today
+by `App.vue` and the styleguide). The TOPIC's heading is a `TorPaneHeader` level 2 (an h2
 at `--tor-text-md`/600, the contract design 2 already has): today it
 is an h1 xl (`.topic-header h1`, `PreferencesView.vue:130`) or an h2
 (`GlobalSettingsSection.vue:120`), visibly above the row-group labels

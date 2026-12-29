@@ -12,7 +12,9 @@
  *       386 at 550, 287 at 640, 296 at 820, 322 at 1024). The engine's own
  *       focus now carries `preventScroll`. The cell reads the document's
  *       scroll before and after the open at 390 touch, 550, 640, 820 and
- *       1024, both themes, by a pointer press and by Enter.
+ *       1024, both themes, by a pointer press and by Enter. THE CELLS STAND
+ *       ON Labels and properties since simplify-settings-sections took
+ *       Reports and the footer off General: the page has to scroll.
  *   J2  A RETAKE AFTER A PICK KEEPS THE PANEL (item 2). A v-model host that
  *       closed its popover itself (the runs list's grouping picker) and a
  *       trigger click inside the 120 ms exit: the retake reported nothing,
@@ -119,10 +121,12 @@ const openFacts = (page: Page) => page.evaluate(() => {
   }
 })
 
-/** the page header's description popover: the app ready, the trigger in view, the page settled */
-async function atSettingsGeneral(page: Page, theme: 'light' | 'dark'): Promise<void> {
+/** the page header's description popover: the app ready, the trigger in view, the page settled.
+ *  THE PAGE SCROLLS: Labels and properties of a project (openspec
+ *  simplify-settings-sections: General lost Reports and the footer) */
+async function atSettingsLabels(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await clearStoredTheme(page)
-  await page.goto('/settings?section=general')
+  await page.goto('/settings?section=labels')
   await appReady(page)
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
   // THE TRIGGER IS STAGED (simplify-ui-words): the page's sentence is one short
@@ -153,15 +157,16 @@ async function openDescription(page: Page, how: 'pointer' | 'keyboard', touch: b
 for (const tier of TIERS) {
   test.describe(`J1 @${tier.width}${tier.touch ? ' touch' : ''} (${tier.theme})`, () => {
     test.use({ viewport: { width: tier.width, height: heightOf(tier.width) }, hasTouch: tier.touch, isMobile: tier.touch, colorScheme: tier.theme })
-    test("an open never scrolls the document: the description popover on /settings General, by a pointer press and by Enter", async ({ page, clean }) => {
-      await atSettingsGeneral(page, tier.theme)
+    test("an open never scrolls the document: the description popover on /settings Labels and properties, by a pointer press and by Enter", async ({ page, clean }) => {
+      await atSettingsLabels(page, tier.theme)
       for (const how of ['pointer', 'keyboard'] as const) {
         const before = await openFacts(page)
+        expect(before.range, `@${tier.width}: a document that can scroll, else the cell reads nothing`).toBeGreaterThan(200)
         await openDescription(page, how, tier.touch)
         const after = await openFacts(page)
         console.log(`J1 @${tier.width} ${tier.theme} ${how}: range ${before.range}; scroll ${before.y} -> ${after.y}; panel ${JSON.stringify(after.panel)} in ${after.vw}x${after.vh}; focus ${after.focusOn} (in panel: ${after.focusInPanel})`)
         await shot(page, `j1-${tier.width}-${tier.theme}-${how}`)
-        expect(after.y, `${how} @${tier.width} ${tier.theme}: the document's scroll is the same before and after the open (before this change it scrolled to ${tier.width === 390 ? 467 : tier.width === 820 ? 296 : tier.width === 1024 ? 322 : '386 at 550, 287 at 640'})`).toBe(before.y)
+        expect(after.y, `${how} @${tier.width} ${tier.theme}: the document's scroll is the same before and after the open (before fix-popover-engine it scrolled to the end of a General section: 467 at 390, 296 at 820, 322 at 1024)`).toBe(before.y)
         expect(after.panel, `${how} @${tier.width} ${tier.theme}: the card is up`).toBeTruthy()
         expect(after.panel![1], `${how} @${tier.width} ${tier.theme}: the panel's top edge is inside the viewport`).toBeGreaterThanOrEqual(0)
         expect(after.panel![3], `${how} @${tier.width} ${tier.theme}: the panel's bottom edge is inside the viewport`).toBeLessThanOrEqual(after.vh)
@@ -288,7 +293,7 @@ for (const leg of [
     test.describe(`J3 @${leg.width}${leg.touch ? ' touch' : ''} (${theme})`, () => {
       test.use({ viewport: { width: leg.width, height: heightOf(leg.width) }, hasTouch: leg.touch, isMobile: leg.touch, colorScheme: theme })
       test(`a card that grows after the open comes back inside: the description popover with ${leg.what} appended`, async ({ page, clean }) => {
-        await atSettingsGeneral(page, theme)
+        await atSettingsLabels(page, theme)
         await openDescription(page, 'pointer', leg.touch)
         const pre = await growthFacts(page)
         await growCard(page, leg.block)

@@ -54,7 +54,7 @@ async function load() {
     sources.value = (res.data ?? []).sort((a, b) => a.position - b.position)
   } catch (err) {
     // ux-overhaul F1: message + guidance through the shared helper
-    loadError.value = failText('Traceability sources did not load', err)
+    loadError.value = failText('Requirement sources did not load', err)
   } finally {
     loading.value = false
   }
@@ -187,7 +187,7 @@ const canEdit = (s: ReqSourceRow) => s.origin === 'project'
             id="rs-h"
             :level="2"
             inset="none"
-            title="Traceability sources"
+            title="Requirement sources"
           />
           <p class="hint">
             Where traceable IDs come from: result labels and links that carry

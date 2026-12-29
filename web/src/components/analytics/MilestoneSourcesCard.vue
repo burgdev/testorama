@@ -317,7 +317,7 @@ const templateHint = computed(() => {
     <header class="head">
       <div>
         <h2 id="ms-h">
-          {{ scope === 'global' ? 'Global milestone sources' : 'Milestone sources' }}
+          Milestone sources
         </h2>
         <p class="hint">
           Where milestone names come from: run properties matched by ordered

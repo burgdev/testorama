@@ -852,7 +852,7 @@ func (m *Model) toggleGrouped() tea.Cmd {
 			// settings own the vocabulary; the fix-round law)
 			if m.groupingsFetched && len(m.groupTabs) == 0 {
 				d.grouped = false
-				m.toast = "no grouping tabs configured (grouping_options is empty) — set them in Settings › Report defaults"
+				m.toast = "no grouping tabs configured (grouping_options is empty) — set them in Settings › Reports (Report defaults)"
 				return nil
 			}
 			// default still unknown: park the tree loading; the pending

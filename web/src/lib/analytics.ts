@@ -108,8 +108,8 @@ function native(): Analytics {
 
 /** The settings sections a page view may name: SettingsView's topics (a cell pins the two equal). */
 export const SETTINGS_SECTIONS: ReadonlySet<string> = new Set([
-  'general', 'defects', 'detectors', 'detection-policy', 'links', 'labels',
-  'filters', 'requirements', 'milestones', 'variables', 'spaces', 'virtual-projects',
+  'general', 'spaces', 'virtual-projects', 'reports', 'filters', 'labels', 'defects',
+  'detection-policy', 'detectors', 'requirements', 'milestones', 'links', 'variables', 'server',
 ])
 
 /** Exported for tests: swap the resolved adapter. */

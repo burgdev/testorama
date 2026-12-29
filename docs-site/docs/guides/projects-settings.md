@@ -14,8 +14,14 @@ always has an answer.
 | **user** | you (`/api/v1/me/prefs`) | any authenticated key, own row only |
 | **global** | the server | admins |
 
-The web Settings page edits the same keys with a scope picker
-(project or global); the sections below name what lives where.
+The web Settings page edits the same keys with a scope switch
+(Project or Global); each scope lists only the sections it can change.
+A project has General, Reports, Filter groups, Labels and properties,
+Defect verification, Detection policy, JS detectors, Requirement
+sources and Milestone sources. Global has Spaces, Virtual projects,
+Labels and properties, Defect verification, Requirement sources,
+Milestone sources, Link types, Template variables and Server (the
+runtime settings, the server's export and import, and the build).
 Self-hosting deployments can instead declare projects as
 configuration: see [Projects as
 configuration](../self-hosting/configuration.md#projects-as-configuration).
@@ -26,23 +32,24 @@ configuration](../self-hosting/configuration.md#projects-as-configuration).
 
 ## Project settings
 
-- **Report defaults**: the grouping tabs (`grouping_options`, an
+- **General**: the project's repository (below), and the export and
+  import of its settings.
+- **Reports**: report defaults, the grouping tabs (`grouping_options`, an
   ordered subset of suites/behaviors/packages; empty hides all tree
-  tabs, Flat is always offered) and the tab a report opens with.
-- **The label-kind registry**: the Allure vocabulary (suite, epic,
+  tabs, Flat is always offered) and the tab a report opens with; and
+  metrics extraction.
+- **Labels and properties**: the label-kind registry, the Allure vocabulary (suite, epic,
   story, severity, ...) plus anything ingested. Each kind carries a
   display name, order, and independent toggles (tree grouping,
   metadata, facets). Kinds an upload introduces land as **drafts**,
   hidden from facets and grouping until confirmed.
-- **Defects**: the [resolution policy](defects.md), fingerprint
-  overrides, stale window (`stale_after_days`).
-- **Filters**: saved filters group by name; groups are created,
+- **Defect verification**: the [resolution policy](defects.md).
+- **Detection policy**: the fingerprint overrides.
+- **Filter groups**: saved filters group by name; groups are created,
   ordered and renamed here.
-- **Variables**: project `{var.*}` entries for
-  [link templates](issue-trackers.md), resolving project over global.
-- **Repository**: the project's git repository, its web address and
-  its provider (GitLab or GitHub). It rides the project row itself, not
-  the settings KV: it never appears in the settings export or import.
+
+The repository rides the project row itself, not the settings KV: it
+never appears in the settings export or import.
 
 ```sh
 curl -X PUT "$API/api/v1/projects/acme/settings" \
@@ -58,7 +65,7 @@ and its provider (GitLab or GitHub). Every test run of the project
 then links its commit, branch and merge request beside the report,
 old runs included, and no link templates are needed for those three.
 
-You set it in the web under Settings, Links, at the project scope
+You set it in the web under Settings, General, at the project scope
 (each change saves at once; a maintainer role on the project is
 required), or through the API:
 

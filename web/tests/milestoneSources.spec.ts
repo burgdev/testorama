@@ -490,7 +490,7 @@ describe('MilestoneSourcesCard (global scope)', () => {
     expect(w.findAll('[data-testid^="ms-row-"]')).toHaveLength(2)
     expect(w.find('[data-testid="ms-hide-g1"]').exists()).toBe(false)
     expect(w.find('[data-testid="ms-auto"]').exists()).toBe(false)
-    expect(w.find('h2').text()).toBe('Global milestone sources')
+    expect(w.find('h2').text()).toBe('Milestone sources')
   })
 })
 

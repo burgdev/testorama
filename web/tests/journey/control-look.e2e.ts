@@ -36,7 +36,7 @@ const COMMIT = process.env.CL_COMMIT ?? ''
 const P = '/spaces/general/projects/demo'
 const SPACES = '/settings?scope=global&section=spaces'
 const LABELS = '/settings?scope=project&project=demo&section=labels'
-const GENERAL = '/settings?scope=project&project=demo&section=general'
+const REPORTS = '/settings?scope=project&project=demo&section=reports'
 
 const SIZES = [
   { width: 1440, height: 900 },
@@ -318,8 +318,8 @@ const FILTER_HOSTS: readonly (readonly [string, () => string | Promise<string>])
 // ── J1 ──────────────────────────────────────────────────────────────────
 
 const SECTIONS_PREFS = ['appearance', 'defaults', 'notifications', 'connection']
-const SECTIONS_PROJECT = ['general', 'defects', 'detectors', 'detection-policy', 'links', 'labels', 'filters', 'requirements', 'milestones', 'variables']
-const SECTIONS_GLOBAL = ['spaces', 'virtual-projects']
+const SECTIONS_PROJECT = ['general', 'reports', 'filters', 'labels', 'defects', 'detection-policy', 'detectors', 'requirements', 'milestones']
+const SECTIONS_GLOBAL = ['spaces', 'virtual-projects', 'labels', 'defects', 'requirements', 'milestones', 'links', 'variables', 'server']
 const SECTIONS_STYLEGUIDE = readdirSync(join(import.meta.dirname, '../../src/views/styleguide/sections'))
   .filter((f) => f.endsWith('.vue'))
   .map((f) => f.slice(0, -4))
@@ -431,7 +431,7 @@ for (const size of SIZES) {
 
         // the one Naive text field (design Q2): an unnamed custom grouping is
         // never written, so the world stays as seeded
-        await open(page, theme, GENERAL)
+        await open(page, theme, REPORTS)
         await page.getByTestId('custom-grouping-add').click()
         const label = page.locator('.clevel-ac .n-input').first()
         await label.locator('input').fill('platform')

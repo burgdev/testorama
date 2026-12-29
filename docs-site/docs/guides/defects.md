@@ -126,7 +126,7 @@ resolves.
 How a `fixed` defect becomes `verified` is a **resolution policy**,
 layered global → project → the defect itself (an answer lower in the
 stack wins; every answer states where it came from). Set it in
-Settings, under Defects:
+Settings, Defect verification:
 
 | Mode | Effect |
 | --- | --- |
@@ -162,8 +162,8 @@ icon), and the tab groups rows by type in registry order.
 - **Merges carry links.** Merging two defects moves the source's links
   to the survivor; a URL both carried keeps the survivor's row.
 
-Link **types** are managed once for the whole org: Settings → Links
-(global scope) edits the label, icon (a curated palette — no uploads),
+Link **types** are managed once for the whole org: Settings, Global
+scope, Link types edits the label, icon (a curated palette — no uploads),
 the open/closed lifecycle flag, and the order via drag. The seeded
 *Issue* type is built in — relabel it, but never remove it: the
 tracker plane renders its links through it, and a type links still
@@ -311,6 +311,11 @@ failed by failing line), a concrete builtin (`top`, `bottom`,
 per failing result (empty by default; installing a plugin never
 forces row growth).
 
+In the web, a project's policy is edited under Settings, Detection
+policy, at the project scope. The server-wide policy is the
+`triage.fingerprint` row of Runtime settings, under Settings, Global
+scope, Server.
+
 **A flip changes matching only, never storage.** Because every
 type is always stored AND every member a defect gains (confirm,
 confirm-into, attach, merge) claims its shape in **every** stored
@@ -329,7 +334,7 @@ cause, one human merge call.
 ### The detection policy: plugin types and their states
 
 The chain that uses these types is the project's **detection policy**,
-the Detection policy card in the project settings. It has four rows. A
+the Detection policy card (Settings, Detection policy). It has four rows. A
 field on Inherit takes its value from the plane above it (the space, the
 org, the global settings, then the deployment defaults in `triage.yaml`):
 
