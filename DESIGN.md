@@ -1221,9 +1221,9 @@ by color alone (icon or label paired) · reduced-motion respected.
 **Test runs, Test cases and Defects are each one Tab stop**, flat, grouped or as a tree,
 a test run report's Defects tab included. Tab enters at the row last focused, else at the
 first, and the next Tab leaves the list; up and down walk the rows and group heads, Home
-and End reach the ends, right and left open and close a group. A row's other controls are
-stops on the current row alone; on the Defects page `x` selects from the row, so its
-checkbox is no stop there.
+and End reach the ends; on a group's head right opens it and left closes it. A row's other
+controls are stops on the current row alone; on the Defects page `x` selects from the row,
+so its checkbox is no stop there.
 
 ## Style laws (apply to every UI change)
 

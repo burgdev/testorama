@@ -171,8 +171,10 @@ side; the deltas stay unapplied until the last one. The implementer never commit
       `pair-read-merged.log`. The journeys over the screens the lot moved, `journeys.log` and
       `journeys-merged-*.log`; the gates: `land-check.log`, `web-types-merged.log`,
       `vitest-related` = `U-related.log`, `U-readers-laws.log`, `lint` = `dev-lint.log`,
-      `openspec.log`, `vocabulary.log`, `typos.log`. The UI review is the reviewers'; its tick
-      the lander's.)
+      `openspec.log`, `vocabulary.log`, `typos.log`. The UI review:
+      `ui-review-refine-shell-and-tables-lot5.opus.md`, approved with folds; the code
+      review `code-review-refine-shell-and-tables-lot5.opus.md`, approved with folds;
+      their folds applied at the landing.)
 
 ## 6. The gates of each lot
 
