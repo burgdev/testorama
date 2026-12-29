@@ -12,11 +12,18 @@
  * a disabled tab the keys skip, its reason in the title; ids per
  * instance (two details stand on the compare page); each tab names its
  * panel; the open tab is scrolled into the strip's visible part.
+ *
+ * THE REVEAL IS SHARED (openspec simplify-settings-sections, R9): the part
+ * that brings the open tab into view, clear of the fade, lived here and is
+ * `useStripReveal` now, worn by Settings' and Preferences' strips too. The
+ * behaviour is the one this file wrote (improve-test-view-results-first
+ * R12): on a tab switch, when a count lands and when the pane resizes.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
 import { Counter } from '@allurereport/web-components/core'
 import { useScrollFades } from '@/composables/useScrollFades'
+import { useStripReveal } from '@/composables/useStripReveal'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import { DEFECT_STATE_GLYPH } from '@/lib/glyphs'
 import type { PaneTabDef } from './paneTabStrip.types'
@@ -56,37 +63,16 @@ const panelId = (key: string) =>
 const tabEl = (key: string) =>
   stripEl.value?.querySelector<HTMLButtonElement>(`[data-testid="${props.idPrefix}-${key}"]`)
 
-/** the fade mask's width: the open tab stands clear of it */
-const FADE_PX = 24
-
-/** bring the open tab inside the visible part of a strip wider than
- *  its pane. The strip alone moves: scrollIntoView would move every
- *  scrolling ancestor too, and a tab switch never moves the page */
-function reveal() {
-  const strip = stripEl.value
-  const tab = tabEl(props.modelValue)
-  if (!strip || !tab || strip.scrollWidth <= strip.clientWidth) return
-  const box = strip.getBoundingClientRect()
-  const at = tab.getBoundingClientRect()
-  const past = at.left < box.left + FADE_PX
-    ? at.left - box.left - FADE_PX
-    : Math.max(0, at.right - box.right + FADE_PX)
-  if (past !== 0) strip.scrollBy?.({ left: past, behavior: 'instant' })
-}
-
-// a count that lands widens its tab, so the sizes are watched too
-let resizes: ResizeObserver | undefined
-onMounted(() => {
-  if (typeof ResizeObserver !== 'undefined' && stripEl.value) {
-    resizes = new ResizeObserver(reveal)
-    resizes.observe(stripEl.value)
-    for (const child of stripEl.value.children) resizes.observe(child)
-  }
-  reveal()
-})
-onBeforeUnmount(() => resizes?.disconnect())
+// the tabs' keys: a tab that comes or goes is a source. A count that lands
+// widens its tab, and the composable watches the sizes itself
 const shape = computed(() => props.tabs.map((t) => t.key).join(' '))
-watch([() => props.modelValue, shape], reveal, { flush: 'post' })
+/** bring the open tab inside the visible part of a strip wider than its
+ *  pane, clear of the fade: the strip alone moves, at once */
+useStripReveal(
+  stripEl,
+  () => tabEl(props.modelValue),
+  [() => props.modelValue, shape],
+)
 
 function pick(key: string) {
   if (key !== props.modelValue) emit('update:modelValue', key)
