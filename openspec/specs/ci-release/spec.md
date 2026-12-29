@@ -1042,28 +1042,29 @@ multi-arch ghcr image tagged vX.Y.Z/X.Y/latest reporting its version, and
 a docs deploy; pushes to main SHALL update the edge image reporting
 `edge-<short sha>` as its version. Non-strict tag shapes (e.g.
 `v1.2.3-rc1`) SHALL be rejected early with a clear error.
-The docs site SHALL track `main`, as the edge image does. A push to
-`main` SHALL deploy the docs built from that commit through the `docs`
-workflow — no path filter but the ledger, since the docs embed the CLI
-help and the API spec generated from the code (the ledger feeds
-neither). A push that changes only `openspec/FOLLOWUPS.md` SHALL start
-no `main`-tracking workflow: the `push` trigger of each of the five
-that track `main` — `ci`, `docs`, `security`, `dogfood` and `docker` —
-SHALL ignore that one path and nothing else, and GitHub's skip reads
-the whole push (the workflow does not run only when EVERY changed file
-matches the ignore list; a push with one file outside it runs), so a
-landing pushed together with its ledger, as the landing law has it,
-runs everything. The `schedule` and `workflow_dispatch` triggers are
-untouched, and so are `docs-screenshots` (already path-filtered to the
-capture's inputs) and `release` (tag-triggered). A manual dispatch
+The docs site SHALL be built from `main`. A push to `main` that changes a
+file under `docs-site/` SHALL deploy the docs built from that commit
+through the `docs` workflow, and no other push SHALL: the CLI help and the
+API spec the docs embed are generated from the code, so a change to those
+alone reaches the site with the next push under `docs-site/` or by a
+manual dispatch. A push that changes only `openspec/FOLLOWUPS.md` SHALL
+start no `main`-tracking workflow: the `push` trigger of each of the four
+that track every other change of `main` (`ci`, `security`, `dogfood` and
+`docker`) SHALL ignore that one path and nothing else, the `docs` trigger
+names `docs-site/` alone, and GitHub's skip reads the whole push (the
+workflow does not run only when EVERY changed file matches the ignore
+list; a push with one file outside it runs), so a landing pushed together
+with its ledger, as the landing law has it, runs those four. The
+`schedule` and `workflow_dispatch` triggers are untouched, and so is
+`release` (tag-triggered). A manual dispatch
 SHALL re-deploy the ref it is given. The deploy SHALL run the same
 `just docs build` chain
 as the release workflow's `docs` job, so a red build never deploys. A
 deploy in flight SHALL never be cancelled. A pre-release tag SHALL deploy
 no docs. A stable release's own docs deploy SHALL stay as it is — the
 same site, built from its tag. It SHALL win by ordering: it runs after
-the release's CI, later than the `main` push that carried the release
-commit.
+the release's CI, later than any deploy the `main` push that carried the
+release commit started.
 
 The `docs` workflow SHALL run the docs mobile check after its build and
 before its upload: the built pages are loaded at the phone widths 412,
@@ -1106,12 +1107,16 @@ failed job is the remedy for a failed deploy.
   the main CHANGELOG.md to GitHub instead of embedding it
 
 #### Scenario: A push to `main` deploys the docs
-- **WHEN** a commit lands on `main` that touches nothing under
-  `docs-site/` and more than the ledger
+- **WHEN** a commit lands on `main` that changes a page under `docs-site/`
 - **THEN** the `docs` workflow builds the docs from that commit through
-  `just docs build` (no path filter but the ledger: the CLI help and the
-  API spec are generated from the code, and the ledger feeds neither)
-  and deploys `docs-site/build` to the `github-pages` environment
+  `just docs build` and deploys `docs-site/build` to the `github-pages`
+  environment
+
+#### Scenario: A push outside the docs starts no docs run
+- **WHEN** a commit lands on `main` that changes nothing under
+  `docs-site/`, a CLI flag or the API spec included
+- **THEN** neither the `docs` nor the `docs-screenshots` workflow starts,
+  and a manual dispatch of either still runs it
 
 #### Scenario: A red build never deploys
 - **WHEN** the strict build fails — a broken link, a missing include, a
@@ -1134,15 +1139,16 @@ failed job is the remedy for a failed deploy.
 #### Scenario: A pre-release deploys no docs
 - **WHEN** `vX.Y.Z-rc.N` is pushed
 - **THEN** no docs deploy runs: release.yml's `docs` job stays gated on
-  the stable shape, and the `docs` workflow triggers on `main` pushes and
-  manual dispatches only
+  the stable shape, and the `docs` workflow triggers on `main` pushes
+  that change `docs-site/` and on manual dispatches only
 
 #### Scenario: A stable release's deploy wins by ordering
 - **WHEN** `vX.Y.Z` is cut — its release commit lands on `main` and the
   tag is pushed with it (`git push origin main vX.Y.Z`)
-- **THEN** the `main` push deploys through the `docs` workflow at once,
-  release.yml's `docs` job deploys the tag's build after the release's CI
-  (later than that push), and neither cancels the other
+- **THEN** release.yml's `docs` job deploys the tag's build after the
+  release's CI; where the release commit changes `docs-site/`, the `main`
+  push deploys through the `docs` workflow first, and neither cancels the
+  other
 
 #### Scenario: A failed deploy is fixed by re-running the job
 - **WHEN** a `docs` deploy fails — the run's artifact listing lagged the
@@ -1167,12 +1173,13 @@ failed job is the remedy for a failed deploy.
 
 #### Scenario: A ledger-only push starts nothing
 - **WHEN** a push to `main` changes only `openspec/FOLLOWUPS.md`
-- **THEN** no `main`-tracking workflow starts a run: the `ci`, `docs`,
+- **THEN** no `main`-tracking workflow starts a run: the `ci`,
   `security`, `dogfood` and `docker` workflows' `push` triggers each
-  ignore that one path, their `schedule` and `workflow_dispatch`
-  triggers are untouched, and a landing pushed together with its ledger
-  starts all five as before, since GitHub's skip needs every changed
-  file of the push to match the ignore list
+  ignore that one path, the `docs` trigger does not name it, their
+  `schedule` and `workflow_dispatch` triggers are untouched, and a
+  landing pushed together with its ledger starts those four as before,
+  since GitHub's skip needs every changed file of the push to match the
+  ignore list
 
 ### Requirement: The docs build is serialized across lanes
 

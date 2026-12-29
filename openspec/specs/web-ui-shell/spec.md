@@ -1296,28 +1296,33 @@ and scroll, selection, and expanded state survive every refresh.
   watchers do not re-fire and the visible rows are not rebuilt
 
 ### Requirement: The nav rail's expanded layout (owner round 2026-11-09)
-The expanded navigation rail SHALL center the brand row horizontally in
-the rail's width, and every nav row (main items, tail items, the
-build-stamp row) SHALL be right-anchored: the label first, the badge
-chip beside the label, the icon in a right-hand column adjacent to the
-rail's divider. Expanded-mode icons SHALL render at 18px and labels at
-the 16px type token (`--tor-text-md`). The mini rail (56px, lane G's
-ratified grammar) keeps its centered icons, 16px glyphs, and dot
-badges, and the badge chip keeps its auto-margin-free placement (the
-row owns the right anchor).
 
-#### Scenario: The logo is centered, everything else is to the right
+The navigation rail SHALL stand its brand row and every nav row on one grid in
+both states: each icon slot's inline-start edge `--tor-nav-slot-inset` (16 px)
+from the rail's border, so opening or closing the rail moves no glyph. Every nav
+row (main items, tail items) SHALL read icon first, then the label, then the
+badge chip beside the label: the label left-aligned and cut with an ellipsis on
+its right, never wrapped. Two later owner words supersede the grammar this
+requirement first recorded: "Testorama should be left aligned in normal mode"
+(2026-11-16, openspec fix-nav-selectors) for the brand row, and "Why is normal
+left navbar text right oriented? Should be left." (2026-11-10, openspec
+fix-owner-round-nav-html) for the rows. Icons SHALL render at the ladder's `l`
+rung (20 px, `--tor-icon-l`) in both states and labels at the 16 px type token
+(`--tor-text-md`). The mini rail (56 px) shows its icons alone on the same grid,
+with dot badges and no chip.
 
-- **WHEN** the rail renders expanded
-- **THEN** the brand row's center matches the rail's center (measured
-  delta ≤ 1px), and each nav row reads `[label][badge chip][icon]` with
-  the icons forming one right-aligned column at the divider
+#### Scenario: One grid in both states
+
+- **WHEN** the rail renders expanded and then mini
+- **THEN** each icon's inline-start edge stands 16 px from the rail's border in
+  both, and each expanded nav row reads `[icon][label][badge chip]` with the
+  label left-aligned
 
 #### Scenario: Icon and text sizes in normal mode
 
 - **WHEN** the rail renders expanded
-- **THEN** nav icons render at 18px and labels at `--tor-text-md`
-  (16px); in mini the icons stay 16px
+- **THEN** nav icons render at 20 px and labels at `--tor-text-md` (16 px); in
+  mini the icons stay 20 px and no label shows
 
 ### Requirement: The build-stamp popover overlays, never pushes (owner round 2026-11-09)
 The rail's build-info popover (mini mode) SHALL size to its content

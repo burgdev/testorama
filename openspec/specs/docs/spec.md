@@ -922,7 +922,8 @@ binary writes, and SHALL read a missing instance as
 ### Requirement: The handbook states which code it tracks and which address the banner prints
 The documentation index SHALL state, in one line, that the handbook
 tracks `main`, not a shipped image: the pages are built from the
-development branch on every push, a tagged release may lack what a
+development branch, on a push that changes a docs page or on a
+maintainer's dispatch, a tagged release may lack what a
 page describes, and the `:edge` image is the one that follows `main`.
 The team-setup page's bind example SHALL keep its line
 (`http://0.0.0.0:8080`) and gain one note: the banner prints the
@@ -968,10 +969,11 @@ rewrite — idempotent across runs; pages SHALL reference the shots only
 through the `<Shot/>` component and its generated registry
 (`docs-site/src/generated/shots.json`).
 
-THE CAPTURE FOLLOWS THE WEB. A second workflow, `docs-screenshots`,
-SHALL run the capture on every push to `main` that touches the web's
-source or the capture's own inputs (the trigger's path set, stated in
-the `ci-release` delta) and on a manual dispatch, and SHALL publish
+THE CAPTURE RUNS WITH THE DOCS. A second workflow, `docs-screenshots`,
+SHALL run the capture on a push to `main` that changes a file under
+`docs-site/`, the refresh's own `docs-site/static/screenshots/` excepted
+(a landed refresh would otherwise start the next capture), and on a
+manual dispatch; a change to the web alone SHALL start none. It SHALL publish
 its result as ONE pull request `docs/screenshots-refresh` (labelled
 `type:docs` and `INTERNAL`) that the master lands on the heartbeat —
 never as a commit on `main`: a generated artifact lands through the
@@ -1028,12 +1030,18 @@ either way.
 - **THEN** all pairs refresh in place, the freshness note states the
   new capture time, and no page source changes
 
+#### Scenario: A web change or a landed refresh starts no capture
+- **WHEN** a push to `main` changes only files outside `docs-site/`, or
+  only files under `docs-site/static/screenshots/`
+- **THEN** no capture runs, and a manual dispatch runs one
+
 #### Scenario: A selector drifts under the web
 - **WHEN** a change under `web/src` renames or removes a test id a
   kind's ready selector or click names
 - **THEN** the static pin reds in the unit tier naming the kind and the
   selector, before the change can land; a drift the pin cannot see reds
-  the capture workflow on `main`, which names the kind, the selector or
+  the next capture workflow run on
+  `main`, which names the kind, the selector or
   the entity and updates no pair
 
 #### Scenario: The scratch seed is incomplete
