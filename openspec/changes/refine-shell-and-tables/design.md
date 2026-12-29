@@ -202,7 +202,9 @@ group's last shown run. A note without a control ("loading runs…") is passed o
 press on one takes the control away or moves it down, so the focus goes to the first run
 it brought. While the read runs the control is gone or off, and the focus waits on the
 group's head. A read that brings no run gives it to the control that stands there then
-(Retry, "Show n more"), else to the group's last shown run: never to the page.
+(Retry, "Show n more"), else to the group's last shown run: never to the page. A control that leaves on its press without a read (the last "Show n more" of a group whose
+rows are all loaded) takes the focus to the group's head before it leaves, then to the first
+run it brought.
 
 **R13. A row's other controls stay reachable.** They are tab stops on the current row only
 ("filter" on the no-value group's head, the verb of a wide Defects row). On the Defects
@@ -245,8 +247,8 @@ J is a journey cell, U a unit cell. Each is seen red at the lot's base first.
 | 3 | U4 | source scan: `TorStatusChip` is mounted only by the heads the test names and, by name as returned, `PatternEditor` and `ReportCompareView`; no `.mst-verdict` rule remains | the pill back in one row host |
 | 3 | U5 | each milestone verdict: its word, its tone, the lock when frozen, the test id; "no case data" wears the neutral mark | the empty verdict mapped to "unknown"; the lock dropped |
 | 4 | U6 | the walk: next, previous, ends, a note's control among the keys, a key that left the list, an empty list | an off-by-one at each end; the current key kept after its row left; the note's control left out of the keys |
-| 4 | J5 | Test runs flat and grouped, Test cases flat and tree, 1440 and 390: Tab in, Tab out within the current row's controls; down 40 times and End reach rows that were not mounted, the focus on them; back from a test run that is not the first, Tab enters at its row in the flat list and at its group's head in the grouped one | the row's `tabindex` back beside the link at 1440; the link's `tabindex` back beside the row at 390; the walk over mounted rows; the key not kept (Tab enters at the first row on return) |
-| 4 | J5a | Test runs grouped, 1440 and 390: the down arrow from a group's last shown run reaches "Show n more", "Show all n in this group" and, after a refused read, Retry; Enter there, with the answer held, puts the focus on the group's head, then on the first run it brought, and after a second refusal on Retry; Unassigned runs at 390 keeps its three stops a row | the note rows out of the walk; the focus left to the control that went; `RunListRow` without its stop in every host |
+| 4 | J5 | Test runs flat and grouped, Test cases flat and tree, 1440 and 390: Tab in, Tab out within the current row's controls; down 40 times and End reach rows that were not mounted, the focus on them; back from a test run that is not the first, Tab enters at its row in the flat list and at its group's head in the grouped one; the stop stays enterable while its row is scrolled away, in Test runs and in Test cases | the row's `tabindex` back beside the link at 1440; the link's `tabindex` back beside the row at 390; the walk over mounted rows; the key not kept (Tab enters at the first row on return); the stop's row left to the window (Test runs and Test cases red at the walk's End) |
+| 4 | J5a | Test runs grouped, 1440 and 390: the down arrow from a group's last shown run reaches "Show n more", "Show all n in this group" and, after a refused read, Retry; Enter there, with the answer held, puts the focus on the group's head, then on the first run it brought, and after a second refusal on Retry; the last "Show n more" of a group whose rows are all loaded takes the focus to the first run it revealed, never the page; Unassigned runs at 390 keeps its three stops a row | the note rows out of the walk; the focus left to the control that went; that last reveal left to fall; `RunListRow` without its stop in every host |
 | 4 | J6 | Ctrl+Enter on a run opens a new tab at 1440 and at 390; Space opens; left and right in an open test case's pane page it, and on a row do nothing | the row's Enter taking the press with Ctrl; the stop moved to the row; left and right bound on a row too |
 | 5 | J7 | Defects: the same as J5; `x` selects from the row and Tab passes no checkbox; `j` crosses into a closed group and opens it; left and right on a head | the checkbox a stop again; `toggle` in place of open |
 | 5 | J7a | a test run report's Defects tab: Tab in, then the current row's checkbox, which Space checks, then out; the arrows, Home and End | the checkbox out of the Tab order there too; every row's checkbox a stop |
@@ -275,6 +277,12 @@ green unchanged; no lot edits it.
 - **Lots 4 and 5** move no pixel at rest. Pair: each list at rest, equal by
   sum, and with its first row focused, equal but in Test runs flat and below 1024, where the
   ring moves from the row to its link; plus the tab-stop table above, before and after.
+  In lot 4 the ring moves from the row to its link on
+  the narrow grouped run row too (`RunListRow` in both lists); the narrow group head's toggle
+  and filter verb, whose outline the title part's overflow clipped to an arc, take
+  `tor-ring-inset` (a whole ring inside, the same colour); and `RunListRow`'s link draws its
+  ring inside in every host, Unassigned runs' included (its id part's overflow clips an outer
+  ring). Both are lot 4 rulings.
 
 The before is built at the lot's base, the after at its tip, one recipe for both.
 
@@ -343,6 +351,9 @@ others a form. The files allow the order above.
 - **`NavBadge.vue`'s comment** ("right-anchored"): the next micro.
 - **`RegistryRow`'s `aria-keyshortcuts`** names `x` in the report's tab, where no key
   answers: a micro after lot 5, which gives the lane the host's word it needs.
+- **Space on the wide grouped run row**: it scrolls the page; its narrow twin and the flat
+  row open. On Space the row clicks its own link, whose route carries a
+  hidden run's `?show=hidden`; `onRunKeydown`'s `open` drops it.
 
 ## Ruled
 

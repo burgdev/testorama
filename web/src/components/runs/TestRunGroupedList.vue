@@ -56,8 +56,20 @@ export type { GroupNode } from './testRunGroupedList.model'
  * of two-line rows, the deeper headers indented the same step. A run
  * row OPENS ITS REPORT like the flat list's: the grouped list emits
  * `open` and the view routes.
+ *
+ * THE LIST IS ONE TAB STOP (openspec refine-shell-and-tables, UX34; the
+ * walk is lib/listWalk): the stops are each head's toggle, each shown run's
+ * LINK and the one control of a group's foot ("Show n more", "Show all",
+ * Retry), at both tiers. The arrows walk them, Home and End reach the ends;
+ * on a head right opens and left closes. The stop is the one last focused,
+ * else its group's head (the groups come back closed), else the first head.
+ * A head's filter verb is a stop on the current head alone. A key press on
+ * a foot's control hands the focus to the first run it brought; while the
+ * read runs it waits on the head, and it never falls to the page: a control
+ * that leaves on its press without a read takes the focus to the group's
+ * head before the render drops it.
  */
-import { computed, onBeforeUnmount } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import type { TestRunItem } from '@/api/types'
@@ -65,6 +77,7 @@ import { EMPTY_VALUE, humanDuration, passRatePct, relTime } from '@/lib/format'
 
 import { groupRatePct, groupSummary, groupValueStatus } from '@/lib/groupDims'
 import { groupLevelKind } from '@/lib/groupLevelKind'
+import { focusWalkKey, headArrow, isOpenPress, orderedKeys, useListWalk, walkMove, walkTarget } from '@/lib/listWalk'
 import type { DurationWindow } from '@/lib/runStability'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useViewport } from '@/lib/viewport'
@@ -276,14 +289,152 @@ function moreVisible(node: GroupNode): boolean {
   return !!node.leaf && !props.latest && isOpen(node) && moreLeft(node) > 0 && !(props.exhausted ?? new Set()).has(node.key)
 }
 
-/** a run row opens like the flat list's: Enter or Space on the focused
- *  row; the click rides the row's own `open` */
-function onRunKeydown(e: KeyboardEvent, l: TestRunItem) {
-  if (e.key === 'Enter' || e.key === ' ') {
+// ── THE WALK (refine-shell-and-tables R10 to R13) ────────────────────────
+const headKey = (node: GroupNode) => `h:${node.key}`
+/** a run can stand in two groups: the key names the group and the run */
+const rowKey = (node: GroupNode, id: string) => `r:${node.key}\u001e${id}`
+/** the one control of a group's foot */
+const noteKey = (node: GroupNode) => `n:${node.key}`
+
+/** the control a group's foot holds, as the template draws it: none while
+ *  it has no note, or its note no control ("Loading runs…"), or the control
+ *  is off while its read runs */
+function footControl(node: GroupNode): 'all' | 'more' | 'retry' | null {
+  if (!node.leaf || !leafOpen(node)) return null
+  if (visibleRows(node) === null) return !props.loading[node.key] && props.failed.has(node.key) ? 'retry' : null
+  if (props.latest && !isOpen(node) && node.leaf.testruns > 1) return 'all'
+  return moreVisible(node) && !props.loading[node.key] ? 'more' : null
+}
+
+const keys = computed(() =>
+  orderedKeys(
+    flat.value.filter(visible).map((node) => ({
+      head: headKey(node),
+      rows: leafOpen(node) ? (visibleRows(node) ?? []).map((l) => rowKey(node, l.id)) : [],
+      note: footControl(node) ? noteKey(node) : null,
+    })),
+  ),
+)
+const { stop: tabStop, remember } = useListWalk(() => `testruns-grouped:${props.project}`, () => keys.value)
+
+/** a node's own head and those above it, nearest first */
+function headsOf(node: GroupNode): string[] {
+  return node.path.map((_, i) => `h:${node.path.slice(0, i + 1).join(GROUP_KEY_SEP)}`).reverse()
+}
+
+const root = ref<HTMLElement | null>(null)
+
+/** the arrows, Home and End from the stop `key`; true when the press was
+ *  the walk's */
+function onWalkKeydown(e: KeyboardEvent, key: string): boolean {
+  const move = walkMove(e)
+  if (!move) return false
+  e.preventDefault()
+  const to = walkTarget(keys.value, key, move)
+  if (to !== null) focusWalkKey(root.value, to)
+  return true
+}
+
+function onHeadKeydown(e: KeyboardEvent, node: GroupNode) {
+  const arrow = headArrow(e, isOpen(node))
+  if (!arrow) {
+    onWalkKeydown(e, headKey(node))
+    return
+  }
+  e.preventDefault()
+  if (arrow === 'toggle') emit('toggle', node)
+}
+
+/** a narrow run row opens like the flat list's: Enter or Space on its link
+ *  (the wide row's link opens by its own click); the click rides the row's
+ *  own `open` */
+function onRunKeydown(e: KeyboardEvent, node: GroupNode, l: TestRunItem) {
+  if (onWalkKeydown(e, rowKey(node, l.id))) return
+  if (isOpenPress(e)) {
     e.preventDefault()
     emit('open', l.id)
   }
 }
+
+// ── A GROUP'S FOOT (R12a): a key press on its control takes the control
+// away or moves it down, so the focus follows the read: to the first run it
+// brought; while it runs, to the group's head; a read that brought none, to
+// the control that stands there then, else the group's last shown run ──
+let waiting: { group: string; had: Set<string> } | null = null
+let settleTimer: ReturnType<typeof setTimeout> | undefined
+
+/** read after the view's own steps of this turn: it reveals the rows one
+ *  microtask after the read's flag falls */
+function settleSoon() {
+  clearTimeout(settleTimer)
+  settleTimer = setTimeout(settle)
+}
+
+function onFootPress(e: MouseEvent, node: GroupNode) {
+  // a key's click has no click count; a pointer's press moves no focus
+  if (e.detail !== 0) return
+  waiting = { group: node.key, had: new Set(visibleRows(node)?.map((l) => l.id)) }
+  settleSoon()
+}
+
+/** the key of the walk's control that holds the focus, none outside one */
+function heldKey(): string | undefined {
+  return (document.activeElement?.closest('[data-walk]') as HTMLElement | null)?.dataset.walk
+}
+
+function settle() {
+  const node = flat.value.find((n) => n.key === waiting?.group)
+  const held = heldKey()
+  // the group closed, or the reader walked or tabbed elsewhere: leave them
+  const free = !document.activeElement || document.activeElement === document.body
+  if (!waiting || !node || !leafOpen(node) || !(free || held === headKey(node) || held === noteKey(node))) {
+    waiting = null
+    return
+  }
+  const rows = visibleRows(node) ?? []
+  const brought = rows.find((l) => !waiting!.had.has(l.id))
+  const reading = !brought && !!props.loading[node.key]
+  const last = rows[rows.length - 1]
+  if (!reading) waiting = null
+  const to = brought
+    ? rowKey(node, brought.id)
+    : reading
+      ? headKey(node)
+      : footControl(node)
+        ? noteKey(node)
+        : last
+          ? rowKey(node, last.id)
+          : headKey(node)
+  focusWalkKey(root.value, to)
+}
+
+watch(
+  [() => props.rows, () => props.loading, () => props.failed, () => props.shown, () => props.expanded, () => props.exhausted],
+  () => {
+    if (!waiting) return
+    const group = waiting.group
+    const node = flat.value.find((n) => n.key === group)
+    // the read's flag rose: this runs before the render that disables or
+    // drops the control, so the focus leaves it for the head, never the page
+    if (props.loading[group]) settle()
+    // a control about to leave WITHOUT a read (the last "Show n more" of a
+    // group whose rows are all loaded) would take the focus to the page with
+    // it: to the group's head first (the control still mounted), then the
+    // timer lands it on the first run the press revealed
+    else if (node && heldKey() === noteKey(node) && footControl(node) === null) {
+      focusWalkKey(root.value, headKey(node))
+      settleSoon()
+    } else settleSoon()
+  },
+)
+onBeforeUnmount(() => clearTimeout(settleTimer))
+
+/** the foot's control is a stop when it is the list's one: "Show n more"
+ *  is TorLoadMore's own button, so its `tabindex` is set on the element */
+function setFootStop(el: HTMLElement, binding: { value: boolean }) {
+  el.querySelector('button')?.setAttribute('tabindex', binding.value ? '0' : '-1')
+}
+const vFootStop = { mounted: setFootStop, updated: setFootStop }
 
 // ── THE PREFETCH (design 2): a collapsed leaf's header dwells 120 ms on
 // pointer enter before its fetch starts, and fetches at once on focus ──
@@ -325,6 +476,7 @@ function indentNarrow(node: GroupNode): Record<string, string> {
 
 <template>
   <div
+    ref="root"
     class="gtable"
     data-testid="grouped-runs"
   >
@@ -398,7 +550,8 @@ function indentNarrow(node: GroupNode): Record<string, string> {
             :data-group="node.key"
             @pointerenter="onPointerEnter(node)"
             @pointerleave="onPointerLeave()"
-            @focusin="onFocusIn(node)"
+            @focusin="onFocusIn(node), remember(headKey(node), headsOf(node).slice(1))"
+            @keydown="onHeadKeydown($event, node)"
           >
             <td class="gexp">
               <button
@@ -407,6 +560,8 @@ function indentNarrow(node: GroupNode): Record<string, string> {
                 :aria-expanded="isOpen(node)"
                 :aria-controls="rowControls(node)"
                 :data-testid="`group-toggle-${node.key}`"
+                :tabindex="tabStop === headKey(node) ? 0 : -1"
+                :data-walk="headKey(node)"
                 @click="emit('toggle', node)"
               >
                 <TorIcon
@@ -437,6 +592,7 @@ function indentNarrow(node: GroupNode): Record<string, string> {
                 class="gnarrow tor-hit"
                 type="button"
                 :data-testid="`group-narrow-${node.key}`"
+                :tabindex="tabStop === headKey(node) ? 0 : -1"
                 :aria-label="`Filter the list to the runs with no ${props.levels[node.depth]}`"
                 @click.stop="emit('narrow', node)"
               >
@@ -507,6 +663,8 @@ function indentNarrow(node: GroupNode): Record<string, string> {
                 class="grow"
                 :data-testrun="l.id"
                 :data-level="node.depth + 1"
+                @focusin="remember(rowKey(node, l.id), headsOf(node))"
+                @keydown="onWalkKeydown($event, rowKey(node, l.id))"
               >
                 <td class="gexp" />
                 <!-- EVERY CELL IS A TABLE CELL (P1-A): the flex layout lives on
@@ -523,6 +681,8 @@ function indentNarrow(node: GroupNode): Record<string, string> {
                       <RouterLink
                         class="tor-mono ref"
                         :to="runTo(l)"
+                        :tabindex="tabStop === rowKey(node, l.id) ? 0 : -1"
+                        :data-walk="rowKey(node, l.id)"
                         :title="`${runTitle(l)}${hasDistinctTitle(l) ? `\n${l.title}` : ''}`"
                       >{{ runRef(l) }}</RouterLink>
                       <span
@@ -564,6 +724,9 @@ function indentNarrow(node: GroupNode): Record<string, string> {
               <tr
                 v-if="latest && !isOpen(node) && node.leaf.testruns > 1"
                 class="gnote-row"
+                @focusin="remember(noteKey(node), headsOf(node))"
+                @keydown="onWalkKeydown($event, noteKey(node))"
+                @click.capture="onFootPress($event, node)"
               >
                 <td colspan="7">
                   <p class="gnote more">
@@ -571,6 +734,8 @@ function indentNarrow(node: GroupNode): Record<string, string> {
                       type="button"
                       class="tor-verb"
                       data-testid="group-show-all"
+                      :tabindex="tabStop === noteKey(node) ? 0 : -1"
+                      :data-walk="noteKey(node)"
                       @click="emit('toggle', node)"
                     >
                       Show all {{ node.leaf.testruns }} in this group
@@ -583,8 +748,15 @@ function indentNarrow(node: GroupNode): Record<string, string> {
               <tr
                 v-else-if="moreVisible(node)"
                 class="gnote-row"
+                @focusin="remember(noteKey(node), headsOf(node))"
+                @keydown="onWalkKeydown($event, noteKey(node))"
+                @click.capture="onFootPress($event, node)"
               >
-                <td colspan="7">
+                <td
+                  v-foot-stop="tabStop === noteKey(node)"
+                  colspan="7"
+                  :data-walk="noteKey(node)"
+                >
                   <TorLoadMore
                     :shown="visibleCount(node)"
                     :total="node.leaf.testruns"
@@ -599,6 +771,9 @@ function indentNarrow(node: GroupNode): Record<string, string> {
             <tr
               v-else-if="failed.has(node.key)"
               class="gnote-row"
+              @focusin="remember(noteKey(node), headsOf(node))"
+              @keydown="onWalkKeydown($event, noteKey(node))"
+              @click.capture="onFootPress($event, node)"
             >
               <td colspan="7">
                 <p
@@ -609,6 +784,8 @@ function indentNarrow(node: GroupNode): Record<string, string> {
                   <button
                     type="button"
                     class="tor-verb"
+                    :tabindex="tabStop === noteKey(node) ? 0 : -1"
+                    :data-walk="noteKey(node)"
                     @click="emit('retry', node)"
                   >
                     Retry
@@ -647,15 +824,19 @@ function indentNarrow(node: GroupNode): Record<string, string> {
             :data-testid="`group-${node.key}`"
             @pointerenter="onPointerEnter(node)"
             @pointerleave="onPointerLeave()"
-            @focusin="onFocusIn(node)"
+            @focusin="onFocusIn(node), remember(headKey(node), headsOf(node).slice(1))"
+            @keydown="onHeadKeydown($event, node)"
           >
             <template #title>
+              <!-- the ring draws inside: the title part's overflow would clip it -->
               <button
-                class="ghead-toggle tor-hit"
+                class="ghead-toggle tor-hit tor-ring-inset"
                 type="button"
                 :aria-expanded="isOpen(node)"
                 :aria-controls="rowControls(node)"
                 :data-testid="`group-toggle-${node.key}`"
+                :tabindex="tabStop === headKey(node) ? 0 : -1"
+                :data-walk="headKey(node)"
                 @click="emit('toggle', node)"
               >
                 <TorIcon
@@ -678,9 +859,10 @@ function indentNarrow(node: GroupNode): Record<string, string> {
               >{{ nodeLabelCut(node) }}</span>
               <button
                 v-if="canNarrow(node)"
-                class="gnarrow tor-hit"
+                class="gnarrow tor-hit tor-ring-inset"
                 type="button"
                 :data-testid="`group-narrow-${node.key}`"
+                :tabindex="tabStop === headKey(node) ? 0 : -1"
                 :aria-label="`Filter the list to the runs with no ${props.levels[node.depth]}`"
                 @click.stop="emit('narrow', node)"
               >
@@ -750,12 +932,18 @@ function indentNarrow(node: GroupNode): Record<string, string> {
                 :window="medianWindow"
                 class="grow"
                 :style="indentNarrow(node)"
+                :walk-key="rowKey(node, l.id)"
+                :stop="tabStop === rowKey(node, l.id)"
+                @focusin="remember(rowKey(node, l.id), headsOf(node))"
                 @open="(id) => emit('open', id)"
-                @keydown="onRunKeydown($event, l)"
+                @keydown="onRunKeydown($event, node, l)"
               />
               <li
                 v-if="latest && !isOpen(node) && node.leaf.testruns > 1"
                 class="gnote-li more"
+                @focusin="remember(noteKey(node), headsOf(node))"
+                @keydown="onWalkKeydown($event, noteKey(node))"
+                @click.capture="onFootPress($event, node)"
               >
                 <span
                   class="gnote-fit"
@@ -766,6 +954,8 @@ function indentNarrow(node: GroupNode): Record<string, string> {
                     type="button"
                     class="tor-verb"
                     data-testid="group-show-all"
+                    :tabindex="tabStop === noteKey(node) ? 0 : -1"
+                    :data-walk="noteKey(node)"
                     @click="emit('toggle', node)"
                   >
                     Show all {{ node.leaf.testruns }} in this group
@@ -774,7 +964,12 @@ function indentNarrow(node: GroupNode): Record<string, string> {
               </li>
               <li
                 v-else-if="moreVisible(node)"
+                v-foot-stop="tabStop === noteKey(node)"
                 class="gnote-li more"
+                :data-walk="noteKey(node)"
+                @focusin="remember(noteKey(node), headsOf(node))"
+                @keydown="onWalkKeydown($event, noteKey(node))"
+                @click.capture="onFootPress($event, node)"
               >
                 <span
                   class="gnote-fit"
@@ -793,6 +988,9 @@ function indentNarrow(node: GroupNode): Record<string, string> {
             <li
               v-else-if="failed.has(node.key)"
               class="gnote-li"
+              @focusin="remember(noteKey(node), headsOf(node))"
+              @keydown="onWalkKeydown($event, noteKey(node))"
+              @click.capture="onFootPress($event, node)"
             >
               <span
                 class="gnote-fit"
@@ -806,6 +1004,8 @@ function indentNarrow(node: GroupNode): Record<string, string> {
                 <button
                   type="button"
                   class="tor-verb"
+                  :tabindex="tabStop === noteKey(node) ? 0 : -1"
+                  :data-walk="noteKey(node)"
                   @click="emit('retry', node)"
                 >
                   Retry

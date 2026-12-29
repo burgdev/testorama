@@ -442,8 +442,8 @@ test('Test runs grouped below 1024: the groups are two-line rows too, never a si
   const after = await page.evaluate(() => document.documentElement.scrollWidth)
   expect(after, 'grouped@390: still no horizontal scrollbar after the expand').toBeLessThanOrEqual(390)
   // a grouped narrow row OPENS its report like the flat list's (P1-6):
-  // Enter on the focused row routes to the run's report
-  await runRows.first().focus()
+  // Enter on the row's focused stop, its link, routes to the run's report
+  await runRows.first().locator('a.ref').focus()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/testruns\/[^/]+\/report/)
 })

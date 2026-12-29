@@ -1,8 +1,12 @@
 <script setup lang="ts">
 /**
- * TestRun table: semantic <table>, sortable headers, roving keyboard nav.
- * Rows are links to detail (click or Enter on the focused row);
- * grouped mode renders one aggregate row per group (group_by API).
+ * TestRun table: semantic <table>, sortable headers.
+ * THE LIST IS ONE TAB STOP (openspec refine-shell-and-tables, UX34; the
+ * walk is lib/listWalk): the stop is a run's LINK, at both tiers, the row
+ * last focused else the first; the arrows, Home and End walk the loaded
+ * rows, the mounted or not. A row opens by click, or Enter or Space on its
+ * link; with Ctrl, Meta or Shift the press is the browser's (a new tab).
+ * Grouped mode renders one aggregate row per group (group_by API).
  *
  * THE PAGE ANATOMY (add-ui-page-anatomy, lane A1; design 2): the rows
  * are `TorListRow as="tr"` (L30: the window rows and the multi-key
@@ -45,7 +49,8 @@ import type { TestRunGroup, TestRunItem } from '@/api/types'
 import { EMPTY_VALUE, humanDuration, passRatePct, ratioPct, relTime } from '@/lib/format'
 
 import { windowMedianMs } from '@/lib/runStability'
-import { useVirtualList, isTailAppend } from '@/lib/virtualList'
+import { useVirtualList, isTailAppend, type VirtualListHandle } from '@/lib/virtualList'
+import { focusWalkKey, isOpenPress, useListWalk, walkMove, walkTarget, windowParts } from '@/lib/listWalk'
 import TorNewItemsPill from '@/components/ui/TorNewItemsPill.vue'
 import TorListRow from '@/components/ui/TorListRow.vue'
 import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
@@ -112,35 +117,33 @@ function sortOf(key: SortKey): 'ascending' | 'descending' | undefined {
   return cur.dir === 'desc' ? 'descending' : 'ascending'
 }
 
-/** keyboard roving: ArrowUp/Down move focus between rows (DESIGN.md
- *  a11y: arrow-key tables), Enter/Space opens the testrun like a click.
- *  VIRTUAL WINDOW (add-web-scale): a step beyond the mounted window
- *  scrolls first (full-DOM focus just worked; the window must be told),
- *  the row focuses once it mounts. The roving reads the mounted tier's
- *  window: the table's at the wide tier, the list's below it. */
-async function onRowKeydown(e: KeyboardEvent, id: string) {
-  if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault()
-    emit('open', id)
-    return
-  }
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-    e.preventDefault()
-    const win = wide.value ? vlist : nlist
-    const next = focusedRow.value + (e.key === 'ArrowDown' ? 1 : -1)
-    if (next >= 0 && next < props.items.length) {
-      focusedRow.value = next
-      if (!win.isVisible(next)) win.scrollToIndex(next)
-      await nextTick()
-      void nextTick(() => rowEls.value[next]?.focus())
-    }
-  }
+// ── THE WALK (refine-shell-and-tables R10 to R12) ───────────────────────
+const keys = computed(() => (props.groups ? [] : props.items.map((l) => l.id)))
+const { stop: tabStop, remember } = useListWalk(() => `testruns:${props.project}`, () => keys.value)
+/** the stop's row stays mounted outside the window: Tab enters at it, and
+ *  the window never takes the focus away with its row */
+const pinned = computed(() => (tabStop.value === null ? [] : [keys.value.indexOf(tabStop.value)]))
+const listRoot = ref<HTMLElement | null>(null)
+
+/** the walk reaches a row: it becomes the stop, so it is mounted, then
+ *  focused (the browser brings it into view) */
+async function walkTo(id: string) {
+  remember(id)
+  await nextTick()
+  focusWalkKey(listRoot.value, id)
 }
 
-const focusedRow = ref(-1)
-/** the mounted rows by ABSOLUTE index (a <tr> at the wide tier, an <li>
- *  below it): the function refs on the windowed slices write them */
-const rowEls = ref<HTMLElement[]>([])
+function onRowKeydown(e: KeyboardEvent, id: string) {
+  const move = walkMove(e)
+  if (move) {
+    e.preventDefault()
+    const to = walkTarget(keys.value, id, move)
+    if (to !== null) void walkTo(to)
+  } else if (isOpenPress(e)) {
+    e.preventDefault()
+    emit('open', id)
+  }
+}
 
 /** the DOM node of a windowed row's function ref: a component instance
  *  (TorListRow, RunListRow) hands its root element, a native element
@@ -264,13 +267,19 @@ watch(
   },
 )
 
-/** the windowed slices: the rows that actually mount, per tier */
-const windowedItems = computed(() =>
-  props.groups ? [] : props.items.slice(vlist.start.value, vlist.end.value),
-)
-const narrowItems = computed(() =>
-  props.groups ? [] : props.items.slice(nlist.start.value, nlist.end.value),
-)
+/** what each tier renders: the room above, the window's rows (and the
+ *  stop's row outside it, a gap between), the room below */
+function windowed(win: VirtualListHandle) {
+  const { lead, body, tail } = windowParts(props.groups ? [] : win.slots(pinned.value))
+  const slots = body.map((s) =>
+    s.pad !== undefined
+      ? { key: s.pad, height: s.height, index: -1, run: undefined }
+      : { key: props.items[s.index]!.id, height: 0, index: s.index, run: props.items[s.index]! },
+  )
+  return { lead, slots, tail }
+}
+const wideRows = computed(() => windowed(vlist))
+const narrowRows = computed(() => windowed(nlist))
 
 /** the body the live probes resolve their scroll host from (§8.5: the
  *  at-top/hover verdict + the reveal scroll bind the REAL scroller): the
@@ -281,6 +290,7 @@ defineExpose({ scrollEl: bodyEl })
 
 <template>
   <div
+    ref="listRoot"
     class="tablewrap"
     data-testid="testrun-table-wrap"
   >
@@ -439,7 +449,6 @@ defineExpose({ scrollEl: bodyEl })
             as="tr"
             dense
             class="grow"
-            :class="{ focused: focusedRow === i }"
             tabindex="0"
           >
             <td
@@ -462,16 +471,15 @@ defineExpose({ scrollEl: bodyEl })
         <!-- THE VIRTUAL WINDOW (add-web-scale): spacer tbody rows stand
              in for the loaded-but-unmounted rows (their td carries the
              pad height — one cell spans the full width); the flat rows
-             iterate the windowed slice, and the roving keyboard's
-             focusedRow keeps the ABSOLUTE index (the ord math uses
-             vlist.start). -->
+             iterate the window's slots by ABSOLUTE index, the walk's stop
+             mounted outside it with a gap row between. -->
         <tbody
           v-if="!groups"
           aria-hidden="true"
         >
           <tr
-            v-if="vlist.padTop.value > 0"
-            :style="{ height: `${vlist.padTop.value}px` }"
+            v-if="wideRows.lead > 0"
+            :style="{ height: `${wideRows.lead}px` }"
           >
             <td :colspan="8" />
           </tr>
@@ -480,71 +488,83 @@ defineExpose({ scrollEl: bodyEl })
           v-if="!groups"
           class="vwin"
         >
-          <TorListRow
-            v-for="(l, i) in windowedItems"
-            :key="l.id"
-            :ref="(el) => { const n = rowNode(el); if (n) { rowEls[vlist.start.value + i] = n; vlist.measure(vlist.start.value + i, n) } }"
-            as="tr"
-            class="row"
-            :class="{ focused: focusedRow === vlist.start.value + i }"
-            tabindex="0"
-            :data-testrun="l.id"
-            @click="emit('open', l.id)"
-            @keydown="onRowKeydown($event, l.id)"
-            @focus="focusedRow = vlist.start.value + i"
+          <template
+            v-for="{ key, height, index, run: l } in wideRows.slots"
+            :key="key"
           >
-            <td>
-              <TorStatusLabel :status="l.verdict || 'unknown'" />
-            </td>
-            <td class="refcell">
-              <div class="refstack">
-                <RouterLink
-                  class="tor-mono ref"
-                  :to="{ name: 'testrun-report', params: { ...projectParams(project), testrunId: l.id }, query: l.hidden ? { show: 'hidden' } : undefined }"
-                  :title="`${testrunTitle(l)}${hasDistinctTitle(l) ? `\n${l.title}` : ''}`"
-                  @click.stop
-                >{{ testrunRef(l) }}</RouterLink>
-                <span
-                  v-if="hasDistinctTitle(l)"
-                  class="reftitle"
-                  :title="l.title"
-                >{{ l.title }}</span>
-              </div>
-            </td>
-            <!-- TRIAGE: exceptions only (runs/RunTriage.vue) -->
-            <td>
-              <RunTriage
-                :run="l"
-                :window="median ?? undefined"
-              />
-            </td>
-            <td class="muted tor-nums">
-              {{ l.startedAt ? relTime(l.startedAt) : relTime(l.createdAt) }}
-            </td>
-            <td class="muted tor-mono num">
-              {{ duration(l) }}
-            </td>
-            <td class="countercell">
-              <TorCounterBar
-                :counts="l.counters"
-                :flash="flashOf(l.id)"
-              />
-            </td>
-            <td
-              class="tor-nums num"
-              :class="{ ok: l.counters.total > 0 && !l.counters.failed && !l.counters.broken }"
+            <tr
+              v-if="!l"
+              class="vgap"
+              aria-hidden="true"
+              :style="{ height: `${height}px` }"
             >
-              {{ passRate(l.counters) }}
-            </td>
-          </TorListRow>
+              <td :colspan="8" />
+            </tr>
+            <TorListRow
+              v-else
+              :ref="(el) => { const n = rowNode(el); if (n) vlist.measure(index, n) }"
+              as="tr"
+              class="row"
+              :data-testrun="l.id"
+              @click="emit('open', l.id)"
+              @keydown="onRowKeydown($event, l.id)"
+              @focusin="remember(l.id)"
+            >
+              <td>
+                <TorStatusLabel :status="l.verdict || 'unknown'" />
+              </td>
+              <td class="refcell">
+                <div class="refstack">
+                  <RouterLink
+                    class="tor-mono ref"
+                    :to="{ name: 'testrun-report', params: { ...projectParams(project), testrunId: l.id }, query: l.hidden ? { show: 'hidden' } : undefined }"
+                    :tabindex="tabStop === l.id ? 0 : -1"
+                    :data-walk="l.id"
+                    :title="`${testrunTitle(l)}${hasDistinctTitle(l) ? `\n${l.title}` : ''}`"
+                    @click.stop
+                  >{{ testrunRef(l) }}</RouterLink>
+                  <span
+                    v-if="hasDistinctTitle(l)"
+                    class="reftitle"
+                    :title="l.title"
+                  >{{ l.title }}</span>
+                </div>
+              </td>
+              <!-- TRIAGE: exceptions only (runs/RunTriage.vue) -->
+              <td>
+                <RunTriage
+                  :run="l"
+                  :window="median ?? undefined"
+                />
+              </td>
+              <td class="muted tor-nums">
+                {{ l.startedAt ? relTime(l.startedAt) : relTime(l.createdAt) }}
+              </td>
+              <td class="muted tor-mono num">
+                {{ duration(l) }}
+              </td>
+              <td class="countercell">
+                <TorCounterBar
+                  :counts="l.counters"
+                  :flash="flashOf(l.id)"
+                />
+              </td>
+              <td
+                class="tor-nums num"
+                :class="{ ok: l.counters.total > 0 && !l.counters.failed && !l.counters.broken }"
+              >
+                {{ passRate(l.counters) }}
+              </td>
+            </TorListRow>
+          </template>
         </tbody>
         <tbody
           v-if="!groups"
           aria-hidden="true"
         >
           <tr
-            v-if="vlist.padBottom.value > 0"
-            :style="{ height: `${vlist.padBottom.value}px` }"
+            v-if="wideRows.tail > 0"
+            :style="{ height: `${wideRows.tail}px` }"
           >
             <td :colspan="8" />
           </tr>
@@ -577,8 +597,8 @@ defineExpose({ scrollEl: bodyEl })
       :data-vend="nlist.end.value"
     >
       <div
-        v-if="nlist.padTop.value > 0"
-        :style="{ height: `${nlist.padTop.value}px` }"
+        v-if="narrowRows.lead > 0"
+        :style="{ height: `${narrowRows.lead}px` }"
         aria-hidden="true"
       />
       <ul
@@ -607,23 +627,34 @@ defineExpose({ scrollEl: bodyEl })
             </template>
           </TorListRow>
         </template>
-        <RunListRow
-          v-for="(l, i) in narrowItems"
+        <template
+          v-for="{ key, height, index, run: l } in narrowRows.slots"
           v-else
-          :key="l.id"
-          :ref="(el) => { const n = rowNode(el); if (n) { rowEls[nlist.start.value + i] = n; nlist.measure(nlist.start.value + i, n) } }"
-          :run="l"
-          :project="project"
-          :window="median ?? undefined"
-          :flash="flashOf(l.id)"
-          @focus="focusedRow = nlist.start.value + i"
-          @keydown="onRowKeydown($event, l.id)"
-          @open="(id) => emit('open', id)"
-        />
+          :key="key"
+        >
+          <li
+            v-if="!l"
+            aria-hidden="true"
+            :style="{ height: `${height}px` }"
+          />
+          <RunListRow
+            v-else
+            :ref="(el) => { const n = rowNode(el); if (n) nlist.measure(index, n) }"
+            :run="l"
+            :project="project"
+            :window="median ?? undefined"
+            :flash="flashOf(l.id)"
+            :walk-key="l.id"
+            :stop="tabStop === l.id"
+            @focusin="remember(l.id)"
+            @keydown="onRowKeydown($event, l.id)"
+            @open="(id) => emit('open', id)"
+          />
+        </template>
       </ul>
       <div
-        v-if="nlist.padBottom.value > 0"
-        :style="{ height: `${nlist.padBottom.value}px` }"
+        v-if="narrowRows.tail > 0"
+        :style="{ height: `${narrowRows.tail}px` }"
         aria-hidden="true"
       />
       <p
@@ -723,12 +754,13 @@ td {
 tbody tr:last-child td {
   border-bottom: 0;
 }
-/* the window rows: the pointer over a link row, the roving focus tint
- * (the hover token; the ring is the global focus ring's) */
+/* the window rows: the pointer over a link row; the row keeps the hover
+ * tint while its link has the keyboard's focus (the ring is the link's own,
+ * the global one) */
 .row {
   cursor: pointer;
 }
-.row.focused:focus-visible {
+.row:has(.ref:focus-visible) {
   background: var(--color-row-bg-hover);
 }
 .refcell {
@@ -780,7 +812,8 @@ td.num.ok {
  * the data rows); the walk note rides the table's last row while
  * pages land — the scrollbar is the interface, the Load-more button
  * is dead */
-tbody[aria-hidden='true'] td {
+tbody[aria-hidden='true'] td,
+tr.vgap td {
   padding: 0;
   border: 0;
 }
