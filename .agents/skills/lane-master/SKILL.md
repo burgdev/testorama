@@ -40,8 +40,10 @@ testorama-design.
    implementer checks before the handoff and after each fix round, its
    log named in the handoff; a handoff without it is returned.
    Reviewers, evidence pairs and journey rebuilds bundle only (`dev web
-   bundle`). The lander's forced check stays in the landing train (step
-   5), and CI's web job keeps its check.
+   bundle`). The lander checks the merged tree from the implementer's
+   caches (`bash scripts/web-types-seed.sh apply <landing> <lane>`, then
+   `dev web types`), the train's forced check stays in the seed's make
+   (step 5), and CI's web job keeps its check.
 4. **Code review** (lane-code-reviewer) + the **UI review**
    (lane-ui-reviewer) for UX surfaces DISPATCHED TOGETHER on the same
    commit (A10); one zai fix round answers both; re-shoots honored;

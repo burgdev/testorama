@@ -171,6 +171,14 @@ after the last green check started (by its change time, which `cp -p` and
 with nothing changed takes under a second. A false alarm costs one
 content check, never a wrong pass.
 
+A cache is read only when the same checker and configuration made it: the
+script records the path to `node_modules`, the TypeScript and vue-tsc
+versions, the checker's entries in the installed lockfile and the
+tsconfig files (`web/type-check.identity.tsbuildinfo`). On any difference
+it prints `type-check: cache refused:` with what differs, removes the
+caches and checks everything. Every check ends with one `type-check:
+verdict:` line: reused or full, its time and its peak memory.
+
 `dev web types` (`just web types`) is the type check alone, through the
 web gate and with no install, so it works in a clone whose `node_modules`
 is a link. Run the check through these or `pnpm run`, never `vue-tsc` by
@@ -187,7 +195,8 @@ checked again by everyone who builds it:
 | --- | --- |
 | the implementer, once before the handoff and after each fix round | `dev web types`, its log named in the handoff; a handoff without it is returned |
 | a reviewer, an evidence pair, a journey rebuild of that commit | the bundle alone: `dev web bundle` |
-| the lander, in the landing train | the full check with `--force` |
+| the lander, on the merged tree | the check from the implementer's caches (`apply <clone> <from>`, then `dev web types`) |
+| the seed's `make`, once per landing train | the full check with `--force` |
 | CI's web job | its check |
 
 `dev web bundle` (`just web bundle`) writes the build stamp, runs `pnpm
@@ -204,13 +213,14 @@ by hand, under the web gate. A green bundle says nothing about types.
 path from `web/` to the real `node_modules`, so clones of one layout share
 one seed.
 
-**A new clone starts from a seed.** `scripts/web-types-seed.sh` has two
-verbs:
+**A new clone starts from a seed, a landing from the implementer's
+caches.** `scripts/web-types-seed.sh` has two verbs:
 
 | Verb | Who and when | What it does |
 | --- | --- | --- |
 | `make` | the lander, once per landing train, in a clone of that layout at the landed commit | refuses a tree with changes under `web/`, runs the forced check, and only when it is green replaces the seed |
 | `apply <clone>` | whoever creates a clone, once `web/node_modules` is in place | copies the seed's caches in with their times at the epoch, so the first check compares contents with them; keeps a cache that is there |
+| `apply <clone> <from>` | the lander, before its type check; `<from>` is the implementer's clone | the same with `<from>`'s caches, or the seed where it has none; adds nothing beside caches another checker or configuration made |
 
 Seeds live under `$TMPDIR/testorama-web-types-seed/`
 (`TESTORAMA_WEB_TYPES_SEED_DIR` names another directory), one per path to

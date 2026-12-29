@@ -9,6 +9,9 @@
  * that runs the real one behind two hooks: it can log the sources the
  * compiler reads, and edit a file (or end the process) at a named moment
  * of the check.
+ *
+ * P6 (openspec incremental-landing-type-check): caches another checker or
+ * configuration made are refused by name, the others reused.
  */
 import { spawnSync } from 'node:child_process'
 import {
@@ -36,6 +39,8 @@ const web = join(dirname(fileURLToPath(import.meta.url)), '..')
 const wrapper = join(web, 'scripts', 'type-check.mjs')
 const APP = 'tsconfig.app.tsbuildinfo'
 const TEST = 'tsconfig.vitest.tsbuildinfo'
+const IDENTITY = 'type-check.identity.tsbuildinfo'
+const REFUSED = 'type-check: cache refused:'
 
 const projects: string[] = []
 afterEach(() => {
@@ -303,7 +308,7 @@ describe('P1: a change is seen whatever time it carries', () => {
 })
 
 describe('P2: a changed dependency makes the next check read contents', () => {
-  it.each(['pnpm-lock.yaml', 'node_modules/.pnpm/lock.yaml', 'tsconfig.app.json'])('%s', (file) => {
+  it.each(['pnpm-lock.yaml', 'node_modules/.pnpm/lock.yaml'])('%s', (file) => {
     const dir = project()
     green(dir)
     writeFileSync(join(dir, file), readFileSync(join(dir, file), 'utf8') + '\n')
@@ -461,6 +466,163 @@ describe('P4: only a green check is stamped, with the time it started', () => {
     expect(existsSync(join(dir, APP))).toBe(true)
     expect(existsSync(join(dir, TEST))).toBe(false)
     expect(red(dir, 'src/only-app.ts').out).toContain(`type-check: comparing contents: ${TEST} is missing`)
+  })
+})
+
+/** A lockfile with one entry of the checker and one of another package. */
+const lockfile = (checker: string, other: string): string => `lockfileVersion: '9.0'
+
+packages:
+
+  '@volar/typescript@${checker}':
+    resolution: {integrity: sha512-a}
+
+  diff@${other}:
+    resolution: {integrity: sha512-b}
+`
+
+/** What every run that checks ends with. */
+const verdict = (outcome: string, kind: string): RegExp =>
+  new RegExp(`type-check: verdict: ${outcome}, ${kind}, \\d+\\.\\d s, peak \\d+\\.\\d\\d GB\n`)
+
+/** The next check refuses the caches for exactly `why`, and reads every
+ *  source again although none changed. */
+function refused(dir: string, why: string): void {
+  const log = join(dir, 'refused.log')
+  rmSync(log, { force: true })
+  const run = green(dir, { readLog: log })
+  expect(run.out).toContain(`${REFUSED} ${why}; a full check runs\n`)
+  expect(run.out).toMatch(verdict('green', 'full check \\(the cache was refused\\)'))
+  expect(run.out).not.toContain('comparing contents')
+  expect(readFileSync(log, 'utf8')).toContain('src/only-app.ts')
+  // And the new caches are this checker's.
+  expect(green(dir).out).toMatch(verdict('green', 'reused the cache'))
+}
+
+/** One value of the record beside the caches, forged. */
+function forge(dir: string, key: string, value: string): void {
+  const held = JSON.parse(readFileSync(join(dir, IDENTITY), 'utf8'))
+  expect(held).toHaveProperty([key])
+  writeFileSync(join(dir, IDENTITY), JSON.stringify({ ...held, [key]: value }))
+}
+
+describe('P6: a cache is trusted only from the same checker and configuration', () => {
+  it('another vue-tsc version is refused by name', () => {
+    const dir = project()
+    green(dir)
+    write(dir, 'node_modules/vue-tsc/package.json', '{ "name": "vue-tsc", "version": "0.0.1" }\n')
+    refused(dir, 'vue-tsc was 0.0.0, here 0.0.1')
+  })
+
+  it.each([
+    ['typescript', '1.0.0'],
+    ['node_modules', '../elsewhere/node_modules'],
+  ])('a forged %s is refused by name', (key, value) => {
+    const dir = project()
+    green(dir)
+    const here = JSON.parse(readFileSync(join(dir, IDENTITY), 'utf8'))[key]
+    forge(dir, key, value)
+    refused(dir, `${key} was ${value}, here ${here}`)
+  })
+
+  it('another build of the checker under one vue-tsc version', () => {
+    const dir = project()
+    write(dir, 'node_modules/.pnpm/lock.yaml', lockfile('2.0.0', '9.0.0'))
+    green(dir)
+    write(dir, 'node_modules/.pnpm/lock.yaml', lockfile('2.0.1', '9.0.0'))
+    refused(dir, 'toolchain differs')
+  })
+
+  it('a lockfile entry outside the checker is compared, not refused', () => {
+    const dir = project()
+    write(dir, 'node_modules/.pnpm/lock.yaml', lockfile('2.0.0', '9.0.0'))
+    green(dir)
+    write(dir, 'node_modules/.pnpm/lock.yaml', lockfile('2.0.0', '9.0.1'))
+    const run = green(dir)
+    expect(run.out).not.toContain(REFUSED)
+    expect(run.out).toContain('type-check: comparing contents: node_modules/.pnpm/lock.yaml changed')
+    expect(run.out).toMatch(verdict('green', 'reused the cache'))
+  })
+
+  it('another configuration is refused by name', () => {
+    const dir = project()
+    green(dir)
+    writeFileSync(join(dir, 'tsconfig.app.json'), readFileSync(join(dir, 'tsconfig.app.json'), 'utf8') + '\n')
+    refused(dir, 'tsconfig.app.json differs')
+  })
+
+  it('a configuration that one extends', () => {
+    const dir = project()
+    write(dir, 'conf/base.json', '{}')
+    write(dir, 'tsconfig.app.json', JSON.stringify({ extends: './conf/base.json', ...JSON.parse(tsconfig('src/**/*.ts')) }))
+    green(dir)
+    write(dir, 'conf/base.json', '{ }')
+    refused(dir, 'conf/base.json differs')
+  })
+
+  it('caches that do not say what made them', () => {
+    const dir = project()
+    green(dir)
+    unlinkSync(join(dir, IDENTITY))
+    refused(dir, 'the caches do not say what made them')
+  })
+
+  it('--force replaces a refused cache', () => {
+    const dir = project()
+    green(dir)
+    forge(dir, 'typescript', '1.0.0')
+    const run = green(dir, {}, '--force')
+    expect(run.out).toContain(REFUSED)
+    expect(green(dir).out).not.toContain(REFUSED)
+  })
+
+  it('a red first check leaves caches the next one reuses', () => {
+    const dir = project()
+    write(dir, 'src/only-app.ts', ONLY_APP_BROKEN)
+    expect(red(dir, 'src/only-app.ts').out).toMatch(verdict('red', 'full check \\(no cache\\)'))
+    const run = red(dir, 'src/only-app.ts')
+    expect(run.out).not.toContain(REFUSED)
+    expect(run.out).toMatch(verdict('red', 'reused the cache'))
+  })
+})
+
+/** What a landing's clone takes from the implementer's: the caches, at
+ *  the epoch, and the record (scripts/web-types-seed.sh apply). */
+function adopt(from: string, to: string): void {
+  for (const cache of [APP, TEST]) {
+    writeFileSync(join(to, cache), readFileSync(join(from, cache)))
+    utimesSync(join(to, cache), 0, 0)
+  }
+  writeFileSync(join(to, IDENTITY), readFileSync(join(from, IDENTITY)))
+}
+
+describe('P7: another clone reuses the caches, and the verdict line says so', () => {
+  it('the same sources', () => {
+    const lane = project()
+    green(lane)
+    const landing = project()
+    adopt(lane, landing)
+    const run = green(landing)
+    expect(run.out).not.toContain(REFUSED)
+    expect(run.out).toMatch(verdict('green', 'reused the cache'))
+  })
+
+  it('a source that differs is checked', () => {
+    const lane = project()
+    green(lane)
+    const landing = project()
+    adopt(lane, landing)
+    write(landing, 'src/only-app.ts', ONLY_APP_BROKEN)
+    expect(red(landing, 'src/only-app.ts').out).toMatch(verdict('red', 'reused the cache'))
+  })
+
+  it('a full check says why, and a part of the caches is counted', () => {
+    const dir = project()
+    expect(green(dir).out).toMatch(verdict('green', 'full check \\(no cache\\)'))
+    expect(green(dir, {}, '--force').out).toMatch(verdict('green', 'full check \\(--force\\)'))
+    unlinkSync(join(dir, TEST))
+    expect(green(dir).out).toMatch(verdict('green', 'reused 1 of 2 caches'))
+    expect(check(dir, {}, '--dry').out).not.toContain('type-check: verdict:')
   })
 })
 
