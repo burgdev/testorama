@@ -1669,13 +1669,11 @@ describe('the anatomy laws (L26 to L36): every law flags + passes, its licensed 
     const why = 'declares text-transform: uppercase outside the licensed set (a section heading is TorSection; the one licensed uppercase style is .tor-eyebrow)'
     // planted: a section title class uppercased
     expect(run('L32', new Map([[ZONE, sfc('  <div />', up('.sec-title', '  font-size: var(--tor-text-sm);\n  font-weight: 600;'))]]), anatomyOf([view()]))).toEqual([`${ZONE}:8 L32: .sec-title ${why}`])
-    // by form: the tables' column heads, the eyebrow, the strip's More menu's
-    // group heading, and a 2xs/xs label with the caps tracking (a secondary
-    // label and a rule declaring no colour both pass: the form reads SIZE and TRACKING)
+    // by form: the eyebrow, the strip's More menu's group heading, and a
+    // 2xs/xs label with the caps tracking (a secondary label and a rule
+    // declaring no colour both pass: the form reads SIZE and TRACKING)
     const form = [
-      up('th', '  text-align: left;\n  font-size: var(--tor-text-xs);'),
       up('.tor-eyebrow', '  font-size: var(--tor-text-2xs);'),
-      up('[role=columnheader]', '  font-size: var(--tor-text-xs);'),
       up('.owner-label', '  font-size: var(--tor-text-xs);\n  font-weight: 500;\n  letter-spacing: var(--tor-tracking-caps);\n  color: var(--color-text-muted);'),
       // a secondary label (CompareModeView.vue's .cmv-pdelta-title) and a rule declaring no colour (AttachmentCompare.vue's .att-cmp-same-hint)
       up('.cmv-pdelta-title', '  font-size: var(--tor-text-xs);\n  font-weight: 600;\n  letter-spacing: var(--tor-tracking-caps);\n  color: var(--color-text-secondary);'),
@@ -1703,6 +1701,27 @@ describe('the anatomy laws (L26 to L36): every law flags + passes, its licensed 
     const byFile = new Map(L32_LICENSED_FILES.map((x) => [x.path, sfc('  <div />', chip)] as [string, string]))
     expect(run('L32', byFile, anatomyOf([view()]))).toEqual([])
     expect(runLaw('L32', new Map([...byFile, [ZONE, sfc('  <div />', chip)]] as [string, string][]), true, anatomyOf([view()])).map((h) => h.file)).toEqual([ZONE])
+  })
+
+  it('L32: a column head is licensed by no form: a th or a [role=columnheader] in capitals fails, small and tracked too; a section label in that form passes', () => {
+    const up = (sel: string, decls: string): string => `${sel} {\n${decls}\n  text-transform: uppercase;\n}`
+    const why = 'declares text-transform: uppercase on a column head (a column head is sentence case)'
+    const read = (css: string): string[] => runLaw('L32', new Map([[ZONE, sfc('  <div />', css)]]), true, anatomyOf([view()])).map((h) => h.text)
+    const plain = '  text-align: left;'
+    const tracked = '  font-size: var(--tor-text-xs);\n  letter-spacing: var(--tor-tracking-caps);'
+    const smaller = '  font-size: var(--tor-text-2xs);\n  letter-spacing: var(--tor-tracking-caps);'
+    // every way a rule names a head: the tag (bare, under a class, with a
+    // class, over its sort control), the role, and a list that also names a
+    // licensed selector
+    const heads = ['th', '.gtable th', 'thead th.num', 'th button', '.grid :deep(th)', '[role=columnheader]', ".grid [role='columnheader']", '.tor-eyebrow, th']
+    for (const sel of heads) {
+      for (const decls of [plain, tracked, smaller]) {
+        expect(read(up(sel, decls)), `${sel} with ${decls}`).toEqual([`L32: ${sel} ${why}`])
+      }
+    }
+    // the control: the same small tracked form on a section label passes, and
+    // so does a class that only ends in those letters
+    expect(read([up('.owner-label', tracked), up('.path', smaller)].join('\n'))).toEqual([])
   })
 
   it('L33: at most one TorToolbarMore per header, and none beside a header in the same row', () => {
