@@ -567,7 +567,9 @@ const OWED: { sel: string; owner: string; at: string[] }[] = [
   // controls that want a layout of their own. NOT DRAWN by the sweep's
   // state, so not listed though the same change owes them: the failed
   // feed's Retry (`.r-retry`), a row's attempts, retry count and
-  // properties (`.r-attempt`, `.r-retrycount`, `.r-props-more`)
+  // properties (`.r-attempt`, `.r-retrycount`, `.r-props-more`); and, on the
+  // defect page's other surfaces, the split strip's cross (`.split-x`), the
+  // confidence link (`.next-link`) and the driving defect's (`button.m-link`)
   ...['.r-seg-btn', '.r-quiet', '.r-gtoggle', '.r-run', '.r-expand', '.r-main'].map((sel) => ({
     sel,
     owner: 'fix-touch-floors-defect-runs',

@@ -195,7 +195,7 @@ dialog's close, the page head's description button, the zen pill, a toast's clos
 |---|---|
 | 1 | the shared controls wherever they stand; the shell; the sign-in form; the Projects, space, boards, Test runs, Test cases, Milestones' narrow and storage rows; Detach; History's run toggle; both sort menus |
 | 2 | the report, the result view, the external result, the compare views |
-| 3 | Milestones, the test case page, the defect page and sheet (its Test runs tab is owed by `fix-touch-floors-defect-runs`), the list heads, the section strips of Settings and Preferences |
+| 3 | Milestones, the test case page, the defect page and sheet (its Test runs tab, the split strip's cross, the confidence link and the driving defect's link are owed by `fix-touch-floors-defect-runs`), the list heads, the section strips of Settings and Preferences |
 
 A control still owed by a later lot or a named change SHALL stand on the cell's own
 list with its owner, and a listed control that meets the floor SHALL red the cell, so
