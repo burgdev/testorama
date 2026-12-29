@@ -41,8 +41,15 @@
  * row whose chips outgrow their line grows another (the virtual window
  * measures it), never a scrollbar. The same row serves the flat
  * window (TestRunTable's `<ul>`, virtualized) and the grouped list's run
- * rows; each host opens the run (click, Enter or Space on the focused
- * row through the host's keydown, P1-6).
+ * rows; each host opens the run (click, Enter or Space through the host's
+ * keydown, P1-6).
+ *
+ * WHERE THE HOST'S LIST IS ONE TAB STOP (openspec refine-shell-and-tables,
+ * R12: Test runs, flat and grouped) it passes `walkKey`: the run's LINK is
+ * then the row's stop (`stop`: the list's one, `tabindex` 0) and the row is
+ * none. A link, so Ctrl+Enter and "open in new tab" work. A host without it
+ * (Unassigned runs: no list of that ruling) keeps the row and the link as
+ * stops of their own.
  *
  * NO SIDEWAYS SCROLL (R-U6): the second line wraps, and no part of it
  * is wider than the line.
@@ -76,6 +83,10 @@ const props = defineProps<{
   window?: DurationWindow
   /** the live-patch flash sequence (the counters pulse on change) */
   flash?: number
+  /** the row's key in its host's walk (lib/listWalk): the link is the stop */
+  walkKey?: string
+  /** this row is its list's one tab stop */
+  stop?: boolean
 }>()
 
 const emit = defineEmits<{ open: [id: string] }>()
@@ -139,7 +150,7 @@ const to = computed(() => ({
     separated
     class="run-list-row"
     :data-testrun="run.id"
-    tabindex="0"
+    :tabindex="walkKey === undefined ? 0 : undefined"
     @click="onPress"
   >
     <template #status>
@@ -156,9 +167,12 @@ const to = computed(() => ({
       </span>
     </template>
     <template #id>
+      <!-- the ring draws inside: the id part's overflow would clip it -->
       <RouterLink
-        class="tor-mono ref"
+        class="tor-mono ref tor-ring-inset"
         :to="to"
+        :tabindex="walkKey === undefined ? undefined : stop ? 0 : -1"
+        :data-walk="walkKey"
         :title="`${refTitle}${hasDistinctTitle ? `\n${run.title}` : ''}`"
         @click.stop
       >{{ runRef }}</RouterLink>

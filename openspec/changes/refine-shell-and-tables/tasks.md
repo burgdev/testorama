@@ -103,14 +103,35 @@ side; the deltas stay unapplied until the last one. The implementer never commit
 
 ## 4. Lot 4: Test runs and Test cases (UX34)
 
-- [ ] 4.1 U6, J5, J5a and J6 red; the tab-stop table of the base saved.
-- [ ] 4.2 `lib/listWalk.ts` (R11), the last key kept per list for the visit (R10).
-- [ ] 4.3 Test runs, flat and grouped, wide and narrow (R10, R12, R13): the run's link is
+- [x] 4.1 U6, J5, J5a and J6 red; the tab-stop table of the base saved.
+      (Red at the base: `U6-red-base.log`, `J-red-base.log`, 21 red; its 5 green cells are
+      guards: Space, Unassigned's three stops, Ctrl+Enter on a wide grouped run, left and right.
+      The table: `tabStops` in the manifest of 4.6.)
+- [x] 4.2 `lib/listWalk.ts` (R11), the last key kept per list for the visit (R10).
+      (U6: `listWalk.spec.ts`, `U6-green.log`; mutants `mutants/U6-*.log`.)
+- [x] 4.3 Test runs, flat and grouped, wide and narrow (R10, R12, R13): the run's link is
       the stop at both tiers. Unassigned runs keeps its stops.
-- [ ] 4.3a The foot of a group: "Show n more", "Show all n in this group", Retry (R12a).
-- [ ] 4.4 Test cases, flat and tree (R10 to R13).
-- [ ] 4.5 `STYLEGUIDE.md`: a list is one tab stop.
-- [ ] 4.6 The mutants, the pair equal by sum at rest, the tab-stop table after, the UI review.
+      (J5, J6, `J-green.log`; mutants `mutants/J5-*.log`, `J6-*.log`,
+      `J5a-runlistrow-no-stop.log`.)
+- [x] 4.3a The foot of a group: "Show n more", "Show all n in this group", Retry (R12a).
+      (J5a, `J-green.log`; "never the page, not for a frame" red before the focus moved ahead of
+      the render, `J5a-flash-red.log`; mutants `mutants/J5a-notes-out-of-walk.log`,
+      `J5a-focus-left-to-control.log`.)
+- [x] 4.4 Test cases, flat and tree (R10 to R13).
+      (J5, J6, `J-green.log`; mutant `mutants/J6-arrows-bound-on-row.log`.)
+- [x] 4.5 `STYLEGUIDE.md`: a list is one tab stop.
+      (`STYLEGUIDE.md` "A list is one tab stop".)
+- [x] 4.6 The mutants, the pair equal by sum at rest, the tab-stop table after, the UI review.
+      (The implementer's part done: the mutants above; the pair,
+      `_work/shots/refine-shell-and-tables/lot4/manifest.json`, untracked: 24 of 24 rest shots
+      equal by sum, the tab stops inside each list 13 to 150 before and 1 after. The journeys over
+      the screens the lot moved, `journeys.log`: 42 files, 1214 green, 10 red that the base
+      reds too over the same world (`J1-popover-base.log`: popover-engine J1's page does not
+      scroll in the journey world), 100 skipped by their own gates; on the tree with `main`
+      `4e210892` merged, `journeys-merged.log` 136 green. The gates: `types-2.log`,
+      `vitest-related-2.log`, `vitest-laws-2.log`, `land-check.log`, `lint.log`, `openspec.log`,
+      `vocabulary.log`, `typos.log`. The UI review is left to the lander: it runs beside the
+      code review on the lane's tree, not in the lane.)
 
 ## 5. Lot 5: Defects (UX34)
 
