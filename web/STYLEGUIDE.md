@@ -407,7 +407,10 @@ Every table's column head is sentence case at `--tor-text-xs`, weight 500, in
 - **Section labels are another thing** (`.tor-eyebrow`, `TorSection`) and keep
   their own form.
 - Not yet on it: compare's own tables (`ParamVariantTable`'s `.pvt-h`,
-  `CompareModeView`'s `.cmv-pdelta-table th`), under the report's type scale.
+  `CompareModeView`'s `.cmv-pdelta-table th`), under the report's type scale;
+  the dashboards' table widget (`WidgetRenderer`'s `.wtable th`, weight 600);
+  Test runs grouped (`TestRunGroupedList`), until lot 2b of openspec
+  refine-shell-and-tables.
 
 `journey/table-heads.e2e.ts` reads Test runs, the projects table, Storage and
 the wide Defects table against the Milestones head.

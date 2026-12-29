@@ -50,12 +50,15 @@ side; the deltas stay unapplied until the last one. The implementer never commit
       (`vitest-laws.log`.)
 - [x] 2a.4 `STYLEGUIDE.md`: the form of a column head.
       ("A column head has one form"; `land-check.log`.)
-- [ ] 2a.5 The mutants, the pair, the `runs` baselines, the UI review. The `defects`
+- [x] 2a.5 The mutants, the pair, the `runs` baselines, the UI review. The `defects`
       baselines do not move.
       (Done: the mutants, `mutants/`; the pair,
       `_work/shots/refine-shell-and-tables/lot2a/manifest.json`, untracked; the `runs` baselines,
       `visual-update.log` and `visual-final.log`; the `defects` baselines unmoved,
-      `visual-compare.log` and `baseline-sums.log`. Owed: the UI review, ticked at the landing.)
+      `visual-compare.log` and `baseline-sums.log`. The UI review APPROVED-WITH-FOLDS,
+      `_work/briefs/ui-review-refine-shell-and-tables-lot2a.opus.md`; the code review
+      APPROVED-WITH-FOLDS, `_work/briefs/code-review-refine-shell-and-tables-lot2a.opus.md`; ticked at
+      the landing.)
 
 ## 2b. Lot 2b: Test runs grouped, and the law (UX24)
 
