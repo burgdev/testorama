@@ -3,7 +3,7 @@
 Measured on `main` `4e210892`: one build whose sources equal it, two seeded servers (one
 without sign-in, one with), Chromium's touch emulation, 390 by 844 and 820 by 1180, light
 theme. Logs, scripts, readings and shots: `~/.tmp-ci/tf-settings-spec-logs/`
-(`base.json`, `cure6.json`, `tools/cure.css`, `shots/`).
+(`base.json`, `cure6.json`, `t8.json`, `tic.json`, `tools/cure.css`, `shots/`). `cure6.json` still reads "visible" 38 tall at 820; `t8.json` reads Labels after the last rule, none short. Requirement sources with a hidden source open was read before the cure only: lot 1 reads it.
 
 ## How it was measured
 
@@ -30,13 +30,13 @@ These are the spec lane's, for the review and the master to confirm.
   value beside it, whole. An input takes the lane's full width; a confirm question takes a
   full line;
 - the head row is hidden from the eye only. The table stays a table to a screen reader:
-  its rows, cells and column heads keep their roles (read in Chromium's tree).
+  its rows, cells and column heads keep their roles, WRITTEN in the markup (role table, rowgroup, row, columnheader, cell), since a changed display can drop them in an engine we did not read. The column's word is drawn with an empty spoken alternative (content: attr(...) / ""): a cell's name is its value alone, and the word comes from the column head. The word wears the interface's sans face and the muted text in every row, also where the cell's value is mono.
 
-One rule in `base.css`, worn by the eight tables; no table writes its own.
+One rule in `base.css`, worn by the nine tables; no table writes its own. It is keyed on a marker class of its own, never on `.tbl`. The prototype won by `#main`; the components' scoped rules (`td`, `.namecell`, `.upd`, `.rm`, `.acts`: padding, border, nowrap, width) beat a plain class rule, so the marker repeats itself as `.tor-row-on` does, or the scoped rule stands above the table's tier alone. No id, no `!important`.
 Rejected: `TorListRow`. These rows hold inputs, switches and questions, not a link to a
 page, and a second markup beside the table would double every form.
 
-**R2. Where the rows begin.** At 640 and below for five tables; below 1024 for three:
+**R2. Where the rows begin.** At 640 and below for six tables; below 1024 for three:
 
 | Table | In 366 (390) | In 732 (820) | Rows from |
 |---|---|---|---|
@@ -48,6 +48,7 @@ page, and a second markup beside the table would double every form.
 | Value types' property keys | 472 | 732 | 640 down |
 | Requirement sources, project and Global | 422 and 446 | 690 | 640 down |
 | My tokens | 356, in 334 | 428, in 428 | 640 down |
+| Import preview, the changes | about 50 px left for "Before → after" | fits | 640 down; the key is the name, the op stands at its right |
 
 Milestone sources at Global fits at 390 (355) by breaking its words: a row stands 405 to 425
 tall in columns three letters wide. It takes the rows with its project form.
@@ -66,9 +67,7 @@ height, and of width for an icon; the exempt three; a band never takes a neighbo
 and the cure is room. Cures: **B** the band (`tor-hit`), **S** the square, **W** 44 wide by
 its box with the band, **G** more room, then B, **X** a 44 px box.
 
-**R4. Where a box may grow (X).** Four places only: the icon picker's icons (a grid without
-room), a report tab's chip and a detection type's row (they hold a line with controls or are
-the control), Link types' open or closed label and remove verb (rows of small fields). Link
+**R4. Where a box may grow (X).** Four places only: the icon picker's icons (a grid without room), a report tab's chip (it holds a line with controls), Link types' order pair, and its open or closed label and remove verb (rows of small fields). A detection type's row is the standing "row that is itself the control". Two widths move with the layout and are no floor: a text field gives or takes width on its line (Link types' label 229 to 127 at 820), and a segment of Defaults takes its label's one line (88 to 128 at 820). Link
 types' order pair changes from two stacked arrows of 22 by 14 to two side by side, 44 by 28:
 stacked, two floors would need 88 px of row.
 
@@ -78,8 +77,8 @@ paragraph, rather than a new exemption.
 
 **R6. Absorbed**, since the lots open the same files: the API key field at 820; the Value
 column at 820 (R2 cures it); the three disabled pickers in Spaces without a name (axe
-`label`, critical), each named by its bucket's title. The allowance `SPACES_PICKER` and the
-constant `SERVER_WIDTH_AT_390` of `settings-sections.e2e.ts` go with their causes.
+`label`, critical), each named by its own words and its project ("Assign to", the project's name): the bucket's title would give every picker the same name. The name stands on the field that takes focus, enabled or disabled. The allowance `SPACES_PICKER` and the
+constant `SERVER_WIDTH_AT_390` of `settings-sections.e2e.ts` go with their causes. Detection policy's h4 heads under an h2 become h3 (`DetectionPolicyForm`, `DetectionPolicyActiveTypes`): their classes set the look, no pixel moves, and axe's `heading-order` is gone from the lot's evidence, which asserts it.
 
 **R7. Kept apart.** `fix-filter-chip-touch`: its chips stand in the filter bar of the lists,
 never in Settings, and one target for a chip changes what a tap does. The Detach micro:
@@ -156,6 +155,7 @@ column's word. The prototype did not do that; it needs one wrapper in the cell.
 |---|---|---|
 | `DetectorsSection`: the tier picker; Preview, Activate | 58 to 86 x 33; 24 tall, hit 39 at 390 | B; 22 px between the verbs' lines, the row 20 of padding |
 | `DetectorsSection`: Reload | 36x24 i | W |
+| `DetectorEditor` (New detector, Edit), `DetectorPreviewPanel`, `DetectorActivateDialog`: every control | NOT MEASURED: no state of the sweep opened them; the tier buttons, the preview's row verbs and the code editor's are the likely short ones | read first (5.0), then B, W or G by R3; none takes X |
 | the id chip (`TorEntityId`) in a detector's row | 107x18, hit 43 | its coarse inset 14 instead of 13 |
 | `ExportImportCard`: Export, Import | 88x30, 102x30 | B |
 | `ImportPreviewDialog`: Cancel, "Apply 2 changes" | 73x30, 134x30 | B |
@@ -188,15 +188,15 @@ its list of owed controls, its pinned boxes), at 390 and 820 with `hasTouch`.
 
 | Pin | What it holds | Lots |
 |---|---|---|
-| K1 | J1 and J2 on each view of the lot: every live control meets the floor and keeps its 25 points. The lot takes its own entries off the owed list; what a later lot owes on the same view goes on it, by name | all |
-| K2 | J3: the painted box of each control in the lot's table equals the base's, except R4's, the 44 px width of an icon, and what the row layout moves | all |
-| K3 | Rows: at 320 and 390, and at 820 for the three tables, neither the document NOR `#main` is wider than itself; every value has its column's word in view before it; the table's rows and column heads are still found by role | 1, 2, 4 |
+| K1 | J1 and J2 on each view of the lot: every live control meets the floor and keeps its 25 points. The lot takes its own entries off the owed list; what a later lot owes on the same view goes on it, by name. Lot 2 also narrows a key's last line at runtime, so Confirm and Hide wrap | all |
+| K2 | J3: the painted box of each control in the lot's table equals the base's, except R4's (its two widths too), the 44 px width of an icon, and what the row layout moves | all |
+| K3 | Rows: at 320 and 390, and at 820 for the three tables, neither the document NOR `#main` is wider than itself; every value has its column's word in view before it; the table's rows and column heads are still found by role, the roles stand in the markup, and each value cell's accessible name is its value without the column's word | 1, 2, 4, 5 |
 | K4 | At 820 the five other tables keep their head row in view and do not scroll | 1, 2, 4 |
 | K5 | A real tap 1 px inside the band's edge, outside the paint, acts: Delete on a runtime setting asks, a milestone rule's On turns off (1); an offer toggles, "all layers" opens (2); Link types' second arrow moves its row, Rename opens a space's field (3); a segment of Defaults is chosen, a token's Revoke asks (4); Export downloads, the preview's Cancel closes (5) | all |
 | K6 | The key field's right edge lies inside its pane at 390 and 820 | 4 |
 | K7 | At 320 no section of the lot scrolls sideways, `#main` read too | all |
 | K8 | `settings-sections.e2e.ts`: Server held to the width of every other section (1); axe finds no unnamed picker on Spaces, with the allowance deleted (3) | 1, 3 |
-| D1 | At 1440 with a mouse no box differs and no band is drawn, on the lot's views | all |
+| D1 | At 1440 with a mouse no box differs and no band is drawn, on the lot's views; at 820 with a mouse the three early tables are rows, no band is drawn and no room of the floor is added (the offers stand 6 px apart) | all |
 
 `#main` is read because the document hides it: Labels at 390 reads 391 on the document
 while `#main` holds 599.
@@ -221,6 +221,10 @@ The view with the open icon picker is read inside the picker alone.
 | M12 | the chip's inset back to 13 | K1, Detectors |
 | M13 | a picker's name dropped | K8 |
 | M14 | a rule of the lot moved out of `(pointer: coarse)` | D1 |
+| M15 | the empty spoken alternative dropped from the column's word | K3 (the cell's name) |
+| M16 | the shared rule's marker no longer repeated, so a scoped cell rule wins | K3 on Runtime settings |
+| M17 | a floor's room (22 px, 44 px) left in the width rule, outside `(pointer: coarse)` | D1 at 820 |
+| M18 | the band dropped from the detector editor's tier buttons | K1, Detectors |
 
 ## The tests that move
 
@@ -247,18 +251,18 @@ None moves. The column's word wears the muted text the head row wears today.
 
 ## Zone and lots
 
-Not the small class: 28 components and `base.css`. No migration, route, field, permission or new
+Not the small class: 31 components and `base.css`. No migration, route, field, permission or new
 screen. Every file a lot owns:
 
 | Lot | Files | Count |
 |---|---|---|
-| 1 | `styles/base.css`, `web/STYLEGUIDE.md`, `settings/GlobalSettingsSection.vue`, `TemplateVarsEditor.vue`, `GlobalRequirementsSources.vue`, `RequirementsSourcesSection.vue`, `MilestoneSourcesCard.vue`; `touch-floors.e2e.ts`, `settings-sections.e2e.ts` | 9 |
+| 1 | `styles/base.css`, `web/STYLEGUIDE.md`, `settings/GlobalSettingsSection.vue`, `TemplateVarsEditor.vue`, `GlobalRequirementsSources.vue`, `RequirementsSourcesSection.vue`, `analytics/MilestoneSourcesCard.vue`; `touch-floors.e2e.ts`, `settings-sections.e2e.ts` | 9 |
 | 2 | `settings/InheritableSetting.vue`, `CaseVersionLabelForm.vue`, `LabelKindRegistry.vue`, `PropertyTypeRegistry.vue`, `ResolutionPolicyForm.vue`, `DetectionPolicyForm.vue`, `DetectionPolicyActiveTypes.vue`; `touch-floors.e2e.ts`; `styles/base.css` only for the chips' wrapper | 9 |
 | 3 | `settings/ReportDefaultsForm.vue`, `MetricsSettingsForm.vue`, `LinkTypesEditor.vue`, `FilterGroupsEditor.vue`, `SpacesSection.vue`, `SpaceIconEditor.vue`, `VirtualProjectsSection.vue`; `touch-floors.e2e.ts`, `settings-sections.e2e.ts` | 9 |
 | 4 | `preferences/DefaultsSection.vue`, `ConnectionDataSection.vue`, `NotificationsSection.vue`, `MyTokens.vue`, `MySessions.vue`; `touch-floors.e2e.ts` | 6 |
-| 5 | `settings/DetectorsSection.vue`, `ExportImportCard.vue`, `ImportPreviewDialog.vue`, `ui/TorEntityId.vue`; `TorEntityId.spec.ts`, `touch-floors.e2e.ts` | 6 |
+| 5 | `detectors/DetectorsSection.vue`, `DetectorEditor.vue`, `DetectorPreviewPanel.vue`, `DetectorActivateDialog.vue`; `settings/ExportImportCard.vue`, `ImportPreviewDialog.vue`; `ui/TorEntityId.vue`; `TorEntityId.spec.ts`, `touch-floors.e2e.ts` | 9 |
 
-Order: 1, then 2, 3, 4, 5. Only 1 must come first; none runs beside another. They may land as
+Order: 1; then 2 and 4 side by side; then 3 and 5 side by side. A pair shares `touch-floors.e2e.ts` alone. Lots 2 and 3 own it; lots 4 and 5 only ADD to it (their views, owed entries and cells, no shared mechanic), land second, merge the newest `main` and run the whole file again. 3 waits for 2 (`InheritableSetting` draws in Reports), 5 for 4 (`ExportImportCard` draws in Connection). Lot 4 puts Export and Import on the owed list for Connection, lot 2 the id chip on Detection policy, owner lot 5. They may land as
 one train (A15). `InheritableSetting` also draws in Reports and Defect verification, so lot 2
 moves those pages a little: their pairs are shot in lot 2.
 `TorEntityId` draws on many pages: lot 5 names each view of the cell whose chip moves by its
@@ -273,16 +277,12 @@ floors" and the note on tables (R2). Whoever lands second merges.
 |---|---|---|
 | a micro | `SpaceView`'s title of a space not found shows the first letters of the raw `spc_` id | the display law for ids, not a floor |
 | a micro | the rename field squeezed to 18 px at 390, its badge over it | the record names no page; its lot worked on Milestones' rename field. Not seen in Settings or Preferences |
-| a micro | the import preview's "Before → after" column is about 50 px at 390: its values break every two or three letters | a dialog's table that does not scroll sideways; not measured with rows |
-| a micro | Detection policy skips a heading level (axe `heading-order`), before and after | headings, not a floor |
 
 ## Unsure of
 
 - **Q1. Label kinds' length.** 213 px for each kind on a phone. Folding the four offers behind
   one control would halve it, but changes what a tap does.
-- **Q2. A word read twice.** The column's word is drawn from the stylesheet, so a screen reader
-  may say it beside the column head. The alternative, a hidden head row for all, loses the
-  table's roles.
+- **Q2. A word read twice**: closed. The prototype's tree read "Value configured · never echoed"; R1 forbids it and K3 holds it.
 - **Q3. Not measured**: dark theme; the heights of Preferences after the cure; 320 beyond
   the nine sections named above (K7 reads the rest).
 - **Q4. The prototype is CSS and a script**, not the components: a lot begins by reading its

@@ -31,7 +31,7 @@ each at 390 and 820:
 
 - **A TABLE THAT DOES NOT FIT BECOMES ROWS** (R1, R2): the name and its verb on the first
   line, then a line for each column with the column's word before the value. One shared
-  rule for the eight tables.
+  rule for the nine tables (the ninth is the import preview's list of changes).
 - **EVERY CONTROL MEETS THE FLOOR** (R3, R4): the band on what is short, room where two
   bands would meet, a 44 px box only where controls stand in a grid or hold others.
 - **THREE SMALL REPAIRS IN THE SAME FILES** (R6): the API key field stays in its pane, the
@@ -50,21 +50,20 @@ No word, colour, font, address or API moves.
 | 2 | Labels and properties, Defect verification, Detection policy | 9 |
 | 3 | Reports, Filter groups, Link types, Spaces, Virtual projects | 9 |
 | 4 | Preferences | 6 |
-| 5 | Detectors, the id chip, Export and import | 6 |
+| 5 | Detectors and its editor, the id chip, Export and import | 9 |
 
-Lot 1 goes first: lots 2 and 4 use its rule. No two run side by side, since each holds
-`touch-floors.e2e.ts`. The change stays open until the last one lands.
+Lot 1 goes first: lots 2 and 4 use its rule. Then 2 with 4, then 3 with 5: a pair shares `touch-floors.e2e.ts` alone. The change stays open until the last one lands.
 
 ## Not here
 
 `fix-filter-chip-touch` stays its own change, Detach's question stays a micro (R7).
 Returned with their reasons in `design.md`: the front-cut `spc_` id, Milestones' rename
-field, the import preview's narrow last column, a heading order on Detection policy.
+field.
 
 ## Impact
 
 - Specs: `design-system`, three requirements modified.
-- Size: NOT the small class as a whole (A20): 28 components and `base.css`. Each lot is ten files or
+- Size: NOT the small class as a whole (A20): 31 components and `base.css`. Each lot is ten files or
   fewer.
 - Order: `refine-shell-and-tables` is open. It shares `web/STYLEGUIDE.md` with lot 1, in
   another section, and no component.

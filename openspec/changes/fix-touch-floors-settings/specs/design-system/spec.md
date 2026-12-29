@@ -22,7 +22,7 @@ pseudo-element's computed size:
 | Filter groups editor (`FilterGroupsEditor.vue`) | the group row's three icon verbs: Move up, Move down, Delete group |
 | Attachment chip (`AttachmentChip.vue`), on the sheet and on the wide plane | its island verbs: the rendered or source switch, the syntax toggle, fullscreen, download |
 | Milestones table (`MilestonesTable.vue`, `MilestoneRowMenu.vue`) | the expand verb and the row menu's trigger, at 1024 with touch on (the tablet's table) |
-| Settings, every section of both scopes (`components/settings/**`) | every live control, at rest, with its forms, questions and dialogs open, at 390 and 820 |
+| Settings, every section of both scopes (`components/settings/**`, `components/detectors/**`, `MilestoneSourcesCard.vue`) | every live control, at rest, with its forms, questions and dialogs open, at 390 and 820 |
 | Preferences, every section (`components/preferences/**`) | every live control, at rest, with its forms, questions and dialogs open, at 390 and 820 |
 
 An icon-only trigger among them (no visible text) SHALL also stand
@@ -84,13 +84,12 @@ A SETTINGS TABLE THAT DOES NOT FIT BECOMES ROWS (openspec
 fix-touch-floors-settings): the tables of Settings and Preferences SHALL
 NOT scroll sideways and SHALL NOT be cut. Runtime settings, Label kinds
 and My notifications below 1024, and the property keys of Value types,
-Milestone sources, Requirement sources, Template variables and My tokens
-at 640 and below, SHALL render each entry as a row: the name first, with
+Milestone sources, Requirement sources, Template variables, My tokens and the import preview's changes at 640 and below, SHALL render each entry as a row: the name first, with
 a single verb or a status at its right; then a line for each other
 column, the column's word before its whole value; several verbs on a last
 line of their own; a confirm question on a full line. The head row SHALL
 be hidden from the eye alone: the table, its rows, cells and column
-heads keep their roles. One shared rule SHALL carry the layout. Above
+heads keep their roles, written in the markup. The column's word SHALL be drawn and not spoken: a cell's accessible name is its value alone. One shared rule SHALL carry the layout. Above
 those widths they stay tables, their rows at least 45 px tall under a
 coarse pointer. The layout follows the width, the floor the pointer.
 
@@ -200,12 +199,12 @@ keyboard focus indicators stay intact on every device.
 
 #### Scenario: The other tables on a phone
 
-- **WHEN** Label kinds, the property keys of Value types, Milestone sources, Requirement sources, Template variables, My notifications and My tokens render at 390
+- **WHEN** Label kinds, the property keys of Value types, Milestone sources, Requirement sources, Template variables, My notifications, My tokens and the import preview's changes render at 320 and 390
 - **THEN** none scrolls sideways, each value has its column's word in view before it, and the column heads are still found by their role
 
 #### Scenario: A table that fits stays a table
 
-- **WHEN** Milestone sources and Requirement sources render at 820 with touch on
+- **WHEN** the property keys of Value types, Milestone sources, Requirement sources, Template variables and My tokens render at 820 with touch on
 - **THEN** the head row is in view, nothing scrolls sideways, and the Delete of a requirement source hits 44 by 44; a row of 44 px with its hairline leaves it 43 and reds the cell
 
 #### Scenario: The API key field stays in its pane
@@ -222,7 +221,7 @@ time, while `document.elementFromPoint` answers with the control. Its painted bo
 SHALL NOT change: the hit area grows, not the control; a row that is itself the control
 and an icon that stands 44 px wide among neighbours are the two exceptions, and in Settings
 four places where controls stand in a grid or in a row of small fields: the icon picker's
-icons, a report tab's chip, Link types' order pair, and its open or closed label and remove verb. Three things are exempt: a
+icons, a report tab's chip, Link types' order pair, and its open or closed label and remove verb. In Settings and Preferences a text field MAY give or take width where its line is laid out anew, and a switch's segment MAY widen to keep its label on one line. Three things are exempt: a
 disabled control, a link inside a sentence, and a link whose whole row opens the same
 page. A row that is itself the control SHALL stand at least 44 px tall by its own box,
 its stretched link's share included where the row wears a hairline.
@@ -288,7 +287,7 @@ control SHALL give up part of its own paint.
 - **WHEN** Settings, Labels and properties renders at 390 with touch on and a key's Confirm
   and Hide stand on its last line
 - **THEN** 25 points spread inside Confirm all answer to Confirm, and both verbs answer
-  over 44 px, on one line or wrapped onto two
+  over 44 px; with the line narrowed by the cell at runtime until the two wrap, the same holds, and with the room between the two lines taken away points of Confirm answer to Hide and the cell reds
 
 #### Scenario: Two icons side by side
 - **WHEN** the top bar renders at 820 with touch on
