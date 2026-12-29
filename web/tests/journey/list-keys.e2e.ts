@@ -716,6 +716,12 @@ const head = (page: Page, key: string) => page.locator(`[data-group="${key}"]`)
 const rowId = (page: Page) =>
   page.evaluate(() => document.activeElement?.closest('[data-row-id]')?.getAttribute('data-row-id') ?? null)
 const box = (page: Page, id: string) => page.locator(`[data-row-id="${id}"] input[type="checkbox"]`)
+/** the list's letters (j, k, x) are dropped while the filter bar is editing,
+ *  and the bar holds that for 160ms after the focus has left it (TorFilter's
+ *  collapse grace): a Tab walk passes through the bar, so a letter pressed
+ *  straight after it waits for the bar to rest */
+const filterAtRest = (page: Page) =>
+  expect(page.getByTestId('tor-filter-bar'), 'the filter bar rests: the letters are live').not.toHaveClass(/\bediting\b/)
 
 async function openDefects(page: Page, query = '') {
   await page.goto(DEFECTS + query)
@@ -802,6 +808,7 @@ for (const tier of TIERS) {
       const picks: number[] = []
       for (let i = 0; i < ids.length && picks.length < 3; i++) if (await box(page, ids[i]!).count()) picks.push(i)
       await times(page, 'ArrowDown', picks[0]!)
+      await filterAtRest(page)
       await page.keyboard.press('x')
       await expect.soft(box(page, ids[picks[0]!]!), 'x checks the row under the focus').toBeChecked()
       await times(page, 'ArrowDown', picks[2]! - picks[0]!)
@@ -857,6 +864,7 @@ for (const tier of TIERS) {
       await times(page, 'ArrowDown', 2)
       const last = await rowId(page)
       expect(last, "the Suggested group's last row").not.toBeNull()
+      await filterAtRest(page)
       await page.keyboard.press('j')
       await expect.soft(head(page, 'new'), 'j opens the closed group').toHaveAttribute('aria-expanded', 'true')
       const first = await rowId(page)
