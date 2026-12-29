@@ -42,6 +42,7 @@ vi.mock('@/composables/useTheme', async () => {
 })
 
 const App = (await import('@/App.vue')).default
+const { usePrefsStore } = await import('@/stores/prefs')
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -382,6 +383,144 @@ describe('nav badges on the rail (lane G6)', () => {
     expect(active.attributes('aria-current')).toBe('page')
     w.unmount()
   })
+})
+
+// THE RAIL NAMES THE PROJECT ITS ENTRIES OPEN (refine-shell-and-tables
+// R1, R3, R4): on a page without a project in its address
+describe("the rail's project line (refine-shell-and-tables)", () => {
+  /** the listing this cell serves; 'unread' never answers */
+  function listing(projects: { id: string; name: string }[] | 'unread') {
+    const base = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string, opts?: unknown) =>
+      path === '/api/v1/projects'
+        ? projects === 'unread'
+          ? new Promise(() => {})
+          : Promise.resolve({ data: projects.map((p) => ({ createdAt: 1, testruns: 1, ...p })) })
+        : base(path, opts),
+    )
+  }
+  const DEMO = { id: 'demo', name: 'Demo project' }
+  const OTHER = { id: 'other', name: 'Other project' }
+
+  async function mounted(name: string | undefined, query: Record<string, unknown> = {}) {
+    routeState.name = name as string
+    routeState.params = {}
+    routeState.query = query
+    const w = mount(App, { attachTo: document.body })
+    await flushPromises()
+    await flushPromises()
+    // normalize the rail's pref (module-level, leaks across cells)
+    const toggle = w.find('[data-testid="nav-collapse-toggle"]')
+    if (toggle.attributes('aria-expanded') === 'false') {
+      await toggle.trigger('click')
+      await flushPromises()
+    }
+    return w
+  }
+  const line = (w: ReturnType<typeof mount>) => w.find('[data-testid="rail-project"]')
+  const entry = (w: ReturnType<typeof mount>, label: string) =>
+    w.findAll('ul li .nav-item').find((it) => it.find('.nav-label').text() === label)!
+
+  afterEach(() => {
+    routeState.params = { project: 'demo' }
+    routeState.query = {}
+  })
+
+  it('names it once, above the five entries, on the list and in their titles; the names stay', async () => {
+    listing([DEMO, OTHER])
+    const w = await mounted('storage')
+    expect(line(w).text()).toBe('Demo project')
+    expect(line(w).attributes('title')).toBe('Demo project')
+    // text, outside the list and before it
+    expect(line(w).element.tagName).toBe('P')
+    expect(line(w).element.nextElementSibling).toBe(w.find('ul.nav-main').element)
+    expect(w.find('ul.nav-main').attributes('aria-label')).toBe('Demo project')
+    expect(entry(w, 'Test runs').attributes('title')).toBe('Test runs · Demo project, 3 new test runs')
+    expect(entry(w, 'Test runs').attributes('aria-label')).toBe('Test runs 3: 3 new test runs')
+    expect(entry(w, 'Milestones').attributes('title')).toBe('Milestones · Demo project')
+    expect(entry(w, 'Milestones').attributes('aria-label')).toBe('Milestones')
+    // the tail's entries open no project
+    for (const label of ['Storage', 'Preferences', 'Settings']) {
+      expect(entry(w, label).attributes('title')).toBe(label)
+    }
+    // the collapsed rail: no line, the list keeps its name
+    await w.find('[data-testid="nav-collapse-toggle"]').trigger('click')
+    await flushPromises()
+    expect(line(w).exists()).toBe(false)
+    expect(w.find('ul.nav-main').attributes('aria-label')).toBe('Demo project')
+    await w.find('[data-testid="nav-collapse-toggle"]').trigger('click')
+    await flushPromises()
+    w.unmount()
+  })
+
+  it("a project's own page adds no line, no list name and no name in a title", async () => {
+    listing([DEMO])
+    const w = mount(App, { attachTo: document.body })
+    await flushPromises()
+    await flushPromises()
+    expect(line(w).exists()).toBe(false)
+    expect(w.find('ul.nav-main').attributes('aria-label')).toBeUndefined()
+    expect(entry(w, 'Milestones').attributes('title')).toBe('Milestones')
+    w.unmount()
+  })
+
+  it('holds the line empty while the listing is unread', async () => {
+    listing('unread')
+    const w = await mounted('storage')
+    expect(line(w).exists()).toBe(true)
+    expect(line(w).text()).toBe('')
+    expect(line(w).attributes('title')).toBeUndefined()
+    expect(w.find('ul.nav-main').attributes('aria-label')).toBeUndefined()
+    w.unmount()
+  })
+
+  it('draws no line when there is no project', async () => {
+    listing([])
+    localStorage.clear()
+    const w = await mounted('storage')
+    expect(line(w).exists()).toBe(false)
+    expect(w.find('ul.nav-main').attributes('aria-label')).toBeUndefined()
+    w.unmount()
+  })
+
+  it('never shows a raw id: an unlisted ?project= keeps the line empty', async () => {
+    listing([DEMO])
+    const w = await mounted('settings', { project: 'ghost' })
+    expect(line(w).text()).toBe('')
+    expect(line(w).attributes('title')).toBeUndefined()
+    expect(w.find('ul.nav-main').attributes('aria-label')).toBeUndefined()
+    expect(entry(w, 'Milestones').attributes('title')).toBe('Milestones')
+    w.unmount()
+  })
+
+  it("names Settings' own ?project= before the remembered one", async () => {
+    listing([DEMO, OTHER])
+    usePrefsStore().setLastProject('demo')
+    const w = await mounted('settings', { project: 'other' })
+    expect(line(w).text()).toBe('Other project')
+    w.unmount()
+  })
+
+  it('a remembered project the listing no longer has gives way to the first listed', async () => {
+    listing([OTHER, DEMO])
+    usePrefsStore().setLastProject('gone')
+    const w = await mounted('storage')
+    expect(line(w).text()).toBe('Other project')
+    w.unmount()
+  })
+
+  // a reader never settles on these: before the first navigation the
+  // address is not read yet, and a resolver hands on to another one
+  it.each([undefined, 'landing', 'project-space-redirect', 'report-legacy'])(
+    'draws no line while the route is %s',
+    async (name) => {
+      listing([DEMO])
+      const w = await mounted(name)
+      expect(line(w).exists()).toBe(false)
+      expect(entry(w, 'Milestones').attributes('title')).toBe('Milestones')
+      w.unmount()
+    },
+  )
 })
 
 // where the chip rides (fix round: AFTER the label at the row's end,

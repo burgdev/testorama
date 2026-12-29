@@ -39,6 +39,7 @@
  */
 import { computed, nextTick, onMounted, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useShellProject } from '@/lib/shellProject'
 import { NSelect } from 'naive-ui'
 import { api } from '@/api/client'
 import { BUILD_SHA, BUILD_TS } from '@/generated/buildInfo'
@@ -162,10 +163,14 @@ onMounted(() => {
   projects.load()
 })
 
+// a Settings page without ?project= edits the project the rail points at
+// (refine-shell-and-tables R1); before the listing answers none is named,
+// so no section reads a remembered project the listing may not hold
+const shellProject = useShellProject()
 const projectId = computed(() => {
   const p = route.query.project
   if (typeof p === 'string' && p) return p
-  return projects.items[0]?.id ?? ''
+  return projects.loaded ? shellProject.value : ''
 })
 
 /** the detection policy's focused row (?focus=<type>): read-only page

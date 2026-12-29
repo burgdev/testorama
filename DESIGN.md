@@ -487,6 +487,21 @@ placement.
 The report is a Workspace member for its pane head and filter bar
 only; its internals keep Allure parity (section 9).
 
+**The rail names its project on a page without one.** The shell acts
+on ONE project: the address's, else Settings' `?project=`, else the
+last one visited in this browser while the listing still holds
+it, else the first listed
+(`web/src/lib/shellProject.ts`); the entries, their badges, the `g`
+keys and Settings read that answer, and a badge counts that project
+only. On a page with no project in its address (Projects, a space,
+Storage, Settings, Preferences) the expanded rail shows its name in
+one line above the five entries: `--tor-text-min`, muted, 16px high,
+cut with an ellipsis, the whole name in its title; text, no control
+and no heading, and never a raw id. A project's own page adds no line
+(the breadcrumb names it). The collapsed rail and the bottom bar show
+none and move nothing: there the list (the rail's) and each entry's
+title name the project.
+
 ## Dashboards: quick-access tabs, defaults, preferences
 
 Source of truth: `openspec/changes/add-dashboard-refactoring` (design §2,

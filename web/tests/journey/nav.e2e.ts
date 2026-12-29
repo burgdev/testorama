@@ -13,17 +13,79 @@
  * /projects/demo/dashboards resolves the landing board, or the
  * template-picker empty state on a project without boards).
  */
+import { createHash } from 'node:crypto'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import AxeBuilder from '@axe-core/playwright'
+import type { Page } from '@playwright/test'
 import { test, expect, appReady, enterProject, collectFetchFailures } from './helpers'
+
+/** the five entries that open a project, in the rail's order */
+const PROJECT_ENTRIES = ['Dashboards', 'Test runs', 'Test cases', 'Defects', 'Milestones']
+
+/** THE SHELL'S WORLD (openspec refine-shell-and-tables, J1 to J3): the
+ *  project a reader leaves must not be the first listed, or the listing's
+ *  own fallback answers like the shell's project. The seeded world lists
+ *  `demo` first, so the listing is served reversed: `mobile`, then `demo`.
+ *  It takes effect at the next full load. */
+async function reverseListing(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.pathname === '/api/v1/projects',
+    async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      const res = await route.fetch()
+      const body = (await res.json()) as { data: unknown[] }
+      body.data.reverse()
+      await route.fulfill({ response: res, json: body })
+    },
+  )
+}
+
+/** what the Defects entry's badge reads for a project, from the server
+ *  (other journeys raise defects on the shared world, so no constant) */
+async function defectsShown(page: Page, project: string): Promise<string> {
+  const res = await page.request.get(`/api/v1/me/nav-badges?project=${project}&since_runs=0&since_cases=0`)
+  const { data } = (await res.json()) as { data: { open_defects: number; suggested_defects: number } }
+  return [data.open_defects, data.suggested_defects]
+    .filter((n) => n > 0)
+    .map((n) => (n > 99 ? '99+' : String(n)))
+    .join(' ')
+}
+
+/** every rail entry's box, by label */
+async function railBoxes(page: Page): Promise<Record<string, { x: number; y: number; w: number; h: number }>> {
+  return page.locator('nav.sidenav a.nav-item').evaluateAll((els) =>
+    Object.fromEntries(
+      els.map((el) => {
+        const r = el.getBoundingClientRect()
+        return [el.querySelector('.nav-label')!.textContent!.trim(), { x: r.x, y: r.y, w: r.width, h: r.height }]
+      }),
+    ),
+  )
+}
+
+/** every bottom tab's box, by label */
+async function barBoxes(page: Page): Promise<Record<string, { x: number; y: number; w: number; h: number }>> {
+  return page.locator('[data-testid="bottom-bar"] a.bar-tab').evaluateAll((els) =>
+    Object.fromEntries(
+      els.map((el) => {
+        const r = el.getBoundingClientRect()
+        return [el.textContent!.trim(), { x: r.x, y: r.y, w: r.width, h: r.height }]
+      }),
+    ),
+  )
+}
 
 test.beforeEach(async ({ page }) => {
   // THE WORLD (design 7.2): these journeys assume `demo`. On the global
-  // overview the rail's section links open the FIRST known project
-  // (`App.vue` settingsProject's items[0] fallback; the listing orders
-  // ungrouped projects by id), so a fixture project that sorts before
-  // `demo` (audit-cells' audit-pills, left behind in the suite) takes
-  // every link (task 5.1's isolated run: nav alone green, nav after
-  // audit-cells red on the audit-pills URL). The journeys enter demo by
-  // URL first; from inside the project the rail opens the CURRENT one.
+  // overview the rail's section links open the project last visited in
+  // this browser and, with none, the FIRST listed (`lib/shellProject.ts`;
+  // the listing orders ungrouped projects by id), so in a fresh context a
+  // fixture project that sorts before `demo` (audit-cells' audit-pills,
+  // left behind in the suite) takes every link (task 5.1's isolated run:
+  // nav alone green, nav after audit-cells red on the audit-pills URL).
+  // The journeys enter demo by URL first: from then on it is the project
+  // the shell acts on, on a page without one too.
   await enterProject(page, 'demo')
   // the rail starts EXPANDED: `nav_collapsed` is a DEVICE pref
   // (`lib/prefs/registry.ts`; per-browser storage, never synced, and
@@ -476,4 +538,254 @@ test('nav at 390px: the bottom bar is the primary nav (D1), the mini DOT badge o
 
   expect(failures, 'nav journeys: zero failed fetches').toEqual([])
   await narrowCtx.close()
+})
+
+// ── THE SHELL'S PROJECT (openspec refine-shell-and-tables, UX22) ─────
+
+test('nav J1: after a visit to the second project listed, the five pages without one act on it and name it', async ({ page, clean }) => {
+  // a red run waits out every soft assertion
+  test.setTimeout(180_000)
+  await reverseListing(page)
+  const asked: string[] = []
+  page.on('request', (r) => {
+    const url = new URL(r.url())
+    if (url.pathname === '/api/v1/me/nav-badges') asked.push(url.searchParams.get('project') ?? '')
+  })
+  await page.goto('/projects/demo/testruns')
+  await appReady(page)
+  const rail = page.locator('nav.sidenav')
+  const line = page.getByTestId('rail-project')
+  await expect(line, "a project's own page adds no line").toHaveCount(0)
+  const demo = await defectsShown(page, 'demo')
+  expect(demo, 'the world: the two projects read different badges').not.toBe(await defectsShown(page, 'mobile'))
+
+  const pages: Array<{ name: string; leave: () => Promise<unknown>; url: RegExp; lit: string[] }> = [
+    { name: 'Projects', leave: () => page.locator('nav.crumbs a.crumb.root').click(), url: /\/projects$/, lit: [] },
+    { name: 'a space', leave: () => page.goto('/spaces/general'), url: /\/spaces\/general$/, lit: [] },
+    { name: 'Storage', leave: () => rail.locator('a.nav-item', { hasText: 'Storage' }).click(), url: /\/storage$/, lit: ['Storage'] },
+    { name: 'Settings', leave: () => rail.locator('a.nav-item', { hasText: 'Settings' }).click(), url: /\/settings/, lit: ['Settings'] },
+    { name: 'Preferences', leave: () => rail.locator('a.nav-item', { hasText: 'Preferences' }).click(), url: /\/preferences/, lit: ['Preferences'] },
+  ]
+  for (const p of pages) {
+    await page.goto('/projects/demo/testruns')
+    await expect(page.locator('a.ref').first()).toBeVisible()
+    await p.leave()
+    await expect(page, p.name).toHaveURL(p.url)
+    await appReady(page)
+    await expect.soft(line, `${p.name}: the line`).toHaveText('demo')
+    await expect.soft(line, `${p.name}: the line's title`).toHaveAttribute('title', 'demo')
+    for (const label of PROJECT_ENTRIES) {
+      await expect.soft(rail.locator('a.nav-item', { hasText: label }), `${p.name}: ${label}`).toHaveAttribute('href', /\/projects\/demo(\/|$)/)
+    }
+    await expect.soft(rail.locator('a.nav-item', { hasText: 'Defects' }), `${p.name}: the badge's number`).toHaveAttribute(
+      'aria-label',
+      new RegExp(`^Defects ${demo.replace(/\+/g, '\\+')}:`),
+    )
+    await expect.configure({ soft: true }).poll(() => asked.at(-1), { message: `${p.name}: the badge request` }).toBe('demo')
+    await expect.soft(rail.locator('a.nav-item.active .nav-label'), `${p.name}: the highlight`).toHaveText(p.lit)
+  }
+
+  // `g` then `d` from a page without a project, once the listing is read
+  // (the badge request and the keys both answer from it)
+  const listed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/projects')
+  await page.goto('/storage')
+  await listed
+  await appReady(page)
+  await page.keyboard.press('g')
+  await page.keyboard.press('d')
+  await expect(page, "g then d opens demo's Defects").toHaveURL(/\/projects\/demo\/defects/)
+  clean('the shell acts on the project last visited')
+})
+
+test("nav J2: Settings with ?project= is followed by the line, the links and the badge; a bare Settings edits the project the rail names", async ({ page, clean }) => {
+  // a red run waits out every soft assertion
+  test.setTimeout(180_000)
+  await reverseListing(page)
+  await page.goto('/projects/demo/testruns')
+  await appReady(page)
+  const rail = page.locator('nav.sidenav')
+  const line = page.getByTestId('rail-project')
+  const select = page.getByTestId('settings-project-select')
+  const defects = rail.locator('a.nav-item', { hasText: 'Defects' })
+
+  await page.goto('/settings?project=mobile')
+  await appReady(page)
+  await expect(select).toContainText('mobile')
+  await expect.soft(line).toHaveText('mobile')
+  for (const label of PROJECT_ENTRIES) {
+    await expect.soft(rail.locator('a.nav-item', { hasText: label }), label).toHaveAttribute('href', /\/projects\/mobile(\/|$)/)
+  }
+  await expect.soft(defects).toHaveAttribute('aria-label', new RegExp(`^Defects ${await defectsShown(page, 'mobile')}:`))
+
+  // bare: the remembered project, which is not the first listed
+  await page.goto('/settings')
+  await appReady(page)
+  await expect.soft(select, 'a bare Settings edits the remembered project').toContainText('demo')
+  await expect.soft(line).toHaveText('demo')
+  await expect.soft(defects).toHaveAttribute('aria-label', new RegExp(`^Defects ${await defectsShown(page, 'demo')}:`))
+  clean('Settings follows the shell')
+})
+
+test("nav J3: the line moves no press at 1440, and no entry at 820 and 390", async ({ page, clean }) => {
+  // a red run waits out every soft assertion
+  test.setTimeout(180_000)
+  await reverseListing(page)
+  const rail = page.locator('nav.sidenav')
+  const line = page.getByTestId('rail-project')
+  const list = rail.locator('ul.nav-main')
+
+  // 1440: each entry's centre, measured on a project's page, meets the
+  // same entry on Storage
+  await page.goto('/projects/demo/testruns')
+  await appReady(page)
+  await expect(page.locator('a.ref').first()).toBeVisible()
+  await expect.soft(line, "no line on a project's page").toHaveCount(0)
+  await expect.soft(list).not.toHaveAttribute('aria-label', /./)
+  const inside = await railBoxes(page)
+  await page.goto('/storage')
+  await appReady(page)
+  await expect.soft(line).toHaveText('demo')
+  await expect.soft(list).toHaveAttribute('aria-label', 'demo')
+  for (const [label, b] of Object.entries(inside)) {
+    const met = await page.evaluate(
+      ([x, y]) => document.elementFromPoint(x!, y!)?.closest('a.nav-item')?.querySelector('.nav-label')?.textContent?.trim() ?? '',
+      [b.x + b.w / 2, b.y + b.h / 2],
+    )
+    expect.soft(met, `a press at ${label}'s place on a project's page`).toBe(label)
+  }
+
+  // 820: the collapsed rail shows no line and moves nothing; the list and
+  // the titles name the project
+  await page.setViewportSize({ width: 820, height: 900 })
+  await page.goto('/projects/demo/testruns')
+  await appReady(page)
+  await expect(page.locator('a.ref').first()).toBeVisible()
+  await expect(rail).toHaveClass(/mini/)
+  const mini = await railBoxes(page)
+  for (const label of PROJECT_ENTRIES) {
+    await expect.soft(rail.locator('a.nav-item', { hasText: label })).not.toHaveAttribute('title', / · /)
+  }
+  await page.goto('/storage')
+  await appReady(page)
+  await expect.soft(line).toHaveCount(0)
+  await expect.soft(list).toHaveAttribute('aria-label', 'demo')
+  for (const label of PROJECT_ENTRIES) {
+    const entry = rail.locator('a.nav-item', { hasText: label })
+    await expect.soft(entry, `820: ${label}'s title`).toHaveAttribute('title', new RegExp(`^${label} · demo(, .+)?$`))
+    await expect.soft(entry, `820: ${label}'s name holds no project`).not.toHaveAttribute('aria-label', /demo/)
+  }
+  expect.soft(await railBoxes(page), '820: no entry moves').toEqual(mini)
+
+  // 390: no tab moves, the titles name the project, and Test runs from
+  // the bar lands on demo
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/projects/demo/testruns')
+  await appReady(page)
+  await expect(page.locator('a.ref').first()).toBeVisible()
+  const bar = page.locator('[data-testid="bottom-bar"]')
+  const tabs = await barBoxes(page)
+  await page.goto('/storage')
+  await appReady(page)
+  await expect.soft(line).toBeHidden()
+  for (const label of ['Dashboards', 'Test runs', 'Test cases', 'Defects']) {
+    await expect.soft(bar.locator('a.bar-tab', { hasText: label }), `390: ${label}'s title`).toHaveAttribute(
+      'title',
+      new RegExp(`^${label} · demo(, .+)?$`),
+    )
+  }
+  expect.soft(await barBoxes(page), '390: no tab moves').toEqual(tabs)
+  await bar.locator('a.bar-tab', { hasText: 'Test runs' }).click()
+  await expect(page).toHaveURL(/\/projects\/demo\/testruns$/)
+  await expect(page).toHaveTitle('Test runs · demo · Testorama')
+  await expect(page.getByTestId('project-switcher')).toContainText('demo')
+  clean('the rail names its project at three widths')
+})
+
+// ── THE EVIDENCE PAIR (A18): the same pages shot on the base's build and
+// on the tip's, over one world. Run on request only:
+//   TOR_SHOTS_DIR=<dir> TOR_SHOTS_SIDE=before|after TOR_SHOTS_COMMIT=<sha>
+//   TOR_SHOTS_NOW=<epoch ms> ... --grep "shell pair"
+// It asserts nothing: the base answers it too.
+
+test('nav shell pair (evidence): the pages without a project and one with it, at three widths in two themes', async ({ page }) => {
+  const dir = process.env.TOR_SHOTS_DIR
+  test.skip(!dir, 'the evidence pair is shot on request (TOR_SHOTS_DIR)')
+  test.setTimeout(600_000)
+  const side = process.env.TOR_SHOTS_SIDE ?? 'after'
+  mkdirSync(join(dir!, side), { recursive: true })
+  await page.clock.setFixedTime(Number(process.env.TOR_SHOTS_NOW ?? Date.now()))
+  // no "new" badge on either side: the visit stamps stand far ahead
+  await page.addInitScript(() => {
+    localStorage.setItem('testorama.navbadges.visits.anon', JSON.stringify({ testruns: 4102444800000, cases: 4102444800000 }))
+  })
+  await reverseListing(page)
+  const shots: Array<Record<string, unknown>> = []
+  const pages: Array<[string, string]> = [
+    ['projects', '/projects'],
+    ['space', '/spaces/general'],
+    ['storage', '/storage'],
+    ['settings-linked', '/settings?project=demo'],
+    ['settings-bare', '/settings'],
+    ['preferences', '/preferences'],
+    ['project-testruns', '/projects/demo/testruns'],
+  ]
+  for (const width of [1440, 820, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    for (const theme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      for (const [name, path] of pages) {
+        // the reader comes from demo each time
+        await page.goto('/projects/demo/testruns')
+        await expect(page.locator('a.ref').first()).toBeVisible()
+        await page.goto(path)
+        await appReady(page)
+        await page.evaluate(() => document.fonts.ready)
+        await page.waitForTimeout(1500)
+        const file = `${name}-${width}-${theme}.png`
+        const png = await page.screenshot({
+          path: join(dir!, side, file),
+          animations: 'disabled',
+          caret: 'hide',
+          // the build stamps differ between any two builds, and Storage's
+          // "as of" stamp between any two server starts
+          mask: ['[data-testid="nav-info-text"]', '[data-testid="about-ui-build"]', '.tor-live-dot', 'header .stamp'].map((s) =>
+            page.locator(s),
+          ),
+        })
+        const axe = await new AxeBuilder({ page }).analyze()
+        const line = await page.evaluate(() => {
+          const el = document.querySelector<HTMLElement>('[data-testid="rail-project"]')
+          const rail = document.querySelector<HTMLElement>('nav.sidenav')
+          if (!el || !rail) return null
+          const lum = (c: string) => {
+            const [r, g, b] = c.match(/[\d.]+/g)!.slice(0, 3).map((v) => {
+              const n = Number(v) / 255
+              return n <= 0.03928 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4
+            })
+            return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+          }
+          const fg = lum(getComputedStyle(el).color)
+          const bg = lum(getComputedStyle(rail).backgroundColor)
+          const box = el.getBoundingClientRect()
+          return {
+            text: el.textContent!.trim(),
+            height: box.height,
+            x: box.x,
+            fontSize: getComputedStyle(el).fontSize,
+            contrast: Math.round(((Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05)) * 100) / 100,
+          }
+        })
+        shots.push({
+          file: `${side}/${file}`,
+          sha256: createHash('sha256').update(png).digest('hex'),
+          axe: axe.violations.map((v) => ({ id: v.id, impact: v.impact, targets: v.nodes.map((n) => n.target.join(' ')) })),
+          line,
+        })
+      }
+    }
+  }
+  writeFileSync(
+    join(dir!, `manifest.${side}.json`),
+    `${JSON.stringify({ side, commit: process.env.TOR_SHOTS_COMMIT ?? '', now: process.env.TOR_SHOTS_NOW ?? '', shots }, null, 2)}\n`,
+  )
 })
