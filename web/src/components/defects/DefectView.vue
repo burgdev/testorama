@@ -1570,7 +1570,7 @@ function openStandalone() {
           {{ issueNotice }}
           <button
             type="button"
-            class="notice-x"
+            class="notice-x tor-hit-square"
             aria-label="Dismiss the notice"
             @click="issueNotice = ''"
           >
@@ -1632,7 +1632,7 @@ function openStandalone() {
             </p>
             <button
               type="button"
-              class="strip-link"
+              class="strip-link tor-hit"
               data-testid="queue-confirm-strip-edit-pattern"
               @click="openPatternSurface('editor')"
             >
@@ -2287,6 +2287,11 @@ function openStandalone() {
   /* "Show changes" stands under the head's More: its band ends below it */
   .dv-updated {
     margin-top: var(--tor-space-3);
+  }
+  /* the confirm strip's quiet link stands 12 px over the strip's verbs:
+   * their bands reached 8 px up into the link's (the fix round, D-5) */
+  .strip-link {
+    margin-bottom: var(--tor-space-3);
   }
 }
 </style>

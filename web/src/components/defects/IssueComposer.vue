@@ -390,5 +390,10 @@ watch(
   .c-fmt:last-child {
     border-radius: 0 var(--tor-radius-control) var(--tor-radius-control) 0;
   }
+  /* each option row stands 44 of its own: the 6 px gap between rows was
+   * room the bands no longer need (the UI review of lot 3, F-6) */
+  .c-sections {
+    gap: 0;
+  }
 }
 </style>

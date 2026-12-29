@@ -964,7 +964,7 @@ function openDefectsLabel(n: number): string {
               aliases: <span
                 v-for="a in aliases"
                 :key="a"
-                class="chip tor-hit"
+                class="chip"
               >{{ a }}</span>
             </p>
             <p
@@ -1581,6 +1581,16 @@ button.chip.on {
   .narrow :deep(.menu-trigger)::before {
     top: calc(50% - 12px);
     bottom: calc(50% - 32px);
+  }
+  /* "1 run" stands on line 2, its centre 9 px over the row's foot: a centred
+   * band would run 13 px under the row, where the next row takes it (a
+   * "1 run" that is not the last answered 32; the fix round, D-1), so it
+   * hangs from the line upward and ends inside the row. Nothing stands
+   * over it: the verbs of line 1 sit at the row's ends, the rename field
+   * over its own slot */
+  .narrow .runlink::before {
+    top: calc(50% - 35px);
+    bottom: calc(50% - 9px);
   }
   /* the census: wrapped chips and its rows stand one floor apart, so no
    * band covers a neighbour */

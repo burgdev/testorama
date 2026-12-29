@@ -90,7 +90,7 @@ function rids(r: string[]): string {
       owned by {{ result.wouldAlsoMatch.defects === 1 ? '1 other defect' : `${result.wouldAlsoMatch.defects} other defects` }}.
       They never move on save.
       <button
-        class="svp-merge"
+        class="svp-merge tor-hit"
         type="button"
         data-testid="pattern-nudge-merge"
         @click="emit('open-merge')"

@@ -159,5 +159,18 @@ watchEffect(() => {
   .segmented button:last-child {
     border-radius: 0 var(--tor-radius-control) var(--tor-radius-control) 0;
   }
+  /* the label keeps one line: a wrapped "Follow system" painted over the
+   * border once the clip box let go (the UI review of lot 3, F-1) */
+  .segmented button {
+    white-space: nowrap;
+  }
+}
+/* the switch needs about 250 px on one line: the row's phone form (its
+ * label over its control) one tier up, where the control column is 204 */
+@media (pointer: coarse) and (max-width: 1023px) {
+  .rows :deep(.setting-row) {
+    grid-template-columns: 1fr;
+    gap: var(--tor-space-3);
+  }
 }
 </style>

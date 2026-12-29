@@ -348,7 +348,7 @@ const firstTrackerName = computed(() => props.trackerNames[0] ?? '')
               > · {{ l.title }}</span></a>
               <span
                 v-else
-                class="lks-ref tor-mono tor-hit"
+                class="lks-ref tor-mono"
                 :title="l.title || l.url"
               >{{ linkLabel(l) }}<span
                 v-if="l.title && l.ref"

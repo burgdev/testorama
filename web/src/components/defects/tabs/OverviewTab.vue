@@ -790,7 +790,7 @@ const mutesSummary = computed(() => {
           /><span class="ov-issue-label"> {{ linkLabel(l) }}</span></a>
           <span
             v-else
-            class="ov-issue-link tor-hit"
+            class="ov-issue-link"
             :title="l.title || l.url"
           ><TorIcon
             :name="chipIcon(l)"
@@ -1135,6 +1135,11 @@ const mutesSummary = computed(() => {
   /* the issue chip lets its band through; its label does the clipping */
   .ov-issue-link {
     overflow: visible;
+  }
+  /* wrapped chips stand one floor apart: a 4 px gap let each band take
+   * the lowest 6 px of the chip under it (the fix round, D-3) */
+  .ov-issues {
+    row-gap: var(--tor-space-6);
   }
   .ov-issue-label {
     min-width: 0;

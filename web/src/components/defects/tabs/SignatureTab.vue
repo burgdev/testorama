@@ -631,7 +631,7 @@ const splitPhrase = computed(
                   <span class="kclaim-meta">{{ sourceLabel[c.source] ?? c.source }}{{ c.createdBy ? ` · by ${c.createdBy}` : '' }} · {{ relTime(c.createdAt) }}</span>
                   <button
                     v-if="removeArmedFp !== c.fingerprint"
-                    class="kcopy"
+                    class="kcopy tor-hit"
                     type="button"
                     title="The split: release the claim, the shape's occurrences re-enter triage"
                     data-testid="signature-fingerprint-claim-remove"
@@ -772,7 +772,7 @@ const splitPhrase = computed(
             :data-testid="`root-cause-row-${m.id}`"
           >
             <span class="tcheck">
-              <label class="tor-hit tor-hit-box">
+              <label class="tor-hit tor-hit-square tor-hit-box">
                 <input
                   type="checkbox"
                   :checked="selectedSiblings.has(m.id)"
@@ -793,7 +793,7 @@ const splitPhrase = computed(
             <span class="tcases tor-nums">{{ m.caseCount }} test case{{ m.caseCount === 1 ? '' : 's' }}</span>
             <span class="tverbs">
               <button
-                class="tverb"
+                class="tverb tor-hit"
                 type="button"
                 :disabled="fastMerging"
                 :data-testid="`root-cause-merge-here-${m.id}`"
@@ -810,7 +810,7 @@ const splitPhrase = computed(
           class="tbar"
         >
           <button
-            class="tverb"
+            class="tverb tor-hit"
             type="button"
             :disabled="fastMerging"
             data-testid="root-cause-fast-merge"
@@ -819,7 +819,7 @@ const splitPhrase = computed(
             Merge {{ rootCauseTwins.length }} into this defect
           </button>
           <button
-            class="tverb"
+            class="tverb tor-hit"
             type="button"
             :disabled="fastMerging"
             data-testid="root-cause-merge-selected"
@@ -843,7 +843,7 @@ const splitPhrase = computed(
           </p>
           <div class="tconfirm-row">
             <button
-              class="tverb primary"
+              class="tverb primary tor-hit"
               type="button"
               :disabled="fastMerging"
               data-testid="root-cause-fast-merge-go"
@@ -852,7 +852,7 @@ const splitPhrase = computed(
               {{ fastMerging ? 'Merging…' : 'Merge them' }}
             </button>
             <button
-              class="tverb"
+              class="tverb tor-hit"
               type="button"
               data-testid="root-cause-fast-merge-cancel"
               @click="armMergeIds = []"
@@ -885,7 +885,7 @@ const splitPhrase = computed(
           <span class="tmeta tor-nums">the pinned merge candidate</span>
           <span class="tverbs">
             <button
-              class="tverb"
+              class="tverb tor-hit"
               type="button"
               data-testid="signature-merge-into-candidate"
               @click="emit('confirm-merge')"
@@ -1605,6 +1605,20 @@ const splitPhrase = computed(
 /* fix-touch-floors, lot 3 */
 @media (pointer: coarse) {
   .pat-toggle {
+    min-height: 44px;
+  }
+  /* the twin rows stand one floor tall, so each row's checkbox (the
+   * square) and verb (the band) answer 44 inside the row; the bar under the
+   * rows stands 12 px off the last row, its verbs' bands included */
+  .trow {
+    height: 44px;
+  }
+  .tbar {
+    padding-top: var(--tor-space-3);
+    row-gap: var(--tor-space-6);
+  }
+  /* a claimed shape's Remove: its band needs the row one floor tall */
+  .kclaim {
     min-height: 44px;
   }
 }

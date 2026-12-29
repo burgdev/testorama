@@ -268,7 +268,7 @@ async function remove(l: DefectLinkView) {
                 > · {{ l.title }}</span></a>
                 <span
                   v-else
-                  class="lt-ref tor-mono tor-hit"
+                  class="lt-ref tor-mono"
                   :title="l.title || l.url"
                 >{{ l.url }}</span>
                 <span class="lt-meta">
