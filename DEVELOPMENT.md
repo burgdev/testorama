@@ -61,11 +61,12 @@ note on the guides index says "N of T kinds captured <date>", then the
 web verdict, then the older and missing kinds — never fresh over an old
 or missing kind, never stale over an equal tree.
 
-In CI, `.github/workflows/docs-screenshots.yml` runs the recipe on every
-push to `main` that touches the capture's inputs (its `paths` list:
-the web's source and build inputs, the capture's own files, the seeds,
-the large suite, the justfile, the workflow, the note) and on a manual
-dispatch. On green it commits the pairs and the manifest on ONE branch,
+In CI, `.github/workflows/docs-screenshots.yml` runs the recipe on a
+push to `main` that changes a page under `docs-site/` (the refresh's own
+directory, `docs-site/static/screenshots/`, excepted) and on a manual
+dispatch (`gh workflow run docs-screenshots.yml --ref main`); a change
+to the web alone starts no capture, so dispatch it after one. On green
+it commits the pairs and the manifest on ONE branch,
 `docs/screenshots-refresh`, opens or updates ONE pull request
 (`type:docs`, `INTERNAL`; only `docs-site/static/screenshots/` rides
 it) and publishes its verdict as a check run on the pull request's
@@ -794,12 +795,14 @@ version: `testorama --version` prints the tag on release images and
 `edge-<short sha>` on edge images (ldflags-injected); local builds fall
 back to `dev-<sha>` or `dev`.
 
-Every push to `main` also deploys the docs site built from that commit
-(`.github/workflows/docs.yml`, openspec add-docs-deploy; a manual
-re-deploy is a workflow_dispatch on a ref). It runs the same `just docs
-build` chain as the release workflow's `docs` job above — no path
-filter, since the docs embed the CLI help and the API spec generated
-from the code — under the `pages` concurrency group, which never cancels
+A push to `main` that changes a page under `docs-site/` also deploys the
+docs site built from that commit (`.github/workflows/docs.yml`, openspec
+add-docs-deploy), and no other push does. The docs embed the CLI help and
+the API spec generated from the code: after a change to those alone,
+dispatch it by hand (`gh workflow run docs.yml --ref main`, or any other
+ref to re-deploy). It runs the same `just docs build` chain as the
+release workflow's `docs` job above, under the `pages` concurrency
+group, which never cancels
 a deploy in flight. The stable cut's own docs deploy lands after its CI
 and wins by ordering; a prerelease deploys nothing. After the build the
 docs mobile check (`just docs mobile-check`, openspec

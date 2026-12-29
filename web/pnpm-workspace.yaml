@@ -22,3 +22,9 @@ minimumReleaseAge: 2880
 # it lands and expires with the next dependency review.
 # minimumReleaseAgeExclude:
 #   - <package-name>
+
+# Never an install ahead of `pnpm run` or `pnpm exec`: a clone's
+# node_modules may be another tree's, linked, and an install would go
+# through the link. Unset is off on the pinned 10.28.2; a later pnpm
+# defaults to `install`.
+verifyDepsBeforeRun: false

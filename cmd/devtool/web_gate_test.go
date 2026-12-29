@@ -453,3 +453,14 @@ func TestEveryWebBuildAndCheckGoesThroughTheGate(t *testing.T) {
 		t.Errorf("_web-bundle-steps is run from %d places, want 1 (_web-bundle)", bundleStepsCalls)
 	}
 }
+
+// TestWebWorkspaceNeverInstallsBeforeARun — a lane's web/node_modules is
+// another tree's install, linked; a pnpm whose default installs before
+// `run` or `exec` would install through the link (openspec
+// fix-micro-2026-12-29-docs-and-gates, item 9). THE NAMED MUTANT: the line
+// gone, or `install`, reds.
+func TestWebWorkspaceNeverInstallsBeforeARun(t *testing.T) {
+	if got := readYAML(t, "../../web/pnpm-workspace.yaml")["verifyDepsBeforeRun"]; got != false {
+		t.Errorf("web/pnpm-workspace.yaml: verifyDepsBeforeRun = %v, want false", got)
+	}
+}

@@ -155,10 +155,10 @@ const title = computed(() => lanes.value.map((b) => b.aria).join(', '))
 }
 
 /* the expanded chip: count BESIDE THE LABEL (G6 ruling; fix round
- * moved it out of .nav-icon). The chip carries NO auto margin — the
- * row itself is right-anchored (owner round 2026-11-09) so label,
- * chip and icon hug the right edge as one cluster; an auto margin
- * here would strand the label at the rail's far left on badged rows.
+ * moved it out of .nav-icon). The chip carries NO auto margin: the
+ * row reads from the left, icon, label, chip (owner round 2026-11-10),
+ * so an auto margin here would strand the chip at the rail's right
+ * edge, away from its label.
  * Control radius (a count chip, never a pill), subtle intent bg +
  * intent text for the new-items grammar. */
 .nav-badge-chip {
