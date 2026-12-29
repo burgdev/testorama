@@ -8,8 +8,8 @@
  *
  * Below 1024 the table is ROWS (openspec fix-touch-floors-settings, lot 4,
  * R1, R2: 601 px wide in a 390 phone, and 601 in 428 at 820): `tor-tbl-rows
- * tor-tbl-rows-early` wears base.css's shared rule, the event and its verbs
- * on a first line, each other column on a line with its word. The roles
+ * tor-tbl-rows-early` wears base.css's shared rule, the event on
+ * a first line, each other column on a line with its word, the verbs last. The roles
  * are WRITTEN here (table, rowgroup, row, columnheader, cell): a changed
  * display can drop them, and the head row is hidden from the eye alone.
  * Each cell says which it is (`tor-cell-name`, `tor-cell-fact` with its
@@ -401,7 +401,8 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
             <td
               :colspan="7"
               role="cell"
-            >              <ConsequenceStrip
+            >
+              <ConsequenceStrip
                 :label="`Delete ${s.eventType} subscription`"
                 :copy="removeCopy(s)"
                 verb="Delete"

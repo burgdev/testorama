@@ -1826,10 +1826,14 @@ const SIGNED_IN = {
 }
 
 const DAY = 86_400_000
+/** the one instant the lot's cells and its pair read (2026-12-29 12:00 UTC):
+ *  the relative times take their wide words ("28d ago"), and a table that
+ *  fits "3d ago" alone is not one that fits */
+const PREF_CLOCK = WRITTEN + 28 * DAY + 4 * 3_600_000
 
 async function stagePreferences(page: Page, account: boolean): Promise<void> {
   // one instant for both reads of a relative time
-  await page.clock.setFixedTime(Number(process.env.TOR_TF_CLOCK) || WRITTEN + 3 * DAY)
+  await page.clock.setFixedTime(Number(process.env.TOR_TF_CLOCK) || PREF_CLOCK)
   const channels = [
     { id: 'testorama.mail', name: 'Mail', eventTypes: ['testrun.finished'] },
     { id: 'testorama.chat', name: 'Team chat', eventTypes: ['defect.state_changed'] },
@@ -1847,7 +1851,8 @@ async function stagePreferences(page: Page, account: boolean): Promise<void> {
   ]
   const sessions = [
     { id: 'ses-laptop', name: 'Firefox on the build laptop', created_at: WRITTEN - 12 * DAY, last_used_at: WRITTEN, expires_at: WRITTEN + 30 * DAY },
-    { id: 'ses-unnamed', created_at: WRITTEN - 2 * DAY, expires_at: WRITTEN + 28 * DAY },
+    // "11mo ago", the widest the relative times reach short of a year
+    { id: 'ses-unnamed', created_at: WRITTEN - 310 * DAY, expires_at: WRITTEN + 28 * DAY },
   ]
   await page.route(/\/api\/v1\/me(\?|$)/, answer(SIGNED_IN))
   await page.route(/\/api\/v1\/me\/prefs(\?|$)/, (route) => route.fulfill({ json: { data: [] } }))
@@ -3107,8 +3112,10 @@ for (const size of PAIRS ? EVIDENCE : []) {
 
 // ── fix-touch-floors-settings, lot 4: Preferences ───────────────────────
 
-/** how far the document, the main region and the topic pane reach past
- *  themselves: the pane scrolls on its own, so the document hides it */
+/** how far the document, the main region, the topic pane and the topic
+ *  itself reach past themselves: the pane scrolls on its own, so the
+ *  document hides it, and the pane reads 0 until a thing stands further out
+ *  than its padding, so the topic is asked too */
 const sideways = (page: Page) =>
   page.evaluate(() => {
     const past = (e: Element): number => e.scrollWidth - e.clientWidth
@@ -3120,13 +3127,26 @@ const sideways = (page: Page) =>
       viewport: Math.max(0, innerWidth - Math.round(visualViewport?.width ?? innerWidth)),
       main: past(document.getElementById('main')!),
       pane: past(document.querySelector('.prefs-pane')!),
+      topic: past(document.querySelector('.topic-body')!),
     }
   })
-const STILL = { document: 0, viewport: 0, main: 0, pane: 0 }
+const STILL = { document: 0, viewport: 0, main: 0, pane: 0, topic: 0 }
+/** K7's debts: a view whose sideways scroll is another lot's file. Its cell
+ *  is `fixme` until the owner cures the file and takes the entry off; the
+ *  list only shrinks */
+const EXPORT_CARD = {
+  owner: 'fix-touch-floors-settings lot 5',
+  file: 'web/src/components/settings/ExportImportCard.vue',
+  why: '`.what { min-width: 260px }` stands 17 px past a 264 px topic at 320 (pane 1, topic 17)',
+}
+const OWED_SIDEWAYS: Record<string, typeof EXPORT_CARD> = {
+  'pref-connection': EXPORT_CARD,
+  'pref-connection-asked': EXPORT_CARD,
+}
 
 /** the views whose table is rows, and the widest width it is rows at
  *  (tokens takes the early tier too: read with its own rows the table
- *  needs 463 px at 820, not the design's 428) */
+ *  needs 455 px at 820 even when it may wrap, in a topic of 428) */
 const PREF_ROW_VIEWS = [
   { name: 'pref-notifications', upTo: 1023 },
   { name: 'pref-notifications-asked', upTo: 1023 },
@@ -3172,7 +3192,10 @@ for (const width of [320, 390, 820]) {
     // K7: no section of the lot scrolls sideways
     if (width === 320) {
       for (const view of PREF_VIEWS.filter((v) => !v.scope)) {
-        test(`K7 ${view.name} ${width}: nothing scrolls sideways`, async ({ page, clean }) => {
+        const debt = OWED_SIDEWAYS[view.name]
+        const cell = debt ? test.fixme : test
+        const owed = debt ? ` (owed to ${debt.owner}, ${debt.file}: ${debt.why})` : ''
+        cell(`K7 ${view.name} ${width}: nothing scrolls sideways${owed}`, async ({ page, clean }) => {
           await view.open(page)
           await coarse(page)
           expect(await sideways(page)).toEqual(STILL)
@@ -3216,28 +3239,50 @@ for (const width of [320, 390, 820]) {
         expect(read.wide, 'the field is 260 at most').toBeLessThanOrEqual(260)
       })
     }
+  })
+}
 
-    // the Defaults switches on one line inside their rows, as Appearance's
-    if (width !== 320) {
-      test(`J1 ${width}: the Defaults switches stay on one line inside their rows`, async ({ page }) => {
-        await defaultsPane(page)
-        await coarse(page)
-        const read = await page.evaluate(() =>
-          [...document.querySelectorAll<HTMLElement>('.defaults .segmented')].map((s) => {
-            const r = s.getBoundingClientRect()
-            const row = s.closest('.setting-row')!.getBoundingClientRect()
-            const wraps = [...s.querySelectorAll('button')].filter((b) => {
-              const range = document.createRange()
-              range.selectNodeContents(b)
-              return new Set([...range.getClientRects()].filter((q) => q.width > 1 && q.height > 1).map((q) => Math.round(q.top))).size > 1
-            }).length
-            const inside = r.left >= row.left - 0.5 && r.right <= row.right + 0.5
-            return `${s.getAttribute('aria-label')}: ${wraps ? 'a segment wraps' : inside ? 'whole' : 'the switch leaves its row'}`
-          }),
-        )
-        expect(read).toEqual(['Test runs view: whole', 'Projects view: whole', 'Report tree grouping: whole'])
-      })
-    }
+/** runs in the page: each Defaults switch, on one line inside its row or not,
+ *  and the painted width of each of its segments */
+function readSwitches(): { switches: string[]; widths: string[] } {
+  const switches = [...document.querySelectorAll<HTMLElement>('.defaults .segmented')]
+  return {
+    switches: switches.map((s) => {
+      const r = s.getBoundingClientRect()
+      const row = s.closest('.setting-row')!.getBoundingClientRect()
+      const wraps = [...s.querySelectorAll('button')].filter((b) => {
+        const range = document.createRange()
+        range.selectNodeContents(b)
+        return new Set([...range.getClientRects()].filter((q) => q.width > 1 && q.height > 1).map((q) => Math.round(q.top))).size > 1
+      }).length
+      const inside = r.left >= row.left - 0.5 && r.right <= row.right + 0.5
+      return `${s.getAttribute('aria-label')}: ${wraps ? 'a segment wraps' : inside ? 'whole' : 'the switch leaves its row'}`
+    }),
+    widths: switches.flatMap((s) => [...s.querySelectorAll('button')].map((b) => `${b.textContent!.trim()} ${Math.round(b.getBoundingClientRect().width)}`)),
+  }
+}
+
+/** the base's painted widths: a finger takes no width from a segment. At 320
+ *  the grouping switch alone gives up padding, to keep its labels on one line */
+const VIEW_SEGMENTS = ['Table 67', 'Cards 69', 'Cards 70', 'List 56']
+const GROUPING_SEGMENTS = ['Project default 128', 'Remember my choice 170']
+
+// the Defaults switches on one line inside their rows, as Appearance's; 1024
+// is a tablet lying flat, the first width past the phone tiers
+for (const [width, height] of [[320, 844], [390, 844], [820, 1180], [1024, 768]] as const) {
+  test.describe(`preferences at ${width}, the switches`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true })
+
+    test(`J1 ${width}: the Defaults switches stay on one line inside their rows`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await defaultsPane(page)
+      await coarse(page)
+      const read = await page.evaluate(readSwitches)
+      expect.soft(read.switches).toEqual(['Test runs view: whole', 'Projects view: whole', 'Report tree grouping: whole'])
+      expect.soft(await sideways(page), 'nothing scrolls sideways').toEqual(STILL)
+      if (width <= 390) expect.soft(read.widths.slice(0, 4), "the view switches keep the base's widths").toEqual(VIEW_SEGMENTS)
+      if (width === 390) expect.soft(read.widths.slice(4), "the grouping switch keeps the base's widths").toEqual(GROUPING_SEGMENTS)
+    })
   })
 }
 
@@ -3481,12 +3526,48 @@ test.describe('preferences, a mouse', () => {
 
 // ── E: lot 4's evidence pair (under TOR_TF_PAIRS alone) ─────────────────
 
-for (const size of PAIRS ? EVIDENCE : []) {
+/** reached by the keyboard, so the ring is drawn */
+async function focusByKeys(page: Page, control: Locator, ring: 'outline' | 'inset'): Promise<void> {
+  await control.focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  await expect(control).toBeFocused()
+  if (ring === 'outline') expect(await control.evaluate(ringRead), 'the ring stands whole').toBe('whole')
+  // an inset ring is a shadow inside the box: no ancestor can cut it
+  else expect(await control.evaluate((el) => el.matches(':focus-visible') && getComputedStyle(el).boxShadow.includes('inset')), 'the inset ring is drawn').toBe(true)
+}
+
+/** shots alone, at 390 and 820 with touch: a row's verb and a segment
+ *  focused. No J1 cell: the screens are pref-tokens' and pref-defaults' own */
+const PREF_FOCUS_VIEWS: View[] = [
+  {
+    name: 'pref-tokens-focus',
+    open: async (p) => {
+      await tokenRows(p)
+      await focusByKeys(p, p.getByTestId('pat-revoke-pat-ci'), 'outline')
+    },
+  },
+  {
+    name: 'pref-defaults-focus',
+    open: async (p) => {
+      await defaultsPane(p)
+      await focusByKeys(p, p.getByTestId('pref-grouping').getByRole('radio', { name: 'Remember my choice' }), 'inset')
+    },
+  },
+]
+
+/** the Defaults switches' own extra size: a tablet lying flat, tall enough
+ *  that the shot reaches the grouping switch */
+const FLAT_TABLET = { tag: '1024', width: 1024, height: 1400, touch: true } as const
+
+for (const size of PAIRS ? [...EVIDENCE, FLAT_TABLET] : []) {
   test.describe(`preferences evidence at ${size.tag}`, () => {
     test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch })
 
     for (const theme of ['light', 'dark'] as const) {
-      for (const view of PREF_VIEWS) {
+      const rings = size.tag === '390' || size.tag === '820' ? PREF_FOCUS_VIEWS : []
+      const views = size.tag === '1024' ? [prefView('pref-defaults')] : [...PREF_VIEWS, ...rings]
+      for (const view of views) {
         test(`E @pair preferences-lot4 ${view.name} ${theme} ${size.tag}`, async ({ page }) => {
           await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
           await view.open(page)

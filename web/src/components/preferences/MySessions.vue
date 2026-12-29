@@ -9,7 +9,9 @@
  * state (the surface belongs to login accounts).
  *
  * The table fits at every width, so it stays a table (openspec
- * fix-touch-floors-settings, R2: not changed) and carries its own floor
+ * fix-touch-floors-settings, R2): in a section under 320 px wide its time
+ * columns wrap, since their words ("28d ago", "11mo ago") are wider there
+ * than the room. It carries its own floor
  * (R3): under a coarse pointer its rows stand 45 tall (44 and the
  * hairline, as `TorListRow` stands), so the band of one row's Revoke
  * never reaches the next row's, and Revoke stands 44 wide by its box
@@ -223,6 +225,7 @@ async function revoke(s: SessionInfo) {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
+  container-type: inline-size;
 }
 .hint {
   margin: 4px 0 0;
@@ -307,6 +310,19 @@ td {
 .iconbtn:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+/* five columns and a 44 px verb need 320 px with the times on one line (298
+   stood in a 264 section at a 320 window): under that the times wrap and
+   the last column gives up its trailing padding, which holds nothing. A
+   wider section, a 390 phone's 334 among them, keeps one line */
+@container (width < 320px) {
+  .act {
+    white-space: normal;
+  }
+  th:last-child,
+  .rm {
+    padding-right: 0;
+  }
 }
 /* the floor under a finger (openspec fix-touch-floors-settings, lot 4,
    R3): the rows 45 tall, the icon 44 wide by its box beside nothing to

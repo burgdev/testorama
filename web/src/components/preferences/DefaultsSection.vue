@@ -9,10 +9,12 @@
  * lot 4, R3 and R4): as `AppearanceSection` does it. Each segment wears
  * `tor-hit`, the house's 44 px band; the clip box let the bands through
  * and the end segments carry the corners it rounded; a label keeps one
- * line (a segment MAY widen to keep it), so between 641 and 1023, where
- * the control column is 204, the row takes its phone form (the label
- * over its control) under a coarse pointer alone. A fine pointer and
- * the wide tier keep every box.
+ * line (a segment MAY widen to keep it). The grouping switch needs 300 px
+ * on one line and the control column is narrower than that from 641 up to
+ * a wide window (204 at 820, 228 at 1024), so under a coarse pointer the
+ * row takes its phone form (the label over its control) at every width;
+ * below 360 that switch alone gives up side padding. A fine pointer keeps
+ * every box.
  */
 import { computed } from 'vue'
 import { NSelect } from 'naive-ui'
@@ -176,7 +178,7 @@ const dashCount = computed(() => Object.keys(dashboards.value.value).length)
         help="Remember the grouping you picked per project, or always start from the project's default."
       >
         <div
-          class="segmented"
+          class="segmented grouping"
           role="radiogroup"
           aria-label="Report tree grouping"
           data-testid="pref-grouping"
@@ -299,18 +301,18 @@ const dashCount = computed(() => Object.keys(dashboards.value.value).length)
     white-space: nowrap;
   }
 }
-/* the grouping switch's two labels need 235 px of text and the topic is
-   264 at 320: there the segments' padding steps down to the next token, so
-   both keep one line (with 16 px the switch stood 300 wide and scrolled
-   the pane by 20) */
+/* the grouping switch's two labels need 235 px of text, and it stands 300
+   wide with the house's padding: below a 360 window the topic is narrower
+   than that (264 at 320), so this switch's padding steps down with the
+   window, 16 px again from 360 up, and no other switch gives any */
 @media (pointer: coarse) and (max-width: 640px) {
-  .segmented button {
-    padding: 0 var(--tor-space-1-5);
+  .segmented.grouping button {
+    padding: 0 clamp(var(--tor-space-1-5), calc((100vw - 296px) / 4), var(--tor-space-4));
   }
 }
-/* the grouping switch needs about 300 px on one line: the row's phone form
-   (its label over its control) one tier up, where the control column is 204 */
-@media (pointer: coarse) and (max-width: 1023px) {
+/* the row's phone form (its label over its control) at every width: the
+   control column beside the label is narrower than the grouping switch */
+@media (pointer: coarse) {
   .rows :deep(.setting-row) {
     grid-template-columns: 1fr;
     gap: var(--tor-space-3);

@@ -82,9 +82,9 @@ tall: nothing paints outside the band, the row does not grow).
 
 A SETTINGS TABLE THAT DOES NOT FIT BECOMES ROWS (openspec
 fix-touch-floors-settings): the tables of Settings and Preferences SHALL
-NOT scroll sideways and SHALL NOT be cut. Runtime settings, Label kinds
-and My notifications below 1024, and the property keys of Value types,
-Milestone sources, Requirement sources, Template variables, My tokens and the import preview's changes at 640 and below, SHALL render each entry as a row: the name first, with
+NOT scroll sideways and SHALL NOT be cut. Runtime settings, Label kinds,
+My notifications and My tokens below 1024, and the property keys of Value types,
+Milestone sources, Requirement sources, Template variables and the import preview's changes at 640 and below, SHALL render each entry as a row: the name first, with
 a single verb or a status at its right; then a line for each other
 column, the column's word before its whole value; several verbs on a last
 line of their own; a confirm question on a full line. The head row SHALL
@@ -204,7 +204,7 @@ keyboard focus indicators stay intact on every device.
 
 #### Scenario: A table that fits stays a table
 
-- **WHEN** the property keys of Value types, Milestone sources, Requirement sources, Template variables and My tokens render at 820 with touch on
+- **WHEN** the property keys of Value types, Milestone sources, Requirement sources and Template variables render at 820 with touch on
 - **THEN** the head row is in view, nothing scrolls sideways, and the Delete of a requirement source hits 44 by 44, every row at least 45 px tall; a row set to 44 px reds the cell
 
 #### Scenario: The API key field stays in its pane
@@ -221,7 +221,7 @@ time, while `document.elementFromPoint` answers with the control. Its painted bo
 SHALL NOT change: the hit area grows, not the control; a row that is itself the control
 and an icon that stands 44 px wide among neighbours are the two exceptions, and in Settings
 four places where controls stand in a grid or in a row of small fields: the icon picker's
-icons, a report tab's chip, Link types' order pair, and its open or closed label and remove verb. In Settings and Preferences a text field MAY give or take width where its line is laid out anew, and a switch's segment MAY widen to keep its label on one line. Three things are exempt: a
+icons, a report tab's chip, Link types' order pair, and its open or closed label and remove verb. In Settings and Preferences a text field MAY give or take width where its line is laid out anew, and a switch's segment MAY widen, or below 360 give up side padding, to keep its label on one line. Three things are exempt: a
 disabled control, a link inside a sentence, and a link whose whole row opens the same
 page. A row that is itself the control SHALL stand at least 44 px tall by its own box,
 its stretched link's share included where the row wears a hairline.

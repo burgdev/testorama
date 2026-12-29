@@ -39,7 +39,7 @@ each at 390 and 820:
   from the "no sideways scroll" cell.
 
 With a mouse no control changes. A mouse in a window narrower than the table's own line
-(640, or 1023 for three tables) gets the rows too, since the layout follows the width.
+(640, or 1023 for four tables) gets the rows too, since the layout follows the width.
 No word, colour, font, address or API moves.
 
 ## Five lots

@@ -24,12 +24,12 @@
  * quiet guidance state; a real-auth server shows the full flow.
  *
  * Below 1024 the table is ROWS (openspec fix-touch-floors-settings, lot 4,
- * R1, R2; 773 px wide in a 390 phone, 356 in 334): `tor-tbl-rows
+ * R1, R2; 781 px wide in a 390 phone's 334): `tor-tbl-rows
  * tor-tbl-rows-early` wears base.css's shared rule, the token's name with its
  * verb on a first line, each other column on a line with its word. THE
- * EARLY TIER, NOT THE 640 ONE the design's table reads ("428, in 428"):
+ * EARLY TIER, NOT THE 640 ONE the design first gave it ("428, in 428"):
  * read with its own rows (a name of five words, three scopes, two
- * projects, three dates) the table stood 793 px wide at 820, its Activity
+ * projects, three dates) the table stood 781 px wide at 820, its Activity
  * column's three dates on one line; given room to wrap, about 460 px at its
  * columns' minimums (the prefix one word, the widest scope one chip), the
  * Activity column 54 wide on eleven lines; the rows read it whole. The
@@ -378,7 +378,8 @@ function revokeCopy(t: PatToken): string {
             <td
               :colspan="6"
               role="cell"
-            >              <ConsequenceStrip
+            >
+              <ConsequenceStrip
                 :label="`Revoke ${t.name}`"
                 :copy="revokeCopy(t)"
                 verb="Revoke"

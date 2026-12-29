@@ -36,7 +36,7 @@ One rule in `base.css`, worn by the nine tables; no table writes its own. It is 
 Rejected: `TorListRow`. These rows hold inputs, switches and questions, not a link to a
 page, and a second markup beside the table would double every form.
 
-**R2. Where the rows begin.** At 640 and below for six tables; below 1024 for three:
+**R2. Where the rows begin.** At 640 and below for five tables; below 1024 for four:
 
 | Table | In 366 (390) | In 732 (820) | Rows from |
 |---|---|---|---|
@@ -47,7 +47,7 @@ page, and a second markup beside the table would double every form.
 | Template variables | 475 | 475 | 640 down |
 | Value types' property keys | 472 | 732 | 640 down |
 | Requirement sources, project and Global | 422 and 446 | 690 | 640 down |
-| My tokens | 356, in 334 | 428, in 428 | 640 down |
+| My tokens | 781, in 334 | 781, in 428 (read by lot 4 with a name of five words, three scopes, two projects, three dates) | 1023 down |
 | Import preview, the changes | about 50 px left for "Before → after" | fits | 640 down; the key is the name, the op stands at its right |
 
 Milestone sources at Global fits at 390 (355) by breaking its words: a row stands 405 to 425
@@ -60,6 +60,8 @@ hairline, as `TorListRow` stands).
 The style guide's List body (rows below 1024) is about list pages; a table inside a
 Settings topic follows this ruling, and the guide says so.
 Not changed: Metrics' columns and a label's value types, which fit at 390, and My sessions.
+My sessions stays a table; in a section under 320 px wide its time columns wrap (lot 4's
+review: it stood 298 px in 264 at 320 once its times took their wide words).
 At 320 Metrics' select narrows from 220 to 168 px, and a label value type's to its cell.
 
 **R3. The floor, as it stands.** The rulings of `fix-touch-floors` hold unchanged: 44 px of
@@ -70,7 +72,7 @@ its box with the band, **G** more room, then B, **X** a 44 px box. Several verbs
 rule for a verb 24 px tall, so two lines of them stand 20 px apart; a verb of another height
 sets its own.
 
-**R4. Where a box may grow (X).** Four places only: the icon picker's icons (a grid without room), a report tab's chip (it holds a line with controls), Link types' order pair, and its open or closed label and remove verb (rows of small fields). A detection type's row is the standing "row that is itself the control". Two widths move with the layout and are no floor: a text field gives or takes width on its line (Link types' label 229 to 127 at 820), and a segment of Defaults takes its label's one line (88 to 128 at 820). Link
+**R4. Where a box may grow (X).** Four places only: the icon picker's icons (a grid without room), a report tab's chip (it holds a line with controls), Link types' order pair, and its open or closed label and remove verb (rows of small fields). A detection type's row is the standing "row that is itself the control". Two widths move with the layout and are no floor: a text field gives or takes width on its line (Link types' label 229 to 127 at 820), and a segment of Defaults takes its label's one line (88 to 128 at 820), and at 320 the grouping switch gives up side padding to keep its labels on one line. Link
 types' order pair changes from two stacked arrows of 22 by 14 to two side by side, 44 by 28:
 stacked, two floors would need 88 px of row.
 
@@ -147,7 +149,7 @@ column's word. The prototype did not do that; it needs one wrapper in the cell.
 |---|---|---|
 | `DefaultsSection`: the three switches (Table, Cards, List, ...) | 56 to 170 x 32 | B. As `AppearanceSection`: no clip under a coarse pointer, the end segments carry the corners, a label keeps one line |
 | `NotificationsSection`: Subscribe; Mute, Unmute; Delete | 109x28; 24 tall; 24x24 i | B; B, G; W |
-| `MyTokens`: Mint token; Revoke; the dialog's two verbs | 118x30; 24x24 i; 30 tall | B; W; B |
+| `MyTokens`: Mint token; Revoke; the dialogs' three verbs (Cancel, Mint, Done) | 118x30; 24x24 i; 30 tall | B; W; B |
 | `MyTokens`: "agent guide" | 68x20 | B, G (R5) |
 | `MySessions`: Revoke | 24x24 i | W, rows 45 |
 | `ConnectionDataSection` at 820: the key field ends at 828, its pane at 804 | 260 wide | it takes its slot's width, 260 at most: ends at 772 |
@@ -180,6 +182,10 @@ Height of the section, in px. The rows' own heights are in brackets.
 | Link types | 636 to 848 | 310 to 310 |
 | Detection policy | 1,760 to 1,820 | 1,215 to 1,355 |
 | Spaces | 712 to 790 | 663 to 741 |
+| Preferences, Defaults | 965 to 965 | 814 to 965 (the label over its control) |
+| Preferences, My notifications | 329 to 627 (74 and 57 to 230 each) | 308 to 606 (the same) |
+| Preferences, My tokens | 458 to 616 (57 and 120 to 157 and 197) | 422 to 559 (to 157 and 176) |
+| Preferences, My sessions | 272 to 272 | 198 to 208 (40 to 45) |
 
 Axe at 390 finds the same before and after on the sections read (the eight above and
 Connection).
@@ -193,14 +199,14 @@ its list of owed controls, its pinned boxes), at 390 and 820 with `hasTouch`.
 |---|---|---|
 | K1 | J1 and J2 on each view of the lot: every live control meets the floor and keeps its 25 points. The lot takes its own entries off the owed list; what a later lot owes on the same view goes on it, by name. Lot 2 also narrows a key's last line at runtime, so Confirm and Hide wrap | all |
 | K2 | J3: the painted box of each control in the lot's table equals the base's, except R4's (its two widths too), the 44 px width of an icon, and what the row layout moves | all |
-| K3 | Rows: at 320 and 390, and at 820 for the three tables, neither the document NOR `#main` is wider than itself; every value has its column's word in view before it; the table's rows and column heads are still found by role, the roles stand in the markup, and each value cell's accessible name is its value without the column's word | 1, 2, 4, 5 |
-| K4 | At 820 the five other tables keep their head row in view and do not scroll; each of their rows stands at least 45 px tall | 1, 2, 4 |
+| K3 | Rows: at 320 and 390, and at 820 for the four early tables, neither the document NOR `#main` is wider than itself; every value has its column's word in view before it; the table's rows and column heads are still found by role, the roles stand in the markup, and each value cell's accessible name is its value without the column's word | 1, 2, 4, 5 |
+| K4 | At 820 the four other tables and My sessions keep their head row in view and do not scroll; each of their rows stands at least 45 px tall | 1, 2, 4 |
 | K5 | A real tap 1 px inside the band's edge, outside the paint, acts: Delete on a runtime setting asks, a milestone rule's On turns off (1); an offer toggles, "all layers" opens (2); Link types' second arrow moves its row, Rename opens a space's field (3); a segment of Defaults is chosen, a token's Revoke asks (4); Export downloads, the preview's Cancel closes (5) | all |
 | K6 | The key field's right edge lies inside its pane at 390 and 820 | 4 |
 | K7 | At 320 no section of the lot scrolls sideways, `#main` read too | all |
 | K8 | `settings-sections.e2e.ts`: Server held to the width of every other section (1); axe finds no unnamed picker on Spaces, with the allowance deleted (3) | 1, 3 |
 | K9 | At 320 a milestone rule's verbs, their cell narrowed at runtime until they stand on two lines: each verb, and the "On" above them, answers over 44 px and keeps its 25 points | 1 |
-| D1 | At 1440 with a mouse no box differs and no band is drawn, on the lot's views; at 820 with a mouse the three early tables are rows, no band is drawn and no room of the floor is added (the offers stand 6 px apart) | all |
+| D1 | At 1440 with a mouse no box differs and no band is drawn, on the lot's views; at 820 with a mouse the four early tables are rows, no band is drawn and no room of the floor is added (the offers stand 6 px apart) | all |
 
 `#main` is read because the document hides it: Labels at 390 reads 391 on the document
 while `#main` holds 599.
@@ -292,7 +298,7 @@ floors" and the note on tables (R2). Whoever lands second merges.
 - **Q1. Label kinds' length.** 213 px for each kind on a phone. Folding the four offers behind
   one control would halve it, but changes what a tap does.
 - **Q2. A word read twice**: closed. The prototype's tree read "Value configured · never echoed"; R1 forbids it and K3 holds it.
-- **Q3. Not measured**: dark theme; the heights of Preferences after the cure; 320 beyond
+- **Q3. Not measured**: dark theme; 320 beyond
   the nine sections named above (K7 reads the rest).
 - **Q4. The prototype is CSS and a script**, not the components: a lot begins by reading its
   own views and reports a size that differs before it goes on.
