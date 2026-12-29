@@ -8,6 +8,8 @@ the focus has left it, the list's keymap yields while it does, and the press
 is dropped, not queued.
 
 #### Scenario: The Defects walk on a fast runner
-- **WHEN** the J7 cells press `j` or `x` straight after the Tab walk, with
-  tracing off
-- **THEN** they pass; with the wait removed they red
+- **WHEN** a J7 cell Tabs through the filter bar into the Defects list and
+  its next letter is `j` or `x`, with tracing off
+- **THEN** it waits until the bar has left its editing state, and the letter
+  acts; without the wait, a letter that lands while the bar still holds that
+  state is dropped and the cell reds

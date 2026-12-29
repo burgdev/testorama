@@ -14,5 +14,6 @@ Bounding the ArrowDown walk would leave the red standing.
 
 ## Acceptance
 
-Untraced (`--trace=off`), ten repeats: the two cells are red at the base and
-green with the wait. Removing either wait reds its cell.
+Untraced (`--trace=off`): at the base the `j` cell reds 20 of 20 and the `x`
+cell 8 of 10; with the wait each passes 20 of 20. Each cell has one wait, so
+its base run is its mutant.
