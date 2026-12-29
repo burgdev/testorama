@@ -215,3 +215,57 @@ describe('quiet failures', () => {
     expect(s.badgesFor('testruns')[0]?.count).toBe(3)
   })
 })
+
+describe('counts belong to a project (refine-shell-and-tables R2)', () => {
+  const STORAGE = { used_bytes: 960, cap_bytes: 1000, pct: 0.96 }
+  const answer = (n: number) => ({
+    data: { new_testruns: n, new_testcases: n, open_defects: n, suggested_defects: n, storage: STORAGE },
+  })
+  /** the four project surfaces' counts, in one reading */
+  const shown = (s: ReturnType<typeof useNavBadgesStore>) =>
+    ['testruns', 'cases', 'defects'].flatMap((name) => s.badgesFor(name).map((b) => b.count))
+
+  async function loaded(n: number) {
+    apiMock.mockImplementation(() => Promise.resolve(answer(n)))
+    const s = useNavBadgesStore()
+    s.setUser('u1')
+    await s.load('demo')
+    expect(shown(s)).toEqual([n, n, n, n])
+    return s
+  }
+
+  it('a switch clears the project counts at once, before the new answer; the storage badge stays', async () => {
+    const s = await loaded(3)
+    apiMock.mockImplementation(() => new Promise(() => {}))
+    void s.load('mobile')
+    expect(shown(s)).toEqual([])
+    expect(s.badgesFor('storage')[0]?.count).toBe(96)
+  })
+
+  it('an answer for the project just left is dropped, however late it comes', async () => {
+    const s = await loaded(3)
+    let late: ((v: unknown) => void) | undefined
+    apiMock.mockImplementation(() => new Promise((res) => (late = res)))
+    const slow = s.load('demo')
+    apiMock.mockImplementation(() => Promise.resolve(answer(5)))
+    await s.load('mobile')
+    late?.(answer(7))
+    await slow
+    expect(shown(s)).toEqual([5, 5, 5, 5])
+  })
+
+  it('a failed read after a switch shows no number', async () => {
+    const s = await loaded(3)
+    apiMock.mockImplementation(() => Promise.reject(new Error('offline')))
+    await s.load('mobile')
+    expect(shown(s)).toEqual([])
+    expect(s.badgesFor('storage')[0]?.count).toBe(96)
+  })
+
+  it('a switch to no project at all clears them too', async () => {
+    const s = await loaded(3)
+    await s.load('')
+    expect(shown(s)).toEqual([])
+    expect(s.badgesFor('storage')[0]?.count).toBe(96)
+  })
+})

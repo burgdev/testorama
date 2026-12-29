@@ -14,16 +14,25 @@ side; the deltas stay unapplied until the last one. The implementer never commit
 
 ## 1. Lot 1: the shell's project (UX22)
 
-- [ ] 1.1 J1, J2, J3, U1 and U2 red; the before shots saved.
-- [ ] 1.2 `lib/shellProject.ts` holds the one chain; `badgeProject` and the fallback in
+- [x] 1.1 J1, J2, J3, U1 and U2 red; the before shots saved.
+      (Red at the base: `J-red-base.log`, `U-red-base.log`; green: `J-green.log`, `U-green.log`,
+      `journey-nav.log`. Before shots from the base's binary: the pair of 1.7.)
+- [x] 1.2 `lib/shellProject.ts` holds the one chain; `badgeProject` and the fallback in
       `goToPlace` go; `SettingsView` reads it (R1).
-- [ ] 1.3 `stores/navBadges.ts`: counts belong to a project (R2).
-- [ ] 1.4 The rail's line, the list's name and the titles (R3, R4). The highlight is not
+      (J1, J2; mutants `J1-badge-items0`, `J1-keys-items0`, `J2-settings-fallback`.)
+- [x] 1.3 `stores/navBadges.ts`: counts belong to a project (R2).
+      (U1; mutants `U1-check-removed`, `U1-clear-removed`, `U1-storage-cleared`.)
+- [x] 1.4 The rail's line, the list's name and the titles (R3, R4). The highlight is not
       touched (R5).
-- [ ] 1.5 `DESIGN.md`: the rail names its project on a page without one.
-- [ ] 1.6 `App.vue`, the template comment that opens "RIGHT-ANCHORED ROWS" (verbatim, no
+      (J3, U2; mutants `J3-line-24px`, `J3-line-every-page`, `J3-title-without-name`,
+      `J3-list-without-name`, `J3-bar-items0`, `U2-raw-id`.)
+- [x] 1.5 `DESIGN.md`: the rail names its project on a page without one.
+      (`DESIGN.md`, under "Page anatomy"; `land-check.log`.)
+- [x] 1.6 `App.vue`, the template comment that opens "RIGHT-ANCHORED ROWS" (verbatim, no
       logic) becomes: `<!-- ICON-FIRST ROWS (owner round 2026-11-10: "Why is normal left navbar text right oriented? Should be left.", superseding the 2026-11-09 right-anchor grammar): [icon][label][chip] — the glyphs form one crisp column at the inline-start grid (the centerline law below), labels read left from it; the chip stays beside the label (G6). Mini keeps the same grid (labels clip out of flow, chips unmount). -->`
 - [ ] 1.7 The mutants, the pair, the `projects-overview` baselines, the UI review.
+      (Done: the mutants, `mutants/`; the pair, `_work/shots/refine-shell-and-tables/lot1/manifest.json`,
+      untracked; the baselines, `visual-final.log`. Open: the UI review.)
 
 ## 2a. Lot 2a: four column heads (UX24)
 
