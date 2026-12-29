@@ -70,9 +70,9 @@ SERVER_URL="${SERVER_URL%/}"
 # the job HERE, before any publish (round 2's note 1).
 [ -n "$TOKEN" ] || fail "GH_TOKEN is unset ($STEP needs the job's token)"
 
-if printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+if grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' <<<"$TAG"; then
     shape=stable
-elif printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+-(rc|beta|alpha)\.[0-9]+$'; then
+elif grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+-(rc|beta|alpha)\.[0-9]+$' <<<"$TAG"; then
     shape=prerelease
 else
     fail "'$TAG' is neither vX.Y.Z nor vX.Y.Z-(rc|beta|alpha).N"
@@ -229,7 +229,7 @@ PY
     # (`## [<version>]`, with its date when the changelog carries one —
     # the line scripts/changelog-prerelease.py extract prints).
     header="$(python3 -c 'import json,sys; b=(json.load(open(sys.argv[1])).get("body") or "").splitlines(); print(b[0] if b else "")' "$work/release.json" 2>/dev/null || true)"
-    printf '%s\n' "$header" | grep -Eq "^## \[${VERSION//./\\.}\]( - [0-9]{4}-[0-9]{2}-[0-9]{2})?\$" || \
+    grep -Eq "^## \[${VERSION//./\\.}\]( - [0-9]{4}-[0-9]{2}-[0-9]{2})?\$" <<<"$header" || \
         fail "the release notes of ${TAG} open with '${header}' — want '## [${VERSION}]' (the folded changelog section)"
 
     # (7) a prerelease is never the latest release.

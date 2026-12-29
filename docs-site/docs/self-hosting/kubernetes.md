@@ -35,6 +35,7 @@ spec:
     metadata:
       labels: { app.kubernetes.io/name: testorama }
     spec:
+      terminationGracePeriodSeconds: 60   # a stop takes up to 49 s
       securityContext:
         runAsUser: 65532
         runAsGroup: 65532
@@ -95,6 +96,10 @@ spec:
     - { name: http, port: 80, targetPort: 8080 }
 ```
 
+- **`terminationGracePeriodSeconds: 60`** gives a stop its time: on
+  `SIGTERM` the server drains its requests and closes its planes, up to
+  49 s in the worst case, and Kubernetes' default of 30 s would kill the
+  pod first.
 - **`/tmp`** is the OS temp directory. With S3 storage every object put
   is spooled through it first (`(*S3).Put` calls `spoolHash`,
   `internal/storage/s3.go`), and a remote import stages its fetched

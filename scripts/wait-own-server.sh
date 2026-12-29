@@ -12,8 +12,10 @@
 # THE CHECK: the pidfile's pid holds the listening socket a connection to
 # 127.0.0.1:<port> reaches (read from `ss`), that pid runs <expected-exe>
 # (the same identity stop-recorded-pid.sh reads, a rebuilt binary's
-# " (deleted)" stripped), and /healthz answers 200. A build stamp would not
-# do: two clones at one commit carry the same stamp.
+# " (deleted)" stripped), and /healthz answers 200. `ss` can list a
+# just-bound socket before it has matched it to a pid: a listener that names
+# no pid is read again for up to two seconds before the refusal. A build
+# stamp would not do: two clones at one commit carry the same stamp.
 #
 # Nothing is signalled and nothing is written. EXIT: 0 ready; 1 refused (a
 # stranger on the port, the server ended, or not ready within 15 s); 2 usage.
@@ -56,6 +58,7 @@ holder() {
 
 stranger="It is left alone: stop it from its own checkout, or pick another port (JOURNEY_PORT)."
 
+unmatched=0 # reads that found a listener with no pid
 for _ in $(seq 1 60); do
 	found=$(listeners)
 	if grep -qE "pid=$pid," <<<"$found"; then
@@ -64,7 +67,11 @@ for _ in $(seq 1 60); do
 			refuse "the port is held by $(holder "$found"), not $expected ($pidfile names a reused pid). $stranger"
 		curl -sf --max-time 2 "http://127.0.0.1:$port/healthz" >/dev/null 2>&1 && exit 0
 	elif [ -n "$found" ]; then
-		refuse "the port is held by $(holder "$found"), not by this recipe's server (pid $pid). $stranger"
+		# a named stranger, or still no pid after eight more reads (2 s)
+		if grep -q 'pid=' <<<"$found" || [ "$unmatched" -ge 8 ]; then
+			refuse "the port is held by $(holder "$found"), not by this recipe's server (pid $pid). $stranger"
+		fi
+		unmatched=$((unmatched + 1))
 	elif ! kill -0 "$pid" 2>/dev/null; then
 		refuse "this recipe's server (pid $pid) has ended and nothing listens: read its log"
 	fi

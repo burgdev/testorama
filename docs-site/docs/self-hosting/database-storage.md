@@ -318,8 +318,11 @@ deployment artifact, back it up with your normal file backup).
 
 The ladder purges old data outer layer first; aggregates (counters,
 metric history, case aggregates) live forever. Days per tier via
-`TESTORAMA_RETENTION_*` (`0` = keep forever); attachment pattern rules
-and per-project overrides may only shorten a tier, never extend it.
+`TESTORAMA_RETENTION_*`, a positive whole number: the server refuses to
+start with `0` for any tier (only the access grace and the cold age take
+it, as the table says). To keep one test run's data, choose Keep forever
+on it. Attachment pattern rules and per-project overrides may only
+shorten a tier, never extend it.
 
 | Layer | Default | Knob |
 | --- | --- | --- |

@@ -34,6 +34,9 @@ spec:
       labels:
         {{- include "testorama.selectorLabels" . | nindent 8 }}
     spec:
+      # a stop takes up to 49 s (the server drains, then closes its planes);
+      # the default grace of 30 s would kill the pod first
+      terminationGracePeriodSeconds: 60
       securityContext:
         runAsUser: 65532
         runAsGroup: 65532

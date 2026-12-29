@@ -27,7 +27,7 @@ quiet window) and runs `dev lint` ONCE, at the end; the heavy whole-package runs
 run only in the quiet window the master names; at most six subagents
 run at once and every finished one is archived each beat.
 
-## The lane laws (the owner's rulings, 2026-12-03, 2026-12-10 and 2026-12-20)
+## The lane laws (the owner's rulings, 2026-12-03, 2026-12-10, 2026-12-20 and 2026-12-25)
 
 - **A1 Permissions**: a trusted Paseo plugin answers lane permission
   requests against a committed allowlist (the devtool and just recipes,
@@ -135,6 +135,20 @@ run at once and every finished one is archived each beat.
   CLAUDE NEVER STANDS IN FOR A GLM LANE: on a spent pool the
   neighbouring GLM tiers are probed, one request each, else the lane
   waits for the reset, named in the ledger.
+- **A20 The small class**: a change is SMALL when all of these hold:
+  at most ten files outside `openspec/`; no migration; no new or
+  changed route, response field, permission or storage format; no
+  security surface; no new screen or control; and its acceptance fits
+  one page. One lane writes the spec, stops for nothing, and
+  implements it. One fresh-context review reads the spec first and
+  rules on it (`SPEC VERDICT`), then reads the code (`CODE VERDICT`),
+  and reads the page where a pixel moves. A FIX-FIRST on the spec
+  returns the whole change. A lane that finds a condition broken stops
+  and hands back a spec for the full road. THE TRIAL (the owner,
+  2026-12-25): five changes, test files counted in the ten; stop if two
+  of them fail on the spec. Its state on 2026-12-29: five changes had
+  landed under it by 2026-12-26, none returned on its spec, and later
+  changes kept using it; whether it stays is the owner's to rule.
 
 ## Hard rules
 
@@ -144,7 +158,9 @@ run at once and every finished one is archived each beat.
    "launch" does not exist (gate: grep = 0).
 2. **THE PIPELINE LAW**: "Spec, review, apply, check, commit, review,
    check, commit" — every change, no exceptions: the spec exists and
-   is reviewed (opus) BEFORE implementation; a fresh-context code
+   is reviewed (opus) BEFORE implementation (a SMALL change, A20, has
+   its spec and its code reviewed in one record after the
+   implementation); a fresh-context code
    review after (GLM for routine changes, sonnet for product code,
    opus for specs, UI and security: the owner's ruling of 2026-12-03);
    UX work additionally

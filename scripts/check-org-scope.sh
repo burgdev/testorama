@@ -90,8 +90,9 @@ check_chunk() { # file stmt
   touched=$(printf '%s' "$stmt" | grep -oiE '(FROM|JOIN|INTO|UPDATE)[[:space:]]+[`]?[A-Za-z0-9_.]+[`]?' \
     | awk '{ print $2 }' | gsub_quoted | sort -u | grep -xE "$table_re" || true)
   [ -z "$touched" ] && return 0
-  # marker: -- tenancy: global — <reason> (reason required)
-  if printf '%s' "$stmt" | grep -qE '^[[:space:]]*--[[:space:]]*tenancy:[[:space:]]*global[[:space:]]*[—-]+[[:space:]]*[^[:space:]].+'; then
+  # marker: -- tenancy: global — <reason> (reason required). Here-strings, never
+  # a pipe into `grep -q`: under pipefail the writer's SIGPIPE reads as a miss.
+  if grep -qE '^[[:space:]]*--[[:space:]]*tenancy:[[:space:]]*global[[:space:]]*[—-]+[[:space:]]*[^[:space:]].+' <<<"$stmt"; then
     reason=$(printf '%s' "$stmt" | grep -oE -- '--[[:space:]]*tenancy:[[:space:]]*global[[:space:]]*[—-]+[[:space:]]*.*' | head -1 | sed -E 's/^[[:space:]]*--[[:space:]]*tenancy:[[:space:]]*global[[:space:]]*[—-]+[[:space:]]*//')
     name=$(printf '%s' "$stmt" | grep -oE '\-\-[[:space:]]*name:[[:space:]]*[A-Za-z0-9_]+' | head -1 | sed -E 's/.*name:[[:space:]]*//')
     [ -z "$name" ] && name=$(printf '%s' "$stmt" | grep -oiE 'CREATE[[:space:]]+VIEW[[:space:]]+[A-Za-z0-9_.]+' | awk '{print $3}')
@@ -100,7 +101,7 @@ check_chunk() { # file stmt
   fi
   # predicate: org_id or project_id anywhere in the statement (WHERE/JOIN/
   # ON/USING or an INSERT column list) — crude by design (D7).
-  if printf '%s' "$stmt" | grep -qwE 'org_id|project_id'; then
+  if grep -qwE 'org_id|project_id' <<<"$stmt"; then
     return 0
   fi
   name=$(printf '%s' "$stmt" | grep -oE '\-\-[[:space:]]*name:[[:space:]]*[A-Za-z0-9_]+' | head -1 | sed -E 's/.*name:[[:space:]]*//')
@@ -125,7 +126,7 @@ done
 # view that reads or writes a tenant-owned table").
 for f in "$MIGRATIONS_DIR"/*.sql; do
   while IFS=$'\t' read -r file stmt; do
-    printf '%s' "$stmt" | grep -qiE 'CREATE[[:space:]]+(OR[[:space:]]+REPLACE[[:space:]]+)?VIEW' || continue
+    grep -qiE 'CREATE[[:space:]]+(OR[[:space:]]+REPLACE[[:space:]]+)?VIEW' <<<"$stmt" || continue
     check_chunk "$file" "$stmt"
   done < <(statements "$f")
 done

@@ -62,6 +62,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"sort"
 	"strings"
@@ -270,36 +271,29 @@ func TestDocsShotsSelectorRule(t *testing.T) {
 	}
 }
 
-// TestDocsShotsWorkflowPaths — the capture workflow's trigger names the
-// table's keyed paths (the web's source and build inputs) and the capture's
-// own files (M9); the five pull_request workflows ignore the screenshots
-// directory alone, never the shot table (R-D1).
+// TestDocsShotsWorkflowPaths — the two docs workflows run on a push to
+// `main` only when a page under docs-site/ moved (openspec
+// fix-micro-2026-12-29-docs-and-gates, item 6: the owner's words), else by
+// hand; the capture leaves out its own refresh directory, whose landing
+// would otherwise start the next capture. The five pull_request workflows
+// ignore that directory alone, never the shot table (R-D1).
 func TestDocsShotsWorkflowPaths(t *testing.T) {
 	raw, err := os.ReadFile(captureWorkflow)
 	if err != nil {
 		t.Fatalf("the capture workflow is gone: %v", err)
 	}
 	text := string(raw)
-	// the table's keyed paths as the workflow's trigger names them: the
-	// two directories as globs, the files as themselves
-	dirGlobs := map[string]string{"web/src": "web/src/**", "web/public": "web/public/**"}
-	// R2's set whole: the table's keyed paths (the web's source and build
-	// inputs) and the ten others — the capture's own files, the seeds, the
-	// large suite's generator (report-large's pixels; in the trigger alone,
-	// not the key: it is the demo's data, not web source), the UI image,
-	// the justfile, the workflow, the note (the code review's D3: four of
-	// the seventeen went unpinned)
-	r2Others := []string{
-		"scripts/docs-screenshots.mjs", shotsTableGlob, "web/scripts/demo-seed.sh", "web/scripts/docs-seed.sh",
-		"examples/demo/tests/large/**", "docker/Dockerfile.ui", "docker/ui-init.sh",
-		"justfile", ".github/workflows/docs-screenshots.yml", "docs-site/src/components/FreshnessNote.tsx",
-	}
-	for _, glob := range append(r2Others, readShotsTable(t).WebPaths...) {
-		if g, ok := dirGlobs[glob]; ok {
-			glob = g
+	for path, want := range map[string][]any{
+		"../../.github/workflows/docs.yml": {"docs-site/**"},
+		captureWorkflow:                    {"docs-site/**", "!docs-site/static/screenshots/**"},
+	} {
+		on, _ := readYAML(t, path)["on"].(map[string]any)
+		if _, ok := on["workflow_dispatch"]; !ok || len(on) != 2 {
+			t.Errorf("%s: the triggers are push and workflow_dispatch alone, got %v", path, on)
 		}
-		if !strings.Contains(text, "- '"+glob+"'") {
-			t.Errorf("the capture workflow's paths does not name %q (design R2: the web's source and build inputs, the capture's own files)", glob)
+		push, _ := on["push"].(map[string]any)
+		if got, _ := push["paths"].([]any); !reflect.DeepEqual(got, want) || len(push) != 2 {
+			t.Errorf("%s: push is branches and paths %v alone, got %v", path, want, push)
 		}
 	}
 	if strings.Contains(text, "needs:") {

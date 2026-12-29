@@ -45,7 +45,8 @@ async function liveRunId(): Promise<string> {
   return run.id
 }
 
-test.describe.serial('the nine key views', () => {
+// NOT serial: one stale view must not skip the others, so a run names them all
+test.describe('the nine key views', () => {
   /** one view × both themes: the shared prep, then the shot. The path
    *  resolves INSIDE each test (the seeded ids are fetched there).
    *  MASKS: `page.locator(s)` — NO .first() (S1b fix round, review
