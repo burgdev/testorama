@@ -150,7 +150,7 @@ once, at the end of each lot.
       3: `07-unit-first.log`, `09-compare-cells.log`, `29-land-check.log` (law specs, token lint, openspec,
       vocabulary, typos), `27-types-final.log`, `32-bundle-delta.log` (js+css +2360 B raw, +744 B gzip).
       3, the fix round: the whole unit suite on the final tree, 357 files, 7724 passed, 2 skipped
-      (`fixround/13-units-all.log`); `dev web types` exit 0 (`fixround/12-types.log`); `land-check`
+      (`fixround/13-units-all.log`, and again after the last edit, `fixround/18-units-after-last-edit.log`); `dev web types` exit 0 (`fixround/12-types.log`); `land-check`
       (`fixround/14-land-check.log`).
 - [x] 4.3 A search of `web/tests/journey/` for each word the lot removes.
       1a: the lot removes no word; the whole journey suite (`25-journey.log`), then the Defects
@@ -167,7 +167,7 @@ once, at the end of each lot.
       104 skipped, 0 failed; the run before the last fix (`21-journey-full.log`) had four red, the J4 cell of
       `control-look` on the defect comparison's chips.
       3, the fix round: the changed wording is pinned by no other journey file (grepped). The lot's cells on
-      a fresh world: 72 of 72 (`fixround/05-journey-lot3-fresh.log`).
+      a fresh world: 72 of 72 (`fixround/05-journey-lot3-fresh.log`); after the attachments cell's last edit, 64 of 64 (`fixround/08-pair-after.log`).
 - [x] 4.4 The pairs at 390 and 1440 in both themes, one reduced-motion shot per shape, axe on
       every held state; the settled screens named as equal by their sums (lot 0 excepted).
       1a: `_work/shots/fix-loading-states/` (`compare.txt`, two manifests; `41-pair.log`).
@@ -186,4 +186,4 @@ once, at the end of each lot.
       at `378a3c55`, `after/`; three manifests, `compare.txt`, `compare-reviewed-to-after.txt`): one snapshot
       world, one clock, 88 shots a side. The settled screens equal the base's by sum at 390; at 1440 they
       differ by the build stamp and at most one colour level on corners.
-- [ ] 4.5 The code review and the UI review in its full form.
+- [x] 4.5 The code review and the UI review in its full form.
