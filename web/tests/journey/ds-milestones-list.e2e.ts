@@ -55,7 +55,17 @@
  * MUTANTS: m4-a the position dropped (1080 and 1228); m4-c the coarse block
  * dropped (24 by 24); m4-d the floor on a width line (1440 touch: 24 by
  * 24); m4-e the wide trigger's band dropped (44 by 24 at 1024 touch).
+ *
+ * refine-shell-and-tables lot 3 ADDS THE STATUS ROWS: every status in a row
+ * of Milestones, its open census and Unassigned runs is the dot and the word,
+ * with no fill, no border and nothing cut, at 1440, 820 and 390. The verdicts
+ * and case statuses are staged on the wire (the demo world holds two verdicts
+ * of six). The evidence pair's recipe is the file's last cell.
  */
+import { createHash } from 'node:crypto'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import AxeBuilder from '@axe-core/playwright'
 import { test, expect, appReady } from './helpers'
 import type { Locator, Page } from '@playwright/test'
 
@@ -475,3 +485,263 @@ for (const theme of ['light', 'dark'] as const) {
     }
   })
 }
+
+// ── refine-shell-and-tables lot 3: a status in a row is the dot and the word ──
+
+const STAGED_AT = Date.UTC(2026, 9, 1, 12)
+
+const stagedMilestone = (n: number, name: string, verdict: string, status = 'open') => ({
+  id: `mst_staged${n}`,
+  projectId: PROJECT,
+  name,
+  kind: 'milestone',
+  status,
+  origin: 'manual',
+  createdAt: STAGED_AT,
+  updatedAt: STAGED_AT,
+  ...(status === 'released' ? { releasedAt: STAGED_AT } : {}),
+  runCount: verdict ? 2 : 0,
+  aliasCount: 0,
+  openDefects: verdict === 'failed' ? 3 : 0,
+  verdict,
+  verdictAt: status === 'released' ? STAGED_AT : 0,
+  caseTotal: verdict ? 10 : 0,
+  caseFailed: verdict === 'failed' ? 2 : 0,
+  caseBroken: verdict === 'broken' ? 2 : 0,
+  caseKnown: verdict === 'known' ? 2 : 0,
+  caseUnknown: verdict === 'unknown' ? 2 : 0,
+  casePassed: verdict === 'passed' ? 10 : verdict ? 8 : 0,
+})
+
+/** every verdict, and two of them frozen */
+const STAGED_MILESTONES = [
+  stagedMilestone(0, 'Census release', 'failed'),
+  stagedMilestone(1, 'Broken release', 'broken'),
+  stagedMilestone(2, 'Known release', 'known', 'released'),
+  stagedMilestone(3, 'Unknown release', 'unknown'),
+  stagedMilestone(4, 'Passed release', 'passed', 'released'),
+  stagedMilestone(5, 'Empty release', ''),
+]
+const VERDICT_WORDS = ['new failed', 'broken', 'known fail', 'unknown / not run', 'passed', 'no case data']
+
+const CASE_STATUSES = ['failed', 'broken', 'passed', 'unknown', 'skipped']
+const STAGED_CASES = CASE_STATUSES.map((status, i) => ({
+  caseId: `case_staged${i}`,
+  fullName: `shop.checkout.case_${status}`,
+  status,
+  known: status === 'failed',
+  testrunId: 'run_01staged0000000000000000001',
+  updatedAt: STAGED_AT,
+}))
+
+const RUN_VERDICTS = ['failed', 'broken', 'unstable', 'passed', 'no-results', '']
+const STAGED_RUNS = RUN_VERDICTS.map((verdict, i) => ({
+  id: `run_01staged000000000000000000${i + 1}`,
+  projectId: PROJECT,
+  title: `dev run ${verdict || 'still running'}`,
+  lifecycle: verdict ? 'finished' : 'running',
+  ...(verdict ? { verdict } : {}),
+  createdAt: STAGED_AT - i * 60_000,
+  counters: { passed: 4, failed: verdict === 'failed' ? 1 : 0, broken: 0, skipped: 0, unknown: 0, total: verdict === 'no-results' ? 0 : 5, flaky: 0 },
+  resultSeq: 1,
+}))
+
+/** the three reads the two screens draw their statuses from, answered here */
+async function stageStatuses(page: Page): Promise<void> {
+  const api = `/api/v1/projects/${PROJECT}`
+  await page.route((u) => u.pathname === `${api}/milestones`, (r) =>
+    r.request().method() === 'GET' ? r.fulfill({ json: { data: STAGED_MILESTONES } }) : r.fallback())
+  await page.route((u) => u.pathname.startsWith(`${api}/milestones/mst_staged`), (r) =>
+    r.fulfill({ json: new URL(r.request().url()).pathname.endsWith('/cases') ? { data: STAGED_CASES } : { data: STAGED_MILESTONES[0], aliases: [] } }))
+  await page.route((u) => u.pathname === `${api}/testruns` && u.searchParams.get('filter')?.startsWith('milestone=') === true, (r) =>
+    r.fulfill({ json: { data: STAGED_RUNS, page: { limit: 50, total: STAGED_RUNS.length } } }))
+}
+
+interface StatusRead {
+  form: string
+  text: string
+  fill: string
+  border: string
+  dot: boolean
+  /** the element's right edge past its cell's: what the cell cuts */
+  cut: number
+  width: number
+  height: number
+  contrast: number
+  dotContrast: number | null
+}
+
+/** every status element of the two screens, whichever form it wears (the
+ *  base's bordered and filled pills among them), with its ratios as painted */
+const readStatuses = (page: Page): Promise<StatusRead[]> =>
+  page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+    const paint = (layers: string[]) => {
+      ctx.clearRect(0, 0, 1, 1)
+      for (const c of layers) {
+        ctx.fillStyle = c
+        ctx.fillRect(0, 0, 1, 1)
+      }
+      return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+    }
+    const under = (el: Element) => {
+      const out: string[] = []
+      for (let e: Element | null = el; e; e = e.parentElement) out.unshift(getComputedStyle(e).backgroundColor)
+      return ['#ffffff', ...out]
+    }
+    const lum = (rgb: number[]) => {
+      const [r, g, b] = rgb.map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+    }
+    const ratio = (a: number[], b: number[]) =>
+      Math.round(((Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)) * 100) / 100
+    const hosts = '[data-testid="milestones-table"], [data-testid="unassigned-lane"]'
+    return [...document.querySelectorAll<HTMLElement>(hosts)].flatMap((host) =>
+      [...host.querySelectorAll<HTMLElement>('.mst-verdict, .tor-status-chip, .tor-status-label')].map((el) => {
+        const style = getComputedStyle(el)
+        const cell = el.closest<HTMLElement>('td, .tor-list-row-part')
+        const box = el.getBoundingClientRect()
+        const edge = cell ? cell.getBoundingClientRect().right - parseFloat(getComputedStyle(cell).paddingRight) : box.right
+        const dot = el.querySelector<HTMLElement>('.tor-status-dot, .dot')
+        const bg = paint(under(el))
+        const dotStyle = dot ? getComputedStyle(dot) : null
+        const dotInk = dotStyle
+          ? dotStyle.backgroundColor === 'rgba(0, 0, 0, 0)' ? dotStyle.borderTopColor : dotStyle.backgroundColor
+          : null
+        return {
+          form: el.className,
+          text: el.textContent!.trim(),
+          fill: style.backgroundColor,
+          border: style.borderTopWidth,
+          dot: !!dot,
+          cut: Math.max(0, Math.round((box.right - edge) * 10) / 10),
+          width: Math.round(box.width * 10) / 10,
+          height: Math.round(box.height * 10) / 10,
+          contrast: ratio(paint([...under(el), style.color]), bg),
+          dotContrast: dotInk ? ratio(paint([...under(el), dotInk]), bg) : null,
+        }
+      }))
+  })
+
+const openCensusOf = async (page: Page, name: string): Promise<void> => {
+  await page.goto(`/projects/${PROJECT}/milestones`)
+  await appReady(page)
+  await page.getByTestId(`milestone-expand-${name}`).click()
+  await expect(page.locator('[data-testid="milestone-census"] .census-table tbody tr').first()).toBeVisible()
+}
+
+const openUnassigned = async (page: Page): Promise<void> => {
+  await page.goto(`/projects/${PROJECT}/milestones?tab=unassigned`)
+  await appReady(page)
+  await expect(page.locator('[data-testid="unassigned-lane"] :is(tbody tr, li.tor-list-row)').first()).toBeVisible()
+}
+
+/** a row's status: the word after its dot, no fill, no border, nothing cut */
+function assertRowForm(read: StatusRead[], where: string) {
+  for (const s of read) {
+    const at = `${where}: "${s.text}"`
+    expect.soft(s.form, `${at}: the dot and the word`).toContain('tor-status-label')
+    expect.soft(s.fill, `${at}: no fill`).toBe('rgba(0, 0, 0, 0)')
+    expect.soft(s.border, `${at}: no border`).toBe('0px')
+    expect.soft(s.dot, `${at}: the dot`).toBe(true)
+    expect.soft(s.cut, `${at}: nothing cut`).toBe(0)
+    expect.soft(s.contrast, `${at}: the word's contrast on the page`).toBeGreaterThanOrEqual(4.5)
+    expect.soft(s.dotContrast, `${at}: the dot's contrast`).toBeGreaterThanOrEqual(3)
+  }
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`a status in a row is the dot and the word (${theme}): every milestone verdict, every census status, every unassigned run, at 1440, 820 and 390`, async ({ page, clean }) => {
+    test.setTimeout(120_000)
+    await clearStoredTheme(page)
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+    await stageStatuses(page)
+    for (const width of [1440, 820, 390]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+      await openCensusOf(page, 'Census release')
+      const milestones = await readStatuses(page)
+      expect(milestones.map((s) => s.text).sort(), `${width}: six verdicts and five case statuses`).toEqual(
+        [...VERDICT_WORDS, ...CASE_STATUSES].sort(),
+      )
+      assertRowForm(milestones, `${theme} ${width} milestones`)
+      // the lock stands beside the frozen verdicts alone
+      await expect(page.locator('[data-testid^="milestone-verdict-"]:has(svg)')).toHaveCount(2)
+      // nothing measured wears the hollow mark
+      await expect(page.locator('[data-testid="milestone-verdict-Empty release"] .tor-status-dot')).toHaveClass(/no-results/)
+
+      await openUnassigned(page)
+      const runs = await readStatuses(page)
+      // from 1024 up a live run shows its lifecycle word, no status
+      expect(runs.length, `${width}: the runs' statuses`).toBeGreaterThanOrEqual(5)
+      assertRowForm(runs, `${theme} ${width} unassigned`)
+    }
+    clean(`the status rows (${theme})`)
+  })
+}
+
+// ── THE EVIDENCE PAIR (A18): Milestones with an open census and Unassigned
+// runs, shot on the base's build and on the tip's over one world, on the demo's
+// own rows and on the staged ones. Run on request only:
+//   TOR_SHOTS_DIR=<dir> TOR_SHOTS_SIDE=before|after TOR_SHOTS_COMMIT=<sha>
+//   TOR_SHOTS_NOW=<epoch ms> ... --grep "status pair"
+// It asserts nothing: the base answers it too.
+
+test('status pair (evidence): Milestones with its census and Unassigned runs, at three widths in two themes', async ({ browser, baseURL }) => {
+  const dir = process.env.TOR_SHOTS_DIR
+  test.skip(!dir, 'the evidence pair is shot on request (TOR_SHOTS_DIR)')
+  test.setTimeout(600_000)
+  const side = process.env.TOR_SHOTS_SIDE ?? 'after'
+  mkdirSync(join(dir!, side), { recursive: true })
+  const shots: Array<Record<string, unknown>> = []
+  for (const width of [1440, 820, 390]) {
+    for (const theme of ['light', 'dark'] as const) {
+      for (const world of ['demo', 'staged'] as const) {
+        const context = await browser.newContext({
+          baseURL,
+          viewport: { width, height: width === 390 ? 844 : 900 },
+          hasTouch: width === 390,
+          isMobile: width === 390,
+          colorScheme: theme,
+          reducedMotion: 'reduce',
+        })
+        const page = await context.newPage()
+        await clearStoredTheme(page)
+        await page.clock.setFixedTime(Number(process.env.TOR_SHOTS_NOW ?? Date.now()))
+        if (world === 'staged') await stageStatuses(page)
+        const screens = [
+          ['milestones', () => openCensusOf(page, world === 'demo' ? 'Sprint 43' : 'Census release')],
+          ['unassigned', () => openUnassigned(page)],
+        ] as const
+        for (const [screen, open] of screens) {
+          await open()
+          await page.evaluate(() => document.fonts.ready)
+          await page.mouse.move(0, 0)
+          await page.waitForTimeout(1500)
+          const file = `${screen}-${world}-${width}-${theme}.png`
+          const png = await page.screenshot({
+            path: join(dir!, side, file),
+            fullPage: true,
+            animations: 'disabled',
+            caret: 'hide',
+            // the build stamps differ between any two builds
+            mask: ['[data-testid="nav-info-text"]', '[data-testid="about-ui-build"]', '.tor-live-dot'].map((s) => page.locator(s)),
+          })
+          const axe = await new AxeBuilder({ page }).analyze()
+          shots.push({
+            file: `${side}/${file}`,
+            sha256: createHash('sha256').update(png).digest('hex'),
+            axe: axe.violations.map((v) => ({ id: v.id, impact: v.impact, targets: v.nodes.map((n) => n.target.join(' ')) })),
+            statuses: await readStatuses(page),
+          })
+        }
+        await context.close()
+      }
+    }
+  }
+  writeFileSync(
+    join(dir!, `manifest.${side}.json`),
+    `${JSON.stringify({ side, commit: process.env.TOR_SHOTS_COMMIT ?? '', now: process.env.TOR_SHOTS_NOW ?? '', shots }, null, 2)}\n`,
+  )
+})

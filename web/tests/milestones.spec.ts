@@ -135,7 +135,8 @@ describe('milestones view models', () => {
     expect(verdictBadge('known')).toMatchObject({ tone: 'skipped', label: 'known fail' })
     expect(verdictBadge('unknown')).toMatchObject({ tone: 'unknown', label: 'unknown / not run' })
     expect(verdictBadge('passed')).toMatchObject({ tone: 'passed', label: 'passed' })
-    expect(verdictBadge('')).toMatchObject({ empty: true })
+    // nothing measured is no status: the neutral hollow mark, never "unknown"
+    expect(verdictBadge('')).toMatchObject({ tone: 'no-results', label: 'no case data', empty: true })
   })
 
   it('derives the readiness census worst-first and skips empty buckets', () => {
@@ -1079,8 +1080,8 @@ describe('MilestonesTable on the List anatomy: the tier switch', () => {
     expect(first.classes()).toContain('is-two-line')
     expect(first.classes()).toContain('tor-list-row-sep')
     expect(first.findAll(':scope > .tor-list-row-line')).toHaveLength(2)
-    // line 1: title (the chevron and the name), status (the verdict
-    // pill), meta (the lifecycle word), then the actions slot. The NAME
+    // line 1: title (the chevron and the name), status (the
+    // verdict), meta (the lifecycle word), then the actions slot. The NAME
     // leads (the opus UI review's P1-2): the verdict led before, a pill
     // of varying width before the name read as a breadcrumb and the
     // names started at different x
@@ -1914,6 +1915,120 @@ describe('MilestonesView: a project switch', () => {
     next.land({ data: [run('run_other', 'an other run')], page: { limit: 50, total: 1 } })
     await flushPromises()
     expect(w.find('[data-testid="unassigned-run_other"]').exists()).toBe(true)
+    w.unmount()
+  })
+})
+
+// ── the status form in a row (openspec refine-shell-and-tables, U5) ──────
+
+describe('a status in a row is the dot and the word (U5)', () => {
+  const VERDICTS = [
+    ['failed', 'failed', 'new failed'],
+    ['broken', 'broken', 'broken'],
+    ['known', 'skipped', 'known fail'],
+    ['unknown', 'unknown', 'unknown / not run'],
+    ['passed', 'passed', 'passed'],
+    ['', 'no-results', 'no case data'],
+  ] as const
+
+  const rows = () =>
+    VERDICTS.flatMap(([verdict], i) => [
+      milestone({ id: `mst_o${i}`, name: `open-${i}`, verdict }),
+      milestone({ id: `mst_r${i}`, name: `released-${i}`, verdict, status: 'released', releasedAt: 900, verdictAt: 900 }),
+    ])
+
+  const run = (id: string, title: string): TestRunItem => ({
+    id,
+    projectId: 'demo',
+    title,
+    lifecycle: 'finished',
+    createdAt: 5,
+    counters: { passed: 1, failed: 0, broken: 0, skipped: 0, unknown: 0, total: 1, flaky: 0 },
+    resultSeq: 1,
+  })
+
+  for (const tier of ['wide', 'narrow'] as const) {
+    it(`each milestone verdict, ${tier}: its word, its tone, the lock when frozen, its title and test id; "no case data" wears the neutral mark`, async () => {
+      stubTier(tier)
+      stubApi({})
+      const w = mount(MilestonesTable, {
+        props: { project: 'demo', milestones: rows() },
+        global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
+      })
+      await flushPromises()
+      VERDICTS.forEach(([, tone, word], i) => {
+        for (const frozen of [false, true]) {
+          const name = `${frozen ? 'released' : 'open'}-${i}`
+          const cell = w.find(`[data-testid="milestone-verdict-${name}"]`)
+          expect(cell.exists(), `${name}: the test id`).toBe(true)
+          const label = cell.find('.tor-status-label')
+          expect(label.exists(), `${name}: the dot and the word`).toBe(true)
+          expect(label.text(), `${name}: the word`).toBe(word)
+          expect(label.attributes('data-status'), `${name}: the tone`).toBe(tone)
+          expect(label.classes(), `${name}: the tone's class`).toContain(tone)
+          expect(label.find('.tor-status-dot').classes(), `${name}: the dot's tone`).toContain(tone)
+          // nothing measured is not frozen: no lock beside "no case data"
+          const locked = cell.findAllComponents(TorIcon).some((icon: VueWrapper) => (icon.props() as { name?: string }).name === 'lock')
+          expect(locked, `${name}: the lock`).toBe(frozen && tone !== 'no-results')
+          expect(cell.attributes('title'), `${name}: the title`).toMatch(frozen ? /^frozen at release \(.+\)$/ : /^recomputed as runs finish$/)
+        }
+      })
+      expect(w.find('.tor-status-chip').exists(), 'no filled pill').toBe(false)
+      w.unmount()
+    })
+
+    it(`the census rows, ${tier}: each case status is the dot and the word, the known mark beside it`, async () => {
+      stubTier(tier)
+      stubApi({
+        '/milestones/mst_1/cases': {
+          data: [
+            { caseId: 'case_1', fullName: 'checkout pays', status: 'failed', known: true, testrunId: 'run_1', updatedAt: 1 },
+            { caseId: 'case_2', fullName: 'checkout ships', status: 'passed', known: false, testrunId: 'run_1', updatedAt: 1 },
+          ],
+        },
+        '/milestones/mst_1': { data: milestone() },
+      })
+      const w = mount(MilestonesTable, {
+        props: { project: 'demo', milestones: [milestone()] },
+        global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
+      })
+      await w.find('[data-testid="milestone-expand-1.4.0"]').trigger('click')
+      await flushPromises()
+      const census = w.find('[data-testid="milestone-census"] .census-table')
+      expect(census.findAll('tbody .tor-status-label').map((l) => [l.attributes('data-status'), l.text()])).toEqual([
+        ['failed', 'failed'],
+        ['passed', 'passed'],
+      ])
+      expect(census.find('.known').text()).toBe('known')
+      expect(census.find('.tor-status-chip').exists(), 'no filled pill').toBe(false)
+      w.unmount()
+    })
+  }
+
+  it('the Unassigned runs table: each run verdict is the dot and the word; a run without one keeps its lifecycle word', async () => {
+    stubTier('wide')
+    stubApi({
+      '/testruns': {
+        data: [
+          { ...run('run_1', 'a failed run'), verdict: 'failed' },
+          { ...run('run_2', 'an empty run'), verdict: 'no-results' },
+          { ...run('run_3', 'a live run'), verdict: '', lifecycle: 'running' },
+        ],
+        page: { limit: 50, total: 3 },
+      },
+    })
+    const w = mount(UnassignedRunsLane, {
+      props: { project: 'demo' },
+      global: { stubs: { RouterLink: RouterLinkStub, teleport: true, MilestoneCombobox: true } },
+    })
+    await flushPromises()
+    const cell = (id: string) => w.find(`[data-testid="unassigned-${id}"] td:nth-child(2)`)
+    expect(cell('run_1').find('.tor-status-label').attributes('data-status')).toBe('failed')
+    expect(cell('run_1').text()).toBe('failed')
+    expect(cell('run_2').find('.tor-status-label .tor-status-dot').classes()).toContain('no-results')
+    expect(cell('run_3').find('.tor-status-label').exists()).toBe(false)
+    expect(cell('run_3').text()).toBe('running')
+    expect(w.find('.tor-status-chip').exists(), 'no filled pill').toBe(false)
     w.unmount()
   })
 })

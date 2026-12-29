@@ -1,14 +1,16 @@
 # TorStatusLabel
 
-The quiet status word — the status as a tinted text label, no fill.
+The status as a dot and a word, no fill and no border. It is the form of a
+status in a row.
 
 ## When to use it
 
-Dense rows, meta lines, table cells where a capsule is too loud.
+Every test status or verdict in a row of a list or a table, a milestone's
+verdict included; meta lines.
 
 ## When NOT to use it
 
-A first-class status column (`TorStatusChip`); counts
+The head of a page, a pane or a card (`TorStatusChip`); counts
 (`TorCounterBar`).
 
 ## The API
@@ -21,3 +23,5 @@ A first-class status column (`TorStatusChip`); counts
 ## The contract
 
 - Hue + word together (never color alone).
+- `no-results` is no status: a muted word and a hollow dot. Nothing measured
+  takes it.
