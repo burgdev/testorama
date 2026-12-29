@@ -36,6 +36,14 @@
  * with a 16px inset of their own, and the heading's first glyph must
  * share the content's x in every one of them. The header owns the
  * space below it, so the page's own gap starts at the scope row.
+ *
+ * THE STRIP (openspec simplify-settings-sections, R9): below 1024 the
+ * section list is ONE line that scrolls sideways and never wraps; an edge
+ * fades only while more entries lie behind it (useScrollFades), and the open
+ * section's entry stands whole, clear of the fade, on arrival, after a pick
+ * and after a scope switch (useStripReveal, the report's strip's own). The
+ * entries stay navigation: buttons inside this nav, the open one
+ * aria-current, never the tab role.
  */
 import { computed, nextTick, onMounted, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -45,6 +53,8 @@ import { api } from '@/api/client'
 import { BUILD_SHA, BUILD_TS } from '@/generated/buildInfo'
 import { useProjectsStore } from '@/stores/projects'
 import { usePageNamesStore } from '@/stores/pageNames'
+import { useScrollFades } from '@/composables/useScrollFades'
+import { useStripReveal } from '@/composables/useStripReveal'
 import ScopeEmptyState from '@/components/settings/ScopeEmptyState.vue'
 import { radioKeyNav } from '@/components/settings/rovingRadio'
 import TorPageHeader from '@/components/ui/TorPageHeader.vue'
@@ -125,6 +135,18 @@ const scopeKind = computed<SettingsScope>(() => ('scope' in address.value ? addr
 const section = computed<string>(() => ('section' in address.value ? address.value.section : 'general'))
 /** the sections the scope can change */
 const sections = computed(() => TOPICS.filter((s) => s.scopes.includes(scopeKind.value)))
+
+// ── the strip (R9): the section list's fade and its reveal ─────────────
+
+const navEl = ref<HTMLElement | null>(null)
+const fade = useScrollFades(navEl)
+/** the open entry, brought into view on arrival, after a pick (the
+ *  section) and after a scope switch (the list); the strip alone moves */
+useStripReveal(
+  navEl,
+  () => navEl.value?.querySelector<HTMLElement>('[aria-current="page"]') ?? null,
+  [() => section.value, () => sections.value.map((s) => s.key).join(' ')],
+)
 
 // THE ADDRESS IS PUT RIGHT (N5): without a history entry, on the first
 // arrival and on every later one. In setup, ahead of any read: a ?tab=
@@ -298,10 +320,13 @@ function onScopeKey(e: KeyboardEvent) {
 
     <div class="layout">
       <!-- the LEFT settings navbar: the sections the scope can change (R2);
-           the switch above says which scope, so no caption (R8) -->
+           the switch above says which scope, so no caption (R8). Below 1024
+           it is the strip: one line, the fade at an edge that holds more -->
       <nav
+        ref="navEl"
         class="settings-nav"
         aria-label="Settings sections"
+        :data-scroll="fade"
       >
         <ul>
           <li
@@ -704,43 +729,52 @@ export default { name: 'SettingsView' }
   .layout {
     grid-template-columns: 1fr;
   }
+  /* THE STRIP (R9): one line that scrolls sideways and never wraps, its bar
+   * hidden; the entries keep their own width. The strip clips what stands
+   * above and below it, so each entry's 44 px stays whole inside it (the
+   * coarse-pointer floor below) */
   .settings-nav {
     position: static;
     max-height: none;
     flex-direction: row;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
     gap: 2px;
   }
-  /* the topic list becomes content-sized chips (fix-mobile-prefs-
-   * settings: the ul stayed a COLUMN + .nav-item's width:100% stacked
-   * all the topics full-width — a ten-row wall of scroll between the
-   * scope row and the pane at every compact width) */
+  .settings-nav::-webkit-scrollbar {
+    display: none;
+  }
+  /* the overflow affordance: an edge fades only while more entries lie
+   * behind it (useScrollFades keys data-scroll to the live position); the
+   * mask's 24px is the reveal's FADE_PX, so the open entry stands clear */
+  .settings-nav[data-scroll='start'] {
+    mask-image: linear-gradient(to left, transparent 0, #fff 24px);
+  }
+  .settings-nav[data-scroll='end'] {
+    mask-image: linear-gradient(to right, transparent 0, #fff 24px);
+  }
+  .settings-nav[data-scroll='middle'] {
+    mask-image:
+      linear-gradient(to right, transparent 0, #fff 24px),
+      linear-gradient(to left, transparent 0, #fff 24px);
+    mask-composite: intersect;
+    -webkit-mask-composite: source-in;
+  }
   .settings-nav ul {
     flex-direction: row;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: var(--tor-space-1);
   }
   .nav-item {
     width: auto;
-  }
-}
-/* the phone tier: the rail becomes the horizontal scroller the
- * sibling PreferencesView ratified (its cited @media block) — one row
- * of nowrap topics scrolling sideways above the pane */
-@media (max-width: 640px) {
-  .settings-nav {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-  }
-  .settings-nav ul {
-    flex-wrap: nowrap;
-  }
-  .nav-item {
     flex-shrink: 0;
     white-space: nowrap;
   }
-  /* the which-one select takes its own full-width line (the wrap
-   * pattern again — no dead column beside a 220px control) */
+}
+/* the phone tier: the which-one select takes its own full-width line (the
+ * wrap pattern again — no dead column beside a 220px control) */
+@media (max-width: 640px) {
   .scopesel {
     flex-basis: 100%;
   }

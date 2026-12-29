@@ -11,11 +11,19 @@
  * and on Global by its section without one; the Space cells shoot the arrival
  * for the pair.
  *
+ * LOT 2, the strip (R9): J4 and J5, the first and the last section of each
+ * scope at 390 and at 820: the entry whole and clear of the fade, the edge
+ * that holds more faded and the other not, one line, the page not scrolled;
+ * at the wide tier the column stands. J6, the same on Preferences, with the
+ * account entries that come after the sign-in probe.
+ *
  * THE EVIDENCE PAIR is this file's: with SETTINGS_SHOTS set, every J1 cell
  * shoots before it asserts, in light and in dark, and writes the shot's
  * sha256 and axe's serious and critical violations under its side into one
  * manifest. The page a section comes from at the base is shot too (the
- * project's Links topic), and a space without projects (N8).
+ * project's Links topic), and a space without projects (N8). Lot 2's cells
+ * shoot at 1440, 820 and 390, and the phone's four states a second time
+ * under no motion preference (the reveal moves at once: one settled screen).
  */
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -83,11 +91,14 @@ interface SideRecord {
   commit: string
   shots: Record<string, string>
   axe: Record<string, string[]>
+  /** lot 2's strips: the open entry's text against its fill, and the entry
+   *  the fade cuts (composited under the mask's alpha where it stands) */
+  ratios?: Record<string, unknown>
 }
 
 /** the evidence shot and axe's reading of it: nothing unless the recipe
  *  asked for them. Answers what axe found */
-async function evidence(page: Page, name: string, fullPage = true): Promise<string[]> {
+async function evidence(page: Page, name: string, fullPage = true, ratios?: unknown): Promise<string[]> {
   if (!SHOTS) return []
   mkdirSync(join(SHOTS, SIDE), { recursive: true })
   // a beat for what still paints (a wrong screen stays wrong)
@@ -106,6 +117,7 @@ async function evidence(page: Page, name: string, fullPage = true): Promise<stri
   side.commit = COMMIT
   side.shots[`${name}.png`] = sha256
   side.axe[`${name}.png`] = found
+  if (ratios !== undefined) (side.ratios ??= {})[`${name}.png`] = ratios
   writeFileSync(file, JSON.stringify(manifest, null, 2) + '\n')
   return found
 }
@@ -318,6 +330,337 @@ test.describe('J2: the switch', () => {
     await expect(current(page)).toHaveText('Milestone sources')
     clean('J2 project')
   })
+})
+
+// ── lot 2: the strip (design.md R9; the delta "The section strips of
+//    Settings and Preferences follow the open section") ───────────────────
+
+/** lot 2's widths: the phone (the strip scrolls and fades), the tablet (one
+ *  line replaces the wrapped lines; the coarse pointer's 44 px stays whole
+ *  inside the strip), and the wide tier (the column, unmoved; the pair
+ *  shoots it) */
+const STRIP_WIDTHS = [
+  { width: 1440, device: { viewport: { width: 1440, height: 900 } } },
+  { width: 820, device: { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true } },
+  { width: 390, device: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } },
+] as const
+
+/** the fade's width: the mask's own (the composables' FADE_PX) */
+const FADE_PX = 24
+
+interface StripReading {
+  /** the strip's data-scroll: which edge fades */
+  state: string | null
+  /** the open entry inside the strip's box */
+  whole: boolean
+  /** clear of each edge that fades (an edge that fades not asks nothing) */
+  clearLeft: boolean
+  clearRight: boolean
+  /** every entry on one line */
+  oneLine: boolean
+  /** the entries stacked, top to bottom (the column) */
+  column: boolean
+  /** the page's scroll: the shell's content pane is the scroller (the
+   *  per-pane scroll law, base.css), the document never moves */
+  scrollY: number
+  scrollX: number
+  /** the open entry's left and right, from the strip's content box */
+  left: number
+  right: number
+}
+
+/** the strip read in the page: its open entry against its box, its line,
+ *  and the page's scroll */
+async function readStrip(page: Page, navSelector: string, entrySelector: string, allSelector: string): Promise<StripReading> {
+  return page.evaluate(
+    ({ navSelector, entrySelector, allSelector, FADE_PX }) => {
+      const strip = document.querySelector<HTMLElement>(navSelector)!
+      const entry = strip.querySelector<HTMLElement>(entrySelector)!
+      const s = strip.getBoundingClientRect()
+      const e = entry.getBoundingClientRect()
+      const state = strip.getAttribute('data-scroll')
+      const cs = getComputedStyle(strip)
+      const pane = document.querySelector<HTMLElement>('#main')
+      // the content box: where the entries start and end
+      const start = s.left + parseFloat(cs.paddingLeft)
+      const end = s.right - parseFloat(cs.paddingRight)
+      const tops = [...strip.querySelectorAll(allSelector)].map((el) => Math.round(el.getBoundingClientRect().top))
+      return {
+        state,
+        whole: e.left >= s.left - 0.5 && e.right <= s.right + 0.5 && e.top >= s.top - 0.5 && e.bottom <= s.bottom + 0.5,
+        clearLeft: state === 'end' || state === 'middle' ? e.left >= s.left + FADE_PX : true,
+        clearRight: state === 'start' || state === 'middle' ? e.right <= s.right - FADE_PX : true,
+        oneLine: new Set(tops).size === 1,
+        column: tops.every((t, i) => i === 0 || t > tops[i - 1]!),
+        scrollY: Math.round(pane?.scrollTop ?? window.scrollY),
+        scrollX: Math.round(pane?.scrollLeft ?? window.scrollX),
+        left: Math.round(e.left - start),
+        right: Math.round(end - e.right),
+      }
+    },
+    { navSelector, entrySelector, allSelector, FADE_PX },
+  )
+}
+
+/** the computed ratios (A18: where the screen chooses a colour): the open
+ *  entry's text against its fill, and the entry the fade cuts (the one that
+ *  stands partly inside the strip at a fading edge), its text composited
+ *  under the mask's alpha where its label stands (a linear fade of FADE_PX
+ *  at the edge that fades), against the strip's backdrop. A CSS colour is
+ *  whatever the tokens say (oklab included), so each is resolved to sRGB
+ *  through a canvas before it is composited */
+async function readRatios(page: Page, navSelector: string, entrySelector: string, allSelector: string): Promise<unknown> {
+  return page.evaluate(
+    ({ navSelector, entrySelector, allSelector, FADE_PX }) => {
+      const strip = document.querySelector<HTMLElement>(navSelector)!
+      const s = strip.getBoundingClientRect()
+      const state = strip.getAttribute('data-scroll')
+      const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+      const rgba = (css: string): number[] => {
+        ctx.clearRect(0, 0, 1, 1)
+        ctx.fillStyle = css
+        ctx.fillRect(0, 0, 1, 1)
+        const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data
+        return [r!, g!, b!, a! / 255]
+      }
+      const lum = (c: number[]): number => {
+        const f = (v: number): number => {
+          v /= 255
+          return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+        }
+        return 0.2126 * f(c[0]!) + 0.7152 * f(c[1]!) + 0.0722 * f(c[2]!)
+      }
+      const ratio = (a: number[], b: number[]): number => {
+        const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x)
+        return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100
+      }
+      const backdrop = (el: Element | null): number[] => {
+        for (let e = el; e; e = e.parentElement) {
+          const c = rgba(getComputedStyle(e).backgroundColor)
+          if (c[3]! > 0) return c
+        }
+        return [255, 255, 255, 1]
+      }
+      const over = (fg: number[], bg: number[]): number[] => [0, 1, 2].map((i) => fg[3]! * fg[i]! + (1 - fg[3]!) * bg[i]!)
+      const round = (n: number): number => Math.round(n * 100) / 100
+      const read = (el: HTMLElement): Record<string, unknown> => {
+        const cs = getComputedStyle(el)
+        const base = backdrop(el.parentElement)
+        const fill = over(rgba(cs.backgroundColor), base)
+        const text = over(rgba(cs.color), fill)
+        const r = el.getBoundingClientRect()
+        const cx = (r.left + r.right) / 2
+        let alpha = 1
+        if (state === 'start' || state === 'middle') alpha = Math.min(alpha, Math.max(0, (s.right - cx) / FADE_PX))
+        if (state === 'end' || state === 'middle') alpha = Math.min(alpha, Math.max(0, (cx - s.left) / FADE_PX))
+        const under = (c: number[]): number[] => [0, 1, 2].map((i) => alpha * c[i]! + (1 - alpha) * base[i]!)
+        return {
+          label: el.textContent?.trim(),
+          text: cs.color,
+          fill: cs.backgroundColor,
+          alpha: round(alpha),
+          ratio: round(ratio(under(text), under(fill))),
+        }
+      }
+      const all = [...strip.querySelectorAll<HTMLElement>(allSelector)]
+      // the entry the fade cuts: partly inside the strip, partly behind a fading edge
+      const cut = all.find((el) => {
+        const r = el.getBoundingClientRect()
+        return (r.right > s.left && r.right <= s.right + 0.5 && r.left < s.left - 0.5) || (r.left < s.right && r.left >= s.left - 0.5 && r.right > s.right + 0.5)
+      })
+      return { state, open: read(strip.querySelector<HTMLElement>(entrySelector)!), cut: cut ? read(cut) : null }
+    },
+    { navSelector, entrySelector, allSelector, FADE_PX },
+  )
+}
+
+/** J4 and J5: the first and the last section of each scope. The first
+ *  entry stands at the strip's start and leaves the RIGHT edge fading (more
+ *  stands behind it); the last stands at its end and the LEFT edge fades */
+const STRIP_CELLS = [
+  { scope: 'project', section: 'general', edge: 'start' },
+  { scope: 'project', section: 'milestones', edge: 'end' },
+  { scope: 'global', section: 'spaces', edge: 'start' },
+  { scope: 'global', section: 'server', edge: 'end' },
+] as const
+const labelOf = (section: string): string => [...PROJECT_CELLS, ...GLOBAL_CELLS].find((c) => c.section === section)!.label
+
+/** J6: the first and the last section of Preferences, as J4 */
+const PREFS_CELLS = [
+  { section: 'appearance', label: 'Appearance', edge: 'start' },
+  { section: 'connection', label: 'Connection & data', edge: 'end' },
+] as const
+const prefsNav = (page: Page) => page.getByRole('navigation', { name: 'Preferences sections' })
+
+/** Preferences settled: its rail drawn and every read answered (the auth
+ *  probe too, unless a cell holds it) */
+async function settledPrefs(page: Page): Promise<void> {
+  await expect(prefsNav(page)).toBeVisible()
+  await page.waitForLoadState('networkidle')
+}
+
+/** the strip's assertions below 1024 (Settings) or 640 (Preferences): one
+ *  line, the open entry whole and clear of the fade, the edge that holds
+ *  more fading, the page not scrolled */
+function expectStrip(strip: StripReading, edge: 'start' | 'end', where: string): void {
+  expect(strip.oneLine, `${where}: one line, never wrapped`).toBe(true)
+  expect(strip.whole, `${where}: the entry stands whole in the strip`).toBe(true)
+  expect({ left: strip.clearLeft, right: strip.clearRight }, `${where}: clear of the fade`).toEqual({ left: true, right: true })
+  expect(strip.state, `${where}: the edge that holds more fades, the other does not`).toBe(edge)
+  expect({ y: strip.scrollY, x: strip.scrollX }, `${where}: the page has not scrolled`).toEqual({ y: 0, x: 0 })
+  if (edge === 'start') expect(strip.left, `${where}: the first entry stands at the strip's start`).toBeLessThanOrEqual(1)
+  else expect(Math.abs(strip.right), `${where}: the last entry stands at the strip's end`).toBeLessThanOrEqual(1)
+}
+
+for (const scheme of SCHEMES) {
+  for (const { width, device } of STRIP_WIDTHS) {
+    test.describe(`J4 J5 @${width} ${scheme}: the strip follows the open section`, () => {
+      test.use(device)
+      test.beforeEach(async ({ page }) => {
+        await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+        if (CLOCK) await page.clock.setFixedTime(CLOCK)
+      })
+
+      for (const cell of STRIP_CELLS) {
+        test(`J4 J5 ${cell.scope} ${cell.section}`, async ({ page, clean }) => {
+          await page.goto(address(cell.scope, cell.section))
+          await settled(page)
+          const found = await evidence(page, `strip-${cell.scope}-${cell.section}-${width}-${scheme}`, true, await readRatios(page, '.settings-nav', '[aria-current="page"]', '.nav-item'))
+          expect.soft(found.filter((f) => !SPACES_PICKER.test(f)), 'axe').toEqual([])
+          await expect(nav(page).locator('[aria-current="page"]'), 'its entry is current').toHaveText(labelOf(cell.section))
+          const strip = await readStrip(page, '.settings-nav', '[aria-current="page"]', '.nav-item')
+          console.log(`J4 J5 ${cell.scope} ${cell.section} @${width} ${scheme}: ${JSON.stringify(strip)}`)
+          if (width >= 1024) {
+            expect(strip.state, 'the column does not fade').toBe('none')
+            expect(strip.column, 'the column stands').toBe(true)
+          } else {
+            expectStrip(strip, cell.edge, `J4 J5 ${cell.scope} ${cell.section} @${width}`)
+          }
+          clean(`J4 J5 ${cell.scope} ${cell.section}`)
+        })
+      }
+
+      // MOTION: the reveal moves the strip at once, with no animation, so
+      // the settled screen is one under either motion preference. The pair
+      // shoots the phone's four states under no-preference beside the
+      // reduced-motion shots every cell takes
+      for (const cell of STRIP_CELLS) {
+        test(`J4 motion: ${cell.scope} ${cell.section} under no-preference`, async ({ page, clean }) => {
+          test.skip(!SHOTS || width !== 390, 'the evidence pair only, at the phone')
+          await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'no-preference' })
+          await page.goto(address(cell.scope, cell.section))
+          await settled(page)
+          const found = await evidence(page, `strip-${cell.scope}-${cell.section}-${width}-${scheme}-motion`, true, await readRatios(page, '.settings-nav', '[aria-current="page"]', '.nav-item'))
+          expect.soft(found.filter((f) => !SPACES_PICKER.test(f)), 'axe').toEqual([])
+          const strip = await readStrip(page, '.settings-nav', '[aria-current="page"]', '.nav-item')
+          expectStrip(strip, cell.edge, `J4 motion ${cell.scope} ${cell.section}`)
+          clean(`J4 motion ${cell.scope} ${cell.section}`)
+        })
+      }
+    })
+
+    test.describe(`J6 @${width} ${scheme}: Preferences' strip follows the open section`, () => {
+      test.use(device)
+      test.beforeEach(async ({ page }) => {
+        await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+        if (CLOCK) await page.clock.setFixedTime(CLOCK)
+      })
+
+      for (const cell of PREFS_CELLS) {
+        test(`J6 ${cell.section}`, async ({ page, clean }) => {
+          await page.goto(`/preferences/${cell.section}`)
+          await settledPrefs(page)
+          const found = await evidence(page, `strip-prefs-${cell.section}-${width}-${scheme}`, true, await readRatios(page, '.prefs-rail', '.rail-item[aria-current="page"]', '.rail-item'))
+          expect.soft(found, 'axe').toEqual([])
+          await expect(prefsNav(page).locator('[aria-current="page"]'), 'its entry is current').toHaveText(cell.label)
+          const strip = await readStrip(page, '.prefs-rail', '.rail-item[aria-current="page"]', '.rail-item')
+          console.log(`J6 ${cell.section} @${width} ${scheme}: ${JSON.stringify(strip)}`)
+          if (width > 640) {
+            expect(strip.state, 'the column does not fade').toBe('none')
+            expect(strip.column, 'the column stands above 640').toBe(true)
+            await expect(page.locator('.prefs-rail .tor-eyebrow').first(), 'its group labels stand').toBeVisible()
+          } else {
+            expectStrip(strip, cell.edge, `J6 ${cell.section} @${width}`)
+          }
+          clean(`J6 ${cell.section}`)
+        })
+      }
+
+      for (const cell of PREFS_CELLS) {
+        test(`J6 motion: ${cell.section} under no-preference`, async ({ page, clean }) => {
+          test.skip(!SHOTS || width !== 390, 'the evidence pair only, at the phone')
+          await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'no-preference' })
+          await page.goto(`/preferences/${cell.section}`)
+          await settledPrefs(page)
+          const found = await evidence(page, `strip-prefs-${cell.section}-${width}-${scheme}-motion`, true, await readRatios(page, '.prefs-rail', '.rail-item[aria-current="page"]', '.rail-item'))
+          expect.soft(found, 'axe').toEqual([])
+          const strip = await readStrip(page, '.prefs-rail', '.rail-item[aria-current="page"]', '.rail-item')
+          expectStrip(strip, cell.edge, `J6 motion ${cell.section}`)
+          clean(`J6 motion ${cell.section}`)
+        })
+      }
+    })
+  }
+}
+
+/** the signed-in probe, answered on the wire (the scratch server has no
+ *  login door): the Account group joins the rail when it lands */
+const SIGNED_IN = {
+  data: {
+    kind: 'user',
+    user: { id: 'usr_late', login: 'late', display_name: 'Late Sign-in', email: 'late@example.test', is_admin: false, created_at: 1 },
+    global_admin: false,
+    groups: [],
+    projects: [],
+  },
+}
+
+/** the four entries before the probe answers, and the seven after it */
+const BEFORE = ['Appearance', 'Defaults', 'Notifications', 'Connection & data']
+const AFTER = ['Appearance', 'Defaults', 'Notifications', 'Profile & password', 'Access tokens', 'Sessions', 'Connection & data']
+
+test.describe('J6 @640: the account entries come late', () => {
+  test.use({ viewport: { width: 640, height: 900 }, hasTouch: true, isMobile: true })
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+    if (CLOCK) await page.clock.setFixedTime(CLOCK)
+  })
+
+  // The strip is drawn while the sign-in probe is held; the probe answers
+  // a user after it, and the account entries join between Notifications and
+  // Connection & data. The fade and the open entry follow (R9, lot 2;
+  // useScrollFades watches the entries that come and go)
+  for (const cell of PREFS_CELLS) {
+    test(`J6 late: ${cell.section} open when the sign-in answers`, async ({ page, clean }) => {
+      let release!: () => void
+      const held = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await page.route('**/api/v1/me', async (route) => {
+        await held
+        await route.fulfill({ json: SIGNED_IN })
+      })
+      await page.goto(`/preferences/${cell.section}`)
+      await expect(prefsNav(page).locator('.rail-item')).toHaveText(BEFORE)
+      await expect(prefsNav(page).locator('[aria-current="page"]'), 'its entry is current').toHaveText(cell.label)
+      // the probe is held on purpose, so the network never idles here: a beat
+      // for the rest of the page's reads and what still paints
+      await page.waitForTimeout(800)
+      let strip = await readStrip(page, '.prefs-rail', '.rail-item[aria-current="page"]', '.rail-item')
+      console.log(`J6 late ${cell.section} @640 before the answer: ${JSON.stringify(strip)}`)
+      // soft: the cell goes on to the answer and shoots what stands after it
+      expect.soft(strip.state, 'before the answer the four entries fit: no edge fades').toBe('none')
+
+      release()
+      await expect(prefsNav(page).locator('.rail-item')).toHaveText(AFTER)
+      const found = await evidence(page, `strip-prefs-late-${cell.section}-640-light`, true, await readRatios(page, '.prefs-rail', '.rail-item[aria-current="page"]', '.rail-item'))
+      expect.soft(found, 'axe').toEqual([])
+      strip = await readStrip(page, '.prefs-rail', '.rail-item[aria-current="page"]', '.rail-item')
+      console.log(`J6 late ${cell.section} @640 after the answer: ${JSON.stringify(strip)}`)
+      expectStrip(strip, cell.edge, `J6 late ${cell.section} @640`)
+      clean(`J6 late ${cell.section}`)
+    })
+  }
 })
 
 test.describe('J3: the list asks the scope, never the reader', () => {

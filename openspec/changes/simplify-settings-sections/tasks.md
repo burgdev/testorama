@@ -64,12 +64,42 @@ restored (the edits were made in a copy, never in the clone).
 
 ## 2. Lot 2: the strip
 
-- [ ] 2.1 Lot 1 is on `main`. If lot 3 of `fix-touch-floors` is too, its cells for the two strips
+- [x] 2.1 Lot 1 is on `main`. If lot 3 of `fix-touch-floors` is too, its cells for the two strips
       stay green on this lot's strip, at 390 and at 820.
-- [ ] 2.2 J4 to J6 and U6 red at the base.
-- [ ] 2.3 The reveal out of `PaneTabStrip` into `useStripReveal`, its own cells green unedited (R9).
-- [ ] 2.4 Settings: one line below 1024, the fade, the reveal.
-- [ ] 2.5 Preferences: the fade and the reveal at 640 and below, the account entries that arrive
+- [x] 2.2 J4 to J6 and U6 red at the base.
+- [x] 2.3 The reveal out of `PaneTabStrip` into `useStripReveal`, its own cells green unedited (R9).
+- [x] 2.4 Settings: one line below 1024, the fade, the reveal.
+- [x] 2.5 Preferences: the fade and the reveal at 640 and below, the account entries that arrive
       after the sign-in probe included, in the fade too (`useScrollFades`).
-- [ ] 2.6 STYLEGUIDE, "Patterns", Settings: the strip below 1024 and its composable.
-- [ ] 2.7 Every mutant of lot 2's cells red; the pair; the gates of 1.12 without the Go test.
+- [x] 2.6 STYLEGUIDE, "Patterns", Settings: the strip below 1024 and its composable.
+- [x] 2.7 Every mutant of lot 2's cells red; the pair; the gates of 1.12 without the Go test.
+
+## Evidence of lot 2 (the lane's logs, under `~/.tmp-ci/settingssections-impl-lot2-logs/`)
+
+The base is `f0ec86c4` (lot 1 and lot 3 of `fix-touch-floors` on `main`). A mutant's log names its
+edit and the source's sum before, mutated and restored (the edits were made in a copy, never in the
+clone). The strip cells run from `settings-sections.e2e.ts`: J4 and J5 (the first and the last
+section of each scope), J6 (Preferences' two), beside three the lane added for the delta's own
+scenarios (the column above 640, the account entries that come late at 640, with the first and the
+last open) and the phone's states under no motion preference.
+
+- 2.1: `01-lot1-lot3-on-main.log`; lot 3's cells on this strip: `12-journey-touch-floors-strips.log`
+  (11 passed: the sweeps of `labels` and `preferences` at 390 and 820, J6 at 320 and 390, D1 at 1440).
+- 2.2: red at the base: `02-u6-base-red.log` (8 failed: the reveal's module absent, the fade's two
+  cells on their assertion); `05-journey-base-red.log` and `05b-journey-base-red-late.log` (50 red:
+  the wrap at 820, the open entry off the screen at 390, no fade).
+- 2.3: green `06-u6-and-strip-readers.log` (94: U6, `useScrollFades`' six, `PaneTabStrip`'s four
+  readers unedited); the report's own journey cells `13-journey-test-view-results-first-strip.log`
+  (6 passed, P10's linked last tab in view).
+- 2.4: green `08-journey-after-strip.log` (20), the whole file `17-journey-settings-sections-whole.log`
+  (70 passed, 20 skipped without shots); red `20-mutant-J4a`, `J4b` (`scrollIntoView`), `J4c`, `J5a`.
+- 2.5: green the same runs; red `20-mutant-J6a`, `J6b`, `J6c` (the fade watched from the mount
+  alone); `19-mutant-U6b`.
+- 2.6: `web/STYLEGUIDE.md`, the Settings entry of "Patterns".
+- 2.7: red `19-mutant-U6a` to `U6f` and `20-mutant-J4a` to `J6c`, each restored by its sum; the pair
+  `_work/shots/simplify-settings-sections/lot2/manifest.json` (untracked; 50 shots a side, light
+  and dark at 390, 820 and 1440, every sha256, axe and the computed ratios per shot; logs `09`,
+  `10`); the gates `21-vitest-related.log` (198 files, 5371 passed), `22b-types.log`, `23-dev-build.log`,
+  `18-a11y.log` (12), `15-journey-nav.log`, `16-journey-popover-engine.log`,
+  `24-openspec-vocabulary-tokens.log`, `25-typos.log`, then lint and land-check (the handoff names
+  their logs). The UI review is the reviewers'.

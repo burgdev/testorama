@@ -22,12 +22,22 @@
  * headings the sections render as TorSection h3s). The rail's group
  * labels wear the licensed `.tor-eyebrow` (the hand copy of its form
  * retired). Every write here was already instant (the ruling's model).
+ *
+ * THE STRIP (openspec simplify-settings-sections, R9): at 640 and below the
+ * rail is one line that scrolls sideways; an edge fades only while more
+ * entries lie behind it (useScrollFades), the account entries that arrive
+ * after the sign-in probe included, and the open section's entry stands
+ * whole, clear of the fade (useStripReveal, the report's strip's own). Above
+ * 640 the rail keeps its column. The entries stay links, the open one
+ * aria-current, inside this named nav; never the tab role.
  */
-import { computed, watch, watchEffect } from 'vue'
+import { computed, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { usePrefsStore } from '@/stores/prefs'
 import { usePageNamesStore } from '@/stores/pageNames'
+import { useScrollFades } from '@/composables/useScrollFades'
+import { useStripReveal } from '@/composables/useStripReveal'
 import AppearanceSection from '@/components/preferences/AppearanceSection.vue'
 import DefaultsSection from '@/components/preferences/DefaultsSection.vue'
 import NotificationsSection from '@/components/preferences/NotificationsSection.vue'
@@ -114,6 +124,19 @@ watch(
 function isActive(key: string): boolean {
   return current.value?.key === key
 }
+
+// ── the strip (R9): the rail's fade and its reveal ─────────────────────
+
+const railEl = ref<HTMLElement | null>(null)
+const fade = useScrollFades(railEl)
+/** the open entry, brought into view on arrival, after a pick (the
+ *  section) and when the entries change (the account group, once the
+ *  sign-in probe answers); the strip alone moves */
+useStripReveal(
+  railEl,
+  () => railEl.value?.querySelector<HTMLElement>('.rail-item[aria-current="page"]') ?? null,
+  [() => current.value?.key, () => groups.value.flatMap((g) => g.sections.map((s) => s.key)).join(' ')],
+)
 </script>
 
 <template>
@@ -121,8 +144,10 @@ function isActive(key: string): boolean {
     <TorPageHeader title="Preferences" />
     <div class="prefs-shell">
       <nav
+        ref="railEl"
         class="prefs-rail"
         aria-label="Preferences sections"
+        :data-scroll="fade"
       >
         <div
           v-for="g in groups"
@@ -271,7 +296,13 @@ function isActive(key: string): boolean {
 }
 /* compact: the rail becomes a horizontal scroller above the topic
  * (the house 640 tier — fix-report-overview: the ad-hoc 767 from the
- * train yields to the media law) */
+ * train yields to the media law). THE STRIP (R9): its bar hidden, an edge
+ * fading only while more entries lie behind it (useScrollFades keys
+ * data-scroll; the mask's 24px is the reveal's FADE_PX). The rail's
+ * horizontal padding leaves the scroller (openspec simplify-settings-
+ * sections, lot 2): the entries' boxes sit at the strip's edges as
+ * Settings' do, so the whole 24px of a fading edge is the entries' and
+ * none of it the rail's; each entry's own padding keeps its label clear */
 @media (max-width: 640px) {
   .prefs-shell {
     grid-template-columns: 1fr;
@@ -283,7 +314,24 @@ function isActive(key: string): boolean {
     display: flex;
     gap: var(--tor-space-2);
     overflow-x: auto;
-    padding: var(--tor-space-3);
+    scrollbar-width: none;
+    padding: var(--tor-space-3) 0;
+  }
+  .prefs-rail::-webkit-scrollbar {
+    display: none;
+  }
+  .prefs-rail[data-scroll='start'] {
+    mask-image: linear-gradient(to left, transparent 0, #fff 24px);
+  }
+  .prefs-rail[data-scroll='end'] {
+    mask-image: linear-gradient(to right, transparent 0, #fff 24px);
+  }
+  .prefs-rail[data-scroll='middle'] {
+    mask-image:
+      linear-gradient(to right, transparent 0, #fff 24px),
+      linear-gradient(to left, transparent 0, #fff 24px);
+    mask-composite: intersect;
+    -webkit-mask-composite: source-in;
   }
   .rail-group {
     display: flex;
