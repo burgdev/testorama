@@ -191,7 +191,7 @@ file, the line of the faulting key (`repo` for a half pair, `url`
 for a refused address, `provider` for a refused provider), the entry
 and its id — the half pair answering the file's own tail (the two
 keys named, and the truth that the file never removes a link; to
-remove one, the project's Links settings or the API), every other
+remove one, the project's General settings or the API), every other
 refused form carrying the law's message, and its guidance where it
 has one, verbatim; the API route keeps the law's one wording for
 the route. An absent `repo` SHALL carry no pair and SHALL make no

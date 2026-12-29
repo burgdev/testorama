@@ -846,8 +846,7 @@ the scan by their form; their move onto `.tor-eyebrow` SHALL be their
 lanes' task for the four the re-reviews named: `cases/CaseMembersPanel.vue` (A2),
 `analytics/LastRunsStrip.vue` (C), `CompareModeView.vue` (D) and
 `PreferencesView.vue`'s rail (F). The form's other copies (chips,
-control and column labels, Settings' `.nav-group` sub-nav groups)
-SHALL pass the scan by their form and stay; the licensed style is not
+control and column labels) SHALL pass the scan by their form and stay; the licensed style is not
 made the form's one source in this change.
 
 #### Scenario: A planted violation fails red
@@ -2824,8 +2823,8 @@ name.
 
 #### Scenario: An open never scrolls the document
 
-- **WHEN** a document that can scroll (the Settings General section:
-  644px of range at 390) is open at 390 with touch, at 820 and at 1024,
+- **WHEN** a document that can scroll (Settings, Labels and
+  properties: 2,562px of range at 390) is open at 390 with touch, at 820 and at 1024,
   in either theme, and a popover on it is opened by a pointer press and
   by the keyboard
 - **THEN** the document's scroll is the same before and after the open,
@@ -3297,7 +3296,7 @@ keyboard focus indicators stay intact on every device.
 
 #### Scenario: The filter groups editor's row verbs at the phone tier
 
-- **WHEN** the Settings' Filters section holds groups of one, two, three and five members at 390 with touch on, in either theme
+- **WHEN** the Settings' Filter groups section holds groups of one, two, three and five members at 390 with touch on, in either theme
 - **THEN** each row's three verbs hit at least 44 by 44 (walked from each centre), the three stand on ONE line on every row whatever the member count, right-aligned to the row's content edge, and a tap 1 px inside a verb's edge fires it; at 1440 with a mouse each verb hits 24 by 24 on the name's line and no pixel moves; on the tip the verbs hit 24 by 24 and a one-member row with a wide chip split them across two lines (Delete alone under)
 
 #### Scenario: The attachment chip's island verbs on a tablet
