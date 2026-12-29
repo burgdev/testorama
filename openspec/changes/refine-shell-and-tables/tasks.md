@@ -67,14 +67,17 @@ side; the deltas stay unapplied until the last one. The implementer never commit
       Before shots from the base's binary: the pair of 2b.4.)
 - [x] 2b.2 `TestRunGroupedList.vue` takes the form (R6).
       (J4; mutants `J4-size`, `J4-weight`, `J4-colour`, `J4-case`, `J4-tracking`, seven reds each,
-      one per head; the head keeps its 36.5 px.)
+      one per head, and `J4-size` an eighth, the head's height; the head keeps its 36.5 px.)
 - [x] 2b.3 L32 loses the licence (R7); its fixture follows.
       (U3; mutants `U3-th-licence-back`, `U3-form-checked-first`; `L32-grouped-capitals`, the capitals
       back in the grouped list, reds the law's reach. `vitest-laws.log`.)
-- [ ] 2b.4 The mutants, the pair, the UI review.
-      (The implementer's part done: the mutants, `mutants/`; the pair,
+- [x] 2b.4 The mutants, the pair, the UI review.
+      (Done: the mutants, `mutants/`; the pair,
       `_work/shots/refine-shell-and-tables/lot2b/manifest.json`, untracked, its read `pair.log`.
-      The UI review is the lander's: owed by the lane's reviewers (A10), ticked at the landing.)
+      The UI review APPROVED,
+      `_work/briefs/ui-review-refine-shell-and-tables-lot2b.opus.md`; the code review
+      APPROVED-WITH-FOLDS, `_work/briefs/code-review-refine-shell-and-tables-lot2b.opus.md`; ticked at
+      the landing.)
 
 ## 3. Lot 3: the status forms (UX24)
 
