@@ -12,4 +12,4 @@
 ## 3. Words
 
 - [x] 3.1 `DEVELOPMENT.md` and the `lane-master` skill's sentence
-- [ ] 3.2 The lander template's step 8a (the master applies the proposed text)
+- [x] 3.2 The lander template's step 8a (the master applies the proposed text; not yet in the template when this archived)

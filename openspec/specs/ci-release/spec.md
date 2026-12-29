@@ -2835,8 +2835,8 @@ never in a `node_modules` that clones share.
 A check SHALL never pass on the strength of a timestamp alone. When any
 input of any project changed on disk after the last green check started
 (edited, added, deleted or replaced, whatever modification time it
-carries), or when the lockfile, the installed dependencies or a
-TypeScript configuration did, the check SHALL compare contents in every
+carries), or when the lockfile or the installed dependencies did, the
+caches not being refused, the check SHALL compare contents in every
 project, the test project's imports from `src` included, and SHALL
 print one line saying why: the first changed file, or, where the caches
 themselves cannot be trusted (one is missing, their times differ after
@@ -2855,8 +2855,9 @@ round, through `dev web types` or `pnpm run check`, the log named in
 the handoff. The lane's logged type check is one of the gates read; a
 handoff without it SHALL be returned. A reviewer's build, an evidence
 pair and a journey rebuild of that commit SHALL bundle only: their
-commit is already checked. The lander SHALL run the full check, with
-`--force`, in the landing train, and CI's web job SHALL keep its check.
+commit is already checked. The lander SHALL check the merged tree in
+the landing train from the implementer's caches, without `--force`, and
+CI's web job SHALL keep its check, which has no cache and is full.
 
 The web app SHALL have a bundle-only build that runs no type check:
 `pnpm run build:bundle` is `vite build` and nothing else, and `pnpm run
@@ -2955,7 +2956,8 @@ epoch, so the clone's first check compares contents with it. A seed
 SHALL be offered only to a clone with the same TypeScript, the same
 vue-tsc and the same path to its `node_modules`; any other clone, and a
 machine with no seed, SHALL get none, with one line saying why and no
-failure. A cache already in the clone SHALL never be replaced. The
+failure. The seed SHALL carry the record of what made its caches. A
+cache already in the clone SHALL never be replaced. The
 lanes' clones SHALL have one layout, so one seed serves them all.
 
 #### Scenario: A new clone's first check
@@ -2977,4 +2979,96 @@ lanes' clones SHALL have one layout, so one seed serves them all.
 #### Scenario: The landing's check is red
 - **WHEN** the forced check that makes the seed fails
 - **THEN** no seed is written and the previous one stays
+
+### Requirement: A cache is trusted only from the same checker and configuration
+
+Beside its caches a clone SHALL keep a record of what made them: the
+path from `web/` to the real `node_modules`, the exact TypeScript and
+vue-tsc versions, a hash of the installed lockfile's entries of the
+checker (`typescript`, `vue-tsc`, `@vue/language-core`, `@volar/*`) and
+a hash of every TypeScript configuration a project reads. A check that
+finds caches whose record differs from its own, or that carry none,
+SHALL refuse them: it SHALL remove them, print one line naming each
+difference (both versions, or the configuration or toolchain that
+differs) and run a full check. The record SHALL be written before the
+check runs, not after a green one, so a red or killed check's caches
+stay reusable.
+
+#### Scenario: A cache from another checker version
+- **WHEN** the record beside the caches names another vue-tsc
+- **THEN** the line `type-check: cache refused:` names both versions and
+  the check is full
+
+#### Scenario: Another build of the checker under one version
+- **WHEN** an entry of the installed lockfile that belongs to the checker
+  changed
+- **THEN** the caches are refused, the line naming the toolchain
+
+#### Scenario: Another configuration
+- **WHEN** a TypeScript configuration, or one it extends, changed
+- **THEN** the caches are refused, the line naming the file
+
+#### Scenario: Another layout
+- **WHEN** the record names another path to `node_modules`
+- **THEN** the caches are refused, the line naming both paths
+
+#### Scenario: A cache that does not say what made it
+- **WHEN** caches stand with no record beside them
+- **THEN** they are refused
+
+#### Scenario: A dependency outside the checker
+- **WHEN** the installed lockfile changed in another package's entry
+- **THEN** the caches are reused and contents are compared
+
+#### Scenario: A red check's cache
+- **WHEN** a clone's first check is red and the check runs again
+- **THEN** its caches are reused
+
+### Requirement: A landing's type check starts from the implementer's cache
+
+A landing's type check SHALL run on the merged tree from the caches of
+the implementer's clone, copied with their record at the epoch
+(`scripts/web-types-seed.sh apply <clone> <from>`), so that it compares
+contents and looks again only at what differs from the tested tip and
+what imports it. It SHALL be full only when those caches are refused or
+there are none. A `<from>` with no cache SHALL fall back to the seed,
+with a line saying so; a `<from>` that is no clone SHALL be an error.
+Caches SHALL never be added beside caches that another record covers. The seed's `make` SHALL stay a forced check, run
+by hand once per landing train.
+
+#### Scenario: The merged tree equals the tested tip
+- **WHEN** a fresh clone takes the implementer's caches and its web
+  sources equal the implementer's
+- **THEN** the check is green and its verdict line says it reused the
+  cache
+
+#### Scenario: The merged tree differs
+- **WHEN** a file of the merged tree has a type error that the
+  implementer's tree did not
+- **THEN** the check reusing the caches fails naming it
+
+#### Scenario: The implementer's clone holds no cache
+- **WHEN** `<from>` holds no cache
+- **THEN** the seed is applied and a line says so
+
+#### Scenario: The clone already holds another check's caches
+- **WHEN** the clone's caches carry a record unlike the source's
+- **THEN** nothing is added and one line says why
+
+### Requirement: Each type check says what it cost
+
+Every run that checks SHALL end with one line, `type-check: verdict:`,
+giving the outcome (green or red), whether it reused the caches (all of
+them, or how many of how many) or was full and why (`--force`, no cache,
+refused), the wall time in seconds and the checker's peak memory in GB
+(maximum resident set size in kbytes over a million).
+
+#### Scenario: A reused check
+- **WHEN** a check reads the caches of an earlier one
+- **THEN** its verdict line says `reused the cache` with a time and a
+  peak
+
+#### Scenario: A full check
+- **WHEN** a check reads no cache
+- **THEN** its verdict line says `full check` and why
 
