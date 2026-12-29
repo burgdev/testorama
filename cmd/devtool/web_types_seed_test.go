@@ -6,7 +6,8 @@ package main
 // clone's web/node_modules a link to one shared directory), with a
 // private seed directory and a stand-in pnpm on PATH whose "check" writes
 // the three caches and ends with the status the test asks for. The gate
-// is off here (P10, P11 and P14 hold it).
+// is off here (P10, P11 and P14 hold it). THE SECOND SOURCE, another
+// clone's caches, is openspec incremental-landing-type-check's.
 
 import (
 	"os"
@@ -20,9 +21,13 @@ import (
 // seedCaches are the three caches of the web type check.
 var seedCaches = []string{"tsconfig.app.tsbuildinfo", "tsconfig.node.tsbuildinfo", "tsconfig.vitest.tsbuildinfo"}
 
+// seedIdentity is the record of what made the caches.
+const seedIdentity = "type-check.identity.tsbuildinfo"
+
 const fakePnpm = `#!/usr/bin/env bash
 echo "$*" >>"$FAKE_PNPM_LOG"
 for p in app node vitest; do echo "$FAKE_CACHE $p" >"tsconfig.$p.tsbuildinfo"; done
+echo "$FAKE_CACHE record" >type-check.identity.tsbuildinfo
 exit "${FAKE_PNPM_RC:-0}"
 `
 
@@ -192,6 +197,9 @@ func TestWebTypesSeedApply(t *testing.T) {
 			t.Errorf("%s holds %q, want the seed's", c, got)
 		}
 	}
+	if got := b.read(filepath.Join("lane", "web", seedIdentity)); got != "seeded record\n" {
+		t.Errorf("the record holds %q, want the seed's", got)
+	}
 	if left, err := filepath.Glob(filepath.Join(lane, "web", ".seed.*")); err != nil || len(left) != 0 {
 		t.Errorf("apply left %v (%v)", left, err)
 	}
@@ -210,6 +218,9 @@ func TestWebTypesSeedApply(t *testing.T) {
 	}
 	if got := cacheModTime(t, filepath.Join(kept, "web", seedCaches[1])); got.Unix() != 0 {
 		t.Errorf("the missing cache beside it carries %v, want the epoch", got)
+	}
+	if _, err := os.Stat(filepath.Join(kept, "web", seedIdentity)); err == nil {
+		t.Error("apply vouched for a cache it did not bring: a record was written beside it")
 	}
 
 	// Another path to node_modules, and no node_modules at all: no seed,
@@ -277,4 +288,98 @@ func TestWebTypesSeedMake(t *testing.T) {
 		t.Error("make ran the check before it refused")
 	}
 	unchanged()
+}
+
+// implemented is a clone whose own check left caches and their record.
+func (b seedBox) implemented(name, record string) string {
+	b.t.Helper()
+	clone := b.clone(name, true)
+	for _, c := range seedCaches {
+		b.write(filepath.Join(name, "web", c), name+" "+c+"\n", 0o600)
+	}
+	b.write(filepath.Join(name, "web", seedIdentity), record, 0o600)
+	return clone
+}
+
+// TestWebTypesSeedApplyFromAClone: apply takes another clone's caches and
+// their record, at the epoch, before any seed; a clone with no cache
+// falls back to the seed and says so. THE NAMED MUTANTS: the seed taken
+// although the clone has caches; the times kept; the record left behind;
+// no fallback.
+func TestWebTypesSeedApplyFromAClone(t *testing.T) {
+	t.Parallel()
+	b := newSeedBox(t)
+	b.made()
+	lane := b.implemented("lane", "lane record\n")
+
+	landing := b.clone("landing", true)
+	out, err := b.seed(landing, nil, "apply", landing, lane)
+	if err != nil {
+		t.Fatalf("apply from a clone: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "seeded 3 cache(s) from the clone "+lane) {
+		t.Errorf("apply said %q, want the clone named", out)
+	}
+	for _, c := range seedCaches {
+		if got := b.read(filepath.Join("landing", "web", c)); got != "lane "+c+"\n" {
+			t.Errorf("%s holds %q, want the implementer's", c, got)
+		}
+		if got := cacheModTime(t, filepath.Join(landing, "web", c)); got.Unix() != 0 {
+			t.Errorf("%s carries %v, want the epoch", c, got)
+		}
+		if got := cacheModTime(t, filepath.Join(lane, "web", c)); got.Unix() == 0 {
+			t.Errorf("apply moved the time of the implementer's %s", c)
+		}
+	}
+	if got := b.read(filepath.Join("landing", "web", seedIdentity)); got != "lane record\n" {
+		t.Errorf("the record holds %q, want the implementer's", got)
+	}
+
+	// The implementer's clone holds no cache: the seed, and a line says so.
+	bare := b.clone("bare", true)
+	fallback := b.clone("fallback", true)
+	out, err = b.seed(fallback, nil, "apply", fallback, bare)
+	if err != nil {
+		t.Fatalf("apply from a clone with no cache: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "no cache in "+bare+": taking the seed") {
+		t.Errorf("apply said %q, want the fallback named", out)
+	}
+	if got := b.read(filepath.Join("fallback", "web", seedCaches[0])); !strings.HasPrefix(got, "seeded ") {
+		t.Errorf("%s holds %q, want the seed's", seedCaches[0], got)
+	}
+
+	// No such clone is a mistake, not a fallback.
+	if out, err := b.seed(fallback, nil, "apply", fallback, b.path("nowhere")); err == nil {
+		t.Errorf("apply from no clone ended 0:\n%s", out)
+	}
+}
+
+// TestWebTypesSeedApplyNeverMixesRecords: caches are never added beside
+// caches another record covers. THE NAMED MUTANT: the comparison of the
+// records dropped.
+func TestWebTypesSeedApplyNeverMixesRecords(t *testing.T) {
+	t.Parallel()
+	b := newSeedBox(t)
+	lane := b.implemented("lane", "lane record\n")
+
+	for name, record := range map[string]string{"other": "other record\n", "same": "lane record\n"} {
+		clone := b.clone(name, true)
+		b.write(filepath.Join(name, "web", seedCaches[0]), "mine\n", 0o600)
+		b.write(filepath.Join(name, "web", seedIdentity), record, 0o600)
+		out, err := b.seed(clone, nil, "apply", clone, lane)
+		if err != nil {
+			t.Fatalf("apply: %v\n%s", err, out)
+		}
+		_, err = os.Stat(filepath.Join(clone, "web", seedCaches[1]))
+		if added := err == nil; added != (name == "same") {
+			t.Errorf("%s record: a cache added = %v:\n%s", name, added, out)
+		}
+		if name == "other" && !strings.Contains(out, "nothing added") {
+			t.Errorf("apply said %q, want why nothing was added", out)
+		}
+		if got := b.read(filepath.Join(name, "web", seedIdentity)); got != record {
+			t.Errorf("%s record was replaced: %q", name, got)
+		}
+	}
 }
