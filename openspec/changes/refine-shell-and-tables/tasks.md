@@ -61,7 +61,7 @@ side; the deltas stay unapplied until the last one. The implementer never commit
       `J-green.log`. Before shots from the base's binary: the pair of 3.5.)
 - [x] 3.2 Milestones and Unassigned runs take `TorStatusLabel` (R8). `PatternEditor` and
       `ReportCompareView` are not touched: they are returned.
-      (U4, U5; mutants `U4-pill-back-unassigned`, `U4-pill-back-census`. Below 640 the census's
+      (U4, U5; mutants `U4-pill-back-unassigned`, `U4-pill-back-census`. At 640 and below the census's
       status column takes 5.25rem, which holds "unknown" whole; `J-width` reds without it.)
 - [x] 3.3 `.mst-verdict` goes, with its six token entries; `verdictBadge`'s empty case in
       `milestones.ts` takes the neutral mark (R9).

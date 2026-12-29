@@ -1399,6 +1399,11 @@ button.chip.on {
   list-style: none;
   min-width: 0;
 }
+/* the verdict and the lifecycle word are two facts: with no pill between
+ * them the line's own 6px reads as a word space, so the gap doubles */
+.narrow .verdict {
+  margin-right: var(--tor-space-1-5);
+}
 /* the title slot: the chevron stays, the name takes the rest and
  * ellipsizes (the title part's own law), never below its content's
  * floor without the ellipsis; the rename input fills the slot */

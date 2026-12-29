@@ -19,7 +19,7 @@ letter glyph (`TorStatusLetter`); counts by status (`TorCounterBar`).
 | Prop | Type | Default | Meaning |
 |---|---|---|---|
 | `status` | `string` | required | the wire status (`failed`, `passed`…) |
-| `compact` | `boolean` | `false` | the tighter row variant |
+| `compact` | `boolean` | `false` | accepted from the heads that pass it; the pill has one size |
 
 ## The contract
 
