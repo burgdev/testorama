@@ -1103,6 +1103,24 @@ describe('the review leftovers: j/k roving focus (verified BROKEN, now fixed)', 
     w.unmount()
   })
 
+  // refine-shell-and-tables R14: from a shown row the walk goes on into the
+  // next group although it is closed, and the focus opens it
+  it('j from a shown row crosses into a closed group and opens it', async () => {
+    const w = await mountDefects()
+    await pickGroup(w, 'status')
+    const openRows = w.findAll('[data-testid="registry-list"] > li[data-defect] .dopen')
+    const last = openRows[openRows.length - 1]!.element as HTMLElement
+    last.focus()
+    await nextTick()
+    expect(w.find('li[data-group="verifying"]').attributes('aria-expanded')).toBe('false')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j' }))
+    await nextTick()
+    await nextTick()
+    expect(w.find('li[data-group="verifying"]').attributes('aria-expanded')).toBe('true')
+    expect(document.activeElement).toBe(w.find('[data-defect="d-fixed"] .dopen').element)
+    w.unmount()
+  })
+
   it('k back into an EXPANDED group never collapses it', async () => {
     const w = await mountDefects()
     await pickGroup(w, 'status')

@@ -841,8 +841,8 @@ status hue. Measured exceptions, all lightness-only (hue never moves):
   same green, so parity and AA hold together; an AA waiver for white
   numerals on the raw green would have to be written HERE explicitly,
   never implicitly in the css. The quiet presentations stay quiet: the table/tree
-  dot+label (TorStatusLabel) and tinted verdict pills read -bg-subtle +
-  -text. Status capsules join dots/toggles at pill radius (999). The
+  dot+label (TorStatusLabel) reads its -text role on the page, with no
+  fill. Status capsules join dots/toggles at pill radius (999). The
   selected tree row = subtle lighter fill + a thin 2px status-colored
   left accent (the row's own status; worst-first for groups).
 * Light `text-muted` `#5f6b6a` and light `skipped` text `#55647a`: AA 4.5 nudges (the
@@ -1217,6 +1217,13 @@ live. Reduced motion draws no ring.
 WCAG AA on text/status pairs in both schemes · full keyboard flow (arrow-key tables,
 enter/edit filters) · visible focus rings (`--color-focus-ring`) · status never conveyed
 by color alone (icon or label paired) · reduced-motion respected.
+
+**Test runs, Test cases and Defects are each one Tab stop**, flat, grouped or as a tree,
+a test run report's Defects tab included. Tab enters at the row last focused, else at the
+first, and the next Tab leaves the list; up and down walk the rows and group heads, Home
+and End reach the ends, right and left open and close a group. A row's other controls are
+stops on the current row alone; on the Defects page `x` selects from the row, so its
+checkbox is no stop there.
 
 ## Style laws (apply to every UI change)
 
