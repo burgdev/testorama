@@ -106,6 +106,9 @@ export const useNavBadgesStore = defineStore('navBadges', {
   state: () => ({
     userId: '' as string,
     stamps: {} as VisitStamps,
+    /** the project the four project counts below were asked for
+     *  (refine-shell-and-tables R2); the storage figure is the instance's */
+    project: '' as string,
     counts: {
       new_testruns: 0,
       new_testcases: 0,
@@ -170,9 +173,23 @@ export const useNavBadgesStore = defineStore('navBadges', {
       }
       this.stamps = stamps
     },
-    /** fetch the aggregate for the effective project (quiet on error —
-     *  badges are ambient and must never surface as UI failures) */
+    /** fetch the aggregate for the shell's project (quiet on error —
+     *  badges are ambient and must never surface as UI failures). A badge
+     *  counts the project it stands beside (refine-shell-and-tables R2):
+     *  a switch clears the project counts at once, an answer for another
+     *  project is dropped, and a failed read keeps this project's last
+     *  counts, never another's */
     async load(project: string) {
+      if (project !== this.project) {
+        this.project = project
+        this.counts = {
+          new_testruns: 0,
+          new_testcases: 0,
+          open_defects: 0,
+          suggested_defects: 0,
+          storage: this.counts.storage,
+        }
+      }
       if (!project || !this.userId) return
       // the stamps as this fetch sees them: a visit that changes them
       // mid-flight owns the surface (identity compare — clock-free)
@@ -188,6 +205,9 @@ export const useNavBadgesStore = defineStore('navBadges', {
             since_cases: startedStamps.cases,
           },
         })
+        // the shell has moved on: this answer counts a project that no
+        // badge stands beside any more
+        if (this.project !== project) return
         const next = { ...this.counts, ...res.data }
         // a visit that landed while this fetch was in flight OWNS the
         // surface: never resurrect what the visit just cleared (the
@@ -197,7 +217,8 @@ export const useNavBadgesStore = defineStore('navBadges', {
         this.counts = next
         this.loaded = true
       } catch {
-        /* offline/forbidden: keep the last counts; the next poll retries */
+        /* offline/forbidden: keep this project's last counts; the next
+           poll retries */
       }
     },
     /** VISIT-CLEARS: stamp the surface as seen now and drop its live

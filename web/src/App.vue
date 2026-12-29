@@ -42,6 +42,7 @@ import { ENTITY_GLYPH } from '@/lib/glyphs'
 import { GENERAL_SPACE, GENERAL_SPACE_LABEL, resolveSpaceScope, spaceSegmentOf, useSpaceNav } from '@/lib/spaceNav'
 import { useViewport } from '@/lib/viewport'
 import { safeNext } from '@/lib/safeUrl'
+import { isOffProject, useShellProject } from '@/lib/shellProject'
 import { unauthorizedUnderGuard } from '@/lib/refusedSession'
 import { chromeOf } from '@/lib/chromeFlags'
 import { shortId } from '@/lib/entityId'
@@ -77,11 +78,13 @@ const hasKey = ref(!!storedKey())
 usePageTitle()
 const runContext = useRunContextStore()
 
+// ── THE ONE PROJECT BEHIND THE SHELL (refine-shell-and-tables R1): the
+// rail's links, their badges, the `g` keys and the links to Settings read
+// this one answer (lib/shellProject.ts)
+const shellProject = useShellProject()
+
 // ── nav badges (lane G6): ONE aggregate poll per effective project ──
 const badges = useNavBadgesStore()
-/** badges bind to the project the rail's section links OPEN (navTarget's
- *  own fallback: the current project, else the first known) */
-const badgeProject = computed(() => project.value || projects.items[0]?.id || '')
 function refreshBadges() {
   // wait for the auth probe (fix round): binding before the profile
   // loads stamps and polls under the WRONG identity — 'anon' for a
@@ -99,7 +102,8 @@ function refreshBadges() {
     const surface = VISIT_SECTIONS[String(route.name)]
     if (surface) badges.markVisited(surface)
   }
-  if (badgeProject.value) void badges.load(badgeProject.value)
+  // no project is a switch too: the store clears the counts and asks nothing
+  void badges.load(shellProject.value)
 }
 let badgeTimer: ReturnType<typeof setInterval> | undefined
 /** visit-clears (the G6 semantics): landing on a surface stamps it — the
@@ -121,7 +125,7 @@ watch(
   },
   { immediate: true },
 )
-watch(badgeProject, refreshBadges)
+watch(shellProject, refreshBadges)
 watch(
   // profile AND status: a signed-out settle (profile stays null) must
   // re-run refreshBadges too — the profile-only watcher never fired
@@ -241,7 +245,7 @@ function goToPlace(place: GoPlace): void {
     boards: 'dashboards',
     milestones: 'milestones',
   }
-  const p = project.value || projects.items[0]?.id
+  const p = shellProject.value
   if (!p) return
   void router.push({ name: names[place], params: projectParams(p) })
 }
@@ -258,31 +262,11 @@ installGlobalKeys({
 })
 
 // ── blocker #1 (ux-overhaul): Settings opens the CURRENT project ──────
-/** THE one project the shell acts on: the current route's :project, else
- *  the in-view settings pick (?project= while ON /settings), else the
- *  remembered last project (validated against the known listing once it
- *  loads — a deleted project or revoked grant falls through, never rides),
- *  else the first known. Every surface that must agree — the Settings
- *  href, the identity chips, the rail's section links — reads THIS, so
- *  nothing falls back to items[0] behind a user working in project B
- *  (ux-overhaul #7 + review minors 2/3: one chain, no divergent copies) */
-const settingsProject = computed(() => {
-  let pick = ''
-  if (route.name === 'settings') {
-    const q = route.query.project
-    if (typeof q === 'string' && q) pick = q
-  }
-  // the per-browser last-project record (R1: navigation memory in the
-  // device bucket — the legacy localStorage key was migrated once)
-  let last = prefsStore.lastProject
-  if (last && projects.loaded && !projects.items.some((p) => p.id === last)) last = ''
-  return project.value || pick || last || projects.items[0]?.id || ''
-})
 /** every Settings entry point (nav item, user menu, identity chips)
  *  routes through here: the target carries ?project= so the settings
  *  view lands on the user's project scope */
 function openSettings() {
-  const query: Record<string, string> = settingsProject.value ? { project: settingsProject.value } : {}
+  const query: Record<string, string> = shellProject.value ? { project: shellProject.value } : {}
   router.push({ name: 'settings', query })
 }
 
@@ -445,15 +429,15 @@ function navTarget(item: { name: string; global?: boolean }): string {
   // ?project= so the rail item agrees with the user menu and the
   // identity chips on what Settings opens
   if (item.global) {
-    if (item.name === 'settings' && settingsProject.value)
-      return router.resolve({ name: item.name, query: { project: settingsProject.value } }).href
+    if (item.name === 'settings' && shellProject.value)
+      return router.resolve({ name: item.name, query: { project: shellProject.value } }).href
     return router.resolve({ name: item.name }).href
   }
   // review minor 3: section links open the SAME project every other
-  // shell surface agrees on (the remembered/validated chain), never a
-  // silent items[0] behind the user's working project. The space
-  // segment follows that project (add-spaces-first-class)
-  const p = settingsProject.value
+  // shell surface agrees on (the one chain), never a silent items[0]
+  // behind the user's working project. The space segment follows that
+  // project (add-spaces-first-class)
+  const p = shellProject.value
   return p ? router.resolve({ name: item.name, params: projectParams(p) }).href : '/projects'
 }
 
@@ -485,6 +469,19 @@ const tailNavItems = computed(() => [...NAV_ITEMS.filter((i) => i.global), TAIL_
 function isNavActive(item: { name: string }): boolean {
   return item.name === 'settings' ? route.name === 'settings' : isActive(item.name)
 }
+
+/** THE RAIL NAMES THE PROJECT (refine-shell-and-tables R3): on a page
+ *  without a project in its address. The name is the listing's, never an
+ *  id: unread, or an id it does not list, leaves the name empty */
+const offProject = computed(() => isOffProject(route))
+const railProjectName = computed(() =>
+  offProject.value ? (projects.items.find((p) => p.id === shellProject.value)?.name ?? '') : '',
+)
+/** the line stands on the expanded rail alone; its room is held while
+ *  the listing is unread, and there is none when there is no project */
+const showRailProject = computed(
+  () => offProject.value && !railMini.value && (!projects.loaded || !!shellProject.value),
+)
 
 /** the COMPACT nav (Block 0 R2, owner decision D1 — the bottom bar):
  *  the same items, hrefs, active law, and badge grammar as the rail,
@@ -550,10 +547,13 @@ function navAriaLabel(item: { name: string; label: string }): string {
  *  repeating the shown forms (the screen-reader string) is noise there.
  *  The accessible name keeps them (2.5.3 needs the visible text inside
  *  it); the tooltip is for humans. */
-function navTitle(item: { name: string; label: string }): string {
+function navTitle(item: { name: string; label: string; global?: boolean }): string {
+  // away from a project an entry that opens one names it (R4): all the
+  // mini rail and the bar have to say which
+  const label = !item.global && railProjectName.value ? `${item.label} · ${railProjectName.value}` : item.label
   const list = badges.badgesFor(item.name)
-  if (list.length === 0) return item.label
-  return `${item.label}, ${list.map((b) => b.aria).join(', ')}`
+  if (list.length === 0) return label
+  return `${label}, ${list.map((b) => b.aria).join(', ')}`
 }
 
 /** nav highlight (ux-overhaul #7): a detail view highlights its
@@ -993,17 +993,26 @@ async function onUserMenu(key: string) {
              scrolls ITSELF (the head and the tail stay pinned — G2; the
              rail never scrolls as a whole, so nothing can ever overflow
              it horizontally — G5's scrollbar killer) -->
-        <ul class="nav-main">
+        <!-- the project the five entries open, on a page without one in
+             its address (refine-shell-and-tables R3): text, outside the
+             list, no control and no heading -->
+        <p
+          v-if="showRailProject"
+          class="rail-project"
+          :title="railProjectName || undefined"
+          data-testid="rail-project"
+        >
+          {{ railProjectName }}
+        </p>
+        <ul
+          class="nav-main"
+          :aria-label="railProjectName || undefined"
+        >
           <li
             v-for="item in mainNavItems"
             :key="item.label"
           >
-            <!-- RIGHT-ANCHORED ROWS (owner round 2026-11-09: "move
-                 everything to the right"): [label][chip][icon] — the
-                 glyphs form one crisp right column beside the divider,
-                 labels flow right-flush into them; the chip stays
-                 beside the label (G6). Mini keeps the ratified centered
-                 grammar (labels clip out of flow, chips unmount). -->
+            <!-- ICON-FIRST ROWS (owner round 2026-11-10: "Why is normal left navbar text right oriented? Should be left.", superseding the 2026-11-09 right-anchor grammar): [icon][label][chip] — the glyphs form one crisp column at the inline-start grid (the centerline law below), labels read left from it; the chip stays beside the label (G6). Mini keeps the same grid (labels clip out of flow, chips unmount). -->
             <router-link
               class="nav-item"
               :to="navTarget(item)"
@@ -1511,6 +1520,23 @@ async function onUserMenu(key: string) {
   display: flex;
   flex-direction: column;
   gap: var(--tor-nav-gap);
+}
+/* the project's line above the five entries (refine-shell-and-tables
+ * R4): 16px, and the rail's own gap under it cancelled, so the entries
+ * move 16px and a press at an entry's place on a project's page still
+ * meets it. Its text starts at the entries' icon edge (the slot inset:
+ * the rail's 8 + this 8) */
+.rail-project {
+  flex-shrink: 0;
+  height: 16px;
+  margin: 0 0 calc(-1 * var(--tor-nav-gap));
+  padding-inline: var(--tor-space-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 16px;
+  font-size: var(--tor-text-min);
+  color: var(--color-text-muted);
 }
 /* G2+G5: the MAIN list is the rail's own scroll pane (short viewports
  * scroll the sections, never the rail); the head and the tail stay
