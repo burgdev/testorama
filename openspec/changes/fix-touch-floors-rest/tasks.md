@@ -47,18 +47,34 @@ and `dev web types` once, at the end of each lot.
 
 ## 2. Lot 2: the Test runs tab and the three controls
 
-- [ ] 2.1 Staged on the wire: retries on the first rows, properties past the line's cut, a
+- [x] 2.1 Staged on the wire: retries on the first rows, properties past the line's cut, a
       branch; the split strip by a real hand-off from the compare view (Q4), not by markup.
-- [ ] 2.2 K4 red at 390, 820 and 1024 with touch and at 820, 1180 and 1366 with a mouse, where the layout moves too; K5, K1 and K3 red at 390 and 820 with touch; K4 read at 1440 and D1 there with a mouse.
-- [ ] 2.3 `RunsSurface` is a container; its tool line wraps at 767 px or less (R2).
-- [ ] 2.4 `RunsRow`: the row in lines, the name whole, the band on the row's link, the caret
+      Done: Staged in `touch-floors.e2e.ts` (`stageRuns`, `openSplit`); the strip by the compare view's bulk split.
+- [x] 2.2 K4 red at 390, 820 and 1024 with touch and at 820, 1180 and 1366 with a mouse, where the layout moves too; K5, K1 and K3 red at 390 and 820 with touch; K4 read at 1440 and D1 there with a mouse.
+      Done: Red at `b89e212c`: `pair-before.log` (37 failed; the 8 light cells that pass are K4 at 1440, D1, the confidence link at 390, already whole, and the control-free properties popover).
+- [x] 2.3 `RunsSurface` is a container; its tool line wraps at 767 px or less (R2).
+      Done: `pair-after.log` (87 passed).
+- [x] 2.4 `RunsRow`: the row in lines, the name whole, the band on the row's link, the caret
       44 wide, the retry count 13 px under the row's top (R3), the attempts wrapping.
-- [ ] 2.5 `RunsGroupHeader`: the head in lines, the id a 44 px box whose line is 1 px taller
+      Done: `pair-after.log`; 1440 mouse in D1.
+- [x] 2.5 `RunsGroupHeader`: the head in lines, the id a 44 px box whose line is 1 px taller
       at 390, the properties' verb, the head not sticky in a narrow pane.
-- [ ] 2.6 `SignatureTab`, `DefectHeader` and `MuteOverview`: the split strip's cross 44 wide,
+      Done: `pair-after.log`; `vitest.log` (the M8 sibling pins).
+- [x] 2.6 `SignatureTab`, `DefectHeader` and `MuteOverview`: the split strip's cross 44 wide,
       the confidence link and the driving defect's link banded (22 and 11 px between lines).
-- [ ] 2.7 The owed list loses `fix-touch-floors-defect-runs`' entries (K3).
-- [ ] 2.8 M3, M4 and M5 red in K4; M6 red in K1 (J2) at 390; M7 red in K1; M19 red in D1.
+      Done: `pair-after.log` (split-strip, confidence, mute-driven).
+- [x] 2.7 The owed list loses `fix-touch-floors-defect-runs`' entries (K3).
+      Done: `pair-after.log`; `.torf-clear` is lot 3's and joins the owed list under lot 3.
+- [x] 2.8 M3, M4 and M5 red in K4; M6 red in K1 (J1) at 390; M7 red in K1; M19 red in D1.
+      Done: `mutants/M3.log` to `M7.log` and `M19.log`, each red, sources restored by sum.
+
+Lot 2's start and gates (the shared tasks of sections 0 and 7 stay open for the other lots).
+Logs in `~/.tmp-ci/tfrest-impl-lot2-logs/`. Base `b89e212c`, the commit the design measured.
+7 files and this one. Found outside the design's tables: with the split strip open, the pattern
+editor's "Regex helper" answers 34 px tall at 390 and 42 at 820, at the base too. The before and
+after pair: `_work/shots/refine-shell-and-tables/lot2/`. The UI review is the reviewers'.
+The fix round (both records' F1 to F3, the UI's F2 to F7): `fix-red-tip.log` red at `0d532960`,
+`pair-after.log` 101 green, `mutants/MF1`, `MF2`, `MF3` and `M3` to `M6`, `M19` again (`run-*.log`).
 
 ## 3. Lot 3: the filter chips
 

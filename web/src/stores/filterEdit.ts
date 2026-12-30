@@ -1,18 +1,32 @@
 /**
- * Filter-editing focus state, shared between the topbar filter builder
- * (App.vue) and the Test runs view: while the builder's input or popover
- * has focus, the live table pauses in-place patches and debounced
- * refetches so rows never churn under the cursor (add-ui-complete rule;
- * the builder moved into the topbar with add-ui-nav, so the old
- * prop-drilled `editing` event became this store).
+ * Filter-editing state, shared between every TorFilter and the surfaces
+ * that read it. TWO FACTS (fix-registry-key-race):
+ *
+ *  - `editing`: the bar is in its editing state. It LINGERS 160 ms after
+ *    the focus leaves it (TorFilter's `scheduleCollapse`: the pointer gap
+ *    of a browser that does not focus a button on click, and the +N
+ *    overlay's collapse). Test runs pauses its live patches on it (rows
+ *    never churn under a cursor that just left the bar).
+ *  - `hasKeys`: the bar HAS THE KEYS, now: the focus sits in it, or one
+ *    of its panels or its expand dialog is open. It drops the moment the
+ *    focus leaves. A surface's keymap yields to THIS fact alone: a
+ *    reader's quick j/k/x after leaving the bar must not be dropped on
+ *    the grace the first fact keeps (RegistryLane `overlayOpen`).
+ *
+ * History: the store began as the builder's `editing` event, moved into
+ * the topbar with add-ui-nav so Test runs could read it without prop
+ * drilling (add-ui-complete: rows pause while the builder has focus).
  */
 import { defineStore } from 'pinia'
 
 export const useFilterEditStore = defineStore('filterEdit', {
-  state: () => ({ editing: false }),
+  state: () => ({ editing: false, hasKeys: false }),
   actions: {
     set(editing: boolean) {
       this.editing = editing
+    },
+    setKeys(hasKeys: boolean) {
+      this.hasKeys = hasKeys
     },
   },
 })

@@ -649,12 +649,27 @@ const tokensEl = ref<HTMLElement | null>(null)
 const inputEl = ref<HTMLInputElement | null>(null)
 /** focus-within the ROOT (input, tokens, popovers — never just the
  *  input). THE FOCUS LAW (fix 2): the editing overlay STAYS OPEN
- *  through in-bar interactions; only blur-outside or Esc collapses. */
+ *  through in-bar interactions; only blur-outside or Esc collapses —
+ *  and that collapse LINGERS 160 ms (`scheduleCollapse`: the pointer
+ *  gap, the +N overlay's last fit) */
 const inputFocused = ref(false)
+/** the focus sits INSIDE the root, this instant and with no grace: the
+ *  half of `editing` the page's keys never wait on (fix-registry-key-race) */
+const rootFocused = ref(false)
 const dialogOpen = ref(false)
 
 const editing = computed(() => inputFocused.value || popKind.value !== null || dialogOpen.value)
 watch(editing, (on) => editStore.set(on), { immediate: true })
+
+/** THE BAR HAS THE KEYS: the focus in it, or one of its panels (their DOM
+ *  lies outside the root) or its expand dialog open. Published beside the
+ *  lingering `editing` (fix-registry-key-race): a reader who leaves the
+ *  bar (Escape, a tap elsewhere) and presses j at once gets the walk —
+ *  the keymap yields to THIS fact, never to the grace. Chromium fires
+ *  focusout (no destination) when the focused control leaves the DOM
+ *  too, so the fact cannot strand on a removed chip */
+const hasKeys = computed(() => rootFocused.value || popKind.value !== null || dialogOpen.value)
+watch(hasKeys, (on) => editStore.setKeys(on), { immediate: true })
 
 let collapseTimer: ReturnType<typeof setTimeout> | null = null
 /** a pointerdown INSIDE the bar suppresses collapse for a grace
@@ -672,10 +687,12 @@ function onRootFocusin() {
     collapseTimer = null
   }
   inputFocused.value = true
+  rootFocused.value = true
 }
 function onRootFocusout(e: FocusEvent) {
   const to = e.relatedTarget as Node | null
   if (to && rootEl.value?.contains(to)) return
+  rootFocused.value = false
   scheduleCollapse()
 }
 /** collapse only when focus truly left the bar: no popover open, no
@@ -929,6 +946,7 @@ onBeforeUnmount(() => {
   detachCardGuard()
   if (collapseTimer) clearTimeout(collapseTimer)
   editStore.set(false)
+  editStore.setKeys(false)
   if (ro) ro.disconnect()
 })
 

@@ -466,6 +466,13 @@ export function readControls(arg: { sel: string; scope: string | null; owed: str
       }
     }
     const reaches = own(cx, cy)
+    // a row its own controls cover at every point the walk tried is left to
+    // them (openspec fix-touch-floors-rest, K2): a tap there is theirs
+    const theirs = (f: number): boolean => {
+      const c = document.elementFromPoint(r.left + r.width * f, r.top + r.height / 2)?.closest(arg.sel)
+      return !!c && c !== el && el.contains(c)
+    }
+    if (!reaches && el.matches('li,tr,[role=treeitem]') && [0.5, 0.1, 0.9].every(theirs)) continue
     const walk = (dx: number, dy: number): number => {
       let n = 0
       while (n < 60 && own(cx + dx * (n + 1), cy + dy * (n + 1))) n++
@@ -567,6 +574,11 @@ function inertBands(arg: { sel: string }): string[] {
 /** what this change does not cure, each with its owner (design: "Returned").
  *  A selector that matches a control that passes reds J1 */
 const OWED: { sel: string; owner: string; at: string[] }[] = [
+  // NOT READ by the `split-strip` view (its scope is the strip), and owed by
+  // the queue: with the strip open the pattern editor's "Regex helper"
+  // (`.rxh-toggle`) answers 34 px tall at 390 and 42 at 820, as at b89e212c
+  // lot 3's: the text search's clear, drawn where the runs tab's filter holds words
+  { owner: 'fix-touch-floors-rest lot 3', sel: '.torf-clear', at: ['runs-nomatch'] },
   // the conditions on the board's filter sheet, their + and their input:
   // the filter's own lot (openspec fix-touch-floors-rest, lot 3)
   ...['.tok-grip', '.tok.field', '.tok-editbtn', '.tok-xbtn'].map((sel) => ({
@@ -576,18 +588,6 @@ const OWED: { sel: string; owner: string; at: string[] }[] = [
   })),
   // at 390 the sheet's + and input answer 44 already
   ...['.tok.add', 'input.torf-input'].map((sel) => ({ sel, owner: 'fix-touch-floors-rest lot 3', at: ['dash-filter-sheet@820'] })),
-  // returned: the defect's Test runs tab, its rows holding several small
-  // controls that want a layout of their own. NOT DRAWN by the sweep's
-  // state, so not listed though the same change owes them: the failed
-  // feed's Retry (`.r-retry`), a row's attempts, retry count and
-  // properties (`.r-attempt`, `.r-retrycount`, `.r-props-more`); and, on the
-  // defect page's other surfaces, the split strip's cross (`.split-x`), the
-  // confidence link (`.next-link`) and the driving defect's (`button.m-link`)
-  ...['.r-seg-btn', '.r-quiet', '.r-gtoggle', '.r-run', '.r-expand', '.r-main'].map((sel) => ({
-    sel,
-    owner: 'fix-touch-floors-defect-runs',
-    at: ['defect-testruns'],
-  })),
 ]
 
 /** K7's debts: a view whose sideways scroll is another lot's file. Its cell
@@ -708,6 +708,13 @@ export interface View {
    *  places it): while the menu is open its hit area is at least its paint's
    *  height. At rest the floor is the sweep's own reading */
   trigger?: { sel: () => string; h: number }
+  /** an open layer that holds no control: the view is shot and the layer
+   *  proven bare; what it lies over is read by the views that are closed */
+  bare?: string
+  /** under PAIRS, the manifest's `extra` for this view's table: a page-side
+   *  read the sweep runs once the readings are in (a lot's own; the helper
+   *  names none of them) */
+  extra?: (page: Page) => Promise<unknown>
 }
 
 export async function coarse(page: Page): Promise<void> {
@@ -805,8 +812,16 @@ export async function sweepCell(page: Page, clean: FetchAssert, view: View, them
   const table = await keep(page, `${view.name}-${theme}-${size.width}`)
   const readings = await page.evaluate(readControls, arg)
   if (DUMP && theme === 'light') appendFileSync(DUMP, JSON.stringify({ view: view.name, width: size.width, readings }) + '\n')
-  table(readings, PAIRS && BOARD_VIEW.test(view.name) ? await page.evaluate(readInk, CONTROLS) : undefined)
+  // under PAIRS the manifest's `extra`: the view's own read where it declares
+  // one (lot 2), else a board view's ink ratios (lot 1)
+  const extra = !PAIRS ? undefined : view.extra ? await view.extra(page) : BOARD_VIEW.test(view.name) ? await page.evaluate(readInk, CONTROLS) : undefined
+  table(readings, extra)
   if (!view.staged) clean(`${view.name} ${size.width}`)
+  if (view.bare) {
+    await expect(page.locator(view.bare).first()).toBeVisible()
+    expect(await page.locator(view.bare).locator(CONTROLS).count(), `${view.name}: the open layer holds no control`).toBe(0)
+    return
+  }
   // one theme asserts: the geometry is the same in both
   if (theme === 'dark') return
   // R6 (lot 2): the heads under an h2 are h3 on the detection policy's screens, and axe's heading-order is gone

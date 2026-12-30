@@ -29,8 +29,8 @@ import {
   WIDTHS,
   SECOND_MS,
   ALIAS_MS,
-  seedFixture,
   ok,
+  seedFixture,
   CONTROLS,
   readControls,
   short,
@@ -1011,6 +1011,222 @@ const DASH_VIEWS: View[] = [
 
 VIEWS.push(...DASH_VIEWS)
 
+// ── fix-touch-floors-rest, lot 2: the Test runs tab and the three controls ──
+// THE FIXTURE IS STAGED ON THE WIRE (task 2.1): the runview project's
+// confirmed defect, its rows widened on the way to the page with a branch,
+// properties past the line's cut, retries on the first rows and names and a
+// run title too long for one line. The split strip is a REAL hand-off from
+// the compare view (two cases, each with clones of its matched run, so the
+// crosses take three lines), never markup.
+
+const RUNVIEW_HOME = '/spaces/general/projects/runview'
+const LONG_NAME = 'shop.checkout.payments.ExpiredCardRefusalTest.refusesAnExpiredCardAndKeepsTheBasketForTheNextVisitOfTheReader'
+const LONG_RUN = 'Nightly release regression of the payments platform, checkout, refunds and the basket'
+const STAGED_PROPS = ['app.version', 'browser', 'build.number', 'cluster', 'commit', 'device', 'environment', 'os', 'region', 'suite']
+const fakeRid = (kind: 'A' | 'S', n: number): string => `res_01J000000000000000000000${kind}${n}`
+const RUNS_FEED = /\/(defects|triage\/queue)\/[^/]+\/occurrences\?/
+
+interface FeedRow {
+  resultId: string
+  caseId: string
+  caseName: string
+  caseFullName: string
+  runTitle: string
+  branch: string
+  status: string
+  createdAt: number
+  retries?: number
+  attempts?: { resultId: string; status: string; matched: boolean; durationMs: number; at: number; attemptNo: number }[]
+  runProperties?: Record<string, string>
+}
+
+async function stageRuns(page: Page, more = false, bare = false): Promise<void> {
+  await page.route(RUNS_FEED, async (route) => {
+    const res = await route.fetch()
+    const body = (await res.json()) as { data: FeedRow[]; links: { next?: string } }
+    const cases = [...new Set(body.data.map((o) => o.caseId))]
+    body.data.forEach((o, i) => {
+      o.caseFullName = o.caseName = `${LONG_NAME}${cases.indexOf(o.caseId) + 1}`
+      o.runTitle = LONG_RUN
+      o.branch = 'release/2026.12'
+      o.runProperties = Object.fromEntries(STAGED_PROPS.map((k, n) => [k, `value-${n}`]))
+      if (i < 3) {
+        o.retries = 2
+        o.attempts = [1, 2, 3].map((n) => ({
+          resultId: n === 3 ? o.resultId : fakeRid('A', i * 3 + n),
+          status: n === 3 ? o.status : 'broken',
+          matched: n > 1,
+          durationMs: 300 * n,
+          at: o.createdAt + n,
+          attemptNo: n,
+        }))
+      }
+    })
+    if (bare) Object.assign(body.data[0]!, { branch: '', runProperties: {} })
+    if (more) body.links = { next: 'c2' }
+    await route.fulfill({ response: res, json: body })
+  })
+}
+
+async function openRuns(page: Page, query = '', more = false, bare = false): Promise<void> {
+  await stageRuns(page, more, bare)
+  await visit(page, `${RUNVIEW_HOME}/defects/${three.runs}?tab=testruns${query}`, page.getByTestId('runs-tab').locator('.r-row'))
+  // the shot opens on the tab, not on the head above it
+  await page.getByTestId('runs-tab').evaluate((el) => el.scrollIntoView({ block: 'start' }))
+}
+
+/** the runview project's mute, staged (the seed makes none): driven by the
+ *  confirmed defect, on a case that has results */
+async function stageMute(page: Page): Promise<string> {
+  const rows = await ok<{ data: { caseId: string; caseName: string }[] }>(await page.request.get(`/api/v1/projects/runview/defects/${three.runs}/occurrences?scope=runs`), 'the defect rows')
+  const id = 'mut_01J000000000000000000000M1'
+  const mute = { id, projectId: 'runview', caseId: rows.data[0]!.caseId, caseName: rows.data[0]!.caseName, reason: 'the sandbox is down', defectId: three.runs, createdBy: 'anonymous', createdAt: Date.now() - 86_400_000 }
+  await page.route(/\/api\/v1\/projects\/runview\/mutes(\?|$)/, (route) =>
+    route.request().method() === 'GET' ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [mute], page: { limit: 10, offset: 0, total: 1 } }) }) : route.fallback(),
+  )
+  return id
+}
+
+/** the queue's suggestion as a fingerprint of medium confidence, so its
+ *  head draws the confidence link to the confirmed defect */
+async function openConfidence(page: Page): Promise<void> {
+  await page.route(/\/api\/v1\/projects\/runview\/triage\/queue(\/[^/?]+)?(\?|$)/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const res = await route.fetch()
+    const body = (await res.json()) as { data: unknown }
+    for (const s of [body.data].flat() as { id?: string; kind?: string; confidence?: string; defectId?: string }[]) {
+      if (s?.id !== three.suggestion) continue
+      s.kind = 'fingerprint'
+      s.confidence = 'medium'
+      s.defectId = three.runs
+    }
+    await route.fulfill({ response: res, json: body })
+  })
+  await visit(page, `${RUNVIEW_HOME}/defects?s=${three.suggestion}`, page.getByTestId('suggestion-confidence'))
+  await page.getByTestId('suggestion-confidence').scrollIntoViewIfNeeded()
+}
+
+async function openMuteDriven(page: Page): Promise<void> {
+  const id = await stageMute(page)
+  await visit(page, `${RUNVIEW_HOME}/defects?m=${id}`, page.getByTestId('mute-driver'))
+  await page.getByTestId('mute-driver').scrollIntoViewIfNeeded()
+}
+
+/** the compare view's "Split selected off…", six matched occurrences pinned */
+async function openSplit(page: Page): Promise<void> {
+  const real = new Map<string, string>()
+  await page.route(/\/defects\/[^/]+\/case-runs\?/, async (route) => {
+    const res = await route.fetch()
+    const body = (await res.json()) as { data: { matches: number; runs: { rid: string; at: number; match: boolean }[] }[] }
+    let n = 0
+    for (const group of body.data) {
+      const hit = group.runs.find((r) => r.match)!
+      for (let k = 0; k < 2; k++) {
+        const rid = fakeRid('S', ++n)
+        real.set(rid, hit.rid)
+        group.runs.push({ ...hit, rid, at: hit.at - n })
+      }
+      group.matches += 2
+    }
+    await route.fulfill({ response: res, json: body })
+  })
+  // a cloned run's document is its original's
+  await page.route(/\/results\/res_01J000000000000000000000S\d/, async (route) => {
+    const url = route.request().url()
+    const fake = /res_01J000000000000000000000S\d/.exec(url)![0]
+    await route.fulfill({ response: await route.fetch({ url: url.replace(fake, real.get(fake)!) }) })
+  })
+  await visit(page, `${RUNVIEW_HOME}/compare/defect?defect=${three.runs}`, page.locator('input[data-testid^="crg-check-"]'))
+  const boxes = page.locator('label:has(input[data-testid^="crg-check-"])')
+  await expect(boxes).toHaveCount(2)
+  for (const box of await boxes.all()) await box.click()
+  await page.getByTestId('dcv-bulk-split').click()
+  await expect(page.getByTestId('split-pin-strip').locator('li')).toHaveCount(6)
+  await settle(page, 800)
+  // the hand-off's toast lies over the strip for a while
+  await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 15_000 })
+  await page.getByTestId('split-pin-strip').evaluate((el) => el.scrollIntoView({ block: 'center' }))
+}
+
+const openAttempts = async (page: Page): Promise<void> => {
+  await openRuns(page)
+  await page.locator('[data-testid^="runs-retry-"]').first().click()
+  await expect(page.locator('[data-testid^="runs-attempts-"] a').first()).toBeVisible()
+  await settle(page, 500)
+}
+
+const openByName = async (page: Page, bare = false): Promise<void> => {
+  await openRuns(page, '', false, bare)
+  await page.getByTestId('runs-groupby-tests').click()
+  await expect(page.locator('.r-case-name').first()).toBeVisible()
+  await settle(page, 300)
+}
+
+const openProps = async (page: Page): Promise<void> => {
+  await openRuns(page)
+  await page.locator('[data-testid^="runs-props-more-"]').first().click()
+  await expect(page.locator('[data-testid^="runs-propop-"]')).toBeVisible()
+  await settle(page, 300)
+}
+
+const RUNS_VIEWS: View[] = [
+  { name: 'runs-byrun', open: (p) => openRuns(p) },
+  { name: 'runs-attempts', open: openAttempts },
+  { name: 'runs-bytest', open: (p) => openByName(p) },
+  { name: 'runs-props', bare: '[data-testid^="runs-propop-"]', open: openProps },
+  {
+    name: 'runs-nomatch',
+    open: async (p) => {
+      await openRuns(p)
+      await p.getByTestId('runs-tab').locator('.cfb input').first().fill('zzzz')
+      await expect(p.getByTestId('runs-filter-clear')).toBeVisible()
+      await settle(p, 300)
+    },
+  },
+  {
+    name: 'runs-failed',
+    staged: true,
+    open: async (p) => {
+      await p.route(RUNS_FEED, (route) => route.fulfill(boom))
+      await visit(p, `${RUNVIEW_HOME}/defects/${three.runs}?tab=testruns`, p.getByTestId('runs-tab').getByRole('button', { name: 'Retry' }))
+    },
+  },
+  {
+    name: 'runs-more',
+    open: async (p) => {
+      await openRuns(p, '', true)
+      await p.getByTestId('runs-load-more').scrollIntoViewIfNeeded()
+    },
+  },
+  {
+    name: 'runs-suggestion',
+    open: async (p) => {
+      await stageRuns(p)
+      await visit(p, `${RUNVIEW_HOME}/defects?s=${three.confirmable}&tab=testruns`, p.getByTestId('runs-tab').locator('.r-row'))
+    },
+  },
+  {
+    name: 'runs-mute',
+    open: async (p) => {
+      const id = await stageMute(p)
+      await visit(p, `${RUNVIEW_HOME}/defects?m=${id}&tab=testruns`, p.getByTestId('runs-tab').locator('.r-row'))
+    },
+  },
+  // the strip alone: its crosses are the lot's (the pattern editor under it is
+  // read by `defect-pattern`, its helper open; closed, the helper's toggle is
+  // short: queued)
+  { name: 'split-strip', scope: '[data-testid="split-pin-strip"]', open: openSplit },
+  // the head alone: the Signature tab under it holds a link inside a sentence
+  { name: 'confidence', scope: '.dhead', open: openConfidence },
+  { name: 'mute-driven', open: openMuteDriven },
+]
+
+// under PAIRS the sweep's manifest carries the runs' contrast: `sweepCell`
+// calls the view's hook for the table's `extra` (the helper stays free of
+// this lot's page reads)
+for (const view of RUNS_VIEWS) view.extra = async (page) => ({ contrast: await page.evaluate(readRunsContrast) })
+VIEWS.push(...RUNS_VIEWS)
+
 // ── J1 and J2 ───────────────────────────────────────────────────────────
 
 for (const size of WIDTHS) {
@@ -1945,3 +2161,345 @@ for (const size of WIDTHS) {
     }
   })
 }
+
+// ── fix-touch-floors-rest, lot 2: K4, K5 and D1 ─────────────────────────
+
+/** runs in the page: what the runs tab cuts, what stands wider than its
+ *  pane, how its heads stick and whether a row holds one line */
+function readRunsLayout(): {
+  pane: number
+  names: number
+  cut: string[]
+  over: string[]
+  thin: string[]
+  heads: string[]
+  broken: string[]
+  clipped: string[]
+  flush: string[]
+  edges: number[]
+  beside: string[]
+  adrift: string[]
+} {
+  const root = document.querySelector<HTMLElement>('[data-testid="runs-tab"]')!
+  const pane = root.getBoundingClientRect()
+  const tag = (e: Element): string => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} "${(e.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 24)}"`
+  const names = [...root.querySelectorAll<HTMLElement>('.r-case, .r-case-name, .r-title')]
+  const cut = names
+    .filter((n) => {
+      const r = n.getBoundingClientRect()
+      const part = n.closest('.tor-list-row-title')!.getBoundingClientRect()
+      return r.width < 1 || n.scrollWidth > n.clientWidth + 1 || r.right > part.right + 0.5 || r.bottom > part.bottom + 0.5
+    })
+    .map((n) => `${tag(n)} ${Math.round(n.clientWidth)}/${n.scrollWidth}`)
+  const over = [...root.querySelectorAll<HTMLElement>('.r-tools-line, .tor-list-row-line, .r-propline, .r-attempt')]
+    .filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > pane.right + 0.5)
+    .map((e) => `${tag(e)} ${e.scrollWidth}/${e.clientWidth}`)
+  // "whole" is not one letter a line: a wrapped name keeps a column of
+  // words, and a run's id is one word on one line
+  const lines = (n: Element): number => {
+    const range = document.createRange()
+    range.selectNodeContents(n)
+    return new Set([...range.getClientRects()].filter((q) => q.width > 1).map((q) => Math.round(q.top))).size
+  }
+  const thin = [
+    ...names.filter((n) => n.getBoundingClientRect().width < 96 && lines(n) > 1),
+    ...[...root.querySelectorAll('.r-run, .r-runctx')].filter((n) => lines(n) > 1),
+  ].map((n) => `${tag(n)} ${Math.round(n.getBoundingClientRect().width)}px on ${lines(n)} lines`)
+  const heads = [...root.querySelectorAll('.r-head')].map((h) => getComputedStyle(h).position)
+  // one line: the compare cell, the name and the duration overlap in height
+  // (a row with no compare verb has an empty cell, 0 tall)
+  const broken = [...root.querySelectorAll('.r-row')]
+    .filter((row) => {
+      const boxes = ['.r-cmpcell', '.r-case', '.r-dur'].map((s) => row.querySelector(s)!.getBoundingClientRect()).filter((b) => b.height > 0)
+      return Math.max(...boxes.map((b) => b.top)) >= Math.min(...boxes.map((b) => b.bottom)) || row.getBoundingClientRect().height > 46
+    })
+    .map(tag)
+  // a chip or a run's id past the end of its part, which hides it
+  const clipped = [...root.querySelectorAll<HTMLElement>('.r-match, .r-changed, .r-attached, .r-runctx, .r-row .r-branch, .r-row .r-prop')]
+    .filter((e) => e.getBoundingClientRect().right > e.closest('.tor-list-row-title, .tor-list-row-meta')!.getBoundingClientRect().right + 0.5)
+    .map(tag)
+  // a head's properties keep 3px off its hairline, its branch and its title
+  const flush: string[] = []
+  const beside: string[] = []
+  const adrift: string[] = []
+  for (const head of root.querySelectorAll<HTMLElement>('.r-head')) {
+    const floor = head.getBoundingClientRect().bottom - 1
+    const over = [...head.querySelectorAll<HTMLElement>('.r-run, .r-title, .r-branch')].map((e) => e.getBoundingClientRect().bottom)
+    for (const prop of head.querySelectorAll<HTMLElement>('.r-prop')) {
+      const b = prop.getBoundingClientRect()
+      const gap = Math.min(floor - b.bottom, ...over.map((y) => b.top - y))
+      if (gap < 2.5) flush.push(`${tag(prop)} ${Math.round(gap * 10) / 10}px`)
+    }
+    const id = head.querySelector('.r-run')?.getBoundingClientRect()
+    if (!id) continue
+    const counts = head.querySelector('.tor-list-row-counts')!.getBoundingClientRect()
+    const title = head.querySelector('.tor-list-row-title')!.getBoundingClientRect()
+    if (counts.top < title.bottom - 0.5) beside.push(`${tag(head)} count at ${Math.round(counts.top)}, the title ends ${Math.round(title.bottom)}`)
+    const drift = counts.top + counts.height / 2 - (id.top + id.height / 2)
+    if (Math.abs(drift) > 2) adrift.push(`${tag(head)} ${Math.round(drift)}px`)
+  }
+  // the rows' match chips end at one x
+  const edges = [...new Set([...root.querySelectorAll('.r-main .r-match')].map((e) => Math.round(e.getBoundingClientRect().right)))]
+  return { pane: Math.round(pane.width), names: names.length, cut, over, thin, heads, broken, clipped, flush, edges, beside, adrift }
+}
+
+/** runs in the page: each attempt's duration against its number, by their
+ *  vertical centres */
+function readAttemptLines(): { read: number; off: string[] } {
+  const mid = (e: Element): number => {
+    const r = e.getBoundingClientRect()
+    return r.top + r.height / 2
+  }
+  const all = [...document.querySelectorAll('.r-attempt')]
+  return {
+    read: all.length,
+    off: all
+      .map((a) => ({ a, d: mid(a.querySelector('.r-dur')!) - mid(a.querySelector('.r-att-no')!) }))
+      .filter((x) => Math.abs(x.d) > 2)
+      .map((x) => `${x.a.querySelector('.r-att-no')!.textContent}: ${Math.round(x.d)}px`),
+  }
+}
+
+/** runs in the page: the text contrast of the lot's words, each ground
+ *  composited from the page down (the evidence pair's manifest) */
+function readRunsContrast(): string[] {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 1
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+  const paint = (color: string): void => {
+    ctx.fillStyle = color
+    ctx.fillRect(0, 0, 1, 1)
+  }
+  const lum = (): number => {
+    const [r, g, b] = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => {
+      const c = v / 255
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+  }
+  const out = new Set<string>()
+  const words = '.r-case, .r-case-name, .r-title, .r-run, .r-msg, .r-summary, .r-groupby-word, .r-quiet, .r-seg-btn, .r-dur, .r-retrycount, .r-prop, .r-props-more, .r-branch, .r-when, .r-count-of, .r-retry, .r-att-no, .next-link, button.m-link, .split-rid, .split-x'
+  for (const el of document.querySelectorAll<HTMLElement>(words)) {
+    if (!el.checkVisibility() || el.getBoundingClientRect().width < 1) continue
+    const chain: Element[] = []
+    for (let a: Element | null = el; a; a = a.parentElement) chain.unshift(a)
+    ctx.clearRect(0, 0, 1, 1)
+    paint('#fff')
+    for (const a of chain) paint(getComputedStyle(a).backgroundColor)
+    const ground = lum()
+    paint(getComputedStyle(el).color)
+    const ink = lum()
+    const ratio = (Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05)
+    out.add(`${[...el.classList].filter((c) => c.startsWith('r-') || /link|split/.test(c)).join('.')} ${ratio.toFixed(2)}`)
+  }
+  return [...out].sort()
+}
+
+/** where the pane is 767 px or less (with a finger and with a mouse alike)
+ *  and where it is wider; tall windows, so the pair's shot holds the list */
+const RUNS_PANES = [
+  { width: 320, height: 1600, touch: true, narrow: true },
+  { width: 390, height: 1600, touch: true, narrow: true },
+  { width: 820, height: 1600, touch: true, narrow: true },
+  { width: 1024, height: 1600, touch: true, narrow: true },
+  { width: 820, height: 1600, touch: false, narrow: true },
+  { width: 1180, height: 1600, touch: false, narrow: true },
+  { width: 1366, height: 1600, touch: false, narrow: true },
+  { width: 1440, height: 1600, touch: true, narrow: false },
+  { width: 1440, height: 1600, touch: false, narrow: false },
+] as const
+
+for (const size of RUNS_PANES) {
+  const how = size.touch ? 'touch' : 'mouse'
+  test.describe(`the Test runs tab at ${size.width} with ${how}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch })
+
+    for (const by of ['run', 'name'] as const) {
+      for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+        test(`K4 @pair runs-by${by} ${theme} ${size.width} ${how}`, async ({ page, clean }) => {
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await pinClock(page)
+          if (by === 'run') await openRuns(page)
+          else await openByName(page)
+          const table = await keep(page, `k4-by${by}-${theme}-${size.width}-${how}`)
+          const read = await page.evaluate(readRunsLayout)
+          if (PAIRS) table([], { layout: read, contrast: await page.evaluate(readRunsContrast) })
+          clean(`K4 ${size.width} ${how}`)
+          if (theme === 'dark') return
+          expect(read.names, 'the tab draws its names and titles').toBeGreaterThan(0)
+          if (size.narrow) {
+            expect(read.pane, 'the pane is narrow here').toBeLessThanOrEqual(767)
+            expect.soft(read.cut, `K4 ${size.width}: a test name or a run title is cut`).toEqual([])
+            expect.soft(read.over, `K4 ${size.width}: a line wider than its pane`).toEqual([])
+            expect.soft(read.clipped, `K4 ${size.width}: a chip or a run's id cut at its part's end`).toEqual([])
+            expect.soft(read.flush, `K4 ${size.width}: a property on the hairline, the branch or the title`).toEqual([])
+            if (read.pane >= 480) expect.soft(read.edges.length, `K4 ${size.width}: the match chips in two columns, at ${read.edges.join(', ')}`).toBeLessThanOrEqual(1)
+            if (read.pane <= 300) {
+              // a head's title may be 93 px here, so no `thin`: the count stands
+              // under it, and the retry count, moved to its own line, answers whole
+              expect.soft(read.beside, `K4 ${size.width}: a count beside its title`).toEqual([])
+              const counts = (await page.evaluate(readControls, { sel: CONTROLS, scope: '[data-testid="runs-tab"]', owed: [], pins: [] })).filter((r) => r.name.startsWith('button.r-retrycount'))
+              expect(counts.length, 'the retry counts are read').toBeGreaterThan(0)
+              expect.soft(counts.filter((r) => short(r) || r.stolen).map(told), `J1 J2 ${size.width}: a retry count`).toEqual([])
+            } else {
+              if (read.pane <= 360) expect.soft(read.adrift, `K4 ${size.width}: a head's count off its id's line`).toEqual([])
+              expect.soft(read.thin, `K4 ${size.width}: a name squeezed to letters, or an id broken`).toEqual([])
+            }
+            expect.soft(read.heads.filter((p) => p === 'sticky'), `K4 ${size.width}: a sticky head in a narrow pane`).toEqual([])
+          } else {
+            expect(read.pane, 'the pane is wide here').toBeGreaterThan(767)
+            expect.soft(read.broken, `K4 ${size.width}: a row not on one line`).toEqual([])
+            expect.soft([...new Set(read.heads)], `K4 ${size.width}: the head sticks`).toEqual(['sticky'])
+          }
+        })
+      }
+    }
+  })
+}
+
+for (const size of RUNS_PANES.filter((s) => (s.width === 390 && s.touch) || (s.width === 820 && s.touch) || s.width === 1366)) {
+  const how = size.touch ? 'touch' : 'mouse'
+  test.describe(`the runs tab's attempts at ${size.width} with ${how}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch })
+
+    for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+      test(`K4 @pair runs-attempts ${theme} ${size.width} ${how}`, async ({ page, clean }) => {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await pinClock(page)
+        await openAttempts(page)
+        // 390 and 820 are shot by the view's own J1 J2 cell
+        const table = size.touch ? null : await keep(page, `k4-attempts-${theme}-${size.width}-${how}`)
+        const read = await page.evaluate(readAttemptLines)
+        if (table && PAIRS) table([], { attempts: read, contrast: await page.evaluate(readRunsContrast) })
+        clean(`K4 attempts ${size.width} ${how}`)
+        if (theme === 'dark') return
+        expect(read.read, 'the attempts are drawn').toBeGreaterThan(0)
+        expect.soft(read.off, `K4 ${size.width}: an attempt's duration off its line`).toEqual([])
+      })
+    }
+  })
+}
+
+test.describe('the runs tab on a phone, what one view alone draws', () => {
+  test.use({ viewport: { width: 390, height: 1600 }, hasTouch: true, isMobile: true })
+
+  for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+    test(`K4 @pair runs-bare ${theme} 390 touch`, async ({ page, clean }) => {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      await pinClock(page)
+      await openByName(page, true)
+      const table = await keep(page, `k4-bare-${theme}-390-touch`)
+      const read = await page.getByTestId('runs-tab').locator('.r-row').evaluateAll((rows) =>
+        rows.map((row) => {
+          const meta = row.querySelector('.tor-list-row-meta')
+          return { chips: meta?.querySelectorAll('span').length ?? 0, boxes: meta?.getClientRects().length ?? 0 }
+        }),
+      )
+      if (PAIRS) table([], { meta: read })
+      clean('K4 bare 390')
+      if (theme === 'dark') return
+      expect(read.filter((r) => !r.chips).length, 'one staged row has neither a branch nor a property').toBe(1)
+      expect.soft(read.filter((r) => !r.chips && r.boxes), 'an empty last line under a row').toEqual([])
+    })
+  }
+
+  // the runs' own properties: none of these heads has a "+N", whose band
+  // would give the line its air (the `defect-testruns` view's shots hold it)
+  test('K4 @pair runs-plain light 390 touch', async ({ page, clean }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await visit(page, `${RUNVIEW_HOME}/defects/${three.runs}?tab=testruns`, page.getByTestId('runs-tab').locator('.r-row'))
+    const plain = page.locator('.r-head .r-propline:not(:has(.r-props-more)) .r-prop')
+    expect(await plain.count(), 'a head with properties and no "+N"').toBeGreaterThan(0)
+    const read = await page.evaluate(readRunsLayout)
+    clean('K4 plain 390')
+    expect(read.flush, 'a property on the hairline, the branch or the title').toEqual([])
+  })
+
+  test('K4 @pair runs-strip light 390 touch', async ({ page, clean }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openSplit(page)
+    const tops = await page.getByTestId('split-pin-strip').locator('li').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)))
+    clean('K4 strip 390')
+    expect([...new Set(tops)].length, `six chips, two to a line: their tops ${tops.join(', ')}`).toBe(3)
+  })
+})
+
+for (const size of WIDTHS) {
+  test.describe(`touch floors at ${size.width}, the runs tab's taps`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    test(`K5 ${size.width}: a tap in the band opens its own row, and "+N" the properties`, async ({ page, clean }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await openRuns(page)
+      await coarse(page)
+      const carets = page.locator('[data-testid^="runs-expand-"]:not([data-testid="runs-expand-all"])')
+      const opened = () => carets.evaluateAll((els) => els.filter((e) => e.getAttribute('aria-expanded') === 'true').map((e) => e.getAttribute('data-testid')))
+      expect(await opened()).toEqual([])
+      const caret = carets.nth(1)
+      await tapBand(page, caret)
+      await expect.poll(opened, { message: 'the caret opens its own row' }).toEqual([await caret.getAttribute('data-testid')])
+      await caret.click()
+      await expect.poll(opened).toEqual([])
+      const count = page.locator('[data-testid^="runs-retry-"]').nth(2)
+      const rid = (await count.getAttribute('data-testid'))!.slice('runs-retry-'.length)
+      await tapBand(page, count)
+      await expect.poll(opened, { message: 'the retry count opens its own row' }).toEqual([`runs-expand-${rid}`])
+      const more = page.locator('[data-testid^="runs-props-more-"]').first()
+      await tapBand(page, more)
+      await expect(page.locator('[data-testid^="runs-propop-"]'), '"+N" opens the properties').toBeVisible()
+      clean(`K5 ${size.width}`)
+    })
+  })
+}
+
+/** runs in the page: the boxes of the lot's controls and lines (a text
+ *  control's width is the font's, so the height alone), and any band */
+function readRunsBoxes(): { boxes: string[]; bands: string[] } {
+  const sel = '.r-tools, .r-seg, .r-seg-btn, .r-quiet, .r-head, .r-gtoggle, .r-run, .r-props-more, .r-row, .r-cmpcell, .r-expand, .r-main, .r-retrycount, .r-attempt, .split-rows, .split-rows li, .split-x, .next-link, button.m-link'
+  const boxes = new Set<string>()
+  const bands = new Set<string>()
+  for (const el of document.querySelectorAll<HTMLElement>(sel)) {
+    if (!el.checkVisibility()) continue
+    const r = el.getBoundingClientRect()
+    const cls = [...el.classList].filter((c) => /^(r-|split|next|m-link)/.test(c) && c !== 'r-fill')[0] ?? el.tagName.toLowerCase()
+    const fixed = el.matches('.r-cmpcell, .r-expand, .r-gtoggle, .split-x')
+    boxes.add(`${cls} ${fixed ? `${Math.round(r.width)}x` : ''}${Math.round(r.height * 2) / 2}`)
+    const b = getComputedStyle(el, '::before')
+    if (b.content !== 'none' && b.position === 'absolute' && b.height === '44px') bands.add(cls)
+  }
+  return { boxes: [...boxes].sort(), bands: [...bands].sort() }
+}
+
+/** read at b89e212c: a change of one is a box a mouse sees move */
+const RUNS_BOXES_AT_1440: Record<string, string[]> = {
+  'runs-byrun': ['r-cmpcell 24x0', 'r-cmpcell 24x24', 'r-expand 26x0', 'r-expand 26x21', 'r-gtoggle 26x36', 'r-head 61', 'r-main 36', 'r-props-more 18', 'r-quiet 23.5', 'r-retrycount 18', 'r-row 37', 'r-run 36', 'r-seg 32', 'r-seg-btn 30', 'r-tools 108'],
+  'runs-attempts': ['r-attempt 28', 'r-cmpcell 24x0', 'r-cmpcell 24x24', 'r-expand 26x0', 'r-expand 26x21', 'r-gtoggle 26x36', 'r-head 61', 'r-main 36', 'r-props-more 18', 'r-quiet 23.5', 'r-retrycount 18', 'r-row 37', 'r-run 36', 'r-seg 32', 'r-seg-btn 30', 'r-tools 108'],
+  'runs-bytest': ['r-cmpcell 24x0', 'r-cmpcell 24x24', 'r-expand 26x0', 'r-expand 26x21', 'r-gtoggle 26x36', 'r-head 37', 'r-main 36', 'r-quiet 23.5', 'r-retrycount 18', 'r-row 37', 'r-seg 32', 'r-seg-btn 30', 'r-tools 108'],
+  'split-strip': ['li 25', 'split-rows 58', 'split-x 16x16'],
+  'confidence': ['next-link 21'],
+  'mute-driven': ['m-link 20.5'],
+}
+
+test.describe('the runs tab, a mouse at 1440', () => {
+  test('D1 @pair runs 1440: no band is drawn and no box differs', async ({ page, clean }) => {
+    test.setTimeout(180_000)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await pinClock(page)
+    const read: Record<string, string[]> = {}
+    const bands: string[] = []
+    for (const view of RUNS_VIEWS.filter((v) => ['runs-byrun', 'runs-attempts', 'runs-bytest', 'split-strip', 'confidence', 'mute-driven'].includes(v.name))) {
+      await page.unrouteAll({ behavior: 'wait' })
+      await view.open(page)
+      expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)
+      const table = await keep(page, `d1-${view.name}-1440`)
+      if (PAIRS) table([], { contrast: await page.evaluate(readRunsContrast) })
+      const found = await page.evaluate(readRunsBoxes)
+      read[view.name] = found.boxes
+      bands.push(...found.bands.map((b) => `${view.name}: ${b}`))
+    }
+    if (DUMP) appendFileSync(DUMP, JSON.stringify({ d1: read }) + '\n')
+    expect.soft(bands, 'a 44 px band under a fine pointer').toEqual([])
+    expect.soft(read, 'a box that moved under a mouse').toEqual(RUNS_BOXES_AT_1440)
+    clean('D1 runs')
+  })
+})

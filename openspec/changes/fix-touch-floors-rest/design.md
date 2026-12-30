@@ -233,13 +233,14 @@ screen answers `fine` and keeps today's forms. The change adds no `any-pointer` 
 
 | | Before to after, px |
 |---|---|
-| Test runs tab at 390: tool line; a run's head; a row | 32 to 77; 105 to 159; 45 to 67 to 124 |
-| the same by test name: a head; a row | 45 to 77; 45 to 122 to 179 |
-| the same at 820: a run's head; a row | 61 to 115; 45 to 45 to 50, by test name 75 to 96 |
-| the same at 1024: tool line; a run's head; a row | 32 to 76; 83 to 137; 45 to 48 to 68 |
-| the same at 1440 with a finger: a run's head | 61 to 89, rows as before |
-| the same with a mouse at 1280 and 1366, and at 1440 with the divider dragged 17 px (pane 650, 732, 764): a run's head; a row; the head | 61 to 87; 37 to 37 to 48; no longer sticky |
-| the same with a mouse at 1180 (pane 550): tool line; a run's head; by test name a head | 32 to 60; 83 to 109; 37 to 69; the rows as at 1280 |
+| Test runs tab at 390: tool line; a run's head; a row | 32 to 77; 105 to 183 to 202, the run's title whole under its id; 45 to 67 to 124 |
+| the same by test name: a head; a row | 45 to 78; 45 to 146 to 203 |
+| the same at 820: a run's head; a row | 61 to 120; 45 to 48 to 50, by test name 78 to 80 |
+| the same at 1024: tool line; a run's head; a row | 32 to 76; 83 to 142; 45 to 67 to 87 |
+| the same at 1440 with a finger: a run's head | 61 to 90, rows as before |
+| the split strip at 390, six occurrences | two to a line before and after, each chip 20 px wider by its 44 px cross: 28 px taller (234 to 262) |
+| the same with a mouse at 1280 and 1366, and at 1440 with the divider dragged 17 px (pane 650, 732, 764): a run's head; a row; the head | 61 to 89; 37 to 37 to 48; no longer sticky |
+| the same with a mouse at 1180 (pane 550): tool line; a run's head; by test name a head | 32 to 60; 83 to 111; 37 to 69; the rows as at 1280 |
 | the same by test name: a head; a row | 37 to 69; 37 to 67 to 96; at 1366 the name 61 to 123 wide and cut, now whole |
 | the test's name at 390, 1024, and 820 | 0 to 38, 0 to 106, 191 to 254 wide and cut; now whole |
 | a board, any width: its filter row, and all under it | 32 to 44; 12 lower (the page 1697 to 1709 at 390) |
@@ -261,6 +262,8 @@ times its height at 390, for four lines that could not be read before. At 1440 w
 test name, a run's title loses 16 to 26 px to the two wider icons. At 390 a condition still shows
 at rest as it does today; at 820 the Test cases bar shows two for one. Nothing scrolls sideways
 that did not before: read at 320, 360, 390, 744, 820 and from 1024 up.
+
+A head whose properties have no "+N" grows 8 under a finger: 4 over, 4 under.
 
 ## Acceptance
 
@@ -291,7 +294,7 @@ Cells in `touch-floors.e2e.ts`, each seen red first. J1, J2, J3 and D1 are that 
 | M3 | the container's limit set to 640 | K4 at 820 |
 | M4 | the layout keyed on the window instead of the pane | K4 at 1024 |
 | M5 | the head sticky again in a narrow pane | K4 |
-| M6 | the retry count's 13 px dropped | K1 (J2) at 390 |
+| M6 | the retry count's 13 px dropped | K1 (J1) at 390: it answers 31 tall, the head lies over its band |
 | M7 | the grouping switch's clip back | K1 |
 | M8 | the crosses drawn again, 44 wide | K6, K7 |
 | M9 | Remove condition drawn for every pointer | K6 with a mouse |
