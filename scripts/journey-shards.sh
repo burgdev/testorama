@@ -6,15 +6,19 @@
 #
 # Each shard has its own world (.journey/shards/<i>/, the applied snapshot
 # of scripts/journey-world-seed.sh), its own port (JOURNEY_SHARD_PORT + i
-# - 1, default 8901), its own artifacts directory and ONE Playwright
-# process with ONE filter. The artifacts go beside the logs, outside
-# tests/journey: Playwright walks that whole tree to find the test files,
-# and another shard removing its traces there ends a starting one with
-# ENOENT.
+# - 1; without it, a lane workspace's block from its second port, the first
+# being the journey server's, and 8901 elsewhere), its own artifacts
+# directory and ONE Playwright process with ONE filter. The artifacts go
+# beside the logs, outside tests/journey: Playwright walks that whole tree to
+# find the test files, and another shard removing its traces there ends a
+# starting one with ENOENT.
 #
 # THE BOX. A lane shards only when the box has 8 GB available as a whole
 # and no measurement lane runs; this script's own cap is 2 GB a shard: it
-# lowers N to what `free -g` shows available, and says so.
+# lowers N to what `free -g` shows available, and says so. In a workspace
+# (openspec lane-workspaces-workz) N is also no more than the ports the
+# block holds from the base, and the line says so; JOURNEY_SHARD_PORT picks
+# another range, then the block caps nothing.
 #
 # THE SPLIT. With at least N files, this script spreads whole files itself:
 # largest first (by bytes, the estimate of a file's time), dealt
@@ -89,6 +93,34 @@ if [ "$n" -gt "$cap" ]; then
     n=$cap
 fi
 
+# The base: JOURNEY_SHARD_PORT, else the lane workspace's block from its
+# second port (scripts/lane-port.sh reads the managed block of .env.local;
+# the first port is the journey server's), else 8901. In a workspace N is
+# no more than the ports the block holds from there. The script may be
+# missing (a tree of an older change): then there is no block, as outside a
+# workspace. block_end is empty when the base is the user's range.
+port_base="${JOURNEY_SHARD_PORT:-}"
+block_end=""
+block_room=""
+if [ -z "$port_base" ]; then
+    block_first="$(bash scripts/lane-port.sh 2>/dev/null || true)"
+    block_next="$(bash scripts/lane-port.sh --next 2>/dev/null || true)"
+    block_end="$(bash scripts/lane-port.sh --end 2>/dev/null || true)"
+    if [ -n "$block_first" ]; then
+        block_room=$((block_end - block_next + 1))
+        if [ -z "$block_next" ] || [ "$block_room" -lt 1 ]; then
+            die "this workspace's block holds no port for a shard (PORT=$block_first, PORT_END=${block_end:-$block_first}): JOURNEY_SHARD_PORT picks another range"
+        fi
+        port_base=$block_next
+    else
+        port_base=8901
+    fi
+fi
+if [ -n "$block_room" ] && [ "$n" -gt "$block_room" ]; then
+    say "lowering N from $n to $block_room: the workspace's block holds $block_room ports from $port_base to $block_end"
+    n=$block_room
+fi
+
 split="${JOURNEY_SHARDS_SPLIT:-}"
 if [ -z "$split" ]; then
     if [ "${#files[@]}" -ge "$n" ]; then split=file; else split=cell; fi
@@ -111,7 +143,6 @@ else
     for ((k = 0; k < n; k++)); do lists[k]="${files[*]}"; done
 fi
 
-port_base="${JOURNEY_SHARD_PORT:-8901}"
 holder_of() { ss -tlnp 2>/dev/null | grep ":$1 " | grep -oP 'pid=\K[0-9]+' | head -n 1 || true; }
 
 # the stop by the recorded pid; the record goes only with its process

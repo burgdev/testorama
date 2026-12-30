@@ -645,6 +645,7 @@ const helpHref = docsHref('jsDetectors', POLICY_GUIDE_ANCHOR)
           </p>
           <TorMetaLine
             :items="customsFacts"
+            :aria-busy="candidatesState === 'loading' || undefined"
             class="dp-t0-facts"
             data-testid="detection-policy-tier0-facts"
           />

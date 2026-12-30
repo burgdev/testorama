@@ -109,7 +109,7 @@ Layered gates, each seeing what the others cannot:
 | Build badge | `just web build` stamp | stale embedded dist served as fresh (sidenav footer + About on Settings, Global scope, Server) |
 | Parity pairs | `just parity-capture` | OUR report vs the vendored AWESOME report, same seeded run (review evidence, not a gate) |
 | Saturated run | `just test-saturated` | Tier 1 under one busy loop per core for the whole run; a test red only there is a load-class defect of the test (the rig runs on the shared box only). Tier 2 and Tier 3 instead promise green on a quiet box with a race slot held at `RACE_P`, and make no promise under the rig |
-| CI PR/release matrix | `.github/workflows/ci.yaml` & `release.yml` (`_ci-checks`, `_test-tier2-sweep`, `_test-tier2-heavy`, `_test-tier2-server`, `_ci-merge-cover`) | On 2-vCPU GitHub runners, the race-slot rule fixes `RACE_P=1` and `RACE_SLOTS=1` per runner. Rather than serializing ~140–240 min of Tier 2 onto one runner, CI shards Tier 2 across parallel 2-vCPU legs (6 LPT sweep shards via `scripts/go-sweep-shard.sh`, 1 runner per `scripts/test-heavy.txt` row, 4 `internal/server` shards via `SERVER_SHARD_INDEX` at `SERVER_SHARD_PARALLEL=2` after `just web build`, `ci-checks`, and `web`) and merges all shard profiles into `go-coverage-profile` in the `ci` gate job; pushes to `main` keep full `internal/server` (`TESTORAMA_SKIP_SLOW=0`) plus the Tier-3 tail in two jobs: `journeys` (`just journey --shard=N/4`, four runners, each with its own scratch server and seed) and `e2e-dogfood` (`just e2e`, `just dogfood-loop`, `just journey-viewer-cookie`); the web gates and the docs build are the `web` and `ci-checks` jobs'. The `ci` gate requires every other job, `web-security` included. `ci.yaml` cancels superseded runs, pushes to `main` included (a superseded commit on `main` shows a failed `ci` job and no green run: that is the cancellation, not a red tree; the demo and a release cut read the EXACT commit's green run; after three landings without a completed green battery on `main` the next push waits for one, the cure of a red battery excepted); `release.yml` tag runs are never cancelled. `scripts/ci-fast-path.sh` skips Go/web matrices on ledger/brief/docs-only PR `synchronize` pushes ONLY when the previous head's latest `ci.yaml` run concluded `success` (failing closed otherwise) while keeping `ci-checks` (strict docs build) active. Local single-box `just check` and `just release` stay unchanged |
+| CI PR/release matrix | `.github/workflows/ci.yaml` & `release.yml` (`_ci-checks`, `_test-tier2-sweep`, `_test-tier2-heavy`, `_test-tier2-server`, `_ci-merge-cover`) | On 2-vCPU GitHub runners, the race-slot rule fixes `RACE_P=1` and `RACE_SLOTS=1` per runner. Rather than serializing ~140–240 min of Tier 2 onto one runner, CI shards Tier 2 across parallel 2-vCPU legs (6 LPT sweep shards via `scripts/go-sweep-shard.sh`, 1 runner per `scripts/test-heavy.txt` row, 4 `internal/server` shards via `SERVER_SHARD_INDEX` at `SERVER_SHARD_PARALLEL=2` after `just web build`, `ci-checks`, and `web`) and merges all shard profiles into `go-coverage-profile` in the `ci` gate job; pushes to `main` keep full `internal/server` (`TESTORAMA_SKIP_SLOW=0`) plus the Tier-3 tail in two jobs: `journeys` (`just journey --shard=N/7`, seven runners, each with its own scratch server and seed) and `e2e-dogfood` (`just e2e`, `just dogfood-loop`, `just journey-viewer-cookie`); the web gates and the docs build are the `web` and `ci-checks` jobs'. The `ci` gate requires every other job, `web-security` included. `ci.yaml` cancels superseded runs, pushes to `main` included (a superseded commit on `main` shows a failed `ci` job and no green run: that is the cancellation, not a red tree; the demo and a release cut read the EXACT commit's green run; after three landings without a completed green battery on `main` the next push waits for one, the cure of a red battery excepted); `release.yml` tag runs are never cancelled. `scripts/ci-fast-path.sh` skips Go/web matrices on ledger/brief/docs-only PR `synchronize` pushes ONLY when the previous head's latest `ci.yaml` run concluded `success` (failing closed otherwise) while keeping `ci-checks` (strict docs build) active. Local single-box `just check` and `just release` stay unchanged |
 
 The [test strategy](https://burgdev.github.io/testorama/developers/test-strategy/)
 is the law these gates are written by: the tiers and what each may
@@ -259,6 +259,69 @@ killed one left, and `just journey-clean` refuses while a run is going.
 Ports 8901 up (`JOURNEY_SHARD_PORT`). Logs and artifacts go to
 `$TMPDIR/journey-shards/<run>/`. Not for evidence pairs: the shards would
 share one shots directory.
+
+### The lane workspaces
+
+A lane works in a workspace: a Paseo worktree workspace on the change's own
+branch, provisioned by one command, `just lane-new <change>`, with the shared
+install linked, the two seeds copied in and a block of ports of its own
+(openspec lane-workspaces-workz; the command, the flow and the landing in a
+workspace are that change's second lot). A workspace is not a clone: it
+lives until its change lands, and nothing it starts sits on another lane's
+port.
+
+**A block of ten ports.** workz gives each workspace the lowest free block
+of ten from the repository's base port, 8960 (`.workz.toml`, which workz
+reads from the main checkout alone: a copy in a worktree is ignored), records
+it in its registry (`workz status`, `workz preview`) and writes it into the
+managed block of the workspace's `.env.local`, between two markers:
+
+```
+# >>> workz managed — do not edit between these markers >>>
+PORT=8960
+PORT_END=8969
+...
+# <<< workz managed <<<
+```
+
+`scripts/lane-port.sh` prints the block's first port (`--end`: its last;
+`--next`: its second), reading that block alone: a `PORT=` line outside the
+markers is not trusted, and outside a workspace the script prints nothing.
+The justfile's `journey_port` is `JOURNEY_PORT`, else the block's first port,
+else 8891, so `just journey`, `just visual`, `just scale` and `just
+journey-world-seed` bind the workspace's port with no variable, and `just
+journey-shards` binds from the block's second port, lowering N to the ports
+the block holds with a line saying so. Outside a workspace the defaults are
+8891 and 8901, as before.
+
+| Port | Who holds it |
+| --- | --- |
+| 8670 | the demo |
+| 8891 | the journey server, outside a workspace |
+| 8901 up | the shards, outside a workspace |
+| 8903 | the DAST server |
+| 8951 to 8959 | CI's Postgres and S3 leg |
+| 8960 up | the lane workspaces' blocks, ten each |
+| 9130 to 9149, 9180 to 9199 | the evidence pairs' bands |
+| 9221 and 9222 | the viewer-cookie world |
+
+Seventeen blocks fit below the evidence pairs' bands; a workspace whose block
+would end above 9129 is refused by its provisioning (the second lot) and
+named for `just lane-release`. The allocator reads its registry and no
+listener (measured: it handed out a block over a live server), so
+`scripts/wait-own-server.sh` stays the guard of every serve, and
+`JOURNEY_PORT` still overrides the block.
+
+**Two ignores.** A workspace's `web/node_modules` is a link to the shared
+install, and its `.env.local` is workz's record of its block: both are
+ignored, `node_modules` without a trailing slash (so a link is ignored too)
+and `/.env.local`.
+
+**The owner's one command that reaches lane servers.** `workz reap --all`
+kills every listener in every allocated block, the lanes' servers included:
+it is the owner's alone. The repository's scripts and recipes never call
+`workz reap`, `workz doctor`, `workz run` or `workz start`, and never
+`workz sync` without `--no-install`.
 
 ### Database dialect floor
 

@@ -213,6 +213,7 @@ function removeCopy(v: TemplateVar): string {
     <p
       v-if="loading"
       class="state"
+      aria-busy="true"
     >
       Loading template variables…
     </p>

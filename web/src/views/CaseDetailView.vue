@@ -20,7 +20,7 @@ import { useToastStore } from '@/stores/toast'
 import { usePageNamesStore } from '@/stores/pageNames'
 import { useAuthStore } from '@/stores/auth'
 import { canCollabWrite, canModerateCollab, myActor, myUserId } from '@/lib/collab'
-import { runAttempts } from '@/lib/lastRuns'
+import { latestAttempt, runAttempts } from '@/lib/lastRuns'
 
 import TorStatusLabel from '@/components/ui/TorStatusLabel.vue'
 import TorSkeleton from '@/components/ui/TorSkeleton.vue'
@@ -180,6 +180,12 @@ const hideBusy = ref(false)
  *  before it, grouped and picked exactly as the strip groups them */
 const runRows = computed(() => runAttempts(history.value).reverse())
 
+/** the history's newest attempt by the start-time rule (ONE rule with the
+ *  strip's cells and the report's History: fix-late-answers-and-order
+ *  item 1). The header's fallbacks read it; the wire's first row is no
+ *  answer (a feed may answer a run's attempts in either order). */
+const newestAttempt = computed(() => latestAttempt(history.value))
+
 /** THE ONE COUNT, of runs, never of attempts. Where every attempt was
  *  read it is the runs read: the server's `runs` is a maintained
  *  aggregate that outlives its rows (retention removes runs without
@@ -234,9 +240,10 @@ const firstLine = (message: string) => message.split('\n')[0]
 const identityFact = (name: string) => name.replace(/\./g, '.\u200B')
 /** the identity as the header's last fact: the full name, else the
  *  stable key, else (the case's own read failed) the newest result's
- *  full name, else nothing (the id chip above already names it) */
+ *  full name by the start-time rule, else nothing (the id chip above
+ *  already names it) */
 const identityItem = computed<MetaLineItem>(() => {
-  const name = detail.value?.fullName || detail.value?.stableKey || history.value[0]?.fullName
+  const name = detail.value?.fullName || detail.value?.stableKey || newestAttempt.value?.fullName
   return name ? identityFact(name) : false
 })
 /** THE HEADER's FACTS (add-ui-page-anatomy task 3.A2, D6 and D13): one
@@ -257,14 +264,16 @@ const metaItems = computed<MetaLineItem[]>(() => [
   identityItem.value,
 ])
 /** the header's status: the case's current status, else the newest
- *  result's, else unknown (the chip maps whatever it reads) */
-const statusKey = computed<TorStatusKey>(() =>
-  (detail.value?.currentStatus || history.value[0]?.status || 'unknown') as TorStatusKey,
+ *  result's (by the start-time rule), else unknown (the chip maps
+ *  whatever it reads) */
+const statusKey = computed<TorStatusKey>(
+  () => (detail.value?.currentStatus || newestAttempt.value?.status || 'unknown') as TorStatusKey,
 )
 /** the header's title: the name, else the full name, else the newest
- *  result's name, else the short id. Never a full id */
+ *  result's name (by the start-time rule), else the short id. Never a
+ *  full id */
 const headTitle = computed(
-  () => detail.value?.name || detail.value?.fullName || history.value[0]?.name || shortId('case', caseId.value),
+  () => detail.value?.name || detail.value?.fullName || newestAttempt.value?.name || shortId('case', caseId.value),
 )
 /** "‹ Test cases" (D13: the plural for an entity list): the standalone
  *  page's back link; the split's right pane has none (the pane's own
@@ -361,13 +370,16 @@ async function liftMute() {
 
 /** THE LATEST-FAILURE RULING: the case-level attach targets the case's
  *  newest failed/broken result — the result a triager is looking at
- *  when they say "this is also DFC-X". The history feed is
- *  created:desc, so the FIRST failing row IS it (a superseded retry
- *  still counts: a flake's failure is the failure). A case with no
- *  failing result has no target — the section stays absent rather
- *  than guessing (e.g. attaching to a pass would be wrong). */
+ *  when they say "this is also DFC-X". Newest by the start-time rule
+ *  over every failing row of the history (fix-late-answers-and-order
+ *  item 1: the wire's first failing row is no answer; the newest run
+ *  comes first on a corrected wire, but the rule, not the wire,
+ *  decides). A superseded retry still counts: a flake's failure is the
+ *  failure. A case with no failing result has no target — the section
+ *  stays absent rather than guessing (e.g. attaching to a pass would be
+ *  wrong). */
 const latestFailure = computed(
-  () => history.value.find((h) => h.status === 'failed' || h.status === 'broken') ?? null,
+  () => latestAttempt(history.value.filter((h) => h.status === 'failed' || h.status === 'broken')) ?? null,
 )
 /** the scope's run name — the timeline's own vocabulary (externalRef,
  *  else title, else the RUN- short id) */

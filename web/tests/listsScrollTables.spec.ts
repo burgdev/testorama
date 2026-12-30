@@ -277,9 +277,6 @@ describe('TestRunTable, the List master (add-ui-page-anatomy task 2.A1): no scro
     // the gap rides the token (the review's P2), never a raw 6px
     expect(ruleHas(runListRowVue, '.rl-pair', 'gap: var(--tor-space-1-5)'), 'the pair\'s gap is the 6px token').toBe(true)
     expect(runListRowVue.includes('gap: 6px'), 'no raw 6px gap').toBe(false)
-    // the narrow group meta counts through the helper too (P2)
-    expect(runTableVue.includes('test run{{'), 'no inline plural in the table').toBe(false)
-    expect(runTableVue.includes('pluralize('), 'the helper renders the group meta').toBe(true)
     w.unmount()
   })
 

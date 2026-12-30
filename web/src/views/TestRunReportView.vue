@@ -233,6 +233,11 @@ const shellPresent = computed(() => route.query.nav !== '0')
 // --- boot: the run itself + its report status ---------------------------------
 
 const run = ref<TestRunDetail | null>(null)
+/** THE RUN OF THE ADDRESS (openspec fix-late-answers-and-order, item 3): the
+ *  loaded detail only while it is the address's own. Whatever names the run,
+ *  its state or its verbs reads this one; `run` keeps the former detail
+ *  through a switch for the no-flicker law and the watchers */
+const currentRun = computed(() => (run.value?.id === testrunId.value ? run.value : null))
 /** the run's globals section (add-run-artifacts): rides the SAME detail
  *  envelope under its own `globals` key, ABSENT for a run with no
  *  globals (the fold renders nothing; a clean run never sees a fold) */
@@ -357,7 +362,7 @@ async function fetchRun(fresh = false) {
 
 const linkMode = computed(() => report.value?.mode === 'link')
 const hasFailures = computed(() => {
-  const c = run.value?.counters
+  const c = currentRun.value?.counters
   return !!c && (c.failed > 0 || c.broken > 0)
 })
 
@@ -1885,7 +1890,7 @@ const pagerContext = computed(() => {
   // of tests; under a filter it cannot know the number, so "+" (at least)
   const partly = resultsTotal.value > results.value.length
   const narrowed = filterChains.value.length > 0 || transition.value !== '' || defectOnly.value
-  const total = partly && !narrowed ? (run.value?.counters?.total ?? list.length) : list.length
+  const total = partly && !narrowed ? (currentRun.value?.counters?.total ?? list.length) : list.length
   return {
     list,
     index: idx,
@@ -2219,7 +2224,7 @@ const readCounters = computed(() => (run.value?.id === testrunId.value ? run.val
 // computes it through the same shared passRatePct
 
 const propRows = computed(() => {
-  const props = run.value?.properties ?? {}
+  const props = currentRun.value?.properties ?? {}
   const entries = Object.entries(props).sort(([a], [b]) => a.localeCompare(b))
   const env = entries.filter(([k]) => k.startsWith('env.') || k.startsWith('environment.'))
   const executor = entries.filter(([k]) => k.startsWith('executor.') || k.startsWith('build.'))
@@ -2239,7 +2244,7 @@ const propRows = computed(() => {
  *  build. keys — the oracle lists executor first), Other (the rest,
  *  raw-keyed). */
 const metaStrip = (k: string) => k.replace(/^env\.|^environment\./, '')
-const metaRow = (k: string) => ({ name: metaStrip(k), values: [run.value?.properties?.[k] ?? ''] })
+const metaRow = (k: string) => ({ name: metaStrip(k), values: [currentRun.value?.properties?.[k] ?? ''] })
 const metaEnvRows = computed(() => propRows.value.env.map(([k]) => metaRow(k)))
 const metaExecutorRows = computed(() => propRows.value.executor.map(([k]) => metaRow(k)))
 const metaOtherRows = computed(() => propRows.value.rest.map(([k]) => metaRow(k)))
@@ -2249,7 +2254,7 @@ const metaOtherRows = computed(() => propRows.value.rest.map(([k]) => metaRow(k)
 // BUILD_NUMBER, CI_JOB_ID) — the run's sequence identity. Surfaced as a
 // header chip (the Meta tab lists it as a property row either way).
 const buildOrder = computed(() => {
-  const v = run.value?.properties?.['build.order']
+  const v = currentRun.value?.properties?.['build.order']
   return v && v.trim() !== '' ? v.trim() : null
 })
 // build.url is INGESTED executor data (whatever the CI published) —
@@ -2257,7 +2262,7 @@ const buildOrder = computed(() => {
 // (javascript:, data:) never reaches an href and the chip falls back
 // to the plain span (fix round; adversarial test in testRunReport.spec)
 const buildUrl = computed(() => {
-  const v = run.value?.properties?.['build.url']
+  const v = currentRun.value?.properties?.['build.url']
   return v && v.trim() !== '' ? v.trim() : null
 })
 
@@ -2269,7 +2274,7 @@ const buildUrl = computed(() => {
 // a head fact. The chip is the value's first seven characters bound
 // through safeHref; a refused URL renders no chip either.
 const commitLink = computed(() => {
-  const links = run.value?.links ?? []
+  const links = currentRun.value?.links ?? []
   return links.find((l) => l.name === 'commit' && !!l.value && !!l.url) ?? null
 })
 const commitHost = computed(() => {
@@ -2328,12 +2333,19 @@ const defectsUnread = computed(
     defectsReadFor.value !== testrunId.value ||
     queueReadFor.value !== testrunId.value,
 )
-/** the failed results read that leaves the feeds unasked: the tab's error
- *  state with Retry, never a placeholder that has no end */
-const defectsLoadError = computed(() =>
-  run.value?.id === testrunId.value && hasFailures.value && resultsRun.value !== testrunId.value
-    ? resultsFailureCopy.value
-    : null,
+/** THE FEEDS' FAILURES (openspec fix-late-answers-and-order, item 5): each
+ *  kept as thrown until its feed answers, so a failed feed never reads as an
+ *  empty one */
+const { failure: defectsFailure, copy: defectsFailureCopy } = useErrorCopy('Defects unavailable')
+const { failure: queueFailure, copy: queueFailureCopy } = useErrorCopy('Suggestions unavailable')
+/** the filter and search the defect rows were read under (the queue's read
+ *  has neither): a failed read under another drops them */
+let defectsRowsKey = ''
+/** a failed feed that holds no row states no number either */
+const defectsCountsUnread = computed(
+  () =>
+    (defectsFailure.value !== null && !defectsRows.value.length) ||
+    (queueFailure.value !== null && !runSuggestions.value.length),
 )
 
 /** THE RUN-SCOPED STRUCTURED FILTER (the owner: "similar filter than
@@ -2368,6 +2380,7 @@ async function fetchDefects() {
     defectsRows.value = []
     defectsTotal.value = 0
     defectsLoading.value = false
+    defectsFailure.value = null
     // this run's own counters say no failure: the feed LANDED empty (the
     // pick's hand-off reads it); the previous run's flat set is no landing
     if (run.value?.id === testrunId.value && !hasFailures.value) {
@@ -2378,6 +2391,7 @@ async function fetchDefects() {
     return
   }
   defectsLoading.value = true
+  const readUnder = `${defectsWire.value}\n${defectSearch.value}`
   try {
     const res = await api<ListEnvelope<Defect>>(`/api/v1/projects/${encodeURIComponent(project.value)}/defects`, {
       params: {
@@ -2390,6 +2404,8 @@ async function fetchDefects() {
     if (mySeq !== dseq) return // a newer call owns the rows
     defectsRows.value = [...res.data].sort((a, b) => b.updatedAt - a.updatedAt)
     defectsTotal.value = res.page?.total ?? res.data.length
+    defectsRowsKey = readUnder
+    defectsFailure.value = null
     // THE SETTLE (fix-defects-tab-390-no-detail, design 4): the URL's
     // pick into the refs, the hand-off over BOTH feeds, the wide pane's
     // own auto-pick — one function, read after either feed lands
@@ -2403,9 +2419,15 @@ async function fetchDefects() {
     if (e?.status === 400) {
       // the filter's own verdict: inline in the bar, the tab stays up
       defectsFilterError.value = e?.message ?? 'invalid filter'
+      defectsFailure.value = null
     } else {
-      defectsRows.value = [] // the tab degrades to the honest empty state
-      defectsTotal.value = 0
+      // the rows read under this very filter and search stand (a true-up);
+      // rows read under another go
+      if (defectsRowsKey !== readUnder) {
+        defectsRows.value = []
+        defectsTotal.value = 0
+      }
+      defectsFailure.value = err
     }
   } finally {
     if (mySeq === dseq) defectsLoading.value = false
@@ -2500,6 +2522,7 @@ async function fetchRunSuggestions() {
   if (!hasFailures.value || resultsRun.value !== testrunId.value) {
     runSuggestions.value = []
     runSuggestionsTotal.value = 0
+    queueFailure.value = null
     if (run.value?.id === testrunId.value && !hasFailures.value) {
       queueLanded = true
       queueReadFor.value = asked
@@ -2518,14 +2541,15 @@ async function fetchRunSuggestions() {
     // would explode on at render time
     runSuggestions.value = Array.isArray(env.data) ? env.data : []
     runSuggestionsTotal.value = env.page?.total ?? runSuggestions.value.length
+    queueFailure.value = null
     queueLanded = true
     queueReadFor.value = asked
     settlePick()
-  } catch {
+  } catch (err) {
     if (mySeq === rsgseq) {
       queueReadFor.value = asked
-      runSuggestions.value = [] // the section degrades honestly
-      runSuggestionsTotal.value = 0
+      // the rows of an earlier answer for this run stand
+      queueFailure.value = err
     }
   }
 }
@@ -2661,6 +2685,41 @@ const defectFilterRows = computed(() => {
   if (!defectFilter.value.trim()) return defectQRows.value
   return defectQRows.value.filter((r) => r.kind === 'defect')
 })
+/** the tab's error state with Retry: the failed results read that leaves the
+ *  feeds unasked, never a placeholder that has no end; or a failed feed with
+ *  no row for this search and filter to show. A refused filter is no failed
+ *  feed: its words stay in the bar */
+const defectsLoadError = computed(() => {
+  if (!currentRun.value) return null
+  if (hasFailures.value && resultsRun.value !== testrunId.value) return resultsFailureCopy.value
+  if (defectsUnread.value || defectsFilterError.value || defectFilterRows.value.length) return null
+  return defectsFailureCopy.value ?? queueFailureCopy.value
+})
+/** rows stand over a failed feed: one note under the list names it */
+const defectsFeedNote = computed(() => {
+  if (defectsUnread.value || defectsLoadError.value || defectsFilterError.value) return ''
+  return [defectsFailureCopy.value?.message, queueFailureCopy.value?.message]
+    .filter((m): m is string => !!m)
+    .map((m) => (/[.!?]$/.test(m) ? m : `${m}.`))
+    .join(' ')
+})
+/** Retry asks what failed again: the results the feeds wait for, else the
+ *  feeds. Over the error state the tab waits as at a first read; rows that
+ *  stand keep standing, their note with them, until the answer */
+function retryDefects() {
+  if (hasFailures.value && resultsRun.value !== testrunId.value) {
+    void fetchResults()
+    return
+  }
+  if (defectsLoadError.value) {
+    if (defectsFailure.value !== null) defectsReadFor.value = ''
+    if (queueFailure.value !== null) queueReadFor.value = ''
+    defectsFailure.value = null
+    queueFailure.value = null
+  }
+  void fetchDefects()
+  void fetchRunSuggestions()
+}
 /** the quick-filtered pass (Category / Override) */
 const defectQuickRows = computed(() => {
   const quick = { cat: defectCat.value, override: defectMatch.value === 'override' }
@@ -2780,14 +2839,18 @@ watch(defectSearch, () => {
 })
 
 const defectSelectionId = computed(() => selectedDefectId.value || selectedSuggestionId.value)
+/** THE PAGER SUMS TWO FEEDS (openspec fix-late-answers-and-order, item 4):
+ *  until both have landed or failed for this run it states no number and has
+ *  no step to take (-1 holds both verbs off) */
 const defectPagerIndex = computed(() =>
-  defectListRows.value.findIndex((r) => r.id === defectSelectionId.value),
+  defectsUnread.value ? -1 : defectListRows.value.findIndex((r) => r.id === defectSelectionId.value),
 )
-const defectPagerText = computed(() =>
-  defectPagerIndex.value >= 0
+const defectPagerText = computed(() => {
+  if (defectsUnread.value) return ''
+  return defectPagerIndex.value >= 0
     ? `${defectPagerIndex.value + 1} / ${defectListRows.value.length}`
-    : `${defectListRows.value.length} row${defectListRows.value.length === 1 ? '' : 's'}`,
-)
+    : `${defectListRows.value.length} row${defectListRows.value.length === 1 ? '' : 's'}`
+})
 
 /** the two refs are the URL pick's IMAGE (by the row's kind) */
 function applyPickRow(row: UnifiedRow) {
@@ -3271,7 +3334,7 @@ const pinBusy = ref(false)
 
 /** pin: one click — the sweep's protection, no dialog (reversible) */
 async function doPin() {
-  if (!run.value || pinBusy.value) return
+  if (!currentRun.value || pinBusy.value) return
   pinBusy.value = true
   try {
     await api(`/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/pin`, {
@@ -3289,7 +3352,7 @@ async function doPin() {
 
 /** unpin: the dialog's confirm — the next cleanup includes the run */
 async function confirmUnpin() {
-  if (!run.value || pinBusy.value) return
+  if (!currentRun.value || pinBusy.value) return
   pinBusy.value = true
   try {
     await api(`/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/unpin`, {
@@ -3312,10 +3375,10 @@ const hideConfirm = ref(false)
 const hideBusy = ref(false)
 
 async function confirmHide() {
-  if (!run.value || hideBusy.value) return
+  if (!currentRun.value || hideBusy.value) return
   hideBusy.value = true
   try {
-    if (run.value.hidden) {
+    if (currentRun.value.hidden) {
       await api(`/api/v1/projects/${encodeURIComponent(project.value)}/testruns/${encodeURIComponent(testrunId.value)}/unhide`, {
         method: 'POST',
         body: { reason: 'unhidden from the report' },
@@ -3406,10 +3469,14 @@ const menuItems = computed<MenuItem[]>(() => [
   // Gated by the principal mirror: hidden, never disabled — a reader
   // without testruns:write never gets the offer (the server's 403 is
   // the final word on every click).
-  ...(canPinRun(auth.profile, project.value)
-    ? [{ key: 'pin' as const, label: run.value?.pinned ? 'Stop keeping forever…' : 'Keep forever' }]
+  // the run's own verbs wait for its read: the label and the deed are the
+  // run's state (openspec fix-late-answers-and-order, item 3)
+  ...(currentRun.value && canPinRun(auth.profile, project.value)
+    ? [{ key: 'pin' as const, label: currentRun.value.pinned ? 'Stop keeping forever…' : 'Keep forever' }]
     : []),
-  { key: 'hide', label: run.value?.hidden ? 'Unhide run' : 'Hide run…', danger: !run.value?.hidden },
+  ...(currentRun.value
+    ? [{ key: 'hide' as const, label: currentRun.value.hidden ? 'Unhide run' : 'Hide run…', danger: !currentRun.value.hidden }]
+    : []),
 ])
 const menuOpen = ref(false)
 const menuEl = ref<HTMLElement | null>(null)
@@ -3458,7 +3525,7 @@ function onMenu(key: string | number) {
   // reversible); the unpin opens its confirmation — a cleanup's
   // deletion is an off-screen, terminal-once-run consequence
   else if (key === 'pin') {
-    if (run.value?.pinned) pinConfirm.value = true
+    if (currentRun.value?.pinned) pinConfirm.value = true
     else void doPin()
   }
   else if (key === 'hide') hideConfirm.value = true
@@ -3568,7 +3635,7 @@ const treeRef = ref<TreeSidebarSeam | null>(null)
  *  connection shows on every run (a pin or a hide by another principal
  *  would not arrive); the stream itself is followed as before */
 const showLiveDot = computed(
-  () => run.value?.lifecycle === 'live' || live.conn === 'reconnecting' || live.conn === 'polling',
+  () => currentRun.value?.lifecycle === 'live' || live.conn === 'reconnecting' || live.conn === 'polling',
 )
 /** THE NEW-ITEMS LAW (§8.5 row 2) on the report's own list surface:
  *  arrivals from a background true-up land only at the top of a
@@ -3649,7 +3716,7 @@ let cheapInFlight = false
 let finishedTimer: ReturnType<typeof setInterval> | null = null
 
 function isFinishedRun(): boolean {
-  return !!run.value && run.value.lifecycle !== 'live'
+  return !!currentRun.value && currentRun.value.lifecycle !== 'live'
 }
 
 /** the summary projection: the fields whose movement means the heavy
@@ -3728,7 +3795,7 @@ function syncFinishedTimer() {
   }
 }
 watch(
-  () => run.value?.lifecycle,
+  () => currentRun.value?.lifecycle,
   () => syncFinishedTimer(),
 )
 
@@ -3743,7 +3810,7 @@ function onVisibilityChange() {
  *  cheap check (throttled to the finished cadence) answers first.
  *  Boot is exempt: run not yet loaded means the boot fetches own it. */
 function onLiveResume() {
-  if (!run.value) return
+  if (!currentRun.value) return
   if (isFinishedRun()) {
     void cheapBackgroundCheck()
     return
@@ -3789,6 +3856,19 @@ watch(
       searchIndex.value = new Map()
       transitionMap.value = new Map()
       hideConfirm.value = false
+      pinConfirm.value = false
+      // the report status carries no run id: the former run's card, menu
+      // entry and links go with the switch, whether the new run's status
+      // read is held or fails
+      report.value = null
+      // the former run's reads still out die here: its feeds (the tab's
+      // own fan-out asks anew after its debounce) and its background check,
+      // which writes `run`
+      dseq++
+      rsgseq++
+      cheapSeq++
+      defectsFailure.value = null
+      queueFailure.value = null
       // §8.5: the pill's held rows belong to the OLD run's stream —
       // a scope switch invalidates them
       liveList.clear()
@@ -4122,7 +4202,7 @@ function clearFilters() {
 }
 
 const durationText = computed(() => {
-  const r = run.value
+  const r = currentRun.value
   if (!r?.startedAt) return ''
   return humanDuration((r.endedAt ?? Date.now()) - r.startedAt)
 })
@@ -4233,9 +4313,9 @@ const durationText = computed(() => {
               <RunSwitcher
                 :project="project"
                 :current="testrunId"
-                :current-detail="run"
+                :current-detail="currentRun"
                 role="current"
-                :ref-scope="run?.externalRef || ''"
+                :ref-scope="currentRun?.externalRef || ''"
                 :show-hidden="showHidden"
                 @select="switchRun"
               />
@@ -4245,7 +4325,7 @@ const durationText = computed(() => {
         <TorPaneHeader
           :level="1"
           class="rp-panehead"
-          :title="run?.title || run?.externalRef || shortId('run', testrunId)"
+          :title="currentRun?.title || currentRun?.externalRef || shortId('run', testrunId)"
         >
           <!-- THE PANE HEAD on TorPaneHeader level 1 (add-ui-page-anatomy
                task 4.E; design 2's TWO ROWS, the master's form: this head is
@@ -4395,12 +4475,12 @@ const durationText = computed(() => {
                the one unit the scroll fold returns to the pane -->
           <div class="rp-sub">
             <TorStatusChip
-              v-if="run"
-              :status="run.verdict || 'unknown'"
+              v-if="currentRun"
+              :status="currentRun.verdict || 'unknown'"
               compact
             />
             <span
-              v-if="run?.lifecycle === 'live'"
+              v-if="currentRun?.lifecycle === 'live'"
               class="rp-live"
             ><span
               class="tor-live-dot"
@@ -4412,20 +4492,20 @@ const durationText = computed(() => {
                  run id's room on this row); "closed" and, below, "finished
                  by <reason>" keep their words, "live now" its dot -->
             <span
-              v-else-if="run && run.lifecycle !== 'finished'"
+              v-else-if="currentRun && currentRun.lifecycle !== 'finished'"
               class="rp-dim"
-            >{{ run.lifecycle }}</span>
+            >{{ currentRun.lifecycle }}</span>
             <span
-              v-if="run?.hidden"
+              v-if="currentRun?.hidden"
               class="rp-hidden-tag"
-              :title="`hidden by ${run.hiddenBy || 'unknown'}${run.hiddenReason ? `: ${run.hiddenReason}` : ''}`"
-            >{{ run.purge ? 'deleted: purge pending' : 'hidden' }}</span>
+              :title="`hidden by ${currentRun.hiddenBy || 'unknown'}${currentRun.hiddenReason ? `: ${currentRun.hiddenReason}` : ''}`"
+            >{{ currentRun.purge ? 'deleted: purge pending' : 'hidden' }}</span>
             <!-- THE PINNED TAG (add-pin-to-cli-and-ui, ruling 3.4): the
                  hidden tag's own form and place — data, gated by nothing;
                  the whole sentence (the exemption and the quota law) in
                  the title, the pin glyph at the xs rung beside the word -->
             <span
-              v-if="run?.pinned"
+              v-if="currentRun?.pinned"
               class="rp-pinned-tag"
               data-testid="rp-pinned-tag"
               title="Kept forever: cleanup skips this run. Its files still count toward the quota."
@@ -4434,10 +4514,10 @@ const durationText = computed(() => {
                :size="12"
              /> pinned</span>
             <span
-              v-if="run?.finishReason && run.finishReason !== 'explicit'"
+              v-if="currentRun?.finishReason && currentRun.finishReason !== 'explicit'"
               class="rp-dim rp-finished"
-              :title="`finished by ${run.finishReason}`"
-            >finished by {{ run.finishReason }}</span>
+              :title="`finished by ${currentRun.finishReason}`"
+            >finished by {{ currentRun.finishReason }}</span>
             <!-- MILESTONE COMBOBOX (add-analytics-foundations §4 item 3):
                  pick/create/clear + the source badge; manual always
                  wins. Reads the detail envelope's OPTIONAL milestone
@@ -4449,10 +4529,10 @@ const durationText = computed(() => {
                  run refetches after every server-side change (a clear
                  re-derives server-side; the refetch carries the truth) -->
             <MilestoneCombobox
-              v-if="run"
+              v-if="currentRun"
               :project="project"
               :testrun-id="testrunId"
-              :milestone="run.milestone"
+              :milestone="currentRun.milestone"
               compact
               @assigned="onMilestoneAssigned"
             />
@@ -4475,7 +4555,7 @@ const durationText = computed(() => {
                string facts' FIRST ITEM (fix-audit-cluster-2's
                separator grammar keeps its place). -->
           <p
-            v-if="run"
+            v-if="currentRun"
             class="rp-meta"
           >
             <TorMetaLine
@@ -4483,7 +4563,7 @@ const durationText = computed(() => {
               :items="[
                 buildOrder ? { key: 'build' } : '',
                 commitLink && safeHref(commitLink.url) ? { key: 'commit' } : '',
-                run.externalRef && run.title && run.externalRef !== run.title ? { key: 'ref' } : '',
+                currentRun.externalRef && currentRun.title && currentRun.externalRef !== currentRun.title ? { key: 'ref' } : '',
                 { key: 'time' },
                 durationText ? `ran ${durationText}` : '',
               ]"
@@ -4506,13 +4586,13 @@ const durationText = computed(() => {
                 <span
                   v-else-if="item.key === 'ref'"
                   class="rp-xref"
-                  :title="String(run.externalRef)"
-                >{{ run.externalRef }}</span>
+                  :title="String(currentRun.externalRef)"
+                >{{ currentRun.externalRef }}</span>
                 <span
                   v-else-if="item.key === 'time'"
                   data-testid="run-time-fact"
-                  :title="absTime(runTimeFact(run).at)"
-                >{{ runTimeFact(run).word }} {{ relTime(runTimeFact(run).at) }}</span>
+                  :title="absTime(runTimeFact(currentRun).at)"
+                >{{ runTimeFact(currentRun).word }} {{ relTime(runTimeFact(currentRun).at) }}</span>
               <a
                 v-else-if="item.key === 'commit'"
                 class="tor-mono rp-ref rp-commit"
@@ -4581,7 +4661,7 @@ const durationText = computed(() => {
           id="pane-panel-tests"
           ref="testsPaneEl"
           class="rp-tabpane rp-tests"
-          :class="{ 'rp-tests-held': !run }"
+          :class="{ 'rp-tests-held': !currentRun }"
           role="tabpanel"
           data-testid="pane-panel-tests"
           aria-labelledby="pane-tab-tests"
@@ -4598,7 +4678,7 @@ const durationText = computed(() => {
             class="rp-attention"
             :project="project"
             :testrun-id="testrunId"
-            :testrun="run"
+            :testrun="currentRun"
             :rows="3"
             :heading-level="2"
             hold
@@ -5351,7 +5431,7 @@ const durationText = computed(() => {
             <!-- the envelope's first load: the properties' shape (a key
                line + a value line per row), never a blank pane -->
             <ul
-              v-if="runLoading && !run"
+              v-if="!currentRun"
               class="rp-skelrows rp-meta-skel"
               data-testid="run-meta-loading"
               aria-busy="true"
@@ -5424,11 +5504,11 @@ const durationText = computed(() => {
               </template>
             </MetadataSection>
             <p
-              v-if="!metaExecutorRows.length && !metaEnvRows.length && !metaOtherRows.length"
+              v-if="currentRun && !metaExecutorRows.length && !metaEnvRows.length && !metaOtherRows.length"
               class="rp-none"
             >
               No metadata recorded on this testrun.
-              <span class="rp-dim">{{ run?.lifecycle === 'live' ? 'The upload’s executor context and environment properties land here.' : 'environment.properties and executor context from an upload appear here.' }}</span>
+              <span class="rp-dim">{{ currentRun.lifecycle === 'live' ? 'The upload’s executor context and environment properties land here.' : 'environment.properties and executor context from an upload appear here.' }}</span>
             </p>
           </div>
         </div>
@@ -5505,7 +5585,7 @@ const durationText = computed(() => {
                 :search="defectSearch"
                 :filter="defectFilter"
                 :filter-error="defectsFilterError"
-                :unread="!!defectsLoadError"
+                :unread="!!defectsLoadError || defectsCountsUnread"
                 :load-error="defectsLoadError"
                 :cat="defectCat"
                 :override="defectMatch === 'override'"
@@ -5546,8 +5626,23 @@ const durationText = computed(() => {
                 @primary="onDefectRowPrimary"
                 @set-cursor="(id: string) => (defectCursorId = id)"
                 @toggle-help="() => {}"
-                @retry="() => void fetchResults()"
+                @retry="retryDefects"
               />
+              <p
+                v-if="defectsFeedNote"
+                class="rp-none rp-deflist-note"
+                data-testid="run-defects-note"
+              >
+                {{ defectsFeedNote }}
+                <button
+                  type="button"
+                  class="tor-verb"
+                  data-testid="run-defects-retry"
+                  @click="retryDefects"
+                >
+                  Retry
+                </button>
+              </p>
               <p
                 v-if="defectsRows.length > DEFECT_FETCH_CAP"
                 class="rp-none rp-deflist-cap"
@@ -5941,6 +6036,7 @@ const durationText = computed(() => {
           :acting="defectActing"
           :full="defectDetailFull"
           :pager-text="defectPagerText"
+          :pager-held="defectsUnread"
           :pager-index="defectPagerIndex"
           :row-count="defectListRows.length"
           @changed="() => void onTestDefectsChanged()"
@@ -5960,7 +6056,7 @@ const durationText = computed(() => {
         v-else
         :project="project"
         :testrun-id="testrunId"
-        :testrun="run"
+        :testrun="currentRun"
         :selected="selected"
         :select-loading="selectLoading"
         :select-missing="selectMissing"
@@ -5985,6 +6081,7 @@ const durationText = computed(() => {
         <template v-if="pickSheetOpen">
           <span
             class="rp-pager-pos tor-nums"
+            :class="{ 'is-held': !defectPagerText }"
             data-testid="defect-pager-pos"
           >{{ defectPagerText }}</span>
           <button
@@ -6187,6 +6284,7 @@ const durationText = computed(() => {
           :full="defectDetailFull"
           sheet
           :pager-text="defectPagerText"
+          :pager-held="defectsUnread"
           :pager-index="defectPagerIndex"
           :row-count="defectListRows.length"
           @changed="() => void onTestDefectsChanged()"
@@ -6205,7 +6303,7 @@ const durationText = computed(() => {
         v-else
         :project="project"
         :testrun-id="testrunId"
-        :testrun="run"
+        :testrun="currentRun"
         :selected="selected"
         :select-loading="selectLoading"
         :select-missing="selectMissing"
@@ -6219,12 +6317,12 @@ const durationText = computed(() => {
          — TorDialog (S6 §7.8: the consequence is global, the dialog
          rung is right; the engine is the primitive's) -->
     <!-- eslint-disable-next-line vue/max-attributes-per-line, vue/first-attribute-linebreak --> <!-- L19: the marker rides the tag line -->
-    <TorDialog v-model:open="hideConfirm" transient :title="run?.hidden ? 'Unhide this test run?' : 'Hide this test run?'"
+    <TorDialog v-model:open="hideConfirm" transient :title="currentRun?.hidden ? 'Unhide this test run?' : 'Hide this test run?'"
                data-testid="hide-confirm-dialog"
     >
       <p class="rp-confirm-copy">
         {{
-          run?.hidden
+          currentRun?.hidden
             ? 'The run returns to every list, statistic, dashboard and report.'
             : 'Hiding exits the run from every list, statistic, dashboard and report; maintainers can unhide it under ?show=hidden. This never deletes data.'
         }}
@@ -6245,7 +6343,7 @@ const durationText = computed(() => {
           data-testid="hide-confirm"
           @click="confirmHide"
         >
-          {{ hideBusy ? 'Working…' : run?.hidden ? 'Unhide' : 'Hide run' }}
+          {{ hideBusy ? 'Working…' : currentRun?.hidden ? 'Unhide' : 'Hide run' }}
         </button>
       </template>
     </TorDialog>
@@ -8037,6 +8135,15 @@ const durationText = computed(() => {
    * digit count (tabular nums), right-aligned against the arrows — a
    * selection click (12/16 → 2/16) never resizes the slot or slides it */
   text-align: right;
+}
+/* THE HELD PLACE (openspec fix-late-answers-and-order, item 4): the sheet's
+ * defect pager sums two feeds; while one is still out it states no number
+ * and keeps the room of the position it will show, by the position's own
+ * glyphs ("0 / 0": a digit a side, tabular) hidden — DefectView.vue's own
+ * rule for the bar's pager */
+.rp-pager-pos.is-held::before {
+  content: '0 / 0';
+  visibility: hidden;
 }
 .rp-right-sep {
   flex: none;

@@ -21,8 +21,13 @@ dist/
 /site/
 docs/_site/
 
-# node (vendored UI tooling, later)
-node_modules/
+# node: NO trailing slash, so a lane's LINK to the shared install is ignored
+# too (openspec lane-workspaces-workz; workz warns that the slashed form
+# lets `git add -A` commit an absolute path)
+node_modules
+# the lane workspace's record of its port block: workz's managed block
+# (openspec lane-workspaces-workz)
+/.env.local
 
 # python (the example suite's uv state; the docs toolchain retired with zensical)
 .venv/
