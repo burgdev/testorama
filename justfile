@@ -142,6 +142,28 @@ demo what="" runs="1" non_clean="":
 help:
     @just --list
 
+# The lane workspaces (openspec lane-workspaces-workz): the master alone
+# makes them, through scripts/lane-workspace.sh, the only caller of workz
+# and of the Paseo CLI in the repository. `dev lane <new | provision |
+# release | show>` reaches these four. Each is one line to the script: nothing
+# of them is evaluated as the justfile loads, so they load and run outside
+# a workspace like every other recipe.
+[group('setup')]
+lane-new change base="origin/main":
+    @bash scripts/lane-workspace.sh new "{{ change }}" "{{ base }}"
+
+[group('setup')]
+lane-provision path:
+    @bash scripts/lane-workspace.sh provision "{{ path }}"
+
+[group('setup')]
+lane-release change:
+    @bash scripts/lane-workspace.sh release "{{ change }}"
+
+[group('setup')]
+lane-show change:
+    @bash scripts/lane-workspace.sh show "{{ change }}"
+
 # (internal) release-flavor build — dispatcher: just build [dev|release]
 [group('build')]
 _build-release:
