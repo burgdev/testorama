@@ -48,11 +48,12 @@ on:
     # The ledger-only push (openspec
     # fix-micro-2026-12-24-ledger-push-battery): the master's ledger
     # rides most beats, often alone, and a push that changes only
-    # openspec/FOLLOWUPS.md starts none of the five main-tracking
-    # workflows (ci, docs, security, dogfood, docker) — GitHub skips a
-    # workflow only when EVERY changed file of the push matches the
-    # ignore list, so a landing pushed together with its ledger runs
-    # everything, as the landing law has it. The pull_request ignore
+    # openspec/FOLLOWUPS.md starts no workflow that tracks main: ci,
+    # security, dogfood and docker ignore that file, and docs and
+    # docs-screenshots run only for a page under docs-site/. GitHub skips a
+    # workflow on an ignore list only when EVERY changed file of the push
+    # matches it, so a landing pushed together with its ledger runs what a
+    # landing runs, as the landing law has it. The pull_request ignore
     # above and the schedule and workflow_dispatch tiers are untouched.
     paths-ignore:
       - 'openspec/FOLLOWUPS.md'

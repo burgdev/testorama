@@ -983,7 +983,10 @@ const finalOption = computed(() => {
   z-index: 1;
   background: var(--color-bg-primary);
   color: var(--color-text-muted);
-  font-weight: 600;
+  /* the one form of a column head (openspec fix-tables-rest, R3; the size
+     and the colour are the .wtable's and this rule's; the weight joins
+     Milestones' 500): the padding, the band and the sticky are the host's */
+  font-weight: 500;
 }
 .wtable th:first-child {
   z-index: 2;

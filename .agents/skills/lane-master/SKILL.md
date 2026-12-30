@@ -39,8 +39,10 @@ testorama-design.
    THE TYPE CHECK ONCE PER LANE (the owner's ruling of 2026-12-26): the
    implementer checks before the handoff and after each fix round, its
    log named in the handoff; a handoff without it is returned.
-   Reviewers, evidence pairs and journey rebuilds bundle only (`dev web
-   bundle`). The lander checks the merged tree from the implementer's
+   Reviewers build nothing: they read the implementer's build, pair and
+   logs (A9); a probe the master grants by name, an evidence pair or a
+   journey rebuild bundles only (`dev web bundle`). The lander checks
+   the merged tree from the implementer's
    caches (`bash scripts/web-types-seed.sh apply <landing> <lane>`, then
    `dev web types`), the train's forced check stays in the seed's make
    (step 5), and CI's web job keeps its check.
@@ -57,9 +59,13 @@ testorama-design.
    where the train's check clone has that layout, it is one check, not
    two). THE LANDING ASKS "what does the reader
    see differently?" BEFORE "does a pixel move?" (the owner's ruling
-   of 2026-12-20, "Screen decides.": A18). A PUSH WAITS WHILE ANY
-   BATTERY ON `main` RUNS: the count is a condition of the push, not
-   a line above it.
+   of 2026-12-20, "Screen decides.": A18). A LANDING MAY PUSH OVER A
+   RUNNING BATTERY (the owner's speed ruling of 2026-12-24: the newer
+   push cancels the older run and only the last tree's battery counts;
+   the demo and a release cut read the EXACT commit's green run; after
+   three landings without a completed green battery on `main` the next
+   push waits for one, the cure of a red battery excepted). THE
+   LEDGER-ONLY PUSH still waits while a battery runs.
 6. **Catchup — the master's own verification** (the table):
    server-affecting (Go/migrations) → the full battery on a git
    archive/clone of HEAD; web-only → the web gates (vue-tsc, vitest,
@@ -87,7 +93,9 @@ testorama-design.
    fifteen minutes. THE MERGE AND THE LEDGER GO AS ONE PUSH (the
    merge commit made locally over `main` with the pull request's head
    as a parent, the archive and the ledger commit on top, pushed
-   once): one battery a landing, none cancelled.
+   once): one push a landing. A ledger-only push starts no run and
+   cancels none; a landing pushed over a running battery cancels that
+   run (Land, above).
 
 ## The release checklist
 
@@ -160,8 +168,8 @@ The cut's order, read before every cut (the handbook's: `DEVELOPMENT.md`,
   never inferred from two failures in the same minute; a per-minute
   rate (429 code 1302) is met with fewer lanes at once, a pause, and
   a reopen.
-- **THE GUARD RAILS THAT DO NOT MOVE**: pins with named mutants and
-  reviews by mutation (A9); the fail-closed gates; the vocabulary,
+- **THE GUARD RAILS THAT DO NOT MOVE**: pins with named mutants, their
+  logs read in review (A9); the fail-closed gates; the vocabulary,
   zones, validate and lint gates; the archive simulation; the
   two-round spec law for product code (A5); the ledger; implementers
   never land.

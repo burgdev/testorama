@@ -460,12 +460,27 @@ Every table's column head is sentence case at `--tor-text-xs`, weight 500, in
   licenses it. The law reads selectors, so it cannot see a head named by a
   class alone.
 - Not yet on it: compare's own tables (`ParamVariantTable`'s `.pvt-h`,
-  `CompareModeView`'s `.cmv-pdelta-table th`), under the report's type scale,
-  and the dashboards' table widget (`WidgetRenderer`'s `.wtable th`, weight
-  600).
+  `CompareModeView`'s `.cmv-pdelta-table th`), under the report's type scale.
+  The dashboards' table widget (`WidgetRenderer`'s `.wtable th`) joined at
+  500 (openspec fix-tables-rest).
+- **A number head stands on its cells' side.** A head over right-aligned
+  cells is right-aligned too: it takes the cells' class (`num`), and the
+  host's `th.num` rule says so. A sortable head's control moves whole: its
+  word and its mark end at the values' edge. A head over left-aligned cells
+  stays left. In a grouped list a group head's cell of a number column stands
+  on the same side as the run rows' cells under it. The wide Defects table's
+  Count and Cases heads and Test runs grouped's Duration head wear it
+  (openspec fix-tables-rest). Compare's own tables are not under it
+  (`ParamVariantTable`'s Duration head stands left over its right-aligned
+  cells today).
 
 `journey/table-heads.e2e.ts` reads Test runs, flat and grouped, the projects
-table, Storage and the wide Defects table against the Milestones head.
+table, Storage, the wide Defects table and a dashboard widget in its table
+form against the Milestones head; each head's side against its cells' (the
+grouped list on a run row and on its group head); and, on the Defects table,
+that the Status cell is a table cell ending on its row's line, its glyph on
+the row's line (the flex layout lives on a wrapper inside the cell,
+`RegistryRow`'s `.dstate-in`: a `td` styled `display: flex` is no cell).
 
 ## A list is one tab stop
 
