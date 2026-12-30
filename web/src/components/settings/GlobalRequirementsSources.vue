@@ -445,8 +445,8 @@ th {
 td { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--color-border-subtle); vertical-align: top; }
 /* a source that is off is quiet by its ink, never by opacity (openspec
  * fix-settings-small-defects, R1): the row wears base.css's `tor-row-off`
-   and its words take the muted ink; "Off" and Delete stay as live as in
-   any other row */
+ * and its words take the muted ink; "Off" and Delete stay as live as in
+ * any other row */
 .name { font-weight: 500; }
 .meta { font-size: var(--tor-text-xs); color: var(--color-text-secondary); }
 .upd { white-space: nowrap; color: var(--color-text-muted); font-size: var(--tor-text-xs); }

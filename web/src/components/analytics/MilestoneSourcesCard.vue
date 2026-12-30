@@ -964,8 +964,9 @@ td {
 }
 /* a rule that is off is quiet by its ink, never by opacity (openspec
  * fix-settings-small-defects, R1): the row wears base.css's `tor-row-off`
-   and its words, its order number too, take the muted ink; "Off", Edit,
-   Delete and the arrows stay as live as in any other row */
+ * and its words take the muted ink, its order number by its own `.ord`
+ * rule; "Off", Edit, Delete and the arrows stay as live as in any other
+ * row */
 .ord {
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);

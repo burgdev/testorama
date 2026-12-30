@@ -658,10 +658,11 @@ section for the living FLIP / expand / reveal demos.
   table that is off, muted or hidden says so by a word ("Unmute", "Off",
   "hidden") and by its ink, never by `opacity`. The row wears base.css's
   marker `tor-row-off` beside the class its own table reads (`muted`,
-  `disabled`, `off`), and its name, its values and its order number (the
-  cells `tor-cell-name`, `tor-cell-fact` and Milestone sources' `.ord`) take
-  `--color-text-muted`: 5.19:1 or more in either theme, under the pointer
-  too. Its verbs, icons and chips keep the ink and the ground they have in a
+  `disabled`, `off`), and its name and its values (the cells `tor-cell-name`
+  and `tor-cell-fact`; its order number by Milestone sources' own `.ord`
+  rule in every row) take `--color-text-muted`: 5.19:1 or more in either
+  theme, under the pointer too. Its verbs, icons and chips keep the ink and
+  the ground they have in a
   live row ("Unmute" is as live as "Mute"; a whole row at 0.5 read 2.47:1
   in light). The marker carries the weight alone: it repeats itself, as the
   rows marker does, and outranks the tables' scoped `.meta`, `.scope` and

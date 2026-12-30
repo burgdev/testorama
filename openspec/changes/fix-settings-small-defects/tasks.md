@@ -67,13 +67,14 @@ Lot 1 was implemented on `main` `21994cb3` (the spec's `05ae312c` is in it; merg
 no file of the lot moved there but `STYLEGUIDE.md`, elsewhere in it). The figures were read
 again at the base with the design's own tool and equal the design's, ratio by ratio and axe
 node by axe node (`~/.tmp-ci/settings-small-impl-lot1-logs/base/ink-before.log`). The file
-count is ten (task 0.4). C1 to C5 are red at the base (C3, and C2 in dark, by the ink alone;
+count is ten (task 0.4). C1 to C5 are red at the base (C3 by its ink alone: its ratios pass;
 C5 in light alone: its dark chip already read 7.84) and green at the tip; M1 to M7 are red in
 their cells, each restored by sum. The pair: 40 shots a side, one recipe, one database, at
 1440 and 390, light and dark, under the clone's `_work/shots/fix-settings-small-defects/lot1/`
 with a manifest a side; every shot differs by its inks and nothing else moves. Where the spec
-was silent: the marker `tor-row-off` sits on the row, beside the class its table reads, and
-the shared rule reads `.ord` for Milestone sources' order number as R2 names it; the strip
+was silent: the marker `tor-row-off` sits on the row, beside the class its table reads (the
+shared rule reads the cells' markers alone: Milestone sources' order number is muted by its
+own `.ord` rule, as R2 names it); the strip
 "in a dialog" of the Evidence is the detector editor's delete ask, the one strip that stands
 in a dialog. Reported, not fixed: the detector editor's code tokens (its CodeMirror lines)
 read under 4.5:1 by axe in light (seven nodes, before and after alike).

@@ -1479,11 +1479,13 @@ a:hover {
  * THE MARKER REPEATS ITSELF, as the rows rule's does: the tables' scoped
  * `.meta`, `.scope` and `.upd` set their own ink at (0,2,0); the doubled
  * marker reaches (0,3,0) and wins by weight, never by `!important`. The
- * rule reads the cells' markers alone (`tor-cell-name`, `tor-cell-fact`)
- * and Milestone sources' order cell (`.ord`, named by the design), never a
+ * rule reads the cells' markers alone (`tor-cell-name`, `tor-cell-fact`),
+ * never a component's own class, as the rows rule's does, and never a
  * table's own off class: each table says which row is off by wearing the
- * marker. Label kinds keeps its `dim` and says the same ink on its two
+ * marker. Milestone sources' order number (named by the design) is muted
+ * by that table's own `.ord` rule in every row, live or off, and needs no
+ * arm here. Label kinds keeps its `dim` and says the same ink on its two
  * parts, which carry inks of their own (its own block). */
-.tor-row-off.tor-row-off > :is(.tor-cell-name, .tor-cell-fact, .ord) {
+.tor-row-off.tor-row-off > :is(.tor-cell-name, .tor-cell-fact) {
   color: var(--color-text-muted);
 }
