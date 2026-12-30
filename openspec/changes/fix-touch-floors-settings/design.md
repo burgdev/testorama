@@ -145,7 +145,7 @@ column's word. The prototype did not do that; it needs one wrapper in the cell.
 | `LinkTypesEditor`: the row, under a finger | with those boxes, wider than its card at 744, 768, 1024 and 1180 | wraps at every width (the remove verb at the right above 640); at 640 and below the key gives width, 108 to 150 |
 | `SpacesSection`: Rename, Delete, Save, Cancel | 56 to 78 x 35 | B; 22 px between the card's lines |
 | `SpacesSection`: a member's Move, Ungroup, Keep | 24 tall | B, G: 20 px between lines |
-| `SpacesSection`: the bucket's pickers; Keep under the move picker | 20 from the name, as from the next; 8 | 8 from the name, 20 from the next; 12 |
+| `SpacesSection`: the bucket's pickers; Keep under the move picker | 8 from the name, 6 from the next; 8 | 8 from the name, 20 from the next; 12 |
 | `SpaceIconEditor`: Set icon | whole at `bde9e1d4` (hit 45) | none: untouched |
 | `VirtualProjectsSection`: New, Edit, Delete, Cancel, Save | 51 to 149 x 35 | B; 22 px between lines |
 

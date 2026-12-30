@@ -65,7 +65,7 @@ stays open, its deltas unapplied, until lot 5 lands. The implementer never commi
       `touchFloors`; the unit specs that mount the lot's components.
 - [x] 6.2 The lot's cells of `touch-floors.e2e.ts`, and `settings-sections.e2e.ts` whole.
 - [x] 6.3 The after side of the evidence; what is equal by its sum is named.
-- [ ] 6.4 The code review and the full UI review on the same commit (lot 3's handoff is in; the reviews are owed).
+- [ ] 6.4 The code review and the full UI review on the same commit.
 - [ ] 6.5 At the last lot: the deltas applied, the change archived.
 
 ## Evidence of lot 1 (the lane's logs, under `~/.tmp-ci/tf-settings-impl-lot1-logs/`)
