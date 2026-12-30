@@ -8,24 +8,30 @@ section 6.
 
 ## 1. Lot 1: the answer
 
-- [ ] 1.1 S1 to S7 on the base, before the cure: S1, S3 and S4 red with the
+Lot 1 was implemented on the lane's tree over `7509d650` (2026-12-30;
+the handoff `handoff-impl-fix-cold-read-503-lot1.md` under the master's
+records): S1 to S7 red on the base and green at the tip, M1 to M13 and M19
+red with restores, the pair shot on one recipe. The change stays open
+through lot 2.
+
+- [x] 1.1 S1 to S7 on the base, before the cure: S1, S3 and S4 red with the
   500, S2, S5 and S6 green; S7 red on its outage half, because the base has no
   cold storage line. The 500's bytes are recorded for the evidence pair.
-- [ ] 1.2 The writer's case, its order and its envelope (R1 to R4). S1, S2, S5,
+- [x] 1.2 The writer's case, its order and its envelope (R1 to R4). S1, S2, S5,
   S6; M1, M2, M3, M8, M9, M10.
-- [ ] 1.3 The one line a minute (R5) and the caller who left (R2). S4, S7; M5,
+- [x] 1.3 The one line a minute (R5) and the caller who left (R2). S4, S7; M5,
   M6, M7, M19.
-- [ ] 1.4 The manual delete's two looks, the marker and the cold listing (R6).
+- [x] 1.4 The manual delete's two looks, the marker and the cold listing (R6).
   S3; M4, M4b.
-- [ ] 1.5 The API reference's sentence; `dev openapi`; the dated docs copy recut
+- [x] 1.5 The API reference's sentence; `dev openapi`; the dated docs copy recut
   with it. A1; M11.
-- [ ] 1.6 The troubleshooting row: its symptom names
+- [x] 1.6 The troubleshooting row: its symptom names
   `503 storage-cold-unavailable` in place of `500 internal`, and the server's
   log line while it runs beside the boot's. "Nothing is lost and nothing is
   flagged missing" stays.
-- [ ] 1.7 W1 and W2; M12, M13. Both are green on the base too, because no client
+- [x] 1.7 W1 and W2; M12, M13. Both are green on the base too, because no client
   code changes: their proof is the mutants.
-- [ ] 1.8 The evidence pair of lot 1 (design, section 5): both logs name their commit and each
+- [x] 1.8 The evidence pair of lot 1 (design, section 5): both logs name their commit and each
   shot's sha256.
 
 ## 2. Lot 2: the two routes that fold (after lot 1 lands)
