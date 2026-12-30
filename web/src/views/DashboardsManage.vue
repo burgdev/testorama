@@ -279,7 +279,7 @@ function rowMeta(d: Dashboard): string[] {
               >
                 <span class="confirm-q">Delete?</span>
                 <button
-                  class="danger"
+                  class="danger tor-hit"
                   type="button"
                   :data-testid="`confirm-delete-yes-${d.id}`"
                   @click="reallyRemove(d)"
@@ -287,7 +287,7 @@ function rowMeta(d: Dashboard): string[] {
                   Delete
                 </button>
                 <button
-                  class="ghost"
+                  class="ghost tor-hit"
                   type="button"
                   @click="confirmingDelete = ''"
                 >
@@ -301,7 +301,7 @@ function rowMeta(d: Dashboard): string[] {
                 @select="(key: string) => onRowMenu(key, d)"
               >
                 <button
-                  class="iconbtn"
+                  class="iconbtn tor-hit"
                   type="button"
                   :aria-label="`Actions for ${d.doc?.name ?? d.name}`"
                   :data-testid="`row-menu-${d.id}`"
@@ -354,7 +354,7 @@ function rowMeta(d: Dashboard): string[] {
               >
                 <span class="confirm-q">Delete?</span>
                 <button
-                  class="danger"
+                  class="danger tor-hit"
                   type="button"
                   :data-testid="`confirm-delete-yes-${d.id}`"
                   @click="reallyRemove(d)"
@@ -362,7 +362,7 @@ function rowMeta(d: Dashboard): string[] {
                   Delete
                 </button>
                 <button
-                  class="ghost"
+                  class="ghost tor-hit"
                   type="button"
                   @click="confirmingDelete = ''"
                 >
@@ -376,7 +376,7 @@ function rowMeta(d: Dashboard): string[] {
                 @select="(key: string) => onRowMenu(key, d)"
               >
                 <button
-                  class="iconbtn"
+                  class="iconbtn tor-hit"
                   type="button"
                   :aria-label="`Actions for ${d.doc?.name ?? d.name}`"
                   :data-testid="`row-menu-${d.id}`"
@@ -401,7 +401,7 @@ function rowMeta(d: Dashboard): string[] {
           <button
             v-for="t in templates"
             :key="t.key"
-            class="tpl-chip"
+            class="tpl-chip tor-hit"
             type="button"
             :disabled="creating === t.key"
             :data-testid="`template-${t.key}`"
@@ -601,5 +601,16 @@ function rowMeta(d: Dashboard): string[] {
 }
 .confirm .ghost:hover {
   background: var(--color-control-bg-hover);
+}
+/* under a finger (openspec fix-touch-floors-rest): a row's menu is 44 wide
+ * by its box, and the templates' lines stand apart so their bands
+ * (tor-hit) do not meet */
+@media (pointer: coarse) {
+  .iconbtn {
+    min-width: 44px;
+  }
+  .tpl-row {
+    row-gap: 18px;
+  }
 }
 </style>
