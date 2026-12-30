@@ -140,9 +140,11 @@ func TestDeleteGroupOpenAPIDeclaresFilterCascadeAndDocsMatch(t *testing.T) {
 // "The API reference states an attachment read's answers"): the generated
 // artifact's description of the result-scoped attachment stream names the
 // read's answers by cause — the placeholder 404 report-attachment-unavailable
-// for an object the storage does not have, and 503 storage-slow with
-// Retry-After for a storage that did not answer (never a 500 for a slow
-// storage). The description left at the bytes alone reds it.
+// for an object the storage does not have, 503 storage-slow with Retry-After
+// for a storage that did not answer (never a 500 for a slow storage), and,
+// since fix-cold-read-503 (A1), the 503 storage-cold-unavailable without
+// Retry-After for a cold storage that is away. The description left at the
+// bytes alone, or without the cold root's sentence, reds it.
 func TestAttachmentStreamOpenAPIDeclaresTheReadsAnswers(t *testing.T) {
 	t.Parallel()
 	doc, err := server.OpenAPIv1()
@@ -162,7 +164,8 @@ func TestAttachmentStreamOpenAPIDeclaresTheReadsAnswers(t *testing.T) {
 		t.Fatal("GET /api/v1/projects/{project}/testruns/{testRun}/results/{result}/attachments/{hash} missing from OpenAPI")
 	}
 	desc := strings.ToLower(get.Description)
-	for _, want := range []string{"report-attachment-unavailable", "storage-slow", "retry-after", "never a 500 for a slow storage"} {
+	for _, want := range []string{"report-attachment-unavailable", "storage-slow", "retry-after", "never a 500 for a slow storage",
+		"storage-cold-unavailable", "without retry-after"} {
 		if !strings.Contains(desc, want) {
 			t.Errorf("the attachment stream's description does not name %q: %q", want, get.Description)
 		}
