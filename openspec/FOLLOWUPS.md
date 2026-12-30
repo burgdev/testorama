@@ -41515,3 +41515,9 @@ THE CHANGE: native controls inherit the app's font and ink (624 readings fell ba
 - Records: `_work/briefs/review-fix-plugin-restart-retry.opus.md` (SPEC APPROVED-WITH-FOLDS, CODE FIX-FIRST: F1 to F4, G1), `_work/briefs/recheck-fix-plugin-restart-retry.glm53.md` (APPROVED); the handoff `/home/tobias/.tmp-ci/master/records/handoff-impl-fix-plugin-restart-retry.md`.
 - The Claude pool was spent (eighth time today, resets 18:20): the fix round ran on GLM-5.4 and the re-check on GLM-5.3 (A19).
 - Queue: `seedScanProjects`' probe reds under the box's load at base and tip (pre-existing).
+## 2026-12-30 15:15 CET: fix-micro-2026-12-30-test-infra-2 landed (A13: one spec-as-list, one lane, one review, one landing)
+
+- The touch-floors journey file split before it broke a shard: `touch-floors.e2e.ts` keeps the dashboards, defects and wide-screen cells (213); `touch-floors-settings.e2e.ts` (new) holds the Settings floors (325); `touchFloors.ts` (new) shares the fixture, the measure, the owed lists and `sweepCell`; 538 cells before and after, titles identical; two shards green side by side (17.7 and 26.1 min).
+- The sweep reads the Spaces pickers' cells (two mutants red); the four E1 offers shots mask the build stamp; the refused-filter cell waits for the bar's rest (`filterAtRest` in `helpers.ts`).
+- The reading review (one fresh-context review, the small class in the micro's form): SPEC APPROVED-WITH-FOLDS (F1, F2), CODE APPROVED-WITH-FOLDS (F3): the three folds applied at the landing. No pixel moved (the diff under `web/src` is empty).
+- RULED (the master): this micro lands before `fix-touch-floors-rest` lots 1 and 2; those lots re-merge main at their landing and port their edits to the owed lists, `readControls`, `View` and the sweep body into `touchFloors.ts` (the record maps the hunks).
