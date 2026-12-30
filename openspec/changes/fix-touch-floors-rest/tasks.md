@@ -58,7 +58,7 @@ and `dev web types` once, at the end of each lot.
       wide with `touch-action: none` (R6).
 - [ ] 3.3 `TorFilterValueStep`: "Remove condition", drawn under a coarse pointer alone; it
       takes the condition out of the address, the list reads again, focus lands on the
-      filter's input.
+      filter's input. Q1 is ruled (R6): removing takes two taps, and no fallback is built.
 - [ ] 3.4 `TorFilterLane`: a group's block puts its verbs on a first line and its conditions
       under them; Ungroup and an unparsed condition's cross stand 44 wide.
 - [ ] 3.5 The edited field's room (R7): its lines 20 px apart, 46 at one line, 134 at three
@@ -110,18 +110,18 @@ and `dev web types` once, at the end of each lot.
 
 - [ ] 6.1 K1, K2, K5, K11 and D1 red at 1024, 1180 and 1440 with touch, every wide page read
       with the rail expanded and collapsed.
-- [ ] 6.2 `App.vue`: the expanded toggle wears the square (R9). The mini form only on the owner's
-      word (Q8): before the lot opens the chosen road's text joins the design-system delta
-      (B with a MODIFIED `web-ui-shell`); with no word, C: the mini toggle stays 28, and it and the brand beside it (41 wide) stand on the owed list with the queue's change as their owner.
+- [ ] 6.2 `App.vue`: the expanded toggle wears the square and the mini toggle takes road A (R9,
+      Q8 ruled): its paint 3 px further right, its box x 50 to 94 and y 4 to 48, the topbar's left
+      padding 14 px wider in the mini rail.
 - [ ] 6.3 `TestRunTable`: the heads that sort banded, the head 46; `TorListRow` as a table
       row 45 under a finger; the link exempt only where its row is 44 or more (K2).
 - [ ] 6.4 `DashboardView`, `CasesView` (the room from 1024 up), `CaseOverview`,
       `MilestonesTable`, `ResultsTreeSidebar`, `CompareFilterBar`: the design's lot 5 table.
       `TorListRow` draws on many pages: the handoff names each view whose rows moved.
 - [ ] 6.5 K11 on Defects (its rows stand 45 only now) green.
-- [ ] 6.6 M15 red in K1 at 1024 with the rail expanded, and on road A or B in K1 (J2) with it
+- [ ] 6.6 M15 red in K1 at 1024 with the rail expanded, and in K1 (J2) with it
       collapsed; M16 red in K11; M19 red in D1.
-- [ ] 6.7 The owed list is empty (K3), but for the mini toggle and the brand if Q8 returns them.
+- [ ] 6.7 The owed list is empty (K3).
 
 ## 7. The gates of each lot
 

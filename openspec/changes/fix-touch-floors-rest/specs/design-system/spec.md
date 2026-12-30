@@ -27,7 +27,7 @@ pseudo-element's computed size:
 | Preferences, every section (`components/preferences/**`) | every live control, at rest, with its forms, questions and dialogs open, at 390 and 820 |
 | The defect's Test runs tab (`components/defects/runs/**`) and three controls of its page (`DefectHeader.vue`, `tabs/SignatureTab.vue`, `tabs/MuteOverview.vue`) | the grouping switch, Expand all and Collapse all, Retry, Clear filter, the carets, the run's id, the properties' verb, the row's link, the retry count, each attempt; the split strip's cross, the confidence link, the driving defect's link (openspec fix-touch-floors-rest) |
 | The filter bar's conditions (`filter/TorFilter.vue`, `TorFilterLane.vue`, `TorFilterValueStep.vue`, `TorFilterPicker.vue`, `TorGroupByPicker.vue`) | under a finger: a condition's name, each of its values, the connectors, "+N", a named filter, the card's verbs and rows, the picker's commit verb, the grips where they are drawn (openspec fix-touch-floors-rest) |
-| The wide tier, 1024 and up with touch on (`App.vue`, `TestRunTable.vue`, `ui/TorListRow.vue`, `defects/compare/DefectComparePicker.vue`, `defects/RegistryLane.vue`, `defects/RegistryRow.vue`, `styles/detail-chrome.css`) | the rail's collapse toggle, the rail expanded; the heads that sort; every row of the wide tables; the compare picker's cross, dots and verbs; the defect head's verbs and links; the list's heads and select-all; the right bar's icons (openspec fix-touch-floors-rest) |
+| The wide tier, 1024 and up with touch on (`App.vue`, `TestRunTable.vue`, `ui/TorListRow.vue`, `defects/compare/DefectComparePicker.vue`, `defects/RegistryLane.vue`, `defects/RegistryRow.vue`, `styles/detail-chrome.css`) | the rail's collapse toggle, the rail expanded and collapsed; the heads that sort; every row of the wide tables; the compare picker's cross, dots and verbs; the defect head's verbs and links; the list's heads and select-all; the right bar's icons (openspec fix-touch-floors-rest) |
 
 An icon-only trigger among them (no visible text) SHALL also stand
 44 px wide; a text control SHALL keep its own width. The traceback
@@ -239,7 +239,7 @@ keyboard focus indicators stay intact on every device.
 - **WHEN** every wide page renders at 1024, 1180 and 1440 with touch on, the rail expanded
   and collapsed by its preference
 - **THEN** every listed control meets the floor in both states, the collapse toggle answers
-  44 by 44 with the rail expanded, and none of the 25 points of the brand, the root crumb, the list's items or the page's first verb answers to it in either; on the tip the toggle answered 28 by 28,
+  44 by 44 in both, and none of the 25 points of the brand, the root crumb, the list's items or the page's first verb answers to it in either; on the tip the toggle answered 28 by 28,
   and 889 readings of the wide pages' controls were short
 
 ### Requirement: Every control answers a finger over 44 px
@@ -474,11 +474,15 @@ exempt. With a fine pointer every row and head SHALL keep today's height.
 
 ### Requirement: The rail's collapse toggle under a finger
 
-From 1024 up, under `@media (pointer: coarse)`, the rail's collapse toggle SHALL answer
-over 44 by 44 while the rail is expanded, and no point of another control SHALL answer to it:
-its paint of 28 SHALL keep its place on the divider and wear the house square
-(`tor-hit-square`). Below 1024 the toggle stays hidden, as today. With a fine pointer the
-rail, expanded and collapsed, SHALL be as today, byte-identical.
+From 1024 up, under `@media (pointer: coarse)`, the rail's collapse toggle SHALL answer over 44 by
+44 with the rail expanded and collapsed, and no point of another control SHALL answer to it. While
+the rail is expanded its paint of 28 SHALL keep its place on the divider and wear the house square
+(`tor-hit-square`). While the rail is collapsed its paint SHALL stand 3 px further right than with a
+fine pointer, its target SHALL reach from x 50 to 94 and y 4 to 48, the topbar's left padding SHALL
+grow 14 px, no glyph of the rail SHALL move, and the brand beside the toggle SHALL answer over 44 px
+of width (openspec fix-touch-floors-rest, Q8, ruled by the owner's word of 2026-12-30:
+"Do the changes u recommend."). Below 1024 the toggle stays hidden, as today. With a fine pointer
+the rail, expanded and collapsed, SHALL be as today, byte-identical.
 
 #### Scenario: The toggle of the expanded rail
 
@@ -487,3 +491,12 @@ rail, expanded and collapsed, SHALL be as today, byte-identical.
   rail, and all 25 points of the brand, the root crumb and the first item of the list answer to
   their own controls; on the tip the toggle answered 28 by 28; with a mouse the rail is as
   today and the G1 cell holds
+
+#### Scenario: The toggle of the collapsed rail
+
+- **WHEN** any wide page renders at 1024, 1180 and 1440 with touch on, the rail collapsed
+- **THEN** the toggle answers 44 by 44, a tap 1 px inside each of the four edges of its target
+  expands the rail, all 25 points of the brand and the root crumb answer to their own controls,
+  the brand answers 44 wide, the breadcrumb starts at 94 and the page's title at 80, and the
+  rail's glyphs stand where they stand with a fine pointer; on the tip the toggle answered 28 by
+  28 and the brand 41 wide
