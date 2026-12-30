@@ -477,7 +477,7 @@ jobs:
   # The Tier-3 non-Go-race tail on pushes to main, in two parallel jobs
   # beside the sharded Go race matrix above (openspec
   # fix-ci-split-release-tail): the journeys, dealt by playwright's
-  # --shard over four runners, and everything else the tail ran that is
+  # --shard over seven runners, and everything else the tail ran that is
   # not a journey file. The full web gates are the `web` job's and the
   # strict docs build and the skill-link check are `ci-checks`'s, on the
   # same commit. `just _ci-release-tail` keeps the whole serial sequence
@@ -492,8 +492,14 @@ jobs:
       JOURNEY_PORT: '889${{ matrix.shard }}'
     strategy:
       fail-fast: false
+      # Playwright deals WHOLE files here (fullyParallel: false), by cell
+      # count, so a count is chosen by its deal, not by division: seven is
+      # the first that leaves touch-floors.e2e.ts alone on a shard (about
+      # 35 minutes of cells; CI run 52692233454). Read the deal with
+      # `playwright test --list --shard=i/N` before changing the count; the
+      # port above takes one digit.
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -536,7 +542,7 @@ jobs:
         timeout-minutes: 10
         run: just web build
       - name: Run journey shard on its own seeded server
-        timeout-minutes: 45
+        timeout-minutes: 60
         env:
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ strategy.job-total }}

@@ -397,7 +397,7 @@ async function reconcile(): Promise<void> {
           @input="setLabel(row, ($event.target as HTMLInputElement).value)"
           @change="commit"
         >
-        <label class="statetoggle">
+        <label class="statetoggle tor-hit">
           <input
             type="checkbox"
             :checked="row.hasState"
@@ -710,7 +710,9 @@ export default { name: 'LinkTypesEditor' }
     min-width: 44px;
   }
   /* R4, X: the open/closed label holds a checkbox, so it takes the box
-   * floor, never tor-hit (a later sibling's band eats the inset) */
+   * floor: tor-hit's band alone would lose its inset to a later sibling. It
+   * wears tor-hit as every checkbox's label does; on a 44 px box the band
+   * reaches nothing past the paint */
   .statetoggle {
     min-height: 44px;
   }
