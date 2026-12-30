@@ -573,10 +573,13 @@ const DETECTION_CANDIDATES: DetectionCandidatesRead = {
   tier0: { id: 'custom-patterns', kind: 'custom', evaluation: 'host', types: [], active: 0, highestPriority: 0 },
 }
 
-/** the labels section's wires: the version label's two planes (the global
- *  runtime list carries the key: lot 1's stage of that list stands under),
- *  the kinds (two tables read them; a PUT answers the merged row, so a tap
- *  in an offer's band shows), the property keys */
+/** the labels section's wires: the version label's planes (the project's
+ *  effective read carries the label beside the list, openspec
+ *  effective-version-label: the project's own row when Manual is staged, else
+ *  the instance's, inherited; the global runtime list carries the key too: lot
+ *  1's stage of that list stands under, and the global tab reads it), the kinds
+ *  (two tables read them; a PUT answers the merged row, so a tap in an offer's
+ *  band shows), the property keys */
 async function stageLabels(page: Page, manual: boolean, staged: LabelKind[] = KINDS): Promise<void> {
   const kinds = staged.map((k) => ({ ...k }))
   const kindsWire = (route: Route) => {
@@ -590,6 +593,11 @@ async function stageLabels(page: Page, manual: boolean, staged: LabelKind[] = KI
     return route.fulfill({ json: { data: row } })
   }
   await page.route(/\/api\/v1\/settings(\?|$)/, answer([{ name: VERSION_LABEL, value: JSON.stringify('label:version'), secret: false, updated_at: WRITTEN, updated_by: 'anonymous' }]))
+  // the effective read's body is whole here (the field rides BESIDE the list: `answer` would nest it under `data`)
+  const effective = manual ? { value: 'label:version', source: 'project' } : { value: 'label:version', source: 'global' }
+  await page.route(/\/api\/v1\/projects\/[^/]+\/settings\/effective(\?|$)/, (route: Route) =>
+    route.request().method() === 'GET' ? route.fulfill({ json: { data: [], caseVersionLabel: effective } }) : route.fallback(),
+  )
   await page.route(/\/api\/v1\/projects\/[^/]+\/settings(\?|$)/, answer(manual ? [{ key: VERSION_LABEL, value: 'label:version' }] : []))
   await page.route(/\/api\/v1\/projects\/[^/]+\/settings\/label-kinds(\?|$)/, kindsWire)
   await page.route(/\/api\/v1\/projects\/[^/]+\/settings\/label-kinds\/[^/]+$/, kindsWire)

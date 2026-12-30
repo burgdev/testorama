@@ -385,8 +385,10 @@ describe('LabelKindRegistry useCase toggle', () => {
 
 describe('CaseVersionLabelForm', () => {
   it('project scope: inherit mode first; a manual save writes the KV plane with the qualified key', async () => {
-    routeApi(/^\/api\/v1\/settings$/, { data: [] }) // global: not set
-    routeApi(/\/projects\/p1\/settings$/, { data: [] }) // project: no row
+    // the project's effective read answers the label (openspec effective-version-label): no row on either plane
+    const effective = (value: string, source: 'project' | 'global' | 'default') =>
+      routeApi(/\/projects\/p1\/settings\/effective$/, { data: [], caseVersionLabel: { value, source } })
+    effective('', 'default')
     const w = mount(CaseVersionLabelForm, { props: { scope: 'project', project: 'p1' } })
     await flushPromises()
     // no Save button at all: the form autosaves (add-ui-page-anatomy task 4.F, design 10)
@@ -396,6 +398,7 @@ describe('CaseVersionLabelForm', () => {
     // test, red by that change: its "typing alone never writes" counted ANY PUT)
     const puts = () => apiMock.mock.calls.filter(([, o]) => (o as { method?: string } | undefined)?.method === 'PUT').length
     routeApi(/\/projects\/p1\/settings$/, { data: null }, 200, 'PUT')
+    effective('', 'project') // the read after the switch's write finds the row it wrote
     await w.find('[data-testid="manual-mode-cases.version_label"]').trigger('click')
     await flushPromises()
     expect(puts(), 'the switch wrote its own act').toBe(1)
@@ -409,7 +412,7 @@ describe('CaseVersionLabelForm', () => {
     await key.trigger('input')
     // typing alone never writes: the key commits on its change (blur or Enter); the one PUT so far is the switch's own
     expect(puts(), 'typing alone never writes').toBe(1)
-    routeApi(/\/projects\/p1\/settings$/, { data: [{ key: 'cases.version_label', value: 'property:build.version' }] })
+    effective('property:build.version', 'project') // the read after the key's write
     await key.trigger('change')
     await flushPromises()
     expect(apiMock).toHaveBeenCalledWith(
@@ -421,13 +424,16 @@ describe('CaseVersionLabelForm', () => {
   })
 
   it('project scope: reset drops the project row (inherit again)', async () => {
+    const effective = (value: string, source: 'project' | 'global' | 'default') =>
+      routeApi(/\/projects\/p1\/settings\/effective$/, { data: [], caseVersionLabel: { value, source } })
+    effective('property:v', 'project')
+    // under an override the instance read is still asked (the chain's global row)
     routeApi(/^\/api\/v1\/settings$/, { data: [{ name: 'cases.version_label', value: '"label:version"' }] })
-    routeApi(/\/projects\/p1\/settings$/, { data: [{ key: 'cases.version_label', value: 'property:v' }] })
     const w = mount(CaseVersionLabelForm, { props: { scope: 'project', project: 'p1' } })
     await flushPromises()
     expect(w.text()).toContain('property:v') // the chain display names the project layer
     routeApi(/\/projects\/p1\/settings\/cases.version_label$/, { data: null }, 200, 'DELETE')
-    routeApi(/\/projects\/p1\/settings$/, { data: [] })
+    effective('label:version', 'global') // the read after the reset answers the inherited value
     await w.find('[data-testid="inherit-mode-cases.version_label"]').trigger('click')
     await flushPromises()
     expect(apiMock).toHaveBeenCalledWith(

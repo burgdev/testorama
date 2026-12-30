@@ -13,7 +13,7 @@
  * now writes the seeded value directly (as ResolutionPolicyForm's does).
  * One exception (openspec fix-version-label-scope-view): a global value
  * the reader could not read seeds nothing, so Manual writes nothing
- * until a value is picked (the last describe).
+ * until a value is picked (the lot 2 cells below keep that guard).
  *
  * Item 5 (P2): an invalid key paints its field with the house
  * invalid-border rule (`[aria-invalid='true']` → the danger border).
@@ -32,10 +32,24 @@
  *   it RUNS, so a key failing the shape law typed meanwhile was written.
  *   The write re-checks the gate inside the callback. Pinned with the
  *   sequence: one write in flight, a valid key held, `bad!` committed.
+ *
+ * AT THE PROJECT SCOPE THE FORM READS THE EFFECTIVE ANSWER (openspec
+ * effective-version-label, lot 2; cells U1 to U8, the last describe): the
+ * project's effective-settings read carries `caseVersionLabel`, the label
+ * in force with its source (`project`, `global` or `default`), so a
+ * maintainer reads the value the server applies. The instance's settings
+ * read is asked there under an override alone (the chain's global row),
+ * so where the project inherits no request goes to it (U1). The cells at
+ * the project scope keep what they assert about writes and answer the new
+ * wire; the two of option B that asserted the refusal at the project scope
+ * are U1 and U5 now. A read is keyed to its ask: a former project's late
+ * answer or failure moves nothing (U8).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
+import { createPinia, setActivePinia, type Pinia } from 'pinia'
+import { useToastStore } from '@/stores/toast'
+import { drainToasts } from './helpers/stableFact'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -69,29 +83,37 @@ function installApiRouter() {
   })
 }
 
+let pinia: Pinia
 beforeEach(() => {
-  setActivePinia(createPinia())
+  pinia = createPinia()
+  setActivePinia(pinia)
   routes.length = 0
   apiMock.mockReset()
   installApiRouter()
 })
 afterEach(() => {
   routes.length = 0
+  drainToasts(pinia)
 })
 
 const KEY = 'cases.version_label'
 const put = (value: string) => ['/api/v1/projects/p1/settings', expect.objectContaining({ method: 'PUT', body: { values: { [KEY]: value } } })] as const
 
+/** the project's effective-settings read, as the server answers it (openspec
+ *  effective-version-label, F1): the label rides beside the list */
+const EFFECTIVE_P1 = /\/projects\/p1\/settings\/effective$/
+const effRead = (value: string | null, source: 'project' | 'global' | 'default', re = EFFECTIVE_P1) =>
+  routeApi(re, { data: [], caseVersionLabel: { value, source } })
+
 describe('CaseVersionLabelForm: the Manual switch persists on the switch (design 10)', () => {
   it('project scope, no project row, no global key: picking Manual PUTs cases.version_label at once (the Off value); a re-mount reads the mode still Manual', async () => {
-    routeApi(/^\/api\/v1\/settings$/, { data: [] }) // the global plane: no key
-    routeApi(/\/projects\/p1\/settings$/, { data: [] }) // the project plane: no row
+    effRead('', 'default') // no row on either plane: off
     const w = mount(CaseVersionLabelForm, { props: { scope: 'project', project: 'p1' } })
     await flushPromises()
     expect(w.find('[data-testid="inherit-mode-cases.version_label"]').attributes('aria-checked')).toBe('true')
     // the write's answer, then the read after it finds the row the switch wrote
     routeApi(/\/projects\/p1\/settings$/, { data: null }, 200, 'PUT')
-    routeApi(/\/projects\/p1\/settings$/, { data: [{ key: KEY, value: '' }] })
+    effRead('', 'project')
     await w.find('[data-testid="manual-mode-cases.version_label"]').trigger('click')
     await flushPromises()
     expect(apiMock).toHaveBeenCalledWith(...put(''))
@@ -107,12 +129,11 @@ describe('CaseVersionLabelForm: the Manual switch persists on the switch (design
   })
 
   it('project scope, a global key set: picking Manual PUTs the global key (the seeded effective value), as before', async () => {
-    routeApi(/^\/api\/v1\/settings$/, { data: [{ name: KEY, value: '"label:version"' }] })
-    routeApi(/\/projects\/p1\/settings$/, { data: [] })
+    effRead('label:version', 'global')
     const w = mount(CaseVersionLabelForm, { props: { scope: 'project', project: 'p1' } })
     await flushPromises()
     routeApi(/\/projects\/p1\/settings$/, { data: null }, 200, 'PUT')
-    routeApi(/\/projects\/p1\/settings$/, { data: [{ key: KEY, value: 'label:version' }] })
+    effRead('label:version', 'project')
     await w.find('[data-testid="manual-mode-cases.version_label"]').trigger('click')
     await flushPromises()
     expect(apiMock).toHaveBeenCalledWith(...put('label:version'))
@@ -120,8 +141,8 @@ describe('CaseVersionLabelForm: the Manual switch persists on the switch (design
   })
 
   it('project scope, a stored row: the Manual switch has nothing to send (the row is already Manual) and writes nothing', async () => {
-    routeApi(/^\/api\/v1\/settings$/, { data: [] })
-    routeApi(/\/projects\/p1\/settings$/, { data: [{ key: KEY, value: 'property:v' }] })
+    effRead('property:v', 'project')
+    routeApi(/^\/api\/v1\/settings$/, { data: [] }) // asked under an override alone: the chain's global row
     const w = mount(CaseVersionLabelForm, { props: { scope: 'project', project: 'p1' } })
     await flushPromises()
     expect(w.find('[data-testid="manual-mode-cases.version_label"]').attributes('aria-checked')).toBe('true')
@@ -257,91 +278,9 @@ describe('CaseVersionLabelForm: an invalid key paints its field (item 5)', () =>
   })
 })
 
-describe('CaseVersionLabelForm: a global value the reader cannot read is unknown, never unset (fix-version-label-scope-view)', () => {
+describe('CaseVersionLabelForm: the global tab, a value the reader cannot read (fix-version-label-scope-view; the global scope keeps the instance read)', () => {
   const UNSEEN = 'not visible to this role'
-  const NOTHING_YET = 'Nothing is saved until you pick a value.'
-  const eff = (w: ReturnType<typeof mount>) => w.find('[data-testid="inherit-eff-cases.version_label"]').text()
   const writes = () => apiMock.mock.calls.filter(([, o]) => (o as { method?: string } | undefined)?.method !== undefined)
-
-  /** a project reader with no stored row, whose global read answers `status` */
-  async function mountUnread(status = 403) {
-    routeApi(/^\/api\/v1\/settings$/, null, status)
-    routeApi(/\/projects\/p1\/settings$/, { data: [] })
-    routeApi(/\/projects\/p1\/settings$/, { data: null }, 200, 'PUT')
-    const w = mount(CaseVersionLabelForm, { props: { scope: 'project', project: 'p1' } })
-    await flushPromises()
-    return w
-  }
-  async function manual(w: ReturnType<typeof mount>) {
-    await w.find('[data-testid="manual-mode-cases.version_label"]').trigger('click')
-    await flushPromises()
-  }
-
-  it('a 403: the preview says so, from global, never the built-in default', async () => {
-    const w = await mountUnread()
-    expect(eff(w)).toContain(UNSEEN)
-    expect(eff(w)).toContain('from global')
-    expect(eff(w)).not.toContain('the built-in default')
-    w.unmount()
-  })
-
-  it('Manual with no value picked writes nothing: not on the switch, not on a qualifier with an empty key', async () => {
-    const w = await mountUnread()
-    await manual(w)
-    expect(writes(), 'the switch writes nothing').toEqual([])
-    expect(w.find('[data-testid="manual-mode-cases.version_label"]').attributes('aria-checked')).toBe('true')
-    expect(eff(w)).toContain(UNSEEN)
-    expect(w.text()).toContain(NOTHING_YET)
-    expect(w.findAll('.qual.on'), 'no qualifier reads as chosen').toHaveLength(0)
-    expect(w.find('[data-testid="cvl-qual-off"]').attributes('aria-checked')).toBe('false')
-    await w.find('[data-testid="cvl-qual-label"]').trigger('click')
-    await w.find('[data-testid="cvl-key"]').trigger('change')
-    await flushPromises()
-    expect(writes(), 'a qualifier with an empty key writes nothing').toEqual([])
-    w.unmount()
-  })
-
-  it('Manual, then a picked key, writes that key', async () => {
-    const w = await mountUnread()
-    await manual(w)
-    await w.find('[data-testid="cvl-qual-label"]').trigger('click')
-    await w.find('[data-testid="cvl-key"]').setValue('version')
-    await flushPromises()
-    expect(writes()).toEqual([[...put('label:version')]])
-    w.unmount()
-  })
-
-  it('Manual, then a click on Off, writes the empty override the reader picked', async () => {
-    const w = await mountUnread()
-    await manual(w)
-    await w.find('[data-testid="cvl-qual-off"]').trigger('click')
-    await flushPromises()
-    expect(writes()).toEqual([[...put('')]])
-    w.unmount()
-  })
-
-  it('a failed read (500) is unknown too: it could not be read, and Manual writes nothing', async () => {
-    const w = await mountUnread(500)
-    expect(eff(w)).toContain('could not be read')
-    expect(eff(w)).not.toContain(UNSEEN)
-    await manual(w)
-    expect(writes()).toEqual([])
-    w.unmount()
-  })
-
-  it('the instance admin is unchanged: the global key shows from global, and Manual writes it at once', async () => {
-    routeApi(/^\/api\/v1\/settings$/, { data: [{ name: KEY, value: '"label:version"' }] })
-    routeApi(/\/projects\/p1\/settings$/, { data: [] })
-    routeApi(/\/projects\/p1\/settings$/, { data: null }, 200, 'PUT')
-    const w = mount(CaseVersionLabelForm, { props: { scope: 'project', project: 'p1' } })
-    await flushPromises()
-    expect(eff(w)).toContain('label:version')
-    expect(eff(w)).toContain('from global')
-    await manual(w)
-    expect(writes()).toEqual([[...put('label:version')]])
-    expect(w.text()).not.toContain(NOTHING_YET)
-    w.unmount()
-  })
 
   it('the global tab, refused: no qualifier reads as chosen and the note names the phrase, never off', async () => {
     routeApi(/^\/api\/v1\/settings$/, null, 403)
@@ -372,6 +311,332 @@ describe('CaseVersionLabelForm: a global value the reader cannot read is unknown
     // picking a qualifier takes the message away
     await w.find('[data-testid="cvl-qual-label"]').trigger('click')
     expect(note().exists()).toBe(false)
+    w.unmount()
+  })
+})
+
+// ── openspec effective-version-label, lot 2: cells U1 to U8 ───────────────
+// At the project scope the form reads the label in force and its source from
+// `caseVersionLabel` of the project's effective-settings read; the instance's
+// settings read is asked there under an override alone. The wire is answered
+// in the server's shape (F1): `value` is the parsed key, "" for off, or null
+// where the instance row that applies is flagged secret; `source` is
+// `project`, `global` or `default`.
+
+describe('CaseVersionLabelForm at the project scope reads the effective answer (openspec effective-version-label)', () => {
+  const UNSEEN = 'not visible to this role'
+  const UNREAD = 'could not be read'
+  const NOTHING_YET = 'Nothing is saved until you pick a value.'
+  const INSTANCE = /^\/api\/v1\/settings$/
+  const mountProject = async (project = 'p1') => {
+    const w = mount(CaseVersionLabelForm, { props: { scope: 'project', project } })
+    await flushPromises()
+    return w
+  }
+  const eff = (w: ReturnType<typeof mount>) => w.find('[data-testid="inherit-eff-cases.version_label"]').text()
+  const seg = (w: ReturnType<typeof mount>, which: 'inherit' | 'manual') => w.find(`[data-testid="${which}-mode-cases.version_label"]`)
+  const checked = (w: ReturnType<typeof mount>, which: 'inherit' | 'manual') => seg(w, which).attributes('aria-checked')
+  const writes = () => apiMock.mock.calls.filter(([, o]) => (o as { method?: string } | undefined)?.method !== undefined)
+  const instanceReads = () => apiMock.mock.calls.filter(([p]) => p === '/api/v1/settings')
+  const toasts = () => useToastStore().toasts
+  async function manual(w: ReturnType<typeof mount>) {
+    await w.find('[data-testid="manual-mode-cases.version_label"]').trigger('click')
+    await flushPromises()
+  }
+  const PUT = () => routeApi(/\/projects\/p1\/settings$/, { data: null }, 200, 'PUT')
+
+  it('U1: a maintainer (the instance read refused, the answer label:version from global) reads "label:version from global" under "Inherit from global", and no request goes to the instance read', async () => {
+    routeApi(INSTANCE, null, 403) // what a project role gets from the instance plane
+    effRead('label:version', 'global')
+    const w = await mountProject()
+    expect(eff(w)).toContain('label:version')
+    expect(eff(w)).toContain('from global')
+    expect(eff(w)).not.toContain(UNSEEN)
+    expect(eff(w)).not.toContain('the built-in default')
+    expect(checked(w, 'inherit')).toBe('true')
+    expect(seg(w, 'inherit').text()).toContain('Inherit from global')
+    expect(instanceReads(), 'where the project inherits, the instance read is never asked').toEqual([])
+    w.unmount()
+  })
+
+  it('U2: that reader\'s Manual writes label:version once: the known value seeds the switch (the guard stays for an unknown one)', async () => {
+    routeApi(INSTANCE, null, 403)
+    effRead('label:version', 'global')
+    PUT()
+    const w = await mountProject()
+    expect(instanceReads(), 'where the project inherits, the instance read is never asked').toEqual([])
+    effRead('label:version', 'project') // the read after the write
+    await manual(w)
+    expect(writes()).toEqual([[...put('label:version')]])
+    expect(w.text()).not.toContain(NOTHING_YET)
+    expect(checked(w, 'manual')).toBe('true')
+    // the write made the row the project's own: the read after it asks the instance read once, for the chain (W2)
+    expect(instanceReads()).toHaveLength(1)
+    w.unmount()
+  })
+
+  it.each([
+    ['default', 'the built-in default', 'Inherit', false],
+    ['global', 'off · revisions untagged', 'Inherit from global', true],
+  ] as const)('U3: "" from %s reads "%s" under "%s"', async (source, preview, label, fromGlobal) => {
+    effRead('', source)
+    const w = await mountProject()
+    expect(eff(w)).toContain(preview)
+    if (fromGlobal) expect(eff(w)).toContain('from global')
+    else expect(eff(w)).not.toContain('from ')
+    expect(checked(w, 'inherit')).toBe('true')
+    expect(seg(w, 'inherit').text()).toContain(label)
+    expect(writes(), 'a read writes nothing').toEqual([])
+    expect(instanceReads()).toEqual([])
+    w.unmount()
+  })
+
+  /** the answers that leave the value unknown (W4): a `null`, a refused or failed read, an answer without the field */
+  const UNKNOWN = [
+    { what: 'null from global', stage: () => effRead(null, 'global'), phrase: UNSEEN, toast: false },
+    { what: '403', stage: () => routeApi(EFFECTIVE_P1, null, 403), phrase: UNSEEN, toast: true },
+    { what: '500', stage: () => routeApi(EFFECTIVE_P1, null, 500), phrase: UNREAD, toast: true },
+    { what: '200 without the field', stage: () => routeApi(EFFECTIVE_P1, { data: [] }), phrase: UNREAD, toast: false },
+  ]
+
+  it.each(UNKNOWN)('U4 U5: the effective read answers $what: the phrase $phrase in the global layer, Manual writes nothing, the toast for the two failures', async ({ stage, phrase, toast }) => {
+    stage()
+    const w = await mountProject()
+    expect(eff(w)).toContain(phrase)
+    expect(eff(w)).toContain('from global')
+    expect(eff(w)).not.toContain('the built-in default')
+    expect(checked(w, 'inherit')).toBe('true')
+    expect(seg(w, 'inherit').text()).toContain('Inherit from global')
+    // a value that is not stated is unknown, never unset: nothing is written until one is picked
+    await manual(w)
+    expect(writes(), 'the switch writes nothing').toEqual([])
+    expect(checked(w, 'manual')).toBe('true')
+    expect(eff(w)).toContain(phrase)
+    expect(w.text()).toContain(NOTHING_YET)
+    expect(w.findAll('.qual.on'), 'no qualifier reads as chosen').toHaveLength(0)
+    expect(w.find('[data-testid="cvl-qual-off"]').attributes('aria-checked')).toBe('false')
+    if (toast) {
+      expect(toasts().map((t) => [t.kind, t.text]), 'the toast a failed project read speaks').toEqual([['error', 'The version label setting did not load: rejected by the server']])
+    } else {
+      expect(toasts(), 'no failure, no toast').toEqual([])
+    }
+    w.unmount()
+  })
+
+  it.each(UNKNOWN)('U4 U5: the effective read answers $what: a qualifier with an empty key writes nothing', async ({ stage }) => {
+    stage()
+    PUT()
+    const w = await mountProject()
+    await manual(w)
+    await w.find('[data-testid="cvl-qual-label"]').trigger('click')
+    await w.find('[data-testid="cvl-key"]').trigger('change')
+    await flushPromises()
+    expect(writes(), 'a qualifier with an empty key writes nothing').toEqual([])
+    w.unmount()
+  })
+
+  it.each(UNKNOWN)('U4 U5: the effective read answers $what: a picked key is written', async ({ stage }) => {
+    stage()
+    PUT()
+    const w = await mountProject()
+    effRead('label:version', 'project') // the read after the write
+    await manual(w)
+    await w.find('[data-testid="cvl-qual-label"]').trigger('click')
+    await w.find('[data-testid="cvl-key"]').setValue('version')
+    await flushPromises()
+    expect(writes()).toEqual([[...put('label:version')]])
+    w.unmount()
+  })
+
+  it.each(UNKNOWN)('U4 U5: the effective read answers $what: a click on Off writes the empty override the reader picked', async ({ stage }) => {
+    stage()
+    PUT()
+    const w = await mountProject()
+    effRead('', 'project') // the read after the write
+    await manual(w)
+    await w.find('[data-testid="cvl-qual-off"]').trigger('click')
+    await flushPromises()
+    expect(writes()).toEqual([[...put('')]])
+    w.unmount()
+  })
+
+  it.each([
+    { who: 'an instance admin', instance: { data: [{ name: KEY, value: '"label:theirs"' }] }, status: 200, globalRow: 'label:theirs' },
+    { who: 'a maintainer', instance: null, status: 403, globalRow: UNSEEN },
+  ] as const)('U6: the project stores property:v, read by $who: Manual, the preview names this project, the chain\'s global row reads $globalRow; Inherit deletes the row and the preview names the global value', async ({ who, instance, status, globalRow }) => {
+    effRead('property:v', 'project')
+    routeApi(INSTANCE, instance, status)
+    const w = await mountProject()
+    expect(checked(w, 'manual')).toBe('true')
+    expect(eff(w)).toContain('property:v')
+    expect(eff(w)).toContain('from this project')
+    expect((w.find('[data-testid="cvl-key"]').element as HTMLInputElement).value).toBe('v')
+    expect(instanceReads(), 'the instance read is asked under an override, for the chain').toHaveLength(1)
+    // the chain: the global row holds the instance's value, or the phrase
+    await w.find('[data-testid="inherit-chain-cases.version_label"]').trigger('click')
+    const rows = w.findAll('[data-testid="inherit-chainlist-cases.version_label"] li')
+    const global = rows.find((r) => r.find('.chain-name').text() === 'global')
+    expect(global, 'the chain lists the global layer').toBeTruthy()
+    expect(global!.find('.chain-val').text()).toBe(globalRow)
+    expect(who).toBeTruthy()
+    // Inherit deletes the project's row; the read after it answers the inherited value
+    routeApi(/\/projects\/p1\/settings\/cases\.version_label$/, { data: null }, 200, 'DELETE')
+    effRead('label:theirs', 'global')
+    await seg(w, 'inherit').trigger('click')
+    await flushPromises()
+    expect(apiMock).toHaveBeenCalledWith('/api/v1/projects/p1/settings/cases.version_label', expect.objectContaining({ method: 'DELETE' }))
+    expect(checked(w, 'inherit')).toBe('true')
+    expect(eff(w)).toContain('label:theirs')
+    expect(eff(w)).toContain('from global')
+    expect(w.text()).not.toContain('property:v')
+    w.unmount()
+  })
+
+  it('U7: "" from project (the project\'s own Off): Manual is chosen, Off is checked, the preview reads "off · revisions untagged" from this project, and no write is sent', async () => {
+    effRead('', 'project')
+    routeApi(INSTANCE, null, 403)
+    const w = await mountProject()
+    expect(checked(w, 'manual')).toBe('true')
+    expect(w.find('[data-testid="cvl-qual-off"]').attributes('aria-checked')).toBe('true')
+    // Off alone is checked: the editor's radiogroup says so by aria, never by a class
+    expect(w.findAll('.qual-row [role="radio"][aria-checked="true"]').map((q) => q.attributes('data-qual'))).toEqual(['off'])
+    expect(eff(w)).toContain('off · revisions untagged')
+    expect(eff(w)).toContain('from this project')
+    expect((w.find('[data-testid="cvl-key"]').element as HTMLInputElement).value).toBe('')
+    expect(w.text()).not.toContain(NOTHING_YET)
+    expect(writes(), 'a read writes nothing').toEqual([])
+    w.unmount()
+  })
+
+  /** the effective reads held per ask, in call order: the cell answers each when it will */
+  function holdEffectiveReads() {
+    const asks: Array<{ project: string; resolve: (v: unknown) => void; reject: (e: unknown) => void }> = []
+    apiMock.mockImplementation((path: string) => {
+      const m = /^\/api\/v1\/projects\/([^/]+)\/settings\/effective$/.exec(path)
+      if (!m) throw new Error(`unexpected api call: ${path}`)
+      return new Promise((resolve, reject) => asks.push({ project: m[1]!, resolve, reject }))
+    })
+    return asks
+  }
+  const answer = (value: string | null, source: 'project' | 'global' | 'default') => ({ data: [], caseVersionLabel: { value, source } })
+  const refuse = () => new ApiError(500, 'internal', 'rejected by the server')
+
+  it('U8: from a project storing property:old to one storing no value, the first read answering after the second\'s: the second\'s answer stands and the late answer moves nothing', async () => {
+    const asks = holdEffectiveReads()
+    const w = await mountProject('p1')
+    expect(asks.map((a) => a.project)).toEqual(['p1'])
+    await w.setProps({ project: 'p2' })
+    await flushPromises()
+    expect(asks.map((a) => a.project)).toEqual(['p1', 'p2'])
+    asks[1]!.resolve(answer('label:version', 'global'))
+    await flushPromises()
+    expect(checked(w, 'inherit')).toBe('true')
+    expect(eff(w)).toContain('label:version')
+    expect(eff(w)).toContain('from global')
+    // the first project's answer lands late: nothing moves
+    asks[0]!.resolve(answer('property:old', 'project'))
+    await flushPromises()
+    expect(checked(w, 'inherit')).toBe('true')
+    expect(eff(w)).toContain('label:version')
+    expect(w.text()).not.toContain('property:old')
+    w.unmount()
+  })
+
+  it('U8: the same switch, the first read failing after the second\'s: each late event moves nothing, and no toast speaks', async () => {
+    const asks = holdEffectiveReads()
+    const w = await mountProject('p1')
+    await w.setProps({ project: 'p2' })
+    await flushPromises()
+    asks[1]!.resolve(answer('label:version', 'global'))
+    await flushPromises()
+    asks[0]!.reject(refuse())
+    await flushPromises()
+    expect(checked(w, 'inherit')).toBe('true')
+    expect(eff(w)).toContain('label:version')
+    expect(eff(w)).not.toContain(UNREAD)
+    expect(toasts(), 'a former project\'s late failure speaks nothing').toEqual([])
+    w.unmount()
+  })
+
+  it('U8: away and back: only the last ask\'s answer lands', async () => {
+    const asks = holdEffectiveReads()
+    const w = await mountProject('p1')
+    await w.setProps({ project: 'p2' })
+    await flushPromises()
+    await w.setProps({ project: 'p1' })
+    await flushPromises()
+    expect(asks.map((a) => a.project)).toEqual(['p1', 'p2', 'p1'])
+    asks[2]!.resolve(answer('label:version', 'global'))
+    await flushPromises()
+    expect(checked(w, 'inherit')).toBe('true')
+    expect(eff(w)).toContain('label:version')
+    // the first ask for this project, and the other project's: both late, both refused
+    asks[0]!.resolve(answer('property:old', 'project'))
+    asks[1]!.resolve(answer('property:theirs', 'project'))
+    await flushPromises()
+    expect(checked(w, 'inherit')).toBe('true')
+    expect(eff(w)).toContain('label:version')
+    expect(w.text()).not.toContain('property:old')
+    expect(w.text()).not.toContain('property:theirs')
+    w.unmount()
+  })
+
+  it('U8: a failure for a newly chosen project clears the former project\'s values', async () => {
+    const asks = holdEffectiveReads()
+    const w = await mountProject('p1')
+    asks[0]!.resolve(answer('property:old', 'project'))
+    await flushPromises()
+    expect(checked(w, 'manual')).toBe('true')
+    expect(eff(w)).toContain('property:old')
+    await w.setProps({ project: 'p2' })
+    await flushPromises()
+    asks[1]!.reject(refuse())
+    await flushPromises()
+    expect(checked(w, 'manual')).toBe('false')
+    expect(checked(w, 'inherit')).toBe('true')
+    expect(eff(w)).toContain(UNREAD)
+    expect(eff(w)).toContain('from global')
+    expect(w.text()).not.toContain('property:old')
+    expect(toasts()).toHaveLength(1)
+    expect(w.find('[data-testid="case-version-label-form"]').text()).not.toContain('Loading')
+    w.unmount()
+  })
+
+  it('U8: the switch remounts the form: the former one speaks nothing when its read fails late', async () => {
+    const asks = holdEffectiveReads()
+    const former = await mountProject('p1')
+    former.unmount()
+    const w = await mountProject('p2')
+    asks[1]!.resolve(answer('label:version', 'global'))
+    await flushPromises()
+    asks[0]!.reject(refuse())
+    await flushPromises()
+    expect(toasts()).toEqual([])
+    expect(eff(w)).toContain('label:version')
+    w.unmount()
+  })
+
+  /** U9: a Manual with nothing stored yet (the write in flight, or refused): the inherited answer is still the one in force */
+  const IN_FORCE = [
+    { value: 'label:version', source: 'global', shown: ['label:version', 'from global'] },
+    { value: '', source: 'default', shown: ['the built-in default'] },
+  ] as const
+  const UNSTORED = [
+    { what: 'held', resp: new Promise(() => {}), status: 200 },
+    { what: 'refused 403', resp: null, status: 403 },
+  ]
+
+  it.each(IN_FORCE.flatMap((a) => UNSTORED.map((u) => ({ ...a, ...u }))))('U9: $value from $source, Manual with the PUT $what: the preview still names the answer in force', async ({ value, source, shown, resp, status }) => {
+    effRead(value, source)
+    routeApi(/\/projects\/p1\/settings$/, resp, status, 'PUT')
+    const w = await mountProject()
+    await manual(w)
+    expect(writes()).toEqual([[...put(value)]])
+    expect(checked(w, 'manual')).toBe('true')
+    for (const text of shown) expect(eff(w)).toContain(text)
+    expect(eff(w)).not.toContain('not set')
+    expect(eff(w)).not.toContain('from this project')
+    expect(w.find('[data-testid="cvl-save-error"]').exists()).toBe(status === 403)
     w.unmount()
   })
 })
