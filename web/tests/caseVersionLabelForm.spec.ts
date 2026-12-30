@@ -48,8 +48,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
-import { useToastStore } from '@/stores/toast'
-import { drainToasts } from './helpers/stableFact'
+import { drainToasts, toastsOf } from './helpers/stableFact'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -329,7 +328,7 @@ describe('CaseVersionLabelForm at the project scope reads the effective answer (
   const NOTHING_YET = 'Nothing is saved until you pick a value.'
   const INSTANCE = /^\/api\/v1\/settings$/
   const mountProject = async (project = 'p1') => {
-    const w = mount(CaseVersionLabelForm, { props: { scope: 'project', project } })
+    const w = mount(CaseVersionLabelForm, { props: { scope: 'project', project }, global: { plugins: [pinia] } })
     await flushPromises()
     return w
   }
@@ -338,7 +337,6 @@ describe('CaseVersionLabelForm at the project scope reads the effective answer (
   const checked = (w: ReturnType<typeof mount>, which: 'inherit' | 'manual') => seg(w, which).attributes('aria-checked')
   const writes = () => apiMock.mock.calls.filter(([, o]) => (o as { method?: string } | undefined)?.method !== undefined)
   const instanceReads = () => apiMock.mock.calls.filter(([p]) => p === '/api/v1/settings')
-  const toasts = () => useToastStore().toasts
   async function manual(w: ReturnType<typeof mount>) {
     await w.find('[data-testid="manual-mode-cases.version_label"]').trigger('click')
     await flushPromises()
@@ -416,9 +414,9 @@ describe('CaseVersionLabelForm at the project scope reads the effective answer (
     expect(w.findAll('.qual.on'), 'no qualifier reads as chosen').toHaveLength(0)
     expect(w.find('[data-testid="cvl-qual-off"]').attributes('aria-checked')).toBe('false')
     if (toast) {
-      expect(toasts().map((t) => [t.kind, t.text]), 'the toast a failed project read speaks').toEqual([['error', 'The version label setting did not load: rejected by the server']])
+      expect(toastsOf(w).map((t) => [t.kind, t.text]), 'the toast a failed project read speaks').toEqual([['error', 'The version label setting did not load: rejected by the server']])
     } else {
-      expect(toasts(), 'no failure, no toast').toEqual([])
+      expect(toastsOf(w), 'no failure, no toast').toEqual([])
     }
     w.unmount()
   })
@@ -554,7 +552,7 @@ describe('CaseVersionLabelForm at the project scope reads the effective answer (
     expect(checked(w, 'inherit')).toBe('true')
     expect(eff(w)).toContain('label:version')
     expect(eff(w)).not.toContain(UNREAD)
-    expect(toasts(), 'a former project\'s late failure speaks nothing').toEqual([])
+    expect(toastsOf(w), 'a former project\'s late failure speaks nothing').toEqual([])
     w.unmount()
   })
 
@@ -597,7 +595,7 @@ describe('CaseVersionLabelForm at the project scope reads the effective answer (
     expect(eff(w)).toContain(UNREAD)
     expect(eff(w)).toContain('from global')
     expect(w.text()).not.toContain('property:old')
-    expect(toasts()).toHaveLength(1)
+    expect(toastsOf(w)).toHaveLength(1)
     expect(w.find('[data-testid="case-version-label-form"]').text()).not.toContain('Loading')
     w.unmount()
   })
@@ -611,7 +609,7 @@ describe('CaseVersionLabelForm at the project scope reads the effective answer (
     await flushPromises()
     asks[0]!.reject(refuse())
     await flushPromises()
-    expect(toasts()).toEqual([])
+    expect(toastsOf(w)).toEqual([])
     expect(eff(w)).toContain('label:version')
     w.unmount()
   })
