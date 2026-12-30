@@ -27,23 +27,30 @@ lands. The implementer never commits. `dev lint` and `dev web types` once, at th
 
 ## 2. Lot 2: the room (items 2, 5)
 
-- [ ] 2.1 C6, C7 and C9 red. J1 and J2 are read on the four tables' rows at 1024 with touch.
+- [ ] 2.1 C6, C7 and C9 red. Read on the page before any code: J1 and J2 with touch on the four
+      tables' rows at 1024 and 1180, at rest and with the confirm strip open; the bands of Defaults'
+      segments with touch at 916, 1023 and 1096; the four tables at 1024 with the rail closed; the
+      global Requirement sources at 1024 with touch. A project's Milestone sources is read at 641 and
+      744 with touch (511 px of room at 641 against 518 needed); if it is cut, it comes back as a
+      finding with its numbers, never a silent widening of R4.
 - [ ] 2.2 `base.css`: the third block, under the container's name (R4, R6); C8.
-- [ ] 2.3 The four hosts name their container; the tier rules of `MyTokens` and
+- [ ] 2.3 The four hosts name their container (Milestone sources in the project scope alone); the tier rules of `MyTokens` and
       `LabelKindRegistry` repeat inside it.
 - [ ] 2.4 `MyTokens`: the dates wrap between each other, with a gap (R5).
 - [ ] 2.5 `DefaultsSection`: the row follows its section's room (R10), its head comment too.
 - [ ] 2.6 K14 at 1024 re-pinned as the design says; `touch-floors-settings.e2e.ts` whole.
 - [ ] 2.7 `STYLEGUIDE.md`, "A settings table that does not fit becomes rows": the four tables and
       their room.
-- [ ] 2.8 M8 to M13. The handoff asks the master for the fold in "The coarse-pointer floor reaches
+- [ ] 2.8 M8 to M13 and M16. The handoff asks the master for the fold in "The coarse-pointer floor reaches
       the named sites".
 
 ## 3. Lot 3: the expiry (item 4)
 
 - [ ] 3.1 C10 and C11 written; C11 red.
 - [ ] 3.2 `relTimeUntil` in `lib/format.ts`; `MySessions` reads it under Expires (R9).
-- [ ] 3.3 M14, M15.
+      `MySessions` binds the strip's `:verb-testid` (the page held the template string as its test
+      id).
+- [ ] 3.3 M14, M15, M17.
 
 ## 4. The gates of each lot
 

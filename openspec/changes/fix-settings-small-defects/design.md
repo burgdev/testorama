@@ -4,7 +4,8 @@ Measured on `main` `f09a18f2` (`05ae312c` is in it): its own bundle and binary, 
 without sign-in, Chromium. The lists are answered on the wire, as `touch-floors-settings.e2e.ts`
 stages them. Logs, script, readings and shots: `~/.tmp-ci/settings-small-spec-logs/`
 (`tools/m.mjs`, `tools/cure.css`, `tools/calc.mjs`; `ink-*`, `width-*`, `edge-*`, `defaults-*`,
-`sess-*`, `shots/`). The after side is the cure injected as CSS over the same build.
+`sess-*`, `shots/`; round 1's readings, `round1-*` and `defaults-col-*`, by `tools/m-round1.mjs` and
+`tools/m-r1b.mjs`). The after side is the cure injected as CSS over the same build.
 
 A ratio is read from the painted colours: every ground from the page up to the element, each
 opacity as the browser composes it. axe agrees within 0.05. The surfaces are canvas (the page's ground) and
@@ -62,23 +63,33 @@ the width of the box that holds the table.
 
 At 1024 My tokens stands 329 px past its pane and both Revokes are out of sight, still at 1280. Milestone
 sources fits from 1052 only by breaking its words: at 1024 a rule stands 503 px tall.
-Runtime settings and both Requirement sources fit at every width read and are not touched.
+Runtime settings and the project's Requirement sources fit at every width read; the global one needs
+451 (471 under a finger) of its 512 at 1024 (the review's probe; lot 2 reads it on the page). They
+are not touched.
 
-**R4. Under 664 px of room the four tables are rows**, by the layout they have below their
-window's line: a container query on the box that holds the table, inside `(min-width: 1024px)`.
+**R4. Under 664 px of room the four tables are rows**, by the layout they have on a
+phone (640 and below): a container query on the box that holds the table, inside `(min-width: 1024px)`.
 664 is the widest of the four but My tokens (660, Label kinds under a finger), rounded up to the
 grid of 4. In windows, with the rail open: Label kinds is rows to 1175, Milestone sources to
 1217, the two of Preferences to 1235. The window's two lines (640, 1023) stay as they are.
+Milestone sources names its container in the project scope alone: the global table has
+one column and two verbs fewer and fits at 1024 under both pointers. The global table's reading is
+the before side, where no container names it: a table, over 0 and cut 0 at 1024 and 1180
+(`width-before*.log`); the cure as first injected named both scopes, and `width-after*.log` shows
+the rows that made of it.
 
-**R5. My tokens' three dates wrap between each other**, never inside one, with a real gap: its
-Activity cell reads "2mo ago· used" today, the dot glued to the word before it. The table then
-fits from 640. At 1440 with a mouse its rows keep their heights (40 and 84); under a finger they go from 57
-and 99 to 45 and 84.
+**R5. My tokens' three dates wrap between each other**, inside one only where the lane is narrower
+than the date (168 px at 320), with a real gap: its Activity cell reads "2mo ago· used" today, the
+dot glued to the word before it. The table then fits at 664 (`edge-after*.log`). At 1440 with a
+mouse its rows keep their heights (40 and 84); under a finger they go from 57 and 99 to 45 and 84.
+The rows below 1024 move too: at 360, 390 and 820 the last date stands on one line instead of two;
+at 320 the long token's row is 20 px taller. At 1023 nothing moves.
 
 **R6. The rule stands a third time in `base.css`.** CSS cannot join a window's condition with a
 container's, so the declarations repeat, as they do today between the two tiers. The opt-in is
-the container's name (`tbl-room`), set by the hosts; no new marker. What `MyTokens` and
-`LabelKindRegistry` add inside their own tier rules repeats with it. A unit cell holds the three
+the container's name (`tbl-room`), set by the hosts (Milestone sources: in the project scope alone);
+no new marker. What `MyTokens` and `LabelKindRegistry` add inside their own tier rules repeats with
+it. The block of 641 to 1023 that sets the offers beside "Hidden" is not repeated. A unit cell holds the three
 blocks equal (C8). Not taken: the container in place of the 640 line for all nine tables (it turns five
 that fit into rows from 1024 to about 1200, the project's Requirement sources from 39 to 163 px a row at 1180); a
 class set by script (the first paint would show the wrong form).
@@ -98,8 +109,9 @@ Heights of a row, mouse, at 1024: a subscription 74 and 57 to 185; a token 57 an
 
 **R7. The confirm strip paints an opaque ground**: `--tor-diff-text` at 10% mixed into
 `--color-bg-primary`, in place of the translucent wash. The amber stays its sign and its ink. The
-cure stands on the ground and not on the ink because two hosts fill the strip's slot with a
-sentence of their own (`DismissSuggestionAsk`, `MuteDefectCases`): they heal with it, unedited.
+cure stands on the ground and not on the ink because four hosts write
+their own sentence in the amber ink (`DismissSuggestionAsk`, `MuteDefectCases`, `DefectView`,
+`RegistryLane`): they heal with it, unedited.
 A solid colour and not a gradient, so axe can read it. The plain tone does not move. In light
 the strip keeps its look on a card and is a little lighter on the page's ground; in dark its wash
 goes from 12% to 10%.
@@ -128,6 +140,7 @@ grouping switch needs 300 px and the control column has 228 at 1024.
 | Window | Room | Column beside the label | Finger today | Mouse today | After, both |
 |---|---|---|---|---|---|
 | 820 | 428 | 204 | stacked | switch 204 wide, labels cut | stacked |
+| 1023 | 631 | 364 | stacked | beside, whole | beside |
 | 1024 | 452 | 228 | stacked | switch 228 wide, labels cut | stacked |
 | 1090 | 518 | 294 | stacked | switch 294 wide, labels cut | stacked |
 | 1100 | 528 | 302 | stacked | beside, whole | beside |
@@ -137,7 +150,9 @@ grouping switch needs 300 px and the control column has 228 at 1024.
 524 is where the control column reaches the switch's 300: (524 - 24) x 3/5. The layout follows
 the width, the floor the pointer: the house's own law, which the pointer rule broke in both
 directions. The segments keep their band and their one line under a finger. A mouse sees a change
-from 641 to 1095: the rows stack and the two labels read whole. `SettingRow` and its other
+from 641 to 915 and from 1024 to 1095: the rows stack and the two labels read whole. From 916 to
+1023 the section has the room (631 at 1023) and the rows stand beside their label, now under a
+finger too. `SettingRow` and its other
 sections are not touched.
 
 ## Item 6. The draft chip
@@ -159,12 +174,12 @@ holds the touch floors does not grow; C10 and C11 in lot 3's files. Each is seen
 | C3 | 1 | The chip's remove wears the secondary ink, and reads 4.5:1 or more | by its ink alone |
 | C4 | 1 | The strip's sentence reads 4.5:1 or more on the page's ground and on a card, and the strip's ground is opaque | yes |
 | C5 | 1 | The draft chip reads 4.5:1 or more; its border differs from the default chip's | yes |
-| C6 | 2 | With a mouse and with touch, at 1024, 1180, 1280 and 1440, and 1 px either side of each table's line: none of the four tables is wider than its room and no verb ends outside it; under 664 it is rows, each value with its column's word, the roles in the tree; from 664 the head row is in view | yes |
-| C7 | 2 | My tokens at 1280: Revoke answers at its centre; a date is never broken, and a gap parts it from the next | yes |
+| C6 | 2 | With a mouse and with touch, at 1024, 1180, 1280 and 1440, and 1 px either side of each table's line: none of the four tables is wider than its room and no verb ends outside it; under 664 it is rows, each value with its column's word, the roles in the tree; from 664 the head row is in view; the global Milestone sources stays a table at 1024 and 1180, uncut | yes |
+| C7 | 2 | My tokens at 1280: Revoke answers at its centre; a date is never broken, and a gap parts it from the next; at 390 with touch no date is broken | yes |
 | C8 | 2 | Unit: the three blocks of the row layout hold the same declarations | new |
-| C9 | 2 | With a mouse and with touch at 820, 1024, 1095, 1096 and 1440: the grouping switch is 300 wide with both labels whole; rows stand beside their label from 1096, stacked below | yes, at every width for one pointer or the other |
+| C9 | 2 | With a mouse and with touch at 820, 915, 916, 1023, 1024, 1095, 1096 and 1440: the grouping switch is 300 wide with both labels whole; rows stand beside their label at 916, 1023 and from 1096, stacked at 820, 915, 1024 and 1095 | yes, at every width for one pointer or the other |
 | C10 | 3 | Unit: `relTimeUntil` at each unit's edge, at now and in the past | new |
-| C11 | 3 | My sessions with the clock fixed: a session good for 44 hours reads "in 1d", an ended one "4h ago", both with the date in the title; at 320 with touch the table is no wider than its section | yes |
+| C11 | 3 | My sessions with the clock fixed: a session good for 44 hours reads "in 1d", an ended one "4h ago", both with the date in the title; at 320 with touch the table is no wider than its section; the strip's verb is found by `session-confirm-verb-<id>` | yes |
 
 ### Mutants, each red in its cell
 
@@ -185,6 +200,8 @@ holds the touch floors does not grow; C10 and C11 in lot 3's files. Each is seen
 | M13 | the line at 500 | C9 at 1095 (299 px of column) |
 | M14 | `relTime` back under Expires | C11 |
 | M15 | the unit rounded up | C10 |
+| M16 | the name on both scopes | C6, the global table at 1024 |
+| M17 | the strip's `verb-testid` unbound again | C11 (the strip's verb) |
 
 ## The tests that move
 
@@ -206,8 +223,9 @@ manifest carries axe with its nodes and the computed ratios.
 
 - Lot 1: the five tables with an off row, the chip, the draft chip, at 1440 and 390; the strip on
   the page's ground, on a card, in a dialog, and on one defect page (its hosts outside Settings).
-- Lot 2: the four tables at 1024, 1180, 1280 and 1440, mouse and touch; Defaults at 820, 1024 and
-  1440, mouse and touch.
+- Lot 2: the four tables at 1024, 1180, 1280 and 1440, mouse and touch; My tokens besides at 320, 360, 390,
+  820 and 1023 with touch (1023 must not move); the global Milestone sources at 1024 and 1180, mouse
+  and touch (it must not move); Defaults at 820, 1023, 1024 and 1440, mouse and touch.
 - Lot 3: My sessions at 1440, 390 and 320.
 
 The UI review judges beyond the numbers: whether an off row still reads as off, and
@@ -230,16 +248,17 @@ lane holds either file at a time; whoever lands second merges. No component is s
 **A sentence this change makes false.** "The coarse-pointer floor reaches the named sites" says of
 the tables "Above those widths they stay tables". The open change carries that requirement whole
 as MODIFIED, so this one cannot modify it without undoing it. At lot 2's landing the master
-folds, in that delta or, once it is archived, in `openspec/specs`: OLD "Above those widths they
-stay tables", NEW "Above those widths they stay tables while their room holds them ("A Settings
-table follows its own room")".
+folds, in that delta or, once it is archived, in `openspec/specs`. The line breaks after "Above" in
+both, so a grep of one line finds nothing:
+
+- OLD: "Above⏎those widths they stay tables, their rows"
+- NEW: "Above⏎those widths they stay tables while their room holds them ("A Settings table follows its own room"), their rows"
 
 ## Returned
 
 | To | What | Why |
 |---|---|---|
 | a change of its own, after lot 3 | "just now" for a coming moment: `RegistryRow` (twice), `DefectHeader` (twice), `MuteOverview`, `DefectCasesSection`, `OverviewTab`, and the toast of `CaseDetailView` | the same false fact on a mute's end, outside Settings; `relTimeUntil` is its cure |
-| a micro | `MySessions` passes the strip's `verb-testid` as plain text, not bound: the page holds a literal template string as its test id | logic, not a look; the file is lot 3's, the master rules whether it rides there |
 
 ## Unsure of
 
@@ -248,9 +267,12 @@ table follows its own room")".
   whether it is enough.
 - **Q2. A longer content** than the staged one still widens a table over 664: a project's id or a
   predicate of 40 characters does not break. No table promises every word; the lines are for this stage.
-- **Q3. Label kinds and Milestone sources** were not in the brief. They are cut the same way, the
-  cure is one line in each, and lot 2 stays at ten files. If the master wants them out, their two
-  hosts drop the container's name, 664 becomes 636, and K14 is not touched.
+- **Q3. Label kinds and a project's Milestone sources** were not in the brief. Ruled in round 1: they
+  stay in, the same defect and the same cure.
 - **Q4. Not measured**: a real finger; the rail closed (the room is wider and the query follows
   it); the bands of the four tables' rows from 1024 under touch, which C6's lane reads by J1 and J2
   before it builds.
+- **Q5. A project's Milestone sources from 641 to 647 with touch** (the master's ruling): 511 px of
+  room at 641 against 518 needed. Lot 2 reads it at 641 and 744 with touch; if it is cut, it comes
+  back as a finding with its numbers, never a silent widening of R4. Read here (`round1-before.log`):
+  7 px past its box at 641, 1 at 647, whole from 648; its first rule 503 tall at 641, 152 at 744.
