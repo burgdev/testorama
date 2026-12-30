@@ -25,7 +25,7 @@ waiting; **bound** `:aria-busy="<waiting> || undefined"` where it outlives the w
 - A redirect that reads nothing: `ProjectHomeRedirect`, `CompareEntryView`.
   (`AppLanding` and `ProjectSpaceRedirect` wait on a read: they are in the table.)
 - `DetectionPolicyChain`'s suggestion note: it has no waiting words.
-- `PatternEditor`'s "Checking on the server…": it can stand only when no check is running.
+- `PatternEditor`'s "Checking on the server…": a clause inside the breadth confirm's sentence, left by a check that failed, not a line of its own. A running check has its own line, "Compiling with the save's engine…".
 - L35's exemptions (a popover, a sheet, a dialog, a root's only child) are the
   empty-state scan's, not this law's: a loading line in a popover is a loading line, as
   `RunSwitcher`'s and `TorFilterValueStep`'s already are.
@@ -68,23 +68,16 @@ waiting; **bound** `:aria-busy="<waiting> || undefined"` where it outlives the w
 | `views/ProjectSpaceRedirect.vue` | `p` "Opening…" |
 
 32 files, 38 lines. ‡ the words come from a script, and the element also shows a settled
-or failed state. Busy only while the candidates read is `loading` AND the words are the
-waiting ones: `DetectionPolicyActiveTypes`' row words when `row.unresolved`;
-`DetectionPolicyInheritedPlugins`' note when `r.state === ''`. `DetectionPolicyChain`'s
-`primaryPluginChecking` line and `DetectionPolicyForm`'s tier-0 facts show nothing else
-while the read is `loading`: the read alone decides.
+or failed state. Busy only while the candidates read is `loading`. In `DetectionPolicyActiveTypes` the row must also be `row.unresolved`: its span draws the settled rows' words too. `DetectionPolicyInheritedPlugins`' note, `DetectionPolicyChain`'s `primaryPluginChecking` line and `DetectionPolicyForm`'s tier-0 facts show nothing else while the read is `loading`: the read alone decides.
 
 The review's 28 are on file (the lot 3 UI review, "For the queue", item 1, which names the
 files, `HeldText` among them). The count fits by inference: the other 10 are
 `candidatesLoading`, "Searching…", the four ‡, "Loading projects", "Compiling…",
 `AppLanding` and `ProjectSpaceRedirect`.
 
-## Lines that already comply (52)
+## Lines that already comply
 
-On their own element or a region above: the lines of `TorSkeleton`, `EntityCard`,
-`ResultDetailSkeleton`, the results tree, `RunAttention`, `RunOverviewView`,
-`AttachmentPreview`, the report, compare, defect, detector and run-list lines,
-and `ReportRedirectView`.
+The raw census reads 54 entries outside the styleguide as busy, on their own element or a region above: 53 drawn lines and the results tree's `aria-label`.
 
 ## Acceptance
 
@@ -97,15 +90,13 @@ and `ReportRedirectView`.
   literal line of the table. The lines it cannot read (the ‡ lines,
   `DetectionPolicyActiveTypes`' `candidatesLoading` line, `VirtualProjectsSection`'s line
   with no ellipsis) are pinned by file and expression. Mutants: the attribute dropped from
-  a settings `p`, `LinkTypesEditor`'s `div`, `PatternEditor`'s `span`, a popover's `p`,
-  and "Loading more…"'s button; one set to "false": each red naming its file.
+  a settings `p`, `LinkTypesEditor`'s `div`, `PatternEditor`'s `span`, a popover's `p`, `HeldText`'s root `div`, `DetectionPolicyActiveTypes`' `candidatesLoading` line, and "Loading more…"'s button; one set to "false": each red naming its file.
 - **The bound lines** (five: the four ‡ and `VirtualProjectsSection`'s): busy while the
   read is pending, not busy once it has failed; in `DetectionPolicyActiveTypes` a built-in
   window's row is not busy while the read is pending. Mutants, per line: the binding
   dropped (the pending cell reds); made static (the failed cell reds); `row.unresolved`
   dropped (the window's row reds).
-- **No pixel moves**: for each changed `.vue` file, base and tip are equal once
-  `aria-busy` attributes and whitespace are removed (the lane logs all 32). The only
+- **No pixel moves**: for each changed `.vue` file, base and tip are equal once the `aria-busy` attributes and the whitespace inside tags are removed; whitespace between tags and in text still counts (the lane logs all 32). The only
   `[aria-busy` selectors in `web/src` are `CustomPatternsSection`'s `.cps-switch`, scoped,
   on no line here; Naive UI and the Allure components have none. No UI review is owed
   (A18): the code review alone. A file that fails the equality owes the evidence pair.
