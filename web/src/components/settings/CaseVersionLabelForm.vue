@@ -53,7 +53,7 @@
  * the instance read: on it, Off with an unread value saves nothing and says
  * why.
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, ApiError } from '@/api/client'
 import { failText } from '@/lib/errorText'
 import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
@@ -182,8 +182,9 @@ const layers = computed<InheritLayer[]>(() => {
       set: projectRaw.value !== null,
       value: '',
       display: displayValue(projectRaw.value),
-      // Manual with nothing picked: the preview keeps the inherited answer
-      inheritsWhenEmpty: unknown.value,
+      // Manual with nothing stored yet (nothing picked, a write in flight or
+      // refused): the inherited answer is still the one in force
+      inheritsWhenEmpty: !hasStored.value,
     })
   }
   return chain
@@ -224,6 +225,11 @@ function isAnswer(field: unknown): field is CaseVersionLabelRead {
  *  load raises the sequence, and an answer or a failure lands only while both
  *  the sequence and the project are still the form's */
 let askSeq = 0
+/** false once unmounted: a project switch REMOUNTS the form (SettingsView keys it by project) */
+let alive = true
+onBeforeUnmount(() => {
+  alive = false
+})
 const UNSEEN = 'not visible to this role'
 const UNREAD = 'could not be read'
 function phrase(err: unknown): string {
@@ -301,7 +307,7 @@ async function readGlobal(current: () => boolean, seed: boolean): Promise<void> 
 async function load(seed = true) {
   const project = props.project
   const seq = ++askSeq
-  const current = (): boolean => seq === askSeq && project === props.project
+  const current = (): boolean => alive && seq === askSeq && project === props.project
   if (seed) {
     loading.value = true
     manualDraft.value = false

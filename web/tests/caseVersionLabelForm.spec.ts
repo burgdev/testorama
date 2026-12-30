@@ -601,4 +601,42 @@ describe('CaseVersionLabelForm at the project scope reads the effective answer (
     expect(w.find('[data-testid="case-version-label-form"]').text()).not.toContain('Loading')
     w.unmount()
   })
+
+  it('U8: the switch remounts the form: the former one speaks nothing when its read fails late', async () => {
+    const asks = holdEffectiveReads()
+    const former = await mountProject('p1')
+    former.unmount()
+    const w = await mountProject('p2')
+    asks[1]!.resolve(answer('label:version', 'global'))
+    await flushPromises()
+    asks[0]!.reject(refuse())
+    await flushPromises()
+    expect(toasts()).toEqual([])
+    expect(eff(w)).toContain('label:version')
+    w.unmount()
+  })
+
+  /** U9: a Manual with nothing stored yet (the write in flight, or refused): the inherited answer is still the one in force */
+  const IN_FORCE = [
+    { value: 'label:version', source: 'global', shown: ['label:version', 'from global'] },
+    { value: '', source: 'default', shown: ['the built-in default'] },
+  ] as const
+  const UNSTORED = [
+    { what: 'held', resp: new Promise(() => {}), status: 200 },
+    { what: 'refused 403', resp: null, status: 403 },
+  ]
+
+  it.each(IN_FORCE.flatMap((a) => UNSTORED.map((u) => ({ ...a, ...u }))))('U9: $value from $source, Manual with the PUT $what: the preview still names the answer in force', async ({ value, source, shown, resp, status }) => {
+    effRead(value, source)
+    routeApi(/\/projects\/p1\/settings$/, resp, status, 'PUT')
+    const w = await mountProject()
+    await manual(w)
+    expect(writes()).toEqual([[...put(value)]])
+    expect(checked(w, 'manual')).toBe('true')
+    for (const text of shown) expect(eff(w)).toContain(text)
+    expect(eff(w)).not.toContain('not set')
+    expect(eff(w)).not.toContain('from this project')
+    expect(w.find('[data-testid="cvl-save-error"]').exists()).toBe(status === 403)
+    w.unmount()
+  })
 })
