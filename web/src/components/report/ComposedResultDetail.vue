@@ -1130,8 +1130,9 @@ const historyRunRows = computed<HistoryRunRow[]>(() => {
  *  defect id"): one badge per defect the run's attempts carried — the
  *  UNION over the run's attempts, deduped by defect id (a retry's
  *  occurrence answers the same defect; the run row is the run's
- *  truth, not the latest attempt's). First-seen order keeps the wire's
- *  id-ordered determinism. Three badges fit the row; the overflow
+ *  truth, not the latest attempt's). First-seen order follows `attempts`
+ *  (newest first by the start-time rule), so the newest attempt's defects
+ *  stand first. Three badges fit the row; the overflow
  *  links the registry scoped to this case. */
 const RUN_BADGE_CAP = 3
 function runDefectPairs(row: HistoryRunRow): HistoryDefectPair[] {

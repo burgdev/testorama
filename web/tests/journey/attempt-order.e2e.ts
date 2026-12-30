@@ -26,6 +26,17 @@
  * representative is read off the Base glyph's testid); its earlier attempt,
  * opened in place, is the older, linking the older result.
  * J3, settled: both pages under the corrected wire, the same assertions read.
+ *
+ * THE TRAIN'S EVIDENCE (the code review's section 6): the readers that ride the
+ * server's order alone, UNSTAGED, in a project of its own, `zz-attempt-pair`.
+ * The order within a run at a server without lot 1 is the id's, and the ids
+ * come from a hash of the run, the file and the occurrence: the seed takes run
+ * refs until the older attempt's id sorts above the newer (the wire then lists
+ * the older first). J4: the compare view's default pair (`?case=`, the view's
+ * own derivation): the newest attempt is the right side, the prior one the
+ * left. Red without lot 1 (the sides swap), green with it. J5: one arrival
+ * shot each of the report's Transition quick filter and of a history dot's
+ * deep link on the same world; presence alone.
  */
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -45,6 +56,10 @@ const PROJECT = 'zz-attempt-order'
 const REF = 'ao-retried#1'
 const FULL = 'ff.ao.retried_total'
 const DEFECT_TITLE = 'ao: the retry assertion fails'
+const PAIR_PROJECT = 'zz-attempt-pair'
+/** each try is a coin in four (two bodies, each a half): forty tries miss
+ *  once in a hundred thousand worlds */
+const PAIR_TRIES = 40
 
 interface Attempt {
   id: string
@@ -60,6 +75,23 @@ interface World {
   defectId: string
 }
 let world: World
+
+interface PairWorld {
+  /** the run before the retried one: the transition's prior, and the run the
+   *  history dot is clicked from */
+  prior: string
+  /** the run holding both retried bodies */
+  run: string
+  /** a later run of the dot's body, so the retried run's dot is not the last */
+  later: string
+  caseId: string
+  older: string
+  newer: string
+  dotFrom: string
+  dotOlder: string
+  dotNewer: string
+}
+let pairWorld: PairWorld
 
 const getData = async <T>(path: string): Promise<T[]> => {
   const res = await fetch(`${BASE}${path}`)
@@ -137,25 +169,119 @@ async function seed(api: APIRequestContext): Promise<void> {
     expect(res.ok(), 'the defect attached to the retry').toBe(true)
   }
   world = { run, caseId, older: { id: older!.id, status: older!.status, startMs: older!.startMs, seq: older!.seq }, newer: { id: newer!.id, status: newer!.status, startMs: newer!.startMs, seq: newer!.seq }, defectId }
-  // the triage pipeline settles before any shot: the report's Defects tab
-  // badge counts the run's suggestions, and a badge that lands mid-run
-  // would differ between two sides by timing alone
+  await triageSettled(PROJECT)
+}
+
+/** the triage pipeline settles before any shot: the report's Defects tab
+ *  badge counts the run's suggestions, and a badge that lands mid-run would
+ *  differ between two sides by timing alone */
+async function triageSettled(project: string): Promise<void> {
   let last = -1
   let steady = 0
   for (let i = 0; i < 40 && steady < 3; i++) {
-    const q = (await (await fetch(`${BASE}/api/v1/projects/${PROJECT}/triage/queue?limit=1`)).json()) as { page?: { total: number } }
+    const q = (await (await fetch(`${BASE}/api/v1/projects/${project}/triage/queue?limit=1`)).json()) as { page?: { total: number } }
     const total = q.page?.total ?? 0
     steady = total === last && total > 0 ? steady + 1 : 0
     last = total
     if (steady < 3) await new Promise((r) => setTimeout(r, 1000))
   }
-  console.log(`attempt-order: the triage queue holds ${last} suggestions (settled)`)
+  console.log(`attempt-order: ${project}'s triage queue holds ${last} suggestions (settled)`)
+}
+
+interface Body {
+  name: string
+  status: 'passed' | 'failed' | 'broken'
+  start: number
+}
+
+/** a run of the pair world by external ref: made, filled and finished once,
+ *  found afterwards (a run found without its results takes them) */
+async function pairRun(api: APIRequestContext, ref: string, bodies: Body[]): Promise<string> {
+  const made = await api.post(`/api/v1/projects/${PAIR_PROJECT}/testruns`, { data: { external_ref: ref, title: ref } })
+  expect([200, 201], `testrun ${ref}`).toContain(made.status())
+  const body = (await made.json()) as { data?: { id: string }; id?: string }
+  const run = (body.data?.id ?? body.id)!
+  const listed = await getData<{ id: string }>(`/api/v1/projects/${PAIR_PROJECT}/testruns/${run}/results?limit=10`)
+  if (listed.length === 0) {
+    const posted = await api.post(`/api/v1/projects/${PAIR_PROJECT}/testruns/${run}/results`, {
+      data: bodies.map((b, i) => ({
+        uuid: `${ref}-${b.name}-${i}`,
+        historyId: `${PAIR_PROJECT}:${b.name}`,
+        name: b.name,
+        fullName: `ff.ao.${b.name}`,
+        status: b.status,
+        stage: 'finished',
+        start: b.start,
+        stop: b.start + 1200,
+        ...(b.status === 'passed' ? {} : { statusDetails: { message: b.status === 'broken' ? `fixture error: ${b.name} never loaded` : `AssertionError: ${b.name} is wrong` } }),
+      })),
+    })
+    expect(posted.ok(), `results of ${ref}`).toBe(true)
+    const done = await api.post(`/api/v1/projects/${PAIR_PROJECT}/testruns/${run}/finish`, { data: { finish_reason: 'explicit' } })
+    expect(done.ok(), `finish ${ref}`).toBe(true)
+  }
+  return run
+}
+
+type Listed = Attempt & { testrun?: { id: string } }
+const caseHistory = (caseId: string) => getData<Listed>(`/api/v1/projects/${PAIR_PROJECT}/testcases/${caseId}/results?limit=100&order=created:desc`)
+
+/** the two attempts a run holds of one case, by their start: never the wire's
+ *  order, so both sides of a pair find the same ids */
+async function attemptsOf(caseId: string, run: string): Promise<{ older: Listed; newer: Listed; wireFirst: string }> {
+  let mine: Listed[] = []
+  await expect
+    .poll(async () => {
+      mine = (await caseHistory(caseId)).filter((h) => h.testrun?.id === run)
+      return mine.length
+    }, { message: 'the run lists both attempts', timeout: 20_000 })
+    .toBe(2)
+  const [older, newer] = [...mine].sort((a, b) => a.startMs - b.startMs || a.seq - b.seq)
+  return { older: older!, newer: newer!, wireFirst: mine[0]!.id }
+}
+
+/** the unstaged world: the first try whose two retried bodies both carry an
+ *  older id above the newer one */
+async function seedPair(api: APIRequestContext): Promise<void> {
+  const made = await api.post('/api/v1/projects', { data: { name: PAIR_PROJECT } })
+  expect([201, 409], `project ${PAIR_PROJECT}`).toContain(made.status())
+  const t0 = Date.now() - 10 * 60_000
+  for (let n = 1; n <= PAIR_TRIES; n++) {
+    const pair = `retried_pair_${n}`
+    const dot = `retried_dot_${n}`
+    const prior = await pairRun(api, `aop-prior#${n}`, [
+      { name: pair, status: 'broken', start: t0 },
+      { name: dot, status: 'passed', start: t0 + 1000 },
+    ])
+    const run = await pairRun(api, `aop-retried#${n}`, [
+      { name: pair, status: 'broken', start: t0 + 60_000 },
+      { name: pair, status: 'failed', start: t0 + 120_000 },
+      { name: dot, status: 'broken', start: t0 + 61_000 },
+      { name: dot, status: 'failed', start: t0 + 121_000 },
+    ])
+    const rows = await getData<{ id: string; caseId: string; name: string }>(`/api/v1/projects/${PAIR_PROJECT}/testruns/${run}/results?limit=10`)
+    const caseId = rows.find((r) => r.name === pair)!.caseId
+    const dotCase = rows.find((r) => r.name === dot)!.caseId
+    const a = await attemptsOf(caseId, run)
+    const b = await attemptsOf(dotCase, run)
+    if (!(a.older.id > a.newer.id && b.older.id > b.newer.id)) continue
+    const later = await pairRun(api, `aop-later#${n}`, [{ name: dot, status: 'passed', start: t0 + 180_000 }])
+    const dotFrom = (await caseHistory(dotCase)).find((h) => h.testrun?.id === prior)!.id
+    expect([a.older.status, a.newer.status], 'the older broke, the retry failed').toEqual(['broken', 'failed'])
+    pairWorld = { prior, run, later, caseId, older: a.older.id, newer: a.newer.id, dotFrom, dotOlder: b.older.id, dotNewer: b.newer.id }
+    const side = (wireFirst: string, older: string) => (wireFirst === older ? 'the OLDER' : 'the NEWER')
+    console.log(`attempt-order: the pair world is try ${n}; the server's wire lists ${side(a.wireFirst, a.older.id)} attempt first (the dot's body: ${side(b.wireFirst, b.older.id)})`)
+    await triageSettled(PAIR_PROJECT)
+    return
+  }
+  throw new Error(`no try in ${PAIR_TRIES} put both older ids above the newer`)
 }
 
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(180_000)
   const api = await playwright.request.newContext({ baseURL: BASE })
   await seed(api)
+  await seedPair(api)
   await api.dispose()
 })
 
@@ -295,6 +421,54 @@ async function historyUnder(page: Page, order: 'older' | 'newest', tag: string, 
   await expect(page.getByTestId(`history-attempt-${world.newer.id}`), `${where}: the representative is not repeated`).toHaveCount(0)
 }
 
+/** the compare view's default pair, unstaged: the shot on arrival, then the
+ *  two sides */
+async function defaultPair(page: Page, tag: string, where: string) {
+  await page.goto(`/projects/${PAIR_PROJECT}/compare?case=${pairWorld.caseId}`)
+  await appReady(page)
+  const left = page.locator('.cmp-cell.left')
+  const right = page.locator('.cmp-cell.right')
+  await expect(right, `${where}: the pair stands`).toBeVisible()
+  await shot(page, `pair-${tag}`)
+  if (SHOTS) await axeClean(page, `${where}: the compare view`)
+  // J4: the derivation reads the newest attempt as rows[0] (the right side)
+  // and, the case never having passed, the prior one as rows[1] (the left)
+  await expect(right, `${where}: the right side is the newest attempt`).toContainText('failed')
+  await expect(left, `${where}: the left side is the prior attempt`).toContainText('broken')
+}
+
+/** the two other readers of the wire's order, on the same world: arrival
+ *  shots, presence alone; what each settled on is logged, never asserted */
+async function otherReaders(page: Page) {
+  await page.goto(`/projects/${PAIR_PROJECT}/testruns/${pairWorld.run}/report`)
+  await appReady(page)
+  // the derivation reads one history per case, and the run holds two cases
+  // (never "network idle": the report's live stream stays open)
+  let answered = 0
+  page.on('requestfinished', (r) => {
+    if (/\/testcases\/[^/]+\/results\?/.test(r.url())) answered++
+  })
+  await page.getByTestId('quick-transition').click()
+  await page.getByTestId('transition-regressed').click()
+  await expect.poll(() => answered, { message: 'both histories answered' }).toBeGreaterThanOrEqual(2)
+  await expect(page.getByText('Deriving transitions'), 'the derivation ended').toHaveCount(0)
+  await expect(page.getByTestId('quick-transition'), 'the Transition filter stands').toBeVisible()
+  await shot(page, 'transition-arrival-1440-light')
+  console.log(`J5: under "regressed" the list is ${(await page.getByTestId('flat-empty').isVisible()) ? 'empty ("No results match")' : 'filled'}`)
+
+  await page.goto(`/projects/${PAIR_PROJECT}/testruns/${pairWorld.prior}/report#${pairWorld.dotFrom}`)
+  await appReady(page)
+  const dot = page.locator(`.info-history-item[aria-label*="${pairWorld.run}"]`)
+  await expect(dot, 'the retried run\'s history dot stands').toBeVisible()
+  await dot.click()
+  await page.waitForURL((u) => u.pathname.includes(pairWorld.run))
+  await expect(page.getByTestId('composed-result-detail'), 'the dot\'s result stands').toContainText('ff.ao.retried_dot_')
+  await expect(page.locator('[data-testid^="info-status-"]'), 'its document landed').toBeVisible()
+  await shot(page, 'dot-arrival-1440-light')
+  const opened = decodeURIComponent(new URL(page.url()).hash.slice(1))
+  console.log(`J5: the dot opened ${opened === pairWorld.dotOlder ? 'the OLDER attempt' : opened === pairWorld.dotNewer ? 'the NEWER attempt' : opened}`)
+}
+
 for (const p of POSES) {
   test.describe(`lot 3 at ${p.tag}`, () => {
     test.use({ viewport: p.size })
@@ -322,6 +496,17 @@ for (const p of POSES) {
       await leave(page)
       clean(`J3 ${p.tag}`)
     })
+
+    test('J4: the compare view\'s default pair on a retried test, unstaged: the newest attempt against the prior one', async ({ page, clean }) => {
+      await defaultPair(page, `arrival-${p.tag}`, `J4 ${p.tag}`)
+      clean(`J4 ${p.tag}`)
+    })
+
+    if (p.tag === '1440-light') {
+      test('J5: the Transition quick filter and a history dot on the same world: one arrival shot each', async ({ page, clean }) => {
+        await otherReaders(page)
+        clean(`J5 ${p.tag}`)
+      })
+    }
   })
 }
-
