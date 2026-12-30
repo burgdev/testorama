@@ -1,4 +1,4 @@
-# fix-attachments-swapped — handed back: the full road (A20: a migration)
+# fix-attachments-swapped: the full road (a migration)
 
 ## Why
 
@@ -10,9 +10,9 @@ confirmation's Q3). A reader must open the file they chose.
 ## The mechanism (code by symbol)
 
 - A step's attachment ref is stored as the adapter wrote it: a `name` and
-  a `source`, the file it was uploaded under. The ingest links the ref by
-  that pair (`collectStepAttachments` dedupes on name+source;
-  `commitAttachmentChunk` lands `(result_id, name, hash)`).
+  a `source`, the file it was uploaded under. The ingest finds the file by
+  the source (`collectStepAttachments` dedupes on name and source) and
+  `commitAttachmentChunk` lands `(result_id, name, hash)`.
 - The row drops the source, and nothing else keeps it: a same-batch
   attachment file is REGISTRY-SKIPPED (add-storage-v3: no `upload_files`
   row, no raw copy); the table has no order (`ids.New` is random,
@@ -23,6 +23,11 @@ confirmation's Q3). A reader must open the file they chose.
   the first row of that name (`convStepList`, `convStageList`);
   `fixtureAttachmentNames` leaves every row of a fixture's name out of
   the body's list, a note of the test's own under that name included.
+- The linking itself retires a ref by its name alone (`recordLinkedRef`,
+  `retireRefs`, `pruneAttRefIndex`, the tus completion's `linked` set):
+  the first file of a name to land retires every ref of that name, and a
+  second file that arrives later is never linked; by tus it is dropped
+  with `no-result-references`.
 - The client is faithful: `resultAttachments.ts` places by id and name.
 
 ## Why this is not the small class (the lane's finding, 2026-12-30)
@@ -35,21 +40,29 @@ row order (none), the declared type (different-type pairs alone), a
 disambiguated display name (a response change, and the association stays
 wrong), all candidates or none at the step (a wrong file traded for a
 phantom or a missing one: the owner's to rule, not a cure). The cure
-needs one new column: a migration, out of A20. The lane STOPS (A20) and
-hands back this spec; nothing of its code is in the tree.
+needs one new table: a migration, out of A20.
 
-## What changes (the full road)
+## What changes
 
-- **R1**: an attachment row keeps its ref's `source`: `attachments.source`,
-  a new column, `''` on a row written before.
-- **R2**: the synthesizer resolves a ref by its name AND its source; a
-  row without a source (a run from before) keeps the name match.
+- **R1**: a ref keeps its file. A new side table, `attachment_sources`,
+  keyed by the ref (its result, name and source), names the content hash
+  linked. Both writers upsert it in the transaction that links the ref;
+  `attachments` is untouched.
+- **R2**: the synthesizer resolves a ref by its name AND its source. A ref
+  whose own file has not landed carries no link, never another ref's file;
+  a run from before keeps the name match.
 - **R3**: a fixture's attachments are left out of the body's list by the
-  rows its own refs resolve to, never by its name at large.
-- **R4**: a replaced file (the same source, new bytes) is the ref's
-  newest row.
-- No route, response field or client change: the link's `id` is the hash
-  today. `UNIQUE (result_id, name, hash)` stays; the blob is what dedupes.
+  rows its own refs resolve to, never by its name at large; a row that
+  keeps no source keeps the base's rule.
+- **R4**: a replaced file is the ref's: the upsert moves the ref to the new
+  bytes, new or seen before, and the report's stamp moves with it.
+- **R5**: runs from before keep no source, and nothing invents one: no
+  backfill.
+- **R6**: a ref is retired by its name and its source, so a second file of
+  one name still links when it arrives later.
+- No route, response field or client change: a link's `id` is a hash, as
+  today, and only its value is corrected. `UNIQUE (result_id, name, hash)`
+  stays; the blob is what dedupes.
 
 ## Acceptance
 
@@ -64,26 +77,67 @@ The cells red at the base `5c9d3c89` (the lane ran them there:
 - `TestAFixtureAndTheResultEachKeepTheirOwnNote`: a fixture's note and
   the result's own share a name; the fixture's node carries the
   fixture's file, the body's list the result's alone. Red at the base:
-  `the body's attachments = [], want the result's own note alone`.
+  `the body's attachments = [], want the result's own note alone`. The
+  implementing lane changes the cell's contents so that the fixture's file
+  is NOT the first of its name by hash: with the lane's contents it is the
+  first, and M1 would leave the cell green.
 - `TestSameNamedAttachmentOfARunFromBeforeKeepsTheFirstRow` (written at
-  the implementation: the rows' source blanked): the first row of the
-  name stands — the residual's bound.
+  the implementation: the run's `attachment_sources` rows deleted): the
+  first row of the name stands, the residual's bound.
 - The journey cell `attachmentsSameName.e2e.ts` (A18's cheap form): a
   step's `notes.md` opened shows its own text, the result's own its own;
   the pair's shots before the assertions.
 
-The named mutants, each red:
+The cells of the first spec review's findings, each with its mutant:
+
+- Three steps, one name, the second and third with the same bytes: each
+  opens its own bytes, whichever hash sorts first (two fixtures, one per
+  order). **M5** one source per row: red.
+- Two refs of one name, the files in two later batches, and again by tus:
+  two rows, each step its own file, no `no-result-references`. **M6**
+  retirement by name: red.
+- One of two same-named files not landed: its step carries no link; the
+  other's is right. **M7** a single candidate always answers: red.
+- A run from before whose fixture holds two files of one name: neither is
+  in the body's list. **M8** the no-source rule dropped: red.
+- A container landed again with its attachment's bytes A, B, then A: the
+  fixture opens A, read through the cached snapshot. **M9** the stamp
+  without `attachment_sources`: red.
+
+M9 reds only where nothing else moves the stamp. A landed container moves
+the run's container stamp, so the last A arrives ALONE, after its changed
+container and a read of the snapshot; in one batch with the container the
+mutant would stay green. B arrives with its container, so the registry
+keeps no row that would link the ref before A does.
+
+The storage delta's scenarios have their cells beside the writers
+(`internal/ingest`, `internal/server`), the migration's own beside the
+migration (`internal/db`).
+
+The other named mutants, each red:
 
 - **M1 the source ignored** (`stepAttachmentLink` never reads
-  `AttachmentRow.Source`): the two cells red at the base's lines.
-- **M2 the writer drops it** (`commitAttachmentChunk` lands `''`): the
-  same two red.
+  `AttachmentRow.Sources` and answers the first row of the name): the two
+  cells red at the base red.
+- **M2 the writer drops it** (`commitAttachmentChunk` upserts no
+  `attachment_sources` row): the same two red, and the batch cells of the
+  storage delta; the tus twin (`insertAttachment` upserts none) reds the
+  tus cell.
 - **M3 the fixture skip by name** (`attachmentLinks` skips a name): the
   fixture cell red at "the body's attachments".
-- **M4 the name match removed** (`stepAttachmentLink` answers nil without
-  a source): the residual cell red.
+- **M4 the step for a run from before removed** (`stepAttachmentLink`
+  answers no candidate that keeps no source): the residual cell red.
 
-Gates: `dev test SameNamed|AFixtureAndTheResult ./internal/reports`; the
-touched families `dev test Attachment ./internal/ingest` and the
-migration's shape cells under `internal/db`; `dev sqlc` where the queries
-change. The whole packages are the quiet-window committed-tree check.
+## Evidence
+
+The cheap UI form (A18): the server's data moves, and no markup, style or
+control does. The pair is the journey cell's: the before at the change's
+base on `main`, the after at the tip, one committed recipe, each side's
+log naming its commit and every shot's sha256.
+
+Gates, by lot (`tasks.md`): lot 1, `dev sqlc`, `dev test '00071|Sqlc|Migrat'
+./internal/db`; lot 2, `dev test 'Attach|Retire|Container|Ledger'
+./internal/ingest`, `dev test Tus ./internal/server`; lot 3, `dev test
+'SameNamed|AFixtureAndTheResult|Attach|Stamp|Revision' ./internal/reports`
+and `dev web types`. The whole packages are the quiet-window committed-tree
+check.
