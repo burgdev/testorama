@@ -54,7 +54,7 @@ and `dev web types` once, at the end of each lot.
       Done: `pair-after.log` (split-strip, confidence, mute-driven).
 - [x] 2.7 The owed list loses `fix-touch-floors-defect-runs`' entries (K3).
       Done: `pair-after.log`; `.torf-clear` is lot 3's and joins the owed list under lot 3.
-- [x] 2.8 M3, M4 and M5 red in K4; M6 red in K1 (J2) at 390; M7 red in K1; M19 red in D1.
+- [x] 2.8 M3, M4 and M5 red in K4; M6 red in K1 (J1) at 390; M7 red in K1; M19 red in D1.
       Done: `mutants/M3.log` to `M7.log` and `M19.log`, each red, sources restored by sum.
 
 Lot 2's start and gates (the shared tasks of sections 0 and 7 stay open for the other lots).
@@ -62,6 +62,8 @@ Logs in `~/.tmp-ci/tfrest-impl-lot2-logs/`. Base `b89e212c`, the commit the desi
 7 files and this one. Found outside the design's tables: with the split strip open, the pattern
 editor's "Regex helper" answers 34 px tall at 390 and 42 at 820, at the base too. The before and
 after pair: `_work/shots/refine-shell-and-tables/lot2/`. The UI review is the reviewers'.
+The fix round (both records' F1 to F3, the UI's F2 to F7): `fix-red-tip.log` red at `0d532960`,
+`pair-after.log` 101 green, `mutants/MF1`, `MF2`, `MF3` and `M3` to `M6`, `M19` again (`run-*.log`).
 
 ## 3. Lot 3: the filter chips
 

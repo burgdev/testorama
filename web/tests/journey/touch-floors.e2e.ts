@@ -556,6 +556,9 @@ function inertBands(arg: { sel: string }): string[] {
 /** what this change does not cure, each with its owner (design: "Returned").
  *  A selector that matches a control that passes reds J1 */
 const OWED: { sel: string; owner: string; at: string[] }[] = [
+  // NOT READ by the `split-strip` view (its scope is the strip), and owed by
+  // the queue: with the strip open the pattern editor's "Regex helper"
+  // (`.rxh-toggle`) answers 34 px tall at 390 and 42 at 820, as at b89e212c
   // lot 3's: the text search's clear, drawn where the runs tab's filter holds words
   { owner: 'fix-touch-floors-rest lot 3', sel: '.torf-clear', at: ['runs-nomatch'] },
   // returned: the dashboards
@@ -1599,7 +1602,7 @@ interface FeedRow {
   runProperties?: Record<string, string>
 }
 
-async function stageRuns(page: Page, more = false): Promise<void> {
+async function stageRuns(page: Page, more = false, bare = false): Promise<void> {
   await page.route(RUNS_FEED, async (route) => {
     const res = await route.fetch()
     const body = (await res.json()) as { data: FeedRow[]; links: { next?: string } }
@@ -1621,13 +1624,14 @@ async function stageRuns(page: Page, more = false): Promise<void> {
         }))
       }
     })
+    if (bare) Object.assign(body.data[0]!, { branch: '', runProperties: {} })
     if (more) body.links = { next: 'c2' }
     await route.fulfill({ response: res, json: body })
   })
 }
 
-async function openRuns(page: Page, query = '', more = false): Promise<void> {
-  await stageRuns(page, more)
+async function openRuns(page: Page, query = '', more = false, bare = false): Promise<void> {
+  await stageRuns(page, more, bare)
   await visit(page, `${RUNVIEW_HOME}/defects/${three.runs}?tab=testruns${query}`, page.getByTestId('runs-tab').locator('.r-row'))
   // the shot opens on the tab, not on the head above it
   await page.getByTestId('runs-tab').evaluate((el) => el.scrollIntoView({ block: 'start' }))
@@ -1713,8 +1717,8 @@ const openAttempts = async (page: Page): Promise<void> => {
   await settle(page, 500)
 }
 
-const openByName = async (page: Page): Promise<void> => {
-  await openRuns(page)
+const openByName = async (page: Page, bare = false): Promise<void> => {
+  await openRuns(page, '', false, bare)
   await page.getByTestId('runs-groupby-tests').click()
   await expect(page.locator('.r-case-name').first()).toBeVisible()
   await settle(page, 300)
@@ -1730,7 +1734,7 @@ const openProps = async (page: Page): Promise<void> => {
 const RUNS_VIEWS: View[] = [
   { name: 'runs-byrun', open: (p) => openRuns(p) },
   { name: 'runs-attempts', open: openAttempts },
-  { name: 'runs-bytest', open: openByName },
+  { name: 'runs-bytest', open: (p) => openByName(p) },
   { name: 'runs-props', bare: '[data-testid^="runs-propop-"]', open: openProps },
   {
     name: 'runs-nomatch',
@@ -1770,8 +1774,9 @@ const RUNS_VIEWS: View[] = [
       await visit(p, `${RUNVIEW_HOME}/defects?m=${id}&tab=testruns`, p.getByTestId('runs-tab').locator('.r-row'))
     },
   },
-  // the strip alone: its crosses are the lot's (the pattern editor under it
-  // is read by `defect-pattern`)
+  // the strip alone: its crosses are the lot's (the pattern editor under it is
+  // read by `defect-pattern`, its helper open; closed, the helper's toggle is
+  // short: queued)
   { name: 'split-strip', scope: '[data-testid="split-pin-strip"]', open: openSplit },
   // the head alone: the Signature tab under it holds a link inside a sentence
   { name: 'confidence', scope: '.dhead', open: openConfidence },
@@ -7570,7 +7575,20 @@ for (const size of PAIRS ? [...EVIDENCE, FLAT_TABLET] : []) {
 
 /** runs in the page: what the runs tab cuts, what stands wider than its
  *  pane, how its heads stick and whether a row holds one line */
-function readRunsLayout(): { pane: number; names: number; cut: string[]; over: string[]; thin: string[]; heads: string[]; broken: string[] } {
+function readRunsLayout(): {
+  pane: number
+  names: number
+  cut: string[]
+  over: string[]
+  thin: string[]
+  heads: string[]
+  broken: string[]
+  clipped: string[]
+  flush: string[]
+  edges: number[]
+  beside: string[]
+  adrift: string[]
+} {
   const root = document.querySelector<HTMLElement>('[data-testid="runs-tab"]')!
   const pane = root.getBoundingClientRect()
   const tag = (e: Element): string => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} "${(e.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 24)}"`
@@ -7605,7 +7623,50 @@ function readRunsLayout(): { pane: number; names: number; cut: string[]; over: s
       return Math.max(...boxes.map((b) => b.top)) >= Math.min(...boxes.map((b) => b.bottom)) || row.getBoundingClientRect().height > 46
     })
     .map(tag)
-  return { pane: Math.round(pane.width), names: names.length, cut, over, thin, heads, broken }
+  // a chip or a run's id past the end of its part, which hides it
+  const clipped = [...root.querySelectorAll<HTMLElement>('.r-match, .r-changed, .r-attached, .r-runctx, .r-row .r-branch, .r-row .r-prop')]
+    .filter((e) => e.getBoundingClientRect().right > e.closest('.tor-list-row-title, .tor-list-row-meta')!.getBoundingClientRect().right + 0.5)
+    .map(tag)
+  // a head's properties keep 3px off its hairline, its branch and its title
+  const flush: string[] = []
+  const beside: string[] = []
+  const adrift: string[] = []
+  for (const head of root.querySelectorAll<HTMLElement>('.r-head')) {
+    const floor = head.getBoundingClientRect().bottom - 1
+    const over = [...head.querySelectorAll<HTMLElement>('.r-run, .r-title, .r-branch')].map((e) => e.getBoundingClientRect().bottom)
+    for (const prop of head.querySelectorAll<HTMLElement>('.r-prop')) {
+      const b = prop.getBoundingClientRect()
+      const gap = Math.min(floor - b.bottom, ...over.map((y) => b.top - y))
+      if (gap < 2.5) flush.push(`${tag(prop)} ${Math.round(gap * 10) / 10}px`)
+    }
+    const id = head.querySelector('.r-run')?.getBoundingClientRect()
+    if (!id) continue
+    const counts = head.querySelector('.tor-list-row-counts')!.getBoundingClientRect()
+    const title = head.querySelector('.tor-list-row-title')!.getBoundingClientRect()
+    if (counts.top < title.bottom - 0.5) beside.push(`${tag(head)} count at ${Math.round(counts.top)}, the title ends ${Math.round(title.bottom)}`)
+    const drift = counts.top + counts.height / 2 - (id.top + id.height / 2)
+    if (Math.abs(drift) > 2) adrift.push(`${tag(head)} ${Math.round(drift)}px`)
+  }
+  // the rows' match chips end at one x
+  const edges = [...new Set([...root.querySelectorAll('.r-main .r-match')].map((e) => Math.round(e.getBoundingClientRect().right)))]
+  return { pane: Math.round(pane.width), names: names.length, cut, over, thin, heads, broken, clipped, flush, edges, beside, adrift }
+}
+
+/** runs in the page: each attempt's duration against its number, by their
+ *  vertical centres */
+function readAttemptLines(): { read: number; off: string[] } {
+  const mid = (e: Element): number => {
+    const r = e.getBoundingClientRect()
+    return r.top + r.height / 2
+  }
+  const all = [...document.querySelectorAll('.r-attempt')]
+  return {
+    read: all.length,
+    off: all
+      .map((a) => ({ a, d: mid(a.querySelector('.r-dur')!) - mid(a.querySelector('.r-att-no')!) }))
+      .filter((x) => Math.abs(x.d) > 2)
+      .map((x) => `${x.a.querySelector('.r-att-no')!.textContent}: ${Math.round(x.d)}px`),
+  }
 }
 
 /** runs in the page: the text contrast of the lot's words, each ground
@@ -7646,6 +7707,7 @@ function readRunsContrast(): string[] {
 /** where the pane is 767 px or less (with a finger and with a mouse alike)
  *  and where it is wider; tall windows, so the pair's shot holds the list */
 const RUNS_PANES = [
+  { width: 320, height: 1600, touch: true, narrow: true },
   { width: 390, height: 1600, touch: true, narrow: true },
   { width: 820, height: 1600, touch: true, narrow: true },
   { width: 1024, height: 1600, touch: true, narrow: true },
@@ -7678,7 +7740,20 @@ for (const size of RUNS_PANES) {
             expect(read.pane, 'the pane is narrow here').toBeLessThanOrEqual(767)
             expect.soft(read.cut, `K4 ${size.width}: a test name or a run title is cut`).toEqual([])
             expect.soft(read.over, `K4 ${size.width}: a line wider than its pane`).toEqual([])
-            expect.soft(read.thin, `K4 ${size.width}: a name squeezed to letters, or an id broken`).toEqual([])
+            expect.soft(read.clipped, `K4 ${size.width}: a chip or a run's id cut at its part's end`).toEqual([])
+            expect.soft(read.flush, `K4 ${size.width}: a property on the hairline, the branch or the title`).toEqual([])
+            if (read.pane >= 480) expect.soft(read.edges.length, `K4 ${size.width}: the match chips in two columns, at ${read.edges.join(', ')}`).toBeLessThanOrEqual(1)
+            if (read.pane <= 300) {
+              // a head's title may be 93 px here, so no `thin`: the count stands
+              // under it, and the retry count, moved to its own line, answers whole
+              expect.soft(read.beside, `K4 ${size.width}: a count beside its title`).toEqual([])
+              const counts = (await page.evaluate(readControls, { sel: CONTROLS, scope: '[data-testid="runs-tab"]', owed: [], pins: [] })).filter((r) => r.name.startsWith('button.r-retrycount'))
+              expect(counts.length, 'the retry counts are read').toBeGreaterThan(0)
+              expect.soft(counts.filter((r) => short(r) || r.stolen).map(told), `J1 J2 ${size.width}: a retry count`).toEqual([])
+            } else {
+              if (read.pane <= 360) expect.soft(read.adrift, `K4 ${size.width}: a head's count off its id's line`).toEqual([])
+              expect.soft(read.thin, `K4 ${size.width}: a name squeezed to letters, or an id broken`).toEqual([])
+            }
             expect.soft(read.heads.filter((p) => p === 'sticky'), `K4 ${size.width}: a sticky head in a narrow pane`).toEqual([])
           } else {
             expect(read.pane, 'the pane is wide here').toBeGreaterThan(767)
@@ -7690,6 +7765,73 @@ for (const size of RUNS_PANES) {
     }
   })
 }
+
+for (const size of RUNS_PANES.filter((s) => (s.width === 390 && s.touch) || (s.width === 820 && s.touch) || s.width === 1366)) {
+  const how = size.touch ? 'touch' : 'mouse'
+  test.describe(`the runs tab's attempts at ${size.width} with ${how}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch })
+
+    for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+      test(`K4 @pair runs-attempts ${theme} ${size.width} ${how}`, async ({ page, clean }) => {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await pinClock(page)
+        await openAttempts(page)
+        // 390 and 820 are shot by the view's own J1 J2 cell
+        const table = size.touch ? null : await keep(page, `k4-attempts-${theme}-${size.width}-${how}`)
+        const read = await page.evaluate(readAttemptLines)
+        if (table && PAIRS) table([], { attempts: read, contrast: await page.evaluate(readRunsContrast) })
+        clean(`K4 attempts ${size.width} ${how}`)
+        if (theme === 'dark') return
+        expect(read.read, 'the attempts are drawn').toBeGreaterThan(0)
+        expect.soft(read.off, `K4 ${size.width}: an attempt's duration off its line`).toEqual([])
+      })
+    }
+  })
+}
+
+test.describe('the runs tab on a phone, what one view alone draws', () => {
+  test.use({ viewport: { width: 390, height: 1600 }, hasTouch: true, isMobile: true })
+
+  for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+    test(`K4 @pair runs-bare ${theme} 390 touch`, async ({ page, clean }) => {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      await pinClock(page)
+      await openByName(page, true)
+      const table = await keep(page, `k4-bare-${theme}-390-touch`)
+      const read = await page.getByTestId('runs-tab').locator('.r-row').evaluateAll((rows) =>
+        rows.map((row) => {
+          const meta = row.querySelector('.tor-list-row-meta')
+          return { chips: meta?.querySelectorAll('span').length ?? 0, boxes: meta?.getClientRects().length ?? 0 }
+        }),
+      )
+      if (PAIRS) table([], { meta: read })
+      clean('K4 bare 390')
+      if (theme === 'dark') return
+      expect(read.filter((r) => !r.chips).length, 'one staged row has neither a branch nor a property').toBe(1)
+      expect.soft(read.filter((r) => !r.chips && r.boxes), 'an empty last line under a row').toEqual([])
+    })
+  }
+
+  // the runs' own properties: none of these heads has a "+N", whose band
+  // would give the line its air (the `defect-testruns` view's shots hold it)
+  test('K4 @pair runs-plain light 390 touch', async ({ page, clean }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await visit(page, `${RUNVIEW_HOME}/defects/${three.runs}?tab=testruns`, page.getByTestId('runs-tab').locator('.r-row'))
+    const plain = page.locator('.r-head .r-propline:not(:has(.r-props-more)) .r-prop')
+    expect(await plain.count(), 'a head with properties and no "+N"').toBeGreaterThan(0)
+    const read = await page.evaluate(readRunsLayout)
+    clean('K4 plain 390')
+    expect(read.flush, 'a property on the hairline, the branch or the title').toEqual([])
+  })
+
+  test('K4 @pair runs-strip light 390 touch', async ({ page, clean }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openSplit(page)
+    const tops = await page.getByTestId('split-pin-strip').locator('li').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)))
+    clean('K4 strip 390')
+    expect([...new Set(tops)].length, `six chips, two to a line: their tops ${tops.join(', ')}`).toBe(3)
+  })
+})
 
 for (const size of WIDTHS) {
   test.describe(`touch floors at ${size.width}, the runs tab's taps`, () => {

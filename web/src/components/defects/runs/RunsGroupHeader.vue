@@ -518,6 +518,10 @@ const headLines = computed<readonly (readonly TorListRowSlot[])[]>(() =>
   .r-head-case .r-when {
     margin-left: auto;
   }
+  /* the properties stand off what is over them */
+  .r-propline {
+    padding-top: 4px;
+  }
 }
 /* ══ the floor: the pointer's, at any width */
 @media (pointer: coarse) {
@@ -529,7 +533,8 @@ const headLines = computed<readonly (readonly TorListRowSlot[])[]>(() =>
     width: 44px;
     margin-right: calc(var(--tor-space-2) * -1);
   }
-  .r-propline {
+  /* the line's own air is given up only where "+N" and its band are */
+  .r-propline:has(.r-props-more) {
     padding-block: 0;
   }
   .r-props-more {
@@ -557,6 +562,29 @@ const headLines = computed<readonly (readonly TorListRowSlot[])[]>(() =>
     .r-propline {
       padding-left: 36px;
     }
+    .r-propline:has(.r-props-more) {
+      padding-top: 4px;
+    }
+  }
+}
+/* a phone's pane: the title stands under the id, the count beside the id */
+@container runs-pane (min-width: 301px) and (max-width: 360px) {
+  .r-head:not(.r-head-case) :deep(.tor-list-row-counts) {
+    align-self: flex-start;
+    min-height: 36px;
+  }
+}
+@container runs-pane (min-width: 301px) and (max-width: 360px) {
+  @media (pointer: coarse) {
+    .r-head:not(.r-head-case) :deep(.tor-list-row-counts) {
+      min-height: 45px;
+    }
+  }
+}
+/* a pane of a 320 px phone: the count under the title, never beside it */
+@container runs-pane (max-width: 300px) {
+  .r-head :deep(.tor-list-row-title) {
+    flex-basis: 100%;
   }
 }
 </style>

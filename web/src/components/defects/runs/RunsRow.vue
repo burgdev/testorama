@@ -839,6 +839,10 @@ function statusWord(r: RunsRowData): string {
     padding: 0 0 6px 2px;
     white-space: normal;
   }
+  /* a row with no branch and no property has no last line */
+  .r-row :deep(.tor-list-row-meta:empty) {
+    display: none;
+  }
   .r-main {
     flex-wrap: wrap;
     align-content: center;
@@ -868,8 +872,9 @@ function statusWord(r: RunsRowData): string {
   .r-main .r-match {
     margin-left: 0;
   }
+  /* the row's own tail: an attempt's duration keeps its line */
   .r-retrycount,
-  .r-dur {
+  .r-row .r-dur {
     align-self: flex-end;
   }
   .r-attempt {
@@ -877,6 +882,13 @@ function statusWord(r: RunsRowData): string {
     row-gap: 2px;
     height: auto;
     min-height: 28px;
+  }
+}
+/* two edges where the column holds them: every match chip ends at one x,
+ * with a message before it or without one */
+@container runs-pane (min-width: 480px) and (max-width: 767px) {
+  .r-main .r-match {
+    margin-left: auto;
   }
 }
 /* ══ the floor: the pointer's, at any width. After the narrow pane's
@@ -899,6 +911,37 @@ function statusWord(r: RunsRowData): string {
     }
     .r-retrycount {
       margin-top: 13px;
+    }
+  }
+}
+/* a pane of a 320 px phone: the counts take their own line under the
+ * label, so the name, its chips and the run's id have the room */
+@container runs-pane (max-width: 300px) {
+  .r-row :deep(.tor-list-row-title) {
+    grid-area: 1 / 3 / 2 / -1;
+  }
+  .r-row :deep(.tor-list-row-counts) {
+    grid-area: 2 / 3 / 3 / -1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--tor-space-2);
+  }
+  /* from the caret's column: the label's alone is narrower than a chip */
+  .r-row :deep(.tor-list-row-meta) {
+    grid-area: 3 / 2 / 4 / -1;
+  }
+  .r-row .r-retrycount,
+  .r-row .r-dur {
+    align-self: center;
+    width: auto;
+  }
+}
+/* on its own line the count's band needs its 13px under it too */
+@container runs-pane (max-width: 300px) {
+  @media (pointer: coarse) {
+    .r-retrycount {
+      margin-block: 13px;
     }
   }
 }

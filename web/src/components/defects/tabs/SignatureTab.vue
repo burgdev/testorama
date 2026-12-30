@@ -1609,6 +1609,11 @@ const splitPhrase = computed(
   .split-x {
     min-width: 44px;
   }
+  /* the cross's box is its own room: two chips to a line at 390 */
+  .split-rows li {
+    gap: 0;
+    padding-right: 0;
+  }
   .split-rows {
     row-gap: 22px;
   }
