@@ -239,8 +239,7 @@ keyboard focus indicators stay intact on every device.
 - **WHEN** every wide page renders at 1024, 1180 and 1440 with touch on, the rail expanded
   and collapsed by its preference
 - **THEN** every listed control meets the floor in both states, the collapse toggle answers
-  44 by 44 with the rail expanded, and no point of the brand's, the root crumb's, the list's
-  or the page's first verb answers to it in either; on the tip the toggle answered 28 by 28,
+  44 by 44 with the rail expanded, and none of the 25 points of the brand, the root crumb, the list's items or the page's first verb answers to it in either; on the tip the toggle answered 28 by 28,
   and 889 readings of the wide pages' controls were short
 
 ### Requirement: Every control answers a finger over 44 px

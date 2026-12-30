@@ -4,8 +4,7 @@ Rulings (R), cells (K, D), mutants (M) and the measured table are in `design.md`
 written first and seen red at the lot's base, then the code. The lots land in the design's
 order, 1, 2, 3, 6, 4, 5; where a second lane is free, the pairs 1 with 2, 3 with 6 and 4 with
 5 run beside each other, and the second of a pair to land merges `main` and runs
-`touch-floors.e2e.ts` whole again. Lot 4 waits for lots 1 and 3, lot 6 for lot 2. The change
-stays open, its deltas unapplied, until lot 5 lands. The implementer never commits. `dev lint`
+`touch-floors.e2e.ts` whole again. Lot 4 waits for lots 1 and 3, lot 6 for lot 2. The change stays open, its deltas unapplied, until the last lot lands: lot 5, or lot 4 where the two ran beside each other and it lands second. The implementer never commits. `dev lint`
 and `dev web types` once, at the end of each lot.
 
 ## 0. The start of each lot
@@ -39,8 +38,7 @@ and `dev web types` once, at the end of each lot.
 
 - [ ] 2.1 Staged on the wire: retries on the first rows, properties past the line's cut, a
       branch; the split strip by a real hand-off from the compare view (Q4), not by markup.
-- [ ] 2.2 K4, K5, K1, K3 and D1 red at 390, 820, 1024, 1180 and 1440 with touch, and at 820,
-      1180 and 1366 with a mouse, where the layout moves too.
+- [ ] 2.2 K4 red at 390, 820 and 1024 with touch and at 820, 1180 and 1366 with a mouse, where the layout moves too; K5, K1 and K3 red at 390 and 820 with touch; K4 read at 1440 and D1 there with a mouse.
 - [ ] 2.3 `RunsSurface` is a container; its tool line wraps at 767 px or less (R2).
 - [ ] 2.4 `RunsRow`: the row in lines, the name whole, the band on the row's link, the caret
       44 wide, the retry count 13 px under the row's top (R3), the attempts wrapping.
@@ -114,8 +112,7 @@ and `dev web types` once, at the end of each lot.
       with the rail expanded and collapsed.
 - [ ] 6.2 `App.vue`: the expanded toggle wears the square (R9). The mini form only on the owner's
       word (Q8): before the lot opens the chosen road's text joins the design-system delta
-      (B with a MODIFIED `web-ui-shell`); with no word, C: the mini toggle stays 28 and stands
-      on the owed list with the queue's change as its owner.
+      (B with a MODIFIED `web-ui-shell`); with no word, C: the mini toggle stays 28, and it and the brand beside it (41 wide) stand on the owed list with the queue's change as their owner.
 - [ ] 6.3 `TestRunTable`: the heads that sort banded, the head 46; `TorListRow` as a table
       row 45 under a finger; the link exempt only where its row is 44 or more (K2).
 - [ ] 6.4 `DashboardView`, `CasesView` (the room from 1024 up), `CaseOverview`,
@@ -124,7 +121,7 @@ and `dev web types` once, at the end of each lot.
 - [ ] 6.5 K11 on Defects (its rows stand 45 only now) green.
 - [ ] 6.6 M15 red in K1 at 1024 with the rail expanded, and on road A or B in K1 (J2) with it
       collapsed; M16 red in K11; M19 red in D1.
-- [ ] 6.7 The owed list is empty (K3), but for the mini toggle if Q8 returns it.
+- [ ] 6.7 The owed list is empty (K3), but for the mini toggle and the brand if Q8 returns them.
 
 ## 7. The gates of each lot
 
@@ -135,4 +132,4 @@ and `dev web types` once, at the end of each lot.
 - [ ] 7.3 The after side of the evidence pair, the rail expanded and collapsed in lots 5 and
       6; what is equal by its sum is named.
 - [ ] 7.4 The code review and the full UI review on the same commit.
-- [ ] 7.5 At lot 5: the deltas applied, the change archived.
+- [ ] 7.5 At the last lot to land: the deltas applied, the change archived.

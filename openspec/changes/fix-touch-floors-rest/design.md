@@ -64,8 +64,7 @@ nothing to take hold of. Under a coarse pointer the bar draws one icon verb, 44 
 "Actions for" and the widget's title, at the right end; its menu holds Configure, Duplicate and
 Remove, with the words and the effects they have today. The bar stands 44 tall instead of 32,
 and the tile keeps its size. Both forms are in the markup; the pointer picks one, and the other
-is `display: none`, so no reader hears both. The bar's title shows where it has room beside the
-one verb. The top resize handle stops short of the verb: it covered 3 px of it.
+is `display: none`, so no reader hears both. The bar's title keeps its narrow-tile law (`EDIT_BAR_MIN`), as today. The top resize handle stops short of the verb: it covered 3 px of it.
 Rejected: 44 px verbs only on wide tiles, which gives two ways to do one thing on one board.
 
 **R5. A dropdown menu's rows stand 44.** Naive's rows (`.n-dropdown-option`) are 34 tall and
@@ -113,8 +112,7 @@ from 1024 up the mini toggle's paint steps 3 px further right, its box hangs fro
 and y 4 to 48, and the topbar's left padding grows 14 px in the mini rail; no glyph of the rail
 moves. **B, a second row in the head**: the paint under the brand, the list 44 lower; it moves
 the list on every flip, against `web-ui-shell`'s "opening or closing the rail moves no glyph"
-and the owner's "Icons move up a bit in mini view", and needs that requirement MODIFIED. **C,
-returned**: the mini toggle stays 28 and goes to the queue with these numbers. Lot 5 builds the
+and the owner's "Icons move up a bit in mini view", and needs that requirement MODIFIED. **C, returned**: the mini toggle stays 28 and goes to the queue with these numbers, and with it the brand, which answers 41 wide there today: the toggle's paint lies over its band. Lot 5 builds the
 expanded square in every case, and the mini form only on the owner's word; with no word when
 lot 5 opens, C.
 
@@ -221,7 +219,7 @@ screen answers `fine` and keeps today's forms. The change adds no `any-pointer` 
 
 | Control | Box today | Cure and target |
 |---|---|---|
-| `detail-chrome.css`: the right bar's icons | 30x30 i, hit 42 tall | W, the bar 46 (40) |
+| `detail-chrome.css`: the right bar's icons | 30x30 i, hit 31 tall on the defect page and Test cases; 44x30, hit 42 on the report | W, the bar 46 (40) |
 | `DefectHeader`: the way back; the compare caret; Change state | 54x23; 25x44 i; 125x44, hit 43 | B; W; 4 px more under the line |
 | `DefectHeader`: the rename pencil, the rail collapsed at 1024 | loses 1 of 25 points to the "2×" link | 2 px more between the two |
 | `DefectComparePicker`: the cross; the dots; the three verbs; All occurrences | 24x24 i; 22x22 i; 28 tall; 21 tall | W; W, wrapping, 22 px between lines; B, 8 px; B, 12 px |
@@ -241,11 +239,12 @@ screen answers `fine` and keeps today's forms. The change adds no `any-pointer` 
 | the same at 1024: tool line; a run's head; a row | 32 to 76; 83 to 137; 45 to 48 to 68 |
 | the same at 1440 with a finger: a run's head | 61 to 89, rows as before |
 | the same with a mouse at 1280 and 1366, and at 1440 with the divider dragged 17 px (pane 650, 732, 764): a run's head; a row; the head | 61 to 87; 37 to 37 to 48; no longer sticky |
+| the same with a mouse at 1180 (pane 550): tool line; a run's head; by test name a head | 32 to 60; 83 to 109; 37 to 69; the rows as at 1280 |
 | the same by test name: a head; a row | 37 to 69; 37 to 67 to 96; at 1366 the name 61 to 123 wide and cut, now whole |
 | the test's name at 390, 1024, and 820 | 0 to 38, 0 to 106, 191 to 254 wide and cut; now whole |
 | a board, any width: its filter row, and all under it | 32 to 44; 12 lower (the page 1697 to 1709 at 390) |
 | the Test cases bar from 1024 up, and its first row | 156 to 164; 8 lower |
-| the mini rail under a finger, on road A alone (Q8) | the toggle 3 px and the topbar's trail 14 px further right; the rail's glyphs do not move |
+| the mini rail under a finger, on road A alone (Q8) | the toggle 3 px and the topbar's trail 14 px further right, so the trail starts at 94 and the page's title at 80 (both 80 today); the rail's glyphs do not move |
 | the same, on road B alone | its list 44 lower; 17 px left to the tail at 1024 by 768 (61 today) |
 | a project's card from 1024 up | 12 taller (159 to 171 at 1440) |
 | the right bar of the defect page, the report and Test cases | 40 to 46 |
@@ -269,9 +268,9 @@ Cells in `touch-floors.e2e.ts`, each seen red first. J1, J2, J3 and D1 are that 
 
 | | Pins | Lot |
 |---|---|---|
-| K1 | J1 (the floor) and J2 (25 points) on every view of the lot, at rest and with its menus, cards and questions open: lots 1 to 3 at 390 and 820, lot 4 at 820 and 1024, lots 5 and 6 at 1024, 1180 and 1440 with touch, the rail expanded and collapsed (the mini toggle itself only on the owner's road, Q8; on C it stands on the owed list) | all |
+| K1 | J1 (the floor) and J2 (25 points) on every view of the lot, at rest and with its menus, cards and questions open: lots 1 to 3 at 390 and 820, lot 4 at 820 and 1024, lots 5 and 6 at 1024, 1180 and 1440 with touch, the rail expanded and collapsed (the mini toggle and the brand beside it only on the owner's road, Q8; on C both stand on the owed list) | all |
 | K2 | The measure itself: a dropdown's row is a control; a row wholly covered by its own controls is left to them; a card's link is walked from a point no other control holds; a link is exempt by its row only where a tap on the row opens the same page and the row is 44 or more | 1, 2, 5 |
-| K3 | The owed list: lots 1 and 2 delete the standing entries. What a later lot still owes on a view a lot reads goes on the list by class, with that lot's name: the conditions on the board's filter sheets (lot 1, owed by 3), the collapse toggle and the compare bar's chips at 1180 (lot 6, owed by 5), the collapse toggle (lot 4, owed by 5). Each lot deletes its own; at lot 5 the list is empty, but for the mini toggle if Q8 returns it | all |
+| K3 | The owed list: lots 1 and 2 delete the standing entries. What a later lot still owes on a view a lot reads goes on the list by class, with that lot's name: the conditions, their + and their input on the board's filter sheets (lot 1, owed by 3); the collapse toggle, the brand beside it in the mini rail, the report tree's level verbs at 1024 and 1180 and the compare bar's chips at 1180 (lot 6, owed by 5); the collapse toggle (lot 4, owed by 5). Each lot deletes its own; at lot 5 the list is empty, but for the mini toggle and the brand beside it if Q8 returns them | all |
 | K4 | With the pane at 767 or less (390, 820, 1024, 1180, and 1366 with a mouse) no test name and no run title in a row is cut, no line of the tab is wider than its pane, the head is not sticky; at 1440 the row is on one line and the head sticks | 2 |
 | K5 | A tap 1 px inside the band's edge, outside the paint: the caret opens its own row; the retry count its own; "+N" the properties; the expanded toggle collapses the rail and, where the owner's road is built (Q8), the mini one expands it; a table's checkbox selects | 2, 5, 6 |
 | K6 | At 390 and 820 under touch no cross and no grip is drawn in the bar; the card's Remove condition takes the condition out of the address and the list reads again; focus lands on the filter's input; with a mouse the crosses are drawn and the card shows no such verb | 3 |

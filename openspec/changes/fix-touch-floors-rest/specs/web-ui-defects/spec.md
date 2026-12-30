@@ -1,3 +1,41 @@
+## MODIFIED Requirements
+
+### Requirement: Every registry control meets the floors on a touch screen
+
+Every registry control SHALL read the control height and SHALL meet
+the 44px hit area on a coarse pointer: the status chips, the sort and
+Group by triggers, Category, Override, zen, help (from 1024 up not drawn
+under a coarse pointer, where `?` still opens it), the refresh, the
+select-all box, the bulk bar's buttons, the Overview's fact buttons,
+the Custom patterns toggle and the group rows' toggle; the one menu's
+trigger SHALL stand 44 wide with its height kept (the head's row and the
+first row's budget hold); and below 1024 the detail sheet's own
+controls SHALL meet the same floor: the bar's back and pager verbs, the
+header's primary verb with its menu trigger and items, and a
+suggestion's triage verbs (the fix round, the master's ruling). A touch
+strip SHALL NOT clip its
+chips' hit areas. The registry row's facts SHALL keep a minimum of its
+first two facts and SHALL move whole to their own right-aligned line
+when they cannot fit beside the id and kind chips, never truncating; the
+suggestion's kind chip, where one renders, SHALL keep its word. At the compact tier Custom
+patterns' disclosure SHALL read the chevron, its name and a count badge
+at the control height reading the proposals' count when any wait and
+else the patterns' count, its byline moving inside the opened body.
+
+#### Scenario: the floors at 390
+
+- **WHEN** the registry renders at 390 with a coarse pointer, flat on
+  `examples-huge`
+
+- **THEN** every listed control's effective hit box measures at least
+  44px in both directions, no text run inside the list renders under
+  12px, and no row's facts are truncated (a suggestion row's facts take
+  their own line when the chips leave no room)
+
+- **AND** no closing popover lies over a control when its box is measured:
+  a popover that closed over the controls is gone from the page (`.tor-pop`
+  has a count of zero) before they are read
+
 ## ADDED Requirements
 
 ### Requirement: The Test runs tab follows its pane
@@ -49,8 +87,7 @@ between their lines), its three verbs and All occurrences; the right bar's icons
 the bar 46 tall), on the report and on Test cases too; the Overview's test link and the
 list's Show the table; and the list's head (its heads that sort, its select-all 44 wide) and
 its rows in the table form (the checkbox 44 wide, the title banded, Confirm and Demute
-banded), as the design-system requirement on the wide tables says. The list's keyboard help
-SHALL NOT be drawn under a coarse pointer, while `?` SHALL still open it from a keyboard.
+banded), as the design-system requirement on the wide tables says. From 1024 up the list's keyboard help SHALL NOT be drawn in its head under a coarse pointer, while `?` SHALL still open it from a keyboard; below 1024 it rides the one menu, as today.
 With a fine pointer every box and baseline SHALL stay as today.
 
 #### Scenario: The defect page at 1024 with touch
@@ -62,4 +99,4 @@ With a fine pointer every box and baseline SHALL stay as today.
   icon-only), no point of a control's paint answers another (the rename pencil's among
   them, with the rail collapsed), the list's head shows no keyboard help and `?` opens it,
   and at 1440 with a mouse no box differs; on the tip the picker's cross was 24 by 24, its
-  dots 22, the right bar's icons 30 and 42 tall, and the select-all 20 by 19
+  dots 22, the right bar's icons 30 wide and 31 tall, and the select-all 20 by 19
