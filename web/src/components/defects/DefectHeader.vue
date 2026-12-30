@@ -727,7 +727,7 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
       /> Reopened by a new failure.</span>
       <template v-if="kind === 'suggestion' && confidenceLink">
         <button
-          class="next-link"
+          class="next-link tor-hit"
           type="button"
           data-testid="suggestion-confidence"
           title="Open the candidate defect"
@@ -1341,6 +1341,13 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
 }
 .next-link:hover {
   text-decoration: underline;
+}
+/* openspec fix-touch-floors-rest: the link wears the band, 11px over and
+ * under */
+@media (pointer: coarse) {
+  .next-link {
+    margin-block: 11px;
+  }
 }
 .next-link:focus-visible {
   
