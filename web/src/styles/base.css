@@ -1101,8 +1101,12 @@ a:hover {
  * A ROW: the name (`tor-cell-name`) with ONE verb at its right
  * (`tor-cell-verb`) on the first line; then a line for each other column
  * (`tor-cell-fact`): the column's word, muted and in the interface's face,
- * in an 88 px lane (`data-word`), and the whole value beside it; an input
- * takes the lane's width. Several verbs (`tor-cell-verbs`) stand on a last
+ * in an 88 px lane (`data-word`), and the whole value beside it (a fact with
+ * no value takes no line); the name's lane has the floor its table gives it
+ * (`--tbl-name-min`, none by default); an input
+ * takes the lane's width; a cell of chips (`tor-cell-chips` inside the
+ * fact line) wraps them inside the lane, a second line under the first
+ * chip. Several verbs (`tor-cell-verbs`) stand on a last
  * line of their own, from the left. A cell that spans the row (a confirm
  * question, a refused write's line) takes a full line.
  *
@@ -1161,6 +1165,7 @@ a:hover {
     align-items: center;
     column-gap: var(--tor-space-2);
     overflow-wrap: anywhere;
+    min-width: var(--tbl-name-min, 0px);
   }
   /* the gap is the column gap's alone: a chip that wraps starts at the edge */
   .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-name > * + * {
@@ -1179,6 +1184,17 @@ a:hover {
   .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-fact > * {
     min-width: 0;
   }
+  /* a fact with no value takes no line, and no word is drawn beside nothing:
+   * the cell takes the head row's clipped box, so it stays in the tree and the
+   * columns keep their count (never display: none) */
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-fact:empty {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-fact::before {
     content: attr(data-word) / '';
     flex: 0 0 88px;
@@ -1190,6 +1206,15 @@ a:hover {
     flex: 1 1 0;
     width: auto;
     max-width: none;
+  }
+  /* the chips' wrapper (Label kinds' offers): the chips wrap INSIDE the
+   * lane, a second line under the first chip and never under the word (R2:
+   * one wrapper in the cell); the component sets their own gap, the coarse
+   * block at the end the room two lines need */
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-fact > .tor-cell-chips {
+    flex: 1 1 0;
+    display: flex;
+    flex-wrap: wrap;
   }
   .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-verb {
     order: 1;
@@ -1254,6 +1279,7 @@ a:hover {
     align-items: center;
     column-gap: var(--tor-space-2);
     overflow-wrap: anywhere;
+    min-width: var(--tbl-name-min, 0px);
   }
   /* the gap is the column gap's alone: a chip that wraps starts at the edge */
   .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early .tor-cell-name > * + * {
@@ -1272,6 +1298,17 @@ a:hover {
   .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early .tor-cell-fact > * {
     min-width: 0;
   }
+  /* a fact with no value takes no line, and no word is drawn beside nothing:
+   * the cell takes the head row's clipped box, so it stays in the tree and the
+   * columns keep their count (never display: none) */
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early .tor-cell-fact:empty {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early .tor-cell-fact::before {
     content: attr(data-word) / '';
     flex: 0 0 88px;
@@ -1283,6 +1320,11 @@ a:hover {
     flex: 1 1 0;
     width: auto;
     max-width: none;
+  }
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early .tor-cell-fact > .tor-cell-chips {
+    flex: 1 1 0;
+    display: flex;
+    flex-wrap: wrap;
   }
   .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early .tor-cell-verb {
     order: 1;
@@ -1332,5 +1374,72 @@ a:hover {
   }
   .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-verbs > * {
     margin-block: var(--tbl-verb-room, 0px);
+  }
+}
+/* THE EARLY TIER HAS THE ROOM (R2, lot 2): from 641 to 1023 a row that holds
+ * a cell of chips ends its first line after the verb (the status stands at
+ * the name's right), and the chips take their line WITH the fact after it
+ * (Label kinds' offers beside "Hidden"), each with its word, as the
+ * prototype laid it (a kind with its verbs reads 157 there, 109 without;
+ * every fact on its own line would read 205). The break is the row's own
+ * ::after, a flex item of the row layout ordered with the verb (after it,
+ * being last in the row's order); below 641 every fact keeps its own line.
+ * The layout follows the width, any pointer */
+@media (min-width: 641px) and (max-width: 1023px) {
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early tr:has(.tor-cell-chips)::after {
+    content: '';
+    order: 1;
+    flex: 1 0 100%;
+    height: 0;
+  }
+  /* the break is a line of its own (0 tall): the row's gap would stand
+   * twice around it, so the gap moves onto the cells, 2 px a side, and the
+   * row's own padding gives those at its edges back (8 kept) */
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early tr:has(.tor-cell-chips) {
+    row-gap: 0;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early tr:has(.tor-cell-chips) > td {
+    margin-block: 2px;
+  }
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early .tor-cell-fact:has(> .tor-cell-chips) {
+    flex: 1 1 0;
+  }
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early .tor-cell-fact:has(> .tor-cell-chips) + .tor-cell-fact {
+    flex: 0 0 auto;
+  }
+}
+/* THE CHIPS' ROOM (R3, lot 2): under a coarse pointer two
+ * lines of chips stand 22 px apart and the wrapper keeps 11 px over its
+ * first line and under its last (a 22 px chip's band reaches 11 px past its
+ * paint: with the component's 6 px the lower line's band took the lowest
+ * 5 px of the upper chips' paint, and the first line's band reached the
+ * name's line above). One line of chips stands 44 by the padding alone. A
+ * chip of another height sets its own room. The room is the CONTROLS':
+ * a wrapper without a button (Value types' derived fields) draws no band
+ * and keeps the component's gap alone. The room follows the pointer (R3): on
+ * the 640 tier's tables inside that tier; on an early table at EVERY width,
+ * for from 1024 the second rail returns, the pane is narrower than at 820
+ * and the chips still stand on several lines. Under a mouse the wrapper's
+ * own gap is the component's (D1 at 820 reads the chips 6 px apart). With
+ * the chips, the column's word stands beside their FIRST line (a line that
+ * holds a button centres its parts, and the word floated between two). */
+@media (pointer: coarse) and (max-width: 640px) {
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-chips:has(button) {
+    row-gap: 22px;
+    padding-block: 11px;
+  }
+  .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-fact:has(> .tor-cell-chips) {
+    align-items: baseline;
+  }
+}
+@media (pointer: coarse) {
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early .tor-cell-chips:has(button) {
+    row-gap: 22px;
+    padding-block: 11px;
+  }
+  .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early .tor-cell-fact:has(> .tor-cell-chips) {
+    align-items: baseline;
   }
 }

@@ -23,6 +23,11 @@
  * success; a refusal shows its error and the fields keep the user's
  * text. After a write the stored snapshot is what was written (the
  * server's own read stays the truth of the chain below, read on load).
+ *
+ * UNDER A COARSE POINTER (openspec fix-touch-floors-settings, lot 2): the
+ * three modes are 24 px segments and keep their boxes; each wears the
+ * house's band (`tor-hit`), and the two fields stand 44 by the shared
+ * coarse rule (base.css). Nothing moves under a fine pointer.
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
@@ -317,7 +322,7 @@ const globalEffText = computed(() =>
             :key="m.value"
             type="button"
             role="radio"
-            class="mode"
+            class="mode tor-hit"
             :class="{ on: modeValue === m.value, ghost: mode === '' }"
             :aria-checked="modeValue === m.value"
             :tabindex="modeValue === m.value ? 0 : -1"
@@ -385,7 +390,7 @@ const globalEffText = computed(() =>
             :key="m.value"
             type="button"
             role="radio"
-            class="mode"
+            class="mode tor-hit"
             :class="{ on: modeValue === m.value }"
             :aria-checked="modeValue === m.value"
             :tabindex="modeValue === m.value ? 0 : -1"

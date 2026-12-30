@@ -5,6 +5,11 @@
  * tags a case's manual revisions (the tag rides BESIDE the per-case
  * increment; it never replaces it).
  *
+ * UNDER A COARSE POINTER (openspec fix-touch-floors-settings, lot 2): the
+ * three kinds of key are 24 px segments and keep their boxes; each wears
+ * the house's band (`tor-hit`), and the key field stands 44 by the shared
+ * coarse rule (base.css). Nothing moves under a fine pointer.
+ *
  *   scope=project  one InheritableSetting row (Inherit = the global
  *                  plane answers) writing the project KV plane
  *   scope=global   the root plane's plain editor writing the runtime
@@ -359,7 +364,7 @@ function onMode(m: InheritMode) {
             :key="q.value"
             type="button"
             role="radio"
-            class="qual"
+            class="qual tor-hit"
             :class="{ on: qualifier === q.value && (!!qualified || !unknown), off: !qualified }"
             :aria-checked="qualifier === q.value && !!qualified"
             :title="q.hint"
@@ -372,7 +377,7 @@ function onMode(m: InheritMode) {
           <button
             type="button"
             role="radio"
-            class="qual"
+            class="qual tor-hit"
             :class="{ on: !qualified && !unknown }"
             :aria-checked="!qualified && !unknown"
             title="No tag: revisions carry only their increment"
@@ -438,7 +443,7 @@ function onMode(m: InheritMode) {
           :key="q.value"
           type="button"
           role="radio"
-          class="qual"
+          class="qual tor-hit"
           :class="{ on: qualifier === q.value && (!!qualified || !unknown), off: !qualified }"
           :aria-checked="qualifier === q.value && !!qualified"
           :title="q.hint"
@@ -451,7 +456,7 @@ function onMode(m: InheritMode) {
         <button
           type="button"
           role="radio"
-          class="qual"
+          class="qual tor-hit"
           :class="{ on: !qualified && !unknown }"
           :aria-checked="!qualified && !unknown"
           title="No tag: revisions carry only their increment"

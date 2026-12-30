@@ -24,6 +24,14 @@
  *
  * Persistence stays with the parent: mode changes emit update:mode,
  * dropping this scope's override emits reset. The editor is a slot.
+ *
+ * UNDER A COARSE POINTER (openspec fix-touch-floors-settings, lot 2): the
+ * selector's segments and the chain verb are 24 and 20 px tall and keep
+ * their boxes; each wears the house's band (`tor-hit`), and the row's own
+ * gap grows to 20 px, so the band of a segment on a short first line never
+ * reaches the chain verb's band under it (a band never takes a neighbour's
+ * tap). The forms slotted in here (the case version label, the defect
+ * policy, the detection policy's chain) carry their own floors.
  */
 import { computed, nextTick, ref } from 'vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
@@ -211,7 +219,7 @@ const showSelector = computed(() => props.scope !== 'global')
         <button
           type="button"
           role="radio"
-          class="seg"
+          class="seg tor-hit"
           :class="{ on: mode === 'inherit' }"
           :aria-checked="mode === 'inherit'"
           :tabindex="rovingMode === 'inherit' ? 0 : -1"
@@ -231,7 +239,7 @@ const showSelector = computed(() => props.scope !== 'global')
           v-if="scope === 'project' && pinnable"
           type="button"
           role="radio"
-          class="seg"
+          class="seg tor-hit"
           :class="{ on: mode === 'pinned' }"
           :aria-checked="mode === 'pinned'"
           :tabindex="rovingMode === 'pinned' ? 0 : -1"
@@ -250,7 +258,7 @@ const showSelector = computed(() => props.scope !== 'global')
         <button
           type="button"
           role="radio"
-          class="seg"
+          class="seg tor-hit"
           :class="{ on: mode === 'manual' }"
           :aria-checked="mode === 'manual'"
           :tabindex="rovingMode === 'manual' ? 0 : -1"
@@ -299,7 +307,7 @@ const showSelector = computed(() => props.scope !== 'global')
       >from {{ effName }}</span>
       <button
         type="button"
-        class="chain-toggle"
+        class="chain-toggle tor-hit"
         :aria-expanded="chainOpen"
         :data-testid="`inherit-chain-${def.key}`"
         @click="chainOpen = !chainOpen"
@@ -511,5 +519,18 @@ const showSelector = computed(() => props.scope !== 'global')
 
 .inh-editor {
   padding-top: var(--tor-space-1);
+}
+
+/* the floor's room (openspec fix-touch-floors-settings, lot 2): under a
+ * coarse pointer the rows stand 20 px apart. A segment's band reaches 10 px
+ * past its 24 px paint and the chain verb's 12 px past its 20 px: at the
+ * 8 px gap, on a first line without a hint, the verb's band under it cuts
+ * the segment's hit (42 by arithmetic); at 20 every band stays inside its
+ * own row's room. The bands themselves are `tor-hit`'s (base.css); nothing
+ * moves under a fine pointer */
+@media (pointer: coarse) {
+  .inheritable {
+    gap: 20px;
+  }
 }
 </style>

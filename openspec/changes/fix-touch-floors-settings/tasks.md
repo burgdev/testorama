@@ -27,12 +27,12 @@ stays open, its deltas unapplied, until lot 5 lands. The implementer never commi
 
 ## 2. Lot 2: labels, policies, the inherit row
 
-- [ ] 2.1 The owed list loses its seven entries for this change; K1, K3 and K4 red.
-- [ ] 2.2 `InheritableSetting`, then the two forms that stand in it.
-- [ ] 2.3 `LabelKindRegistry` and `PropertyTypeRegistry`: the rows, the chips on two lines
+- [x] 2.1 The owed list loses its seven entries for this change; K1, K3 and K4 red.
+- [x] 2.2 `InheritableSetting`, then the two forms that stand in it.
+- [x] 2.3 `LabelKindRegistry` and `PropertyTypeRegistry`: the rows, the chips on two lines
       with the second line under the first chip.
-- [ ] 2.4 Detection policy: the help link, the types' rows.
-- [ ] 2.5 M4, M6, M14.
+- [x] 2.4 Detection policy: the help link, the types' rows.
+- [x] 2.5 M4, M6, M14.
 
 ## 3. Lot 3: reports, links, spaces
 
@@ -107,6 +107,72 @@ source restored to its sha256 (`mutants/<m>/<m>.result`).
 - The fix round (`fixround/`): red at `c34b9df4` `red-c34b9df4.log`, green `green-new-cells.log`; `mutant-m19`,
   `m19b` and `m20` to `m23`, each red; after the last edit `gate-types.log`, `vitest-named.log` (967),
   `vitest-related.log` (1351), `gate-touch-floors-whole.log` (293); the shots in `fixround/pair/`.
+
+## Evidence of lot 2 (the lane's logs, under `~/.tmp-ci/tf-settings-impl-lot2-logs/`)
+
+The first lane (Sonnet) built the devtool, the base binary and its seeded world; the
+continuation (GLM-5.4, A19) wrote the cells, the cure and ran every gate. The base is
+`c66cd9a2`; the base server (`testorama-base`, its own copy of the world) on 8962, the tip's
+on 8963. A mutant's log names its edit (`mutants/<m>/<m>.diff`, the before copy beside it)
+and the source restored to its sha256 (`mutants/<m>/<m>.result`; `final-tree.sha256`).
+
+- 0.2 (lot 2's views): `base-j1j2.log` (20 failed, every one "under the floor"), the short
+  controls per view in `base-short-controls.txt`: every one is in the design's lot 2 table but
+  `button.displayname` (the named kind's rename verb, 37 to 84 by 23: the pencil's other
+  state, cured by the band, B). The id chip on Detection policy is no control there
+  (`TorEntityId` with `action: none`): nothing owed to lot 5 on that page.
+- 2.1: the seven entries gone; the demo project's `labels` view and lot 2's nine staged views
+  red at the base (`base-j1j2.log`), green at the tip (`tip-lot2-set-final.log`, 41 cells:
+  J1 J2 J3 on ten views at 390 and 820, K3 K7 on the three labels views at 320, 390 and 820,
+  K4 at 820, K10 at 320 and 390, K11 at 390, four K5 taps, D1 at 1440 and 820). The K cells
+  at the base (`base-k-lot2.log`): K3 K7 and K10 red on every labels view, K5's four taps red
+  ("the band answers outside the paint"); K4 green (`base-k4-lot2.log`: it holds what must not
+  change); K11 green there too (the base's own verb margin served a wrapped pair in the
+  table), red by M20 at the tip.
+- 2.2: `.seg`, `.chain-toggle`, `.qual`, `.mode` wear `tor-hit`; `.inheritable` gap 20 under
+  a coarse pointer. K2's pins (`PINS`, lot 2's block, read at the base) hold every box.
+- 2.3: Label kinds wears `tor-tbl-rows tor-tbl-rows-early` (rows below 1024, the chips' line
+  beside "Hidden" from 641), the property keys `tor-tbl-rows`; the arrows, the pencil, Reset
+  and Reload stand 44 wide; the chips wrap in `tor-cell-chips`, 22 px apart under a coarse
+  pointer; the type editor's lines 22 px apart; above the tiers Confirm and Hide stand on one
+  line, 4 px apart. K3 reads the rows (the roles, the words, the cells' names, the wrapped
+  chip under the first); K10 the two lines of offers; K11 a key's wrapped verbs.
+- 2.4: the help link's band; a type's row 44 (`min-height`); the h4 heads h3. The J1 cells on
+  the detection views assert axe's `heading-order` gone (red at the base on
+  `set-detection-manual`, `base-j1j2.log`).
+- 2.5: `mutant-m4.log` (K3, nine cells, "no column word before the value"), `mutant-m6.log`
+  (J2 on `set-labels` at 390: 5 of 25 points of the upper offers answer the lower line; K10
+  at 320 and 390), `mutant-m14.log` (D1 at 1440: "room of the floor under a fine pointer",
+  the boxes; D1 at 820); `mutant-m20.log` (lot 1's mutant on lot 2's K11 and lot 1's K9), each
+  on the final tree.
+- 6.1 (lot 2): `gate-vitest-named.log` (64 files, 1496 passed, 1 skipped: the law specs, the
+  specs naming the lot's files, those mounting its components), `gate-vitest-related.log`
+  (28 files, 441 passed).
+- 6.2 (lot 2): `gate-touch-floors-whole.log` (330 on a fresh world: lot 1's 293 and lot 2's
+  37), `gate-settings-sections-whole.log` (79, 20 skipped), `gate-control-look-whole.log`
+  (50, 82 skipped), `gate-loading-states-settings.log` (4), `gate-visual.log` (14).
+- 6.3 (lot 2): `_work/shots/fix-touch-floors-settings/lot2/` (untracked): `before/` at
+  `c66cd9a2`, `after/` at the tip, 100 shots a side, light and dark at 320, 390, 820, 820 with
+  a mouse and 1440; `READ.md` by `readpair.py`: at 1440 twelve equal by their sums, the other
+  eight within 46 pixels, 7 of them by more than two levels; at 820 with a mouse the labels views move (the
+  early tier), the rest equal.
+- The gates: `gate-land-check.log` (GREEN, 9 ok, 0 red, 2 not owed), `gate-build.log`,
+  `gate-openspec.log` (valid), `gate-file-line.log` (none), `gate-types.log` (green; its first
+  run red on one line of the test's staging, `gate-types-1-red.log`, fixed with the same
+  runtime values), `gate-lint.log`.
+- The fix round (`fixround/`), on the merge of `main` `bde9e1d4` (lot 4 landed, the list-keys cure;
+  the merge commit `c33dfd6e`): red at `ae83e8a6` `red-at-ae83e8a6.log` (17) and
+  `red-k13-at-ae83e8a6.log` (2), green `tip-set-1.log` and `tip-set-2.log` (131 each); the mutants
+  M29 to M40 (`mutant-M29.log` to `mutant-M40.log`; lot 4's round took M24 to M28), each red and
+  restored by its sha256, M32 and M37 again under the reader of direct children (one wrapper is
+  one part: lot 4's flowing wrappers in My tokens);
+  `gate-touch-floors-whole-merged-2.log` (406, 2 `fixme` owed to lot 5: K7 on Connection & data
+  at 320), `gate-settings-sections-whole-merged.log` (79, 20 pair-only skipped),
+  `gate-control-look-whole-merged.log` (50, 82 pair-only skipped), `gate-visual-merged.log` (14),
+  `gate-types-merged-2.log`; the shots in `_work/shots/fix-touch-floors-settings/lot2/fixround/`
+  (the after side re-shot at the merged tree, `pair-after-merged.log`, 291 shots beside the
+  pre-merge 291 in `after-premerge/`; the before side at `c66cd9a2`, `pair-before.log` and
+  `pair-before-lot1-views.log`).
 
 ## Evidence of lot 4 (the lane's logs, under `~/.tmp-ci/tf-settings-impl-lot4-logs/`)
 
