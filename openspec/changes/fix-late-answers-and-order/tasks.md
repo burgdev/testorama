@@ -6,18 +6,26 @@ mutant is run once and seen red, its file restored to the tip's sum.
 
 ## 1. Lot 1: the server's order (item 1)
 
-- [ ] 1.1 `CaseHistory`: the attempt's start and sequence, whichever the order named
+- [x] 1.1 `CaseHistory`: the attempt's start and sequence, whichever the order named
       neither, follow the named keys in the last key's direction when the caller names no
       `seq`; the default is `created:desc`
-- [ ] 1.2 `internal/query/history_order_test.go`: two attempts whose ids sort against
+- [x] 1.2 `internal/query/history_order_test.go`: two attempts whose ids sort against
       their sequences; the default and `created:desc` answer the later attempt first; a
       one-row cursor walk visits both, none twice; `seq:asc` named keeps the older first
-- [ ] 1.3 The history endpoint's `order` parameter in `openapi.go` (undocumented today):
+- [x] 1.3 The history endpoint's `order` parameter in `openapi.go` (undocumented today):
       its default and its tie; `api/openapi-v1.json` regenerated
-- [ ] 1.4 Mutant: the two keys dropped (the Go cell reds on the id's order)
-- [ ] 1.5 Gates: `dev test CaseHistory internal/query`, `dev build`; the handoff names the
+- [x] 1.4 Mutant: the two keys dropped (the Go cell reds on the id's order)
+- [x] 1.5 Gates: `dev test CaseHistory internal/query`, `dev build`; the handoff names the
       readers of the default whose output turns (the TUI's history list, the CLI's history
       table, the MCP's get_case_history and its prompt packet)
+
+Lot 1 note (implemented): the keys are appended by `historyOrder` (`internal/query/service.go`);
+`compile.go` is untouched, so the cursor's fingerprint names them. The cells pin the two
+keys apart as well: the start decides over the sequence, the sequence breaks a start tie,
+and each follows when the other is named alone. The dated copy of the artifact
+(`docs-site/static/openapi-specs/2026-11-09.json`) moved with `api/openapi-v1.json`,
+byte for byte: `TestDeleteGroupOpenAPIDeclaresFilterCascadeAndDocsMatch` pins the two
+equal. Lot 1 adds no journey cell and owes no shot.
 
 ## 2. Lot 2: the report's head and its Defects tab (items 3, 4, 5)
 

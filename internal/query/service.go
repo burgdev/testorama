@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1519,6 +1520,33 @@ func (s *Service) caseHasAnyCarrier(ctx context.Context, caseID string) bool {
 	return err == nil
 }
 
+// historyOrder completes a case history's order so a run's attempts never
+// fall to the id (a hash's order among them). `created` is the testRun's
+// time, which every attempt of one run shares: unless the caller names
+// `seq`, the attempt's start and its sequence, whichever is not already
+// named, follow in the last named key's direction. No order named is
+// created:desc.
+func historyOrder(order []string) []string {
+	if len(order) == 0 {
+		order = []string{"created:desc"}
+	}
+	named := map[string]bool{}
+	dir := ""
+	for _, item := range order {
+		field, d, _ := strings.Cut(item, ":")
+		named[strings.TrimSpace(field)] = true
+		dir = strings.TrimSpace(d)
+	}
+	if named["seq"] {
+		return order
+	}
+	order = slices.Clip(order)
+	if !named["start"] {
+		order = append(order, "start:"+dir)
+	}
+	return append(order, "seq:"+dir)
+}
+
 // CaseHistory serves GET /projects/{p}/testcases/{id}/results — the full
 // cross-testRun history (PoC's core query).
 func (s *Service) CaseHistory(ctx context.Context, org, project, caseID string, o ListOpts) (*ListResult[HistoryItem], *ingest.APIError) {
@@ -1632,10 +1660,7 @@ func (s *Service) CaseHistory(ctx context.Context, org, project, caseID string, 
 			return nil, s.internalQ(err)
 		}
 	}
-	if len(o.Order) == 0 {
-		o.Order = []string{"created:desc", "seq:asc"}
-	}
-	cols, fingerprint, aerr := parseOrder(o.Order, resolveHistoryField, "created", "desc")
+	cols, fingerprint, aerr := parseOrder(historyOrder(o.Order), resolveHistoryField, "created", "desc")
 	if aerr != nil {
 		return nil, aerr
 	}

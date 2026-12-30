@@ -29580,6 +29580,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "sort keys as field:dir, repeatable; default created:desc (created is the testRun's creation time): the newest testRun first and, within it, the newest attempt first. Unless seq is named, the attempt's start and seq, whichever is not named, follow in the last named key's direction; the id decides only a tie that remains. A cursor holds for the order it was built for",
+            "in": "query",
+            "name": "order",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
