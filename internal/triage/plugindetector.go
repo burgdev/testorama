@@ -733,44 +733,191 @@ func (s *Service) pluginCallUnit() time.Duration {
 // batch): an org's dead ids can never fill the share another org needs.
 const pluginRetryOrgCap = 500
 
+// --- the restart wait (fix-plugin-restart-retry) ------------------------------
+//
+// A result whose owner is LOADED and describes again on its own, but is
+// undescribed at the batch (a crash backoff, a start, a describe not yet
+// landed), joins no group: nothing is sent and no outcome is recorded —
+// a skip by circumstance, which design 4.2's "served by the next batch"
+// covers (R1). It parks as every transient unavailability does (the
+// durable record) AND waits for the batch inside the retry set, bounded
+// and paced. Before this change the prune read it as dead and only the
+// park sweep re-asked it, a park interval (15 min by default) after an
+// answer that was available seconds later.
+
+const (
+	// pluginRestartWaitWindow bounds the wait from the result's first
+	// sighting (R3). The host's crash recovery is DefaultBackoff (250 ms)
+	// doubling to MaxBackoff (2 s) plus a handshake of at most
+	// DefaultHandshakeTO (10 s) per attempt, and DefaultMaxConsecutive (3)
+	// failures disable the plugin — deterministic, the fallback's, and the
+	// wait ends at its next read. A restart that heals does so well inside.
+	pluginRestartWaitWindow = 60 * time.Second
+	// pluginRestartWaitFirst is the first re-join's delay (R4): the poll's
+	// own cadence is 1 s, the host's shortest recovery 250 ms plus the
+	// handshake.
+	pluginRestartWaitFirst = 2 * time.Second
+	// pluginRestartWaitMax caps the ladder (R4). 15 s, not 30: the last
+	// re-join before the window closes then falls at 44–59 s rather than at
+	// its edge, so a describe landing late in the window is still caught.
+	pluginRestartWaitMax = 15 * time.Second
+)
+
+// pluginRestartWaitRung answers the delay after a waiting result's n-th
+// re-join found its owner still undescribed: 2 s doubling to the cap.
+func pluginRestartWaitRung(rejoins int) time.Duration {
+	d := pluginRestartWaitFirst
+	for i := 0; i < rejoins && d < pluginRestartWaitMax; i++ {
+		d *= 2
+	}
+	return min(d, pluginRestartWaitMax)
+}
+
+// pluginRestartWaitable answers whether an enabled type's owner is
+// loaded, owns the name, and describes again WITHOUT an operator (R2):
+// the host's loaded, starting and restarting, and a running process
+// whose valid describe has not landed (design 2.1's table: starting,
+// down by a restart, unavailable). Never stopped (no loop restarts it:
+// only an operator's reload, a new host generation), never the stopping
+// row (a running state reading down is a deliberate stop under way),
+// never disabled or conflict (deterministic: the fallback resolves at
+// once — nothing to wait for), never unregistered.
+func pluginRestartWaitable(reg plugin.DetectorRegistration, tr plugin.DetectorTypeRegistration, ok bool) bool {
+	// conflict even on an OWNED type: its config key can be another's
+	// (detectorTypeState answers conflict on !keyOwner)
+	if !ok || !tr.Owner || tr.State == plugin.DetectorStateConflict {
+		return false
+	}
+	switch reg.State {
+	case plugin.StateLoaded, plugin.StateStarting, plugin.StateRestarting:
+		return true
+	case plugin.StateRunning:
+		return tr.State == plugin.DetectorStateUnavailable
+	}
+	return false
+}
+
+// pluginRetryEntry is one result's seat in the retry set. The zero entry
+// is a SKIPPED result (its group was skipped by our own scheduling: it
+// re-joins every batch). A WAITING entry (since > 0) is a result whose
+// owner was waitable but undescribed at the batch: it re-joins when its
+// rung is due and leaves when its window closed.
+type pluginRetryEntry struct {
+	since int64 // nowMillis at the first sighting (0: a skipped entry)
+	due   int64 // the next re-join, the backoff ladder's rung
+	joins int   // the re-joins already made (the ladder's step)
+}
+
 // pluginRetryKey keys the retry set per (producer, org).
 type pluginRetryKey struct{ producer, org string }
 
-// pluginRetryMembers answers the result ids whose plugin group a prior
-// batch SKIPPED (budget, lock, abandonment, state): the consumer's next
-// batch loads their texts again and groups them afresh, so a skipped
-// group is served by the next batch (design 4.2) instead of waiting for
-// the park sweep's Δ. In memory (a restart falls back to the sweep).
+// pluginRetryMembers answers the result ids the next batch re-joins: a
+// SKIPPED result every batch (its plugin group was skipped by budget,
+// lock, abandonment or state — the consumer loads its texts again and
+// groups it afresh, so a skipped group is served by the next batch,
+// design 4.2, instead of waiting for the park sweep's Δ); a WAITING one
+// when its rung is due (R4). The read is also the wait's clock: a
+// waiting entry past its window (R3) leaves the set here — the sweep's
+// from then on, as a park was before. In memory (a restart falls back to
+// the sweep).
 func (s *Service) pluginRetryMembers() []string {
 	s.pluginMu.Lock()
 	defer s.pluginMu.Unlock()
+	now := nowMillis()
+	window := pluginRestartWaitWindow.Milliseconds()
 	var out []string
-	for _, set := range s.pluginRetry {
-		for id := range set {
+	for key, set := range s.pluginRetry {
+		for id, e := range set {
+			if e.since > 0 {
+				if now-e.since >= window {
+					delete(set, id) // the window closed: the sweep's from here
+					continue
+				}
+				if now < e.due {
+					continue // the backoff: not this batch
+				}
+			}
 			out = append(out, id)
+		}
+		if len(set) == 0 {
+			delete(s.pluginRetry, key)
 		}
 	}
 	return out
 }
 
-// pluginRetryPrune drops every retry id that joined NO group under its
-// OWN (producer, org) key this batch: a result later hidden or pruned
-// (absent from the store), or whose project stopped enabling the type,
-// leaves the set at once (no TTL or generation stamp: the batch's own
-// grouping is the liveness test) — and so does one that joined only a
-// group of ANOTHER producer: after an ownership change the former
-// owner's share (the key the drop under a moved identity re-adds under)
-// would otherwise linger while the new owner serves the result every
-// batch. The consumer calls it after grouping and before the calls, so
-// a served or skipped group's own note below still applies to the ids
-// that stayed.
-func (s *Service) pluginRetryPrune(joined map[pluginRetryKey]map[string]bool) {
+// pluginRetryPrune settles one batch's verdicts into the retry set — the
+// set's one writer per batch (the consumer calls it after grouping and
+// before the calls, so a served or skipped group's own note below still
+// applies to the seats that stayed):
+//
+//   - joined under its OWN (producer, org) key: the group's outcome owns
+//     the seat from here; a waiting seat resets to a skipped one (the
+//     note deletes it when served, re-seats it when skipped).
+//   - held — the batch found its owner waitable but undescribed: seated
+//     on its first sighting (a skipped seat among them becomes a
+//     waiting one in place: the org's share bounds new seats only), or
+//     advanced one rung of the ladder.
+//   - a waiting seat the batch examined (examined: the ids it loaded)
+//     and neither joined nor held: its owner is gone (stopped, disabled,
+//     conflict, unregistered) or its project stopped enabling the type —
+//     it leaves, the sweep's from here.
+//   - a waiting seat not examined this batch (its rung not due) waits on.
+//   - every other seat leaves, as before this change: a skipped result
+//     later hidden or pruned (absent from the store), one whose project
+//     stopped enabling the type (no TTL or generation stamp: the batch's
+//     own grouping is the liveness test), and one that joined only a
+//     group of ANOTHER producer — after an ownership change the former
+//     owner's share would otherwise linger while the new owner serves the
+//     result every batch.
+func (s *Service) pluginRetryPrune(joined, held map[pluginRetryKey]map[string]bool, examined map[string]bool) {
 	s.pluginMu.Lock()
 	defer s.pluginMu.Unlock()
+	now := nowMillis()
+	// (1) THE HELD IDS: a waitable-but-undescribed owner's results are
+	// seated on their first sighting, or advanced one rung when a re-join
+	// found the owner still undescribed. The org's share bounds NEW seats
+	// as it bounds skipped ones (pluginRetryOrgCap): past it a result is
+	// the sweep's, as a park was. A seated id — a SKIPPED one too (its
+	// group was skipped, then its owner went down before the next batch)
+	// — becomes a waiting seat in place: left a skipped seat it would
+	// re-join every poll, unpaced and unbounded, for as long as the
+	// plugin stayed down.
+	for key, ids := range held {
+		if s.pluginRetry == nil {
+			s.pluginRetry = map[pluginRetryKey]map[string]pluginRetryEntry{}
+		}
+		set := s.pluginRetry[key]
+		if set == nil {
+			set = map[string]pluginRetryEntry{}
+			s.pluginRetry[key] = set
+		}
+		for id := range ids {
+			e, seated := set[id]
+			if seated && e.since > 0 {
+				e.joins++
+				e.due = now + pluginRestartWaitRung(e.joins).Milliseconds()
+				set[id] = e
+				continue
+			}
+			if !seated && len(set) >= pluginRetryOrgCap {
+				continue // the org's share is full: the sweep's
+			}
+			set[id] = pluginRetryEntry{since: now, due: now + pluginRestartWaitRung(0).Milliseconds()} // the first sighting
+		}
+	}
+	// (2) THE VERDICTS
 	for key, set := range s.pluginRetry {
-		mine := joined[key]
-		for id := range set {
-			if mine == nil || !mine[id] {
+		mine, wait := joined[key], held[key]
+		for id, e := range set {
+			switch {
+			case wait != nil && wait[id]:
+				// seated or advanced above
+			case mine != nil && mine[id]:
+				set[id] = pluginRetryEntry{}
+			case e.since > 0 && !examined[id]:
+				// not this batch's (its rung was not due): the wait goes on
+			default:
 				delete(set, id)
 			}
 		}
@@ -783,7 +930,9 @@ func (s *Service) pluginRetryPrune(joined map[pluginRetryKey]map[string]bool) {
 // pluginRetryNote folds one group's outcome into the retry set: a
 // SERVED member leaves it; a SKIPPED member (an unsent chunk, or a group
 // stopped at a gate) joins it under the org's own share (bounded by
-// pluginRetryOrgCap per (producer, org)).
+// pluginRetryOrgCap per (producer, org)) as a skipped seat — never a
+// waiting one: its owner is described, and the group's own scheduling
+// skipped it.
 func (s *Service) pluginRetryNote(g *pluginGroup, served, skipped []pluginGroupMember) {
 	s.pluginMu.Lock()
 	defer s.pluginMu.Unlock()
@@ -799,19 +948,90 @@ func (s *Service) pluginRetryNote(g *pluginGroup, served, skipped []pluginGroupM
 		return
 	}
 	if s.pluginRetry == nil {
-		s.pluginRetry = map[pluginRetryKey]map[string]bool{}
+		s.pluginRetry = map[pluginRetryKey]map[string]pluginRetryEntry{}
 	}
 	set := s.pluginRetry[key]
 	if set == nil {
-		set = map[string]bool{}
+		set = map[string]pluginRetryEntry{}
 		s.pluginRetry[key] = set
 	}
 	for _, m := range skipped {
 		if len(set) >= pluginRetryOrgCap {
 			break
 		}
-		set[m.req.ResultID] = true
+		set[m.req.ResultID] = pluginRetryEntry{}
 	}
+}
+
+// pluginRetryLand is THE LANDING (R5): the batch that served a result it
+// re-joined from the retry set resolves that result's open plugin park
+// NOW, when the fact stored — through resolveParkUnit, the sweep's own
+// engine, under the same resolved_at compare-and-set (a concurrent sweep
+// tick wins exactly once). Before this the fact landed next batch while
+// the attach waited a park interval: the retry was hollow. A park whose
+// fact did not store (the plugin declined the result, the call failed,
+// the store refused) is not touched: the sweep keeps its schedule and
+// its attempts. rejoined names the ids the batch re-joined (never its
+// fresh events: processResult drives those itself right after).
+func (s *Service) pluginRetryLand(ctx context.Context, rejoined []string) {
+	if len(rejoined) == 0 {
+		return
+	}
+	parks, err := s.pluginRetryOpenParks(ctx, rejoined)
+	if err != nil {
+		s.log.Warn("plugin detector retry: a re-joined member's parks could not be read; the sweep's", "err", err.Error())
+		return
+	}
+	if len(parks) == 0 {
+		return
+	}
+	// the fact read the sweep itself makes (gen-aware, one snapshot), on
+	// the read pool: only a park whose fact IS stored resolves here
+	tx, err := s.db.Read.BeginTx(ctx, nil)
+	if err != nil {
+		s.log.Warn("plugin detector retry: the landing's fact read could not begin; the sweep's", "err", err.Error())
+		return
+	}
+	var due []fpParkRow
+	for _, p := range parks {
+		if s.asyncStoredFactTx(ctx, tx, p.projectID, p.resultID, p.fpType) != "" {
+			due = append(due, p)
+		}
+	}
+	_ = tx.Rollback()
+	for _, p := range due {
+		if err := s.resolveParkUnit(ctx, p); err != nil {
+			s.log.Warn("plugin detector retry: a served member's park did not resolve; the sweep's",
+				"result", p.resultID, "type", p.fpType, "err", err.Error())
+		}
+	}
+}
+
+// pluginRetryOpenParks answers the open plugin-type park rows of the
+// given results (the sweep's own row shape; non-plugin parks are not the
+// retry set's and stay the sweep's).
+func (s *Service) pluginRetryOpenParks(ctx context.Context, resultIDs []string) ([]fpParkRow, error) {
+	rows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
+		`SELECT result_id, org_id, project_id, fp_type, detector_id, fp_gen, cause, attempts, parked_at, next_attempt_at
+		 FROM result_fp_parks
+		 WHERE resolved_at IS NULL AND result_id IN (`+strings.Join(expandPlaceholders(len(resultIDs)), ",")+`)`), anySlice(resultIDs)...)
+	if err != nil {
+		return nil, fmt.Errorf("retry landing parks: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []fpParkRow
+	for rows.Next() {
+		var p fpParkRow
+		if err := rows.Scan(&p.resultID, &p.orgID, &p.projectID, &p.fpType, &p.detectorID, &p.fpGen,
+			&p.cause, &p.attempts, &p.parkedAt, &p.nextAttemptAt); err != nil {
+			return nil, fmt.Errorf("retry landing park row: %w", err)
+		}
+		if !strings.HasPrefix(p.fpType, FPTypePluginPrefix) {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
 }
 
 // pluginProjectFacts is one project's share of a consumer batch's kept
@@ -1448,17 +1668,22 @@ func (s *Service) recordPluginOutcome(ctx context.Context, org, producer string,
 // pluginGroupBuilder collects one consumer batch's groups: a result
 // joins (org, detector, generation, config hash) only through a type
 // its project's EFFECTIVE policy enables that a DESCRIBED, LOADED
-// detector owns — never across orgs.
+// detector owns — never across orgs. A type whose owner is loaded and
+// waitable but not described seats nothing and is HELD instead
+// (fix-plugin-restart-retry): the prune keeps the result waiting for the
+// batch after the plugin describes.
 type pluginGroupBuilder struct {
 	svc   *Service
 	snap  *plugin.DetectorSnapshot
 	byKey map[string]*pluginGroup
 	orgOf map[string]string
 	list  []*pluginGroup
+	held  map[pluginRetryKey]map[string]bool // this batch's waitable-but-undescribed owners' results, per (producer, org)
 }
 
 func newPluginGroupBuilder(s *Service) *pluginGroupBuilder {
-	return &pluginGroupBuilder{svc: s, snap: s.pluginSnapshotFresh(), byKey: map[string]*pluginGroup{}, orgOf: map[string]string{}}
+	return &pluginGroupBuilder{svc: s, snap: s.pluginSnapshotFresh(), byKey: map[string]*pluginGroup{}, orgOf: map[string]string{},
+		held: map[pluginRetryKey]map[string]bool{}}
 }
 
 // add joins one result to its project's enabled plugin types' groups.
@@ -1487,7 +1712,17 @@ func (b *pluginGroupBuilder) add(ctx context.Context, r FingerprintRequest, cfg 
 		}
 		reg, tr, ok := b.snap.Type(t)
 		if !ok || !tr.Owner || !reg.Described {
-			continue // undeclared (unregistered) or not yet described: nothing to send — the classifier's arms speak
+			if pluginRestartWaitable(reg, tr, ok) {
+				// loaded, own, and describing again on its own (a restart, a
+				// start): nothing to send yet — the result waits for the batch
+				// after the describe instead of a park interval
+				key := pluginRetryKey{producer: reg.ProducerID, org: org}
+				if b.held[key] == nil {
+					b.held[key] = map[string]bool{}
+				}
+				b.held[key][r.ResultID] = true
+			}
+			continue // undeclared (unregistered), not described, or not its owner's: nothing to send — the classifier's arms speak
 		}
 		config := json.RawMessage(`{}`)
 		if c := cfg.Detectors[reg.ConfigKey]; len(c) > 0 && string(c) != "null" {

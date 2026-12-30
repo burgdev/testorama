@@ -38,7 +38,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
-import { test, expect, appReady } from './helpers'
+import { test, expect, appReady, filterAtRest } from './helpers'
 import type { APIRequestContext, BrowserContext, Page, Route } from '@playwright/test'
 
 const PROJECT = 'zz-listkeys'
@@ -716,13 +716,6 @@ const head = (page: Page, key: string) => page.locator(`[data-group="${key}"]`)
 const rowId = (page: Page) =>
   page.evaluate(() => document.activeElement?.closest('[data-row-id]')?.getAttribute('data-row-id') ?? null)
 const box = (page: Page, id: string) => page.locator(`[data-row-id="${id}"] input[type="checkbox"]`)
-/** the list's letters (j, k, x) are dropped while the filter bar is editing,
- *  and the bar holds that for 160ms after the focus has left it (TorFilter's
- *  collapse grace): a Tab walk passes through the bar, so a letter pressed
- *  straight after it waits for the bar to rest */
-const filterAtRest = (page: Page) =>
-  expect(page.getByTestId('tor-filter-bar'), 'the filter bar rests: the letters are live').not.toHaveClass(/\bediting\b/)
-
 async function openDefects(page: Page, query = '') {
   await page.goto(DEFECTS + query)
   await appReady(page)

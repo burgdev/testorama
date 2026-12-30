@@ -1,7 +1,8 @@
 /**
  * The 44 px floor's source half (openspec fix-touch-floors; design
  * "Acceptance" U1, U2). jsdom computes no cascade and hit-tests nothing:
- * where a tap lands is the journey's (tests/journey/touch-floors.e2e.ts).
+ * where a tap lands is the journey's (tests/journey/touch-floors.e2e.ts;
+ * Settings and Preferences: touch-floors-settings.e2e.ts).
  * U1 pins WHERE the band is drawn, U2 the direction pair's role.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
