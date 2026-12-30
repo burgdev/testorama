@@ -456,7 +456,8 @@ func (s *Service) caseVersionLabelTx(ctx context.Context, tx *sql.Tx, project st
 // list's 404 stands and nothing of the label is read for an unknown
 // project), so the read asks no project table; the name is the constant
 // (P4), never anything of the request. A database fault is the caller's
-// opaque 500 — never a default. The two planes are read in one snapshot.
+// opaque 500 — never a default. One read transaction: one snapshot on
+// SQLite; on Postgres (READ COMMITTED) each plane's row has its own.
 func (s *Service) CaseVersionLabel(ctx context.Context, project string) (CaseVersionLabelView, *ingest.APIError) {
 	tx, err := s.db.Read.BeginTx(ctx, nil)
 	if err != nil {

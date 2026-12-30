@@ -296,8 +296,8 @@ func (s *Server) handleEffectiveSettings(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	// The version label rides BESIDE the list (openspec
-	// effective-version-label, F1 and S6): the one instance setting a
-	// project reader sees, as the parsed key and its source word alone.
+	// effective-version-label, F1 and S6): the one instance setting this
+	// read states, as the parsed key and its source word alone.
 	// Read after the list, so an unknown project keeps its 404 and
 	// nothing of the label is read for it; a database fault here is the
 	// opaque 500, never a default.

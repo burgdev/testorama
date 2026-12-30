@@ -3329,7 +3329,7 @@
         "description": "",
         "properties": {
           "caseVersionLabel": {
-            "description": "The case version label in force for the project (cases.version_label): the project's own row, else the instance's row, else off — the resolver that tags manual revisions, so a user, space or org row of that name never answers. Always present, with exactly these two members; the one instance setting a project reader sees",
+            "description": "The case version label in force for the project (cases.version_label): the project's own row, else the instance's row, else off — the resolver that tags manual revisions, so a user, space or org row of that name never answers. Always present, with exactly these two members; the one instance setting this read states",
             "properties": {
               "source": {
                 "description": "the plane that answered: project (the project's own row) | global (the instance's row, inherited — the plane the detection policy's read names instance and the web's Settings page calls global) | default (no row on either plane: off)",

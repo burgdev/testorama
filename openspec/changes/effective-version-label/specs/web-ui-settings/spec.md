@@ -91,7 +91,16 @@ to store one:
 - at the global scope, the effective note SHALL name the phrase, never "off".
 
 Where the value is known, Manual SHALL write the seeded effective value at once,
-whatever the reader's role.
+whatever the reader's role. While that write is in flight, or after it is refused,
+the preview SHALL keep naming the inherited answer and its source, never "not set"
+from this project.
+
+#### Scenario: A Manual not yet stored
+- **WHEN** the effective read answers `label:version` from `global`, or `""` from
+  `default`, the reader clicks Manual, and the write is held or refused with 403
+- **THEN** the preview still reads "label:version" from global, or "the built-in
+  default", and a refusal shows its error under the key; with the inherited
+  preview tied to the unknown value alone the pin fails
 
 #### Scenario: A maintainer's project form
 - **WHEN** the instance read is refused to the reader and the effective read

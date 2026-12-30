@@ -15,7 +15,10 @@ the body, C8 and C9 are `TestEffectiveSettings*` in `it_settings_test.go` (red
 at the base by assertion). Twelve mutants, each red and restored by sum. C8
 reaches the handler's own project check through the instance admin's ask
 for an unknown project: the middleware's no-leak 404 answers a scoped reader
-before the handler runs.
+before the handler runs. `dev check` stopped red on `internal/auth`'s
+`TestIPRateLimiterNoSweepPastThreshold` (a wall-clock bound on a loaded
+box; green alone), so the whole `query`, `server`, `db`, `ingest` and
+`ops` suites are the train check's.
 
 - [x] 1.1 Cells C1 to C5 in `casedesc_test.go`, red at the base.
 - [x] 1.2 The resolver gives the plane and the secret flag; both callers use it (S1, S3 to S5).
