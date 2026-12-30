@@ -47,8 +47,9 @@ rule, the newest testrun first) SHALL all follow it, so the header, the
 defect line and the rows cannot disagree about a run.
 
 #### Scenario: The wire answers the older attempt first
-- **WHEN** a run's two attempts both failed, a defect sits on the newer
-  one, and the history arrives with the older attempt first
+- **WHEN** a run's two attempts both failed (the older broke, the newer
+  failed on an assertion, so their statuses differ), a defect sits on the
+  newer one, and the history arrives with the older attempt first
 - **THEN** the header's chip is the newer attempt's status, the defect
   line names the newer attempt's defect and its testrun, and its verb
   targets the newer attempt's result, never "No defect linked yet"; any

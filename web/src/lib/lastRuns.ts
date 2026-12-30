@@ -36,6 +36,33 @@ export function entryTime(e: HistoryItem): number | null {
   return null
 }
 
+/** THE START-TIME RULE, the one rule that decides a run's latest attempt
+ *  (add-analytics-foundations §4 item 7; fix-late-answers-and-order item
+ *  1: exported beside `runAttempts` so every reader of a run's latest
+ *  attempt stands on it). The attempt that started last is the latest; two
+ *  that started at one instant tie by the greater ingest seq. The wire's
+ *  order is never read: a feed may answer a run's attempts in any order. */
+export function newerAttempt(a: HistoryItem, b: HistoryItem): boolean {
+  return a.startMs > b.startMs || (a.startMs === b.startMs && a.seq > b.seq)
+}
+
+/** the rule as a sort comparator: newest first, so a sorted list carries
+ *  its latest attempt at [0] */
+export function newestFirst(a: HistoryItem, b: HistoryItem): number {
+  return b.startMs - a.startMs || b.seq - a.seq
+}
+
+/** a list's latest attempt by the start-time rule, whatever order the rows
+ *  arrive in; undefined on an empty list. Two rows that tie on both keys
+ *  keep the wire's first (the rule decides nothing between them). */
+export function latestAttempt(list: readonly HistoryItem[]): HistoryItem | undefined {
+  let last: HistoryItem | undefined
+  for (const a of list) {
+    if (last === undefined || newerAttempt(a, last)) last = a
+  }
+  return last
+}
+
 /** one run's attempts, split by the strip's own rule */
 export interface RunAttempts {
   /** the run's LATEST attempt (start-time rule: max startMs, ties by
@@ -61,14 +88,11 @@ export function runAttempts(history: HistoryItem[]): RunAttempts[] {
   }
   const runs: RunAttempts[] = []
   for (const attempts of byRun.values()) {
-    let last = attempts[0]
-    for (const a of attempts) {
-      if (last === undefined || a.startMs > last.startMs || (a.startMs === last.startMs && a.seq > last.seq)) last = a
-    }
+    const last = latestAttempt(attempts)
     if (!last) continue
     runs.push({
       latest: last,
-      earlier: attempts.filter((a) => a !== last).sort((a, b) => b.startMs - a.startMs || b.seq - a.seq),
+      earlier: attempts.filter((a) => a !== last).sort(newestFirst),
     })
   }
   return runs.sort((a, b) => (entryTime(a.latest) ?? 0) - (entryTime(b.latest) ?? 0))
