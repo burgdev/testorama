@@ -102,7 +102,7 @@ Every head: 13 px, 500, muted, 36.5 tall.
   so today it meets the values' edge by accident. With the widest value the column can
   hold ("12m 04s", seven characters, `humanDuration`'s widest form under an hour) the
   column grows to 80, the value ends at 959.03 and the word at 955.03: 4 px short. An
-  hour form ("12h 04m") reads the same seven.
+  hour form ("12h 4m", unpadded) reads six.
 - THE GROUP HEAD (264.50 to 305.50, 41 tall) prints `EMPTY_VALUE` in its Duration
   cell with no class: left, at the column's left edge, while every run row under it ends
   at its right. Its seven cells are the head's columns; its rate cell (`grate`) right.
@@ -176,14 +176,14 @@ requirement names it; its heads print raw keys; nothing plans a route to it.
 - a sixth host, the widget: the cell makes a scratch board (one `verdict-trend` widget,
   `display.form: table`), opens it and reads `[data-testid="widget-table-<id>"] thead`;
   the board is deleted by name before the create, in the body's `finally` and in an
-  `afterEach` (the tooltip cell's law); the head's height pinned at 23.5;
+  `afterEach` (`web/tests/visual/dashboardsTooltip.vis.ts`'s law); the head's height pinned at 23.5;
 - over every host, THE SIDES: each head that shows a word computes the `text-align` of
   the cells under it (the row's cells read in order, row headers included; the grouped
   list read on a run row and on the group head; a column with no cell in the row read
   is passed over; `start` reads as `left`, `end` as `right`, under `ltr`);
 - on the Defects host, THE CELL: the Status cell computes `display: table-cell`, its
   bottom edge stands within 0.5 px of the row's other cells', and its glyph's centre
-  within 0.5 px of the verb's.
+  within 0.5 px of the row's line (the title's or the verb's).
 
 **R6. The pair gains 1024.** The narrowest tier where the registry's and the runs'
 heads stand (Count 68 wide there); lot 2a's code review named the tier's absence.
@@ -196,10 +196,10 @@ unit cell.
 | Item | Cell | Asserts | Mutant that reds it |
 |---|---|---|---|
 | 1 | J4, the sides | the Count and Cases heads compute `right`, as their cells | `class="num"` dropped from Count (or Cases); the `.reg th.num` rule dropped |
-| 1 | J4, the cell | the Status cell is a `table-cell` ending on the row's line, its glyph centred on the verb's line | `display: flex` back on the `td` (the wrapper's declarations moved up) |
+| 1 | J4, the cell | the Status cell is a `table-cell` ending on the row's line, its glyph centred on the row's line (the title's or the verb's) | `display: flex` back on the `td` (the wrapper's declarations moved up) |
 | 2 | J4, the form | the widget's heads compute the Milestones head's size, weight, colour, case and tracking; the band 23.5 | `.wtable th` at 600 again |
 | 3 | J4, the sides | the Duration head computes `right`, as the run rows' cells and the group head's | `num` dropped from the Duration head; `num` dropped from the group head's cell |
-| 4 | U1 | source scan: `TestRunTable.vue` declares no `groups` or `groupKeys` prop and imports no `TestRunGroup`; `TestRunsView.vue` passes neither | the prop and its branch back |
+| 4 | U1 | `TestRunTable.vue` declares no `groups` or `groupKeys` prop and imports no `TestRunGroup`; `TestRunsView.vue` passes neither | the prop and its branch back |
 
 J4 at the base: red on the widget's weight, on Count, Cases and Duration's side, and on
 the Status cell's three reads; the other hosts' sides green (read before the code: a

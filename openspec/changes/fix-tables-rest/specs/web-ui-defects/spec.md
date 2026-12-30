@@ -12,4 +12,4 @@ SHALL stand on the row's line with the title and the verb.
 - **WHEN** the registry's table anatomy renders at 1440
 - **THEN** the Status cell computes a table-cell display, its bottom edge stands within
   half a pixel of the row's other cells', and its glyph's centre within half a pixel of
-  the row verb's
+  the row's line (the title's or the verb's)

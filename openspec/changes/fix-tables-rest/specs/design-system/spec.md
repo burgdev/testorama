@@ -9,7 +9,7 @@ flat and grouped, the projects table, Storage, the wide Defects table and the da
 table widget (`WidgetRenderer`'s `.wtable th`), which join the tables that already wear
 it. The compare pages' own tables (`ParamVariantTable`'s `.pvt-h`,
 `CompareModeView`'s `.cmv-pdelta-table th`), under the report's type scale, are
-not under this rule: they are UX24's returned item, a small change of their own.
+not under this rule: they are UX24's returned item, after `fix-touch-floors` lot 2.
 
 #### Scenario: Six tables beside Milestones
 
@@ -28,7 +28,7 @@ sortable head's control SHALL move whole: its word and its mark end at the value
 A head over left-aligned cells SHALL stay left. The rule reaches the wide Defects
 table's Count and Cases heads and Test runs grouped's Duration head; in a grouped list a
 group head's cell of a number column SHALL stand on the same side as the run rows' cells
-under it.
+under it. The rule reaches the tables under the form above; the compare pages' own tables are not under it: `ParamVariantTable`'s Duration head (`.pvt-h-dur`) stands left over its right-aligned cells today, UX24's returned item, a small change of their own.
 
 #### Scenario: The three heads and the dash
 

@@ -44,8 +44,12 @@ at the end.
 - [ ] 3.1 `web/STYLEGUIDE.md`, "A column head has one form": the widget leaves "Not yet
       on it"; the section gains the sides (a number head takes its cells' class and
       side, its control whole); its journey line names the six hosts.
-- [ ] 3.2 The comments: `TestRunTable.vue`'s doc comment loses its grouped-mode line;
-      `RegistryRow.vue`'s wrapper cites the house method (`TestRunGroupedList.vue`, P1-A).
+- [ ] 3.2 The comments: `TestRunTable.vue` loses its grouped-mode mentions (the doc comment's
+  "Grouped mode renders one aggregate row per group" line and its "multi-key group rows" parenthetical;
+  the window comment's "the GROUPED table stays full-DOM"); `passRate.spec.ts`'s header loses "and its
+  server-ratio group row"; `table-heads.e2e.ts`'s header names the sixth host and its one API write
+  (the scratch board); `RegistryRow.vue`'s wrapper cites the house method (`TestRunGroupedList.vue`,
+  P1-A).
 
 ## 4. The gates and the reviews
 

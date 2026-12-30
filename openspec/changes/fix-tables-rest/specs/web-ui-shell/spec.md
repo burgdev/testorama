@@ -16,5 +16,5 @@ Under a grouping of two or three levels the Test runs list SHALL render one coll
 
 #### Scenario: The flat table takes no groups
 
-- **WHEN** the sources of `TestRunTable.vue` and of `TestRunsView.vue` are read
+- **WHEN** `TestRunTable`'s declared props and imports, and `TestRunsView`'s bindings to it, are read
 - **THEN** the table declares no `groups` or `groupKeys` prop and imports no `TestRunGroup`, and the view passes neither
