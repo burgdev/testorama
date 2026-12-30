@@ -14,8 +14,8 @@
 # the Postgres and S3 leg's band (8951 to 8959), and the owner's pool (3000 to
 # 5449). Seventeen blocks fit below the evidence pairs' bands (9130 to 9149,
 # 9180 to 9199) and the viewer-cookie world (9221 and 9222): a block that
-# ends above 9129 is refused by scripts/lane-workspace.sh provision, which
-# names `just lane-release`.
+# ends above 9129 is refused by scripts/lane-workspace.sh provision (the
+# change's second lot), which names `just lane-release`.
 [isolation]
 base_port = 8960
 port_range_size = 10
