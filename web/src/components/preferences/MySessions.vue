@@ -5,6 +5,10 @@
  * row-by-row honesty, no bulk magic. The CURRENT session is marked and
  * never revoked here (Sign out in the header owns that).
  *
+ * Expires reads forward (openspec fix-settings-small-defects, R9): a
+ * session still good says when it ends ("in 1d"), never "just now"; one
+ * that ended reads as a past time does. The full date rides the title.
+ *
  * auth=none honesty: 503 login-unavailable renders the quiet guidance
  * state (the surface belongs to login accounts).
  *
@@ -21,7 +25,7 @@ import { nextTick, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
 import { failText } from '@/lib/errorText'
 import { useToastStore } from '@/stores/toast'
-import { relTime, absTime } from '@/lib/format'
+import { relTime, relTimeUntil, absTime } from '@/lib/format'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import ConsequenceStrip from '@/components/defects/ConsequenceStrip.vue'
 import TorSection from '@/components/ui/TorSection.vue'
@@ -172,7 +176,7 @@ async function revoke(s: SessionInfo) {
               >never</span>
             </td>
             <td class="act">
-              <span :title="absTime(s.expires_at)">{{ relTime(s.expires_at) }}</span>
+              <span :title="absTime(s.expires_at)">{{ relTimeUntil(s.expires_at) }}</span>
             </td>
             <td class="rm">
               <button
@@ -203,7 +207,7 @@ async function revoke(s: SessionInfo) {
                 verb="Revoke"
                 :busy="acting === s.id"
                 :testid="`session-confirm-${s.id}`"
-                verb-testid="`session-confirm-verb-${s.id}`"
+                :verb-testid="`session-confirm-verb-${s.id}`"
                 @confirm="revoke(s)"
                 @cancel="cancelConfirm(s.id)"
               />
