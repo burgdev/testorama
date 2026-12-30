@@ -370,9 +370,19 @@ func (s *Server) handleStorageDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	var keys []string
 	at := map[string][]storage.Storage{}
-	for _, root := range roots {
+	for i, root := range roots {
 		objs, err := root.List(r.Context(), prefix)
 		if err != nil {
+			if i > 0 {
+				// The cold root's listing (openspec fix-cold-read-503, R6): one
+				// answer for one condition. A configured cold root that refuses its
+				// listing is the cold root away, for a run with or without a cold
+				// pack (the marker's look passes a bucket that allows HEAD and
+				// denies LIST); a slow one keeps its own verdict — the writer asks
+				// the verdicts before the cold root. The hot root's failure keeps
+				// its own answer.
+				err = fmt.Errorf("%w: %w", storage.ErrColdUnavailable, err)
+			}
 			s.writeErr(w, err)
 			return
 		}
@@ -414,7 +424,11 @@ func (s *Server) handleStorageDelete(w http.ResponseWriter, r *http.Request) {
 
 // coldPacksReachable refuses a manual delete of a run with a cold pack
 // while the cold root is unset or its marker is absent (an unmounted disk
-// lists nothing, which would read as "deleted").
+// lists nothing, which would read as "deleted"). A marker's look that
+// FAILS is the cold root away too (openspec fix-cold-read-503, R6): the
+// error is wrapped in storage.ErrColdUnavailable, as absent wraps it, so
+// the writer answers the one 503 for the condition — and a slow root,
+// which carries its verdict beside the sentinel, keeps storage-slow.
 func (s *Server) coldPacksReachable(ctx context.Context, cold *storage.Cold, testRun string) error {
 	var n int
 	if err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(
@@ -429,7 +443,7 @@ func (s *Server) coldPacksReachable(ctx context.Context, cold *storage.Cold, tes
 	}
 	marked, err := cold.HasMarker(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", storage.ErrColdUnavailable, err)
 	}
 	if !marked {
 		return storage.ErrColdUnavailable
