@@ -18,7 +18,9 @@
  *   J7   Defects flat and grouped, at both tiers: as J5 (the rows are all
  *        mounted: down 40 and End scroll to them); `x` and Shift+X select from
  *        the row and Tab passes no checkbox; `j` and `k` cross into a closed
- *        group and open it; on a head right opens and left closes; the verb of
+ *        group and open it; Escape in the filter, then `j` at once, moves
+ *        the walk (the bar's grace after a blur is no overlay); on a head
+ *        right opens and left closes; the verb of
  *        a wide row is a stop on the current row alone
  *   J7a  a test run report's Defects tab: Tab in, the current row's checkbox,
  *        which Space checks, then out; the arrows, Home and End
@@ -38,7 +40,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
-import { test, expect, appReady } from './helpers'
+import { test, expect, appReady, filterAtRest } from './helpers'
 import type { APIRequestContext, BrowserContext, Page, Route } from '@playwright/test'
 
 const PROJECT = 'zz-listkeys'
@@ -716,13 +718,6 @@ const head = (page: Page, key: string) => page.locator(`[data-group="${key}"]`)
 const rowId = (page: Page) =>
   page.evaluate(() => document.activeElement?.closest('[data-row-id]')?.getAttribute('data-row-id') ?? null)
 const box = (page: Page, id: string) => page.locator(`[data-row-id="${id}"] input[type="checkbox"]`)
-/** the list's letters (j, k, x) are dropped while the filter bar is editing,
- *  and the bar holds that for 160ms after the focus has left it (TorFilter's
- *  collapse grace): a Tab walk passes through the bar, so a letter pressed
- *  straight after it waits for the bar to rest */
-const filterAtRest = (page: Page) =>
-  expect(page.getByTestId('tor-filter-bar'), 'the filter bar rests: the letters are live').not.toHaveClass(/\bediting\b/)
-
 async function openDefects(page: Page, query = '') {
   await page.goto(DEFECTS + query)
   await appReady(page)
@@ -819,6 +814,23 @@ for (const tier of TIERS) {
       expect.soft(await focused(page, IN_DEFECTS), 'Tab from the row passes no checkbox').toBeNull()
       await page.keyboard.press('Shift+Tab')
       expect.soft((await focused(page, IN_DEFECTS))?.tag).toBe('button')
+    })
+
+    test(`Defects flat ${where}: Escape in the filter, then j at once, moves the walk`, async ({ page }) => {
+      await openDefects(page)
+      const ids = await rowIds(page)
+      await tabIn(page, IN_DEFECTS)
+      expect(await rowId(page), 'the walk stands on the first row').toBe(ids[0])
+      // the registry's road into the filter; Escape leaves it (the input
+      // blurs, the focus falls to the page) and the bar's editing state
+      // lingers its 160 ms: the next letter is honoured inside that grace,
+      // so no filterAtRest stands between the two presses
+      await page.keyboard.press('/')
+      await expect(page.getByTestId('filter-input')).toBeFocused()
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('j')
+      expect.soft(await rowId(page), 'j straight after Escape moves the walk').toBe(ids[1])
+      await expect.soft(tree(page).locator(`[data-row-id="${ids[1]}"] .dopen`)).toBeFocused()
     })
 
     test(`Defects grouped ${where}: the heads open and close, the arrows stop at them, back enters at the group's head`, async ({ page }) => {

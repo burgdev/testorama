@@ -4794,6 +4794,15 @@ read: a verb and its object in sentence case, ended by the ellipsis character, i
 the dot says live, and a part that waits is not live. The progress of a list's walk, in its
 count line or under its rows ("loading 25 of 60"), keeps its words.
 
+The `aria-busy` SHALL be on the line's own element or on a region above it that waits for
+the same part, and SHALL hold only while that part waits: an element that outlives the
+wait, to show an answer or a failure, SHALL NOT stay busy. A line in a popover, a sheet or
+a dialog is a loading line like any other, and so is a button's word while it loads more
+of a list ("Loading more…"). These are not loading lines: a button's word for any other
+action of its own ("Saving…", "Refreshing…"), a verb that opens a further step ("Merge…"),
+the mark of a shortened text, a `title` or `placeholder` attribute, an option's label in a
+select, a line hidden from assistive technology, and a redirect that reads nothing.
+
 #### Scenario: A small part of a page
 - **WHEN** the defect's run timeline has not answered
 - **THEN** its section reads "Loading the run timeline…"; the same words in lower case red
@@ -4804,20 +4813,35 @@ count line or under its rows ("loading 25 of 60"), keeps its words.
 - **THEN** the note reads "Gathering the case runs…" and no live dot stands before it; the dot
   back reds the scan
 
+#### Scenario: A line anywhere in the app
+- **WHEN** a settings section, a preferences section or a popover has not had its answer
+- **THEN** its loading line is on or under a busy element; the attribute dropped reds the
+  scan, which names the file
+
+#### Scenario: A note that outlives the wait
+- **WHEN** a detection policy's candidates read is pending, and then fails
+- **THEN** the row that says it is being checked is busy and a built-in window's row is
+  not; after the failure neither is; a static attribute reds the cell
+
+#### Scenario: The projects list fails under Virtual projects
+- **WHEN** the projects read fails while the section's "Loading projects" line stands
+- **THEN** the line is not busy; a static attribute reds the cell
+
 ### Requirement: A column head has one form
 
 A table's column heads SHALL be sentence case at `--tor-text-xs`, weight 500, in
 `--color-text-muted`, with no letter-spacing, a sortable head's control included. The
 head's padding, its band and its sort control are the host's. The rule reaches Test runs
-flat and grouped, the projects table, Storage and the wide Defects table, which join the
-tables that already wear it. The compare pages' own tables (`ParamVariantTable`'s
-`.pvt-h`, `CompareModeView`'s `.cmv-pdelta-table th`), under the report's type scale, are
+flat and grouped, the projects table, Storage, the wide Defects table and the dashboards'
+table widget (`WidgetRenderer`'s `.wtable th`), which join the tables that already wear
+it. The compare pages' own tables (`ParamVariantTable`'s `.pvt-h`,
+`CompareModeView`'s `.cmv-pdelta-table th`), under the report's type scale, are
 not under this rule: they are UX24's returned item, after `fix-touch-floors` lot 2.
 
-#### Scenario: Five tables beside Milestones
+#### Scenario: Six tables beside Milestones
 
-- **WHEN** Test runs, Test runs grouped, the projects table, Storage and the wide Defects
-  table render at 1440
+- **WHEN** Test runs, Test runs grouped, the projects table, Storage, the wide Defects
+  table and a dashboard widget in its table form render at 1440
 - **THEN** each visible head computes the size, weight, colour, case and tracking of the
   Milestones table's heads, and no head's height moves
 
@@ -4850,4 +4874,20 @@ statuses under this rule.
 - **WHEN** a milestone has no measured test case
 - **THEN** its verdict reads "no case data" beside the hollow neutral mark, not in the
   colour of "unknown"
+
+### Requirement: A column head stands on its cells' side
+
+In a table whose number cells are right-aligned, the head of such a column SHALL be
+right-aligned too: it takes the cells' class, and the host's `th.num` rule says so. A
+sortable head's control SHALL move whole: its word and its mark end at the values' edge.
+A head over left-aligned cells SHALL stay left. The rule reaches the wide Defects
+table's Count and Cases heads and Test runs grouped's Duration head; in a grouped list a
+group head's cell of a number column SHALL stand on the same side as the run rows' cells
+under it. The rule reaches the tables under the form above; the compare pages' own tables are not under it: `ParamVariantTable`'s Duration head (`.pvt-h-dur`) stands left over its right-aligned cells today, UX24's returned item, a small change of their own.
+
+#### Scenario: The three heads and the dash
+
+- **WHEN** the wide Defects table and Test runs grouped render at 1440
+- **THEN** the Count, Cases and Duration heads compute the text alignment of the cells
+  under them, and the group head's Duration cell that of the run rows' cells
 

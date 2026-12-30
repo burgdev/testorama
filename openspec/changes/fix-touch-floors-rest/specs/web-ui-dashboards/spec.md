@@ -31,7 +31,9 @@ bar (Filter, Time range, Reset, a variable, Apply, the time presets, the ad-hoc 
 verbs), the bare header's icons, the zen and focus views' exits, the empty board's verb, and
 the editor (Refresh data, Cancel, Save, Dashboard settings, Add widget, the palette, the
 settings panel's verbs, a checkbox's line in the config panel). A sheet SHALL open clear of
-its own trigger's band. The board's filter row SHALL stand 44 instead of 32 under a coarse
+its own trigger's band. A menu's own trigger, while its menu is open, is a control under an
+open layer: the menu opens where the engine places it, and the trigger answers 44 the moment
+the menu closes. The board's filter row SHALL stand 44 instead of 32 under a coarse
 pointer, and all under it 12 px lower; Manage SHALL keep its height. With a fine pointer no
 box and no baseline SHALL change.
 

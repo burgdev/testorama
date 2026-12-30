@@ -335,6 +335,7 @@ function onMode(m: InheritMode) {
     <p
       v-if="loading"
       class="state"
+      aria-busy="true"
     >
       Loading…
     </p>

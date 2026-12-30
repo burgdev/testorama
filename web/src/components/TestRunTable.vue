@@ -6,11 +6,9 @@
  * last focused else the first; the arrows, Home and End walk the loaded
  * rows, the mounted or not. A row opens by click, or Enter or Space on its
  * link; with Ctrl, Meta or Shift the press is the browser's (a new tab).
- * Grouped mode renders one aggregate row per group (group_by API).
  *
  * THE PAGE ANATOMY (add-ui-page-anatomy, lane A1; design 2): the rows
- * are `TorListRow as="tr"` (L30: the window rows and the multi-key
- * group rows, dense, the group as the row's title), the cells the
+ * are `TorListRow as="tr"` (L30: the window rows), the cells the
  * host's own through the primitive's default slot (the table's seven
  * columns exceed the six slot names). BELOW 1024 THE TIER SWITCH (the
  * List tables' only, D4 / R-U6): the table becomes a `<ul>` of two-line
@@ -45,8 +43,8 @@ import { RouterLink } from 'vue-router'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useViewport } from '@/lib/viewport'
 
-import type { TestRunGroup, TestRunItem } from '@/api/types'
-import { EMPTY_VALUE, humanDuration, passRatePct, ratioPct, relTime } from '@/lib/format'
+import type { TestRunItem } from '@/api/types'
+import { EMPTY_VALUE, humanDuration, passRatePct, relTime } from '@/lib/format'
 
 import { windowMedianMs } from '@/lib/runStability'
 import { useVirtualList, isTailAppend, type VirtualListHandle } from '@/lib/virtualList'
@@ -60,14 +58,10 @@ import { SORT_LABEL, type SortKey } from '@/components/runs/RunSortMenu.vue'
 import RunTriage from '@/components/runs/RunTriage.vue'
 import RunListRow from '@/components/runs/RunListRow.vue'
 import { shortId } from '@/lib/entityId'
-import { pluralize } from '@/lib/plural'
-import { statusLabel } from '@/styles/statusPalette'
 
 const props = defineProps<{
   project: string
   items: TestRunItem[]
-  groups?: TestRunGroup[] | null
-  groupKeys?: string[]
   order: string
   total: number
   /** the append walk is still pulling pages (the honest in-table note) */
@@ -118,7 +112,7 @@ function sortOf(key: SortKey): 'ascending' | 'descending' | undefined {
 }
 
 // ── THE WALK (refine-shell-and-tables R10 to R12) ───────────────────────
-const keys = computed(() => (props.groups ? [] : props.items.map((l) => l.id)))
+const keys = computed(() => props.items.map((l) => l.id))
 const { stop: tabStop, remember } = useListWalk(() => `testruns:${props.project}`, () => keys.value)
 /** the stop's row stays mounted outside the window: Tab enters at it, and
  *  the window never takes the focus away with its row */
@@ -196,37 +190,18 @@ function flashOf(id: string): number {
 // ── stability tags (§4): the window median drives the slow chip ─────────
 const median = computed(() => windowMedianMs(props.items))
 
-/** one group key's value as the row reads it: the palette's word for
- *  the verdict key ("no results", never the raw key: the opus UI
- *  review's P2, the grouped list's own rule), the value itself */
-function keyValue(k: string, g: TestRunGroup): string {
-  const v = g.group[k] ?? EMPTY_VALUE
-  return k === 'verdict' ? statusLabel(v) : v
-}
-/** the multi-key group rows' identity: the group's key values in the
- *  header's order (the group is the row's title, D5) */
-function groupTitle(g: TestRunGroup): string {
-  return (props.groupKeys ?? []).map((k) => keyValue(k, g)).join(' · ')
-}
-function groupRate(g: TestRunGroup): string {
-  return g.successRatio === null || g.successRatio === undefined
-    ? EMPTY_VALUE
-    : `${ratioPct(g.successRatio)}%`
-}
-
-const showLoadMore = computed(() => (props.groups ? props.groups.length < props.total : props.items.length < props.total))
+const showLoadMore = computed(() => props.items.length < props.total)
 
 // ── THE VIRTUAL WINDOW (openspec add-web-scale): the flat table mounts
 // only the rows inside the pane's scroll viewport (+ overscan) — spacer
 // <tbody> rows stand in for everything above and below, so the fetch-all
 // walk's 10k rows browse at O(viewport) DOM cost. The table rides the
 // app shell's per-pane scroll law (main.content scrolls — the util
-// resolves the scroller up the tree); the GROUPED table stays full-DOM
-// (bounded by top N).
+// resolves the scroller up the tree).
 const tableEl = ref<HTMLElement | null>(null)
 const vlist = useVirtualList({
   container: tableEl,
-  count: computed(() => (props.groups ? 0 : props.items.length)),
+  count: computed(() => props.items.length),
   estimate: 35, // the 34px row-height token + hairline; measured rows replace it
 })
 // THE NARROW TIER'S WINDOW (add-ui-page-anatomy, design 2): a SECOND
@@ -244,7 +219,7 @@ const vlist = useVirtualList({
 const listEl = ref<HTMLElement | null>(null)
 const nlist = useVirtualList({
   container: listEl,
-  count: computed(() => (props.groups ? 0 : props.items.length)),
+  count: computed(() => props.items.length),
   estimate: 42,
 })
 
@@ -270,7 +245,7 @@ watch(
 /** what each tier renders: the room above, the window's rows (and the
  *  stop's row outside it, a gap between), the room below */
 function windowed(win: VirtualListHandle) {
-  const { lead, body, tail } = windowParts(props.groups ? [] : win.slots(pinned.value))
+  const { lead, body, tail } = windowParts(win.slots(pinned.value))
   const slots = body.map((s) =>
     s.pad !== undefined
       ? { key: s.pad, height: s.height, index: -1, run: undefined }
@@ -316,13 +291,12 @@ defineExpose({ scrollEl: bodyEl })
       <table
         ref="tableEl"
         class="ltable"
-        :class="{ grouped: !!groups }"
         :data-vstart="vlist.start.value"
         :data-vend="vlist.end.value"
         data-testid="testrun-table"
       >
         <thead>
-          <tr v-if="!groups">
+          <tr>
             <th
               scope="col"
               class="sortable"
@@ -418,65 +392,13 @@ defineExpose({ scrollEl: bodyEl })
               </button>
             </th>
           </tr>
-          <tr v-else>
-            <th
-              v-for="k in groupKeys"
-              :key="k"
-              scope="col"
-            >
-              {{ k }}
-            </th>
-            <th scope="col">
-              Test runs
-            </th>
-            <th scope="col">
-              Run totals
-            </th>
-            <th
-              scope="col"
-              class="num"
-            >
-              Pass rate
-            </th>
-          </tr>
         </thead>
-        <!-- the multi-key aggregate: one dense row per group, the group
-             (its key values) as the row's title (D5) -->
-        <tbody v-if="groups">
-          <TorListRow
-            v-for="(g, i) in groups"
-            :key="i"
-            as="tr"
-            dense
-            class="grow"
-            tabindex="0"
-          >
-            <td
-              v-for="(k, ki) in groupKeys"
-              :key="k"
-              class="tor-mono groupkey"
-              :class="{ 'group-title': ki === 0 }"
-            >
-              {{ keyValue(k, g) }}
-            </td>
-            <td class="tor-nums">
-              {{ g.testruns }}
-            </td>
-            <td><TorCounterBar :counts="g.counters" /></td>
-            <td class="tor-nums num">
-              {{ groupRate(g) }}
-            </td>
-          </TorListRow>
-        </tbody>
         <!-- THE VIRTUAL WINDOW (add-web-scale): spacer tbody rows stand
              in for the loaded-but-unmounted rows (their td carries the
-             pad height — one cell spans the full width); the flat rows
-             iterate the window's slots by ABSOLUTE index, the walk's stop
-             mounted outside it with a gap row between. -->
-        <tbody
-          v-if="!groups"
-          aria-hidden="true"
-        >
+             pad height — one cell spans the full width); the rows iterate
+             the window's slots by ABSOLUTE index, the walk's stop mounted
+             outside it with a gap row between. -->
+        <tbody aria-hidden="true">
           <tr
             v-if="wideRows.lead > 0"
             :style="{ height: `${wideRows.lead}px` }"
@@ -484,10 +406,7 @@ defineExpose({ scrollEl: bodyEl })
             <td :colspan="8" />
           </tr>
         </tbody>
-        <tbody
-          v-if="!groups"
-          class="vwin"
-        >
+        <tbody class="vwin">
           <template
             v-for="{ key, height, index, run: l } in wideRows.slots"
             :key="key"
@@ -558,10 +477,7 @@ defineExpose({ scrollEl: bodyEl })
             </TorListRow>
           </template>
         </tbody>
-        <tbody
-          v-if="!groups"
-          aria-hidden="true"
-        >
+        <tbody aria-hidden="true">
           <tr
             v-if="wideRows.tail > 0"
             :style="{ height: `${wideRows.tail}px` }"
@@ -605,31 +521,8 @@ defineExpose({ scrollEl: bodyEl })
         class="rrows"
         data-testid="testrun-rows"
       >
-        <template v-if="groups">
-          <TorListRow
-            v-for="(g, i) in groups"
-            :key="i"
-            as="li"
-            dense
-            separated
-            class="grow"
-            :lines="[['title', 'meta'], ['counts']]"
-          >
-            <template #title>
-              <span class="tor-mono groupkey">{{ groupTitle(g) }}</span>
-            </template>
-            <template #meta>
-              {{ pluralize(g.testruns, 'test run') }}
-            </template>
-            <template #counts>
-              <TorCounterBar :counts="g.counters" />
-              <span class="tor-nums num grow-rate">{{ groupRate(g) }}</span>
-            </template>
-          </TorListRow>
-        </template>
         <template
           v-for="{ key, height, index, run: l } in narrowRows.slots"
-          v-else
           :key="key"
         >
           <li
@@ -658,7 +551,7 @@ defineExpose({ scrollEl: bodyEl })
         aria-hidden="true"
       />
       <p
-        v-if="!groups && walking && showLoadMore"
+        v-if="walking && showLoadMore"
         class="walk-note tor-nums"
         aria-busy="true"
       >
@@ -800,13 +693,6 @@ tbody tr:last-child td {
 td.num.ok {
   color: var(--color-status-passed-text);
 }
-.groupkey {
-  color: var(--color-text-primary);
-}
-/* the multi-key group rows: the group is the row's title (D5) */
-.group-title {
-  font-weight: 600;
-}
 /* ── THE VIRTUAL WINDOW's chrome (add-web-scale): the spacer rows are
  * inert height carriers (borderless — the hairline rhythm belongs to
  * the data rows); the walk note rides the table's last row while
@@ -836,10 +722,6 @@ td.walk-note {
   list-style: none;
   margin: 0;
   padding: 0;
-}
-.grow-rate {
-  color: var(--color-text-primary);
-  font-weight: 600;
 }
 p.walk-note {
   margin: 0;

@@ -2319,7 +2319,13 @@ dogfood-clean:
 # catchup battery. Layer 5: the parity-pair chore. Docs:
 # DEVELOPMENT.md.
 
-journey_port := env_var_or_default("JOURNEY_PORT", "8891")
+# The journey port: JOURNEY_PORT, else the lane workspace's port block
+# (scripts/lane-port.sh reads the managed block of .env.local; openspec
+# lane-workspaces-workz), else 8891. The fallback to 8891 sits INSIDE the
+# shell call: just evaluates this variable as the justfile loads, for EVERY
+# recipe, and a non-zero exit there fails them all, outside a workspace and
+# in CI included.
+journey_port := env_var_or_default("JOURNEY_PORT", shell("bash scripts/lane-port.sh 2>/dev/null || echo 8891"))
 journey_base := "http://127.0.0.1:" + journey_port
 # The scratch world's directory, relative to the repo root. journey-shards
 # gives each shard its own (with its own JOURNEY_PORT).
@@ -2384,7 +2390,7 @@ _journey-serve:
 # Playwright deps live in web/package.json (@playwright/test);
 # browsers: `cd web && pnpm exec playwright install chromium` once.
 # ARGS pass to playwright after the gate's own file filter: ci.yaml's
-# `journeys` matrix runs `just journey --shard=N/4`, one scratch server
+# `journeys` matrix runs `just journey --shard=N/7`, one scratch server
 # and seed per shard (openspec fix-ci-split-release-tail). A file name
 # passed here does NOT narrow the run (playwright ORs positional
 # filters, so the gate's own filter still takes every file): narrow
@@ -2458,11 +2464,14 @@ journey-clean: _journey-stop
 # every run present. A LANE THAT NEEDS A FRESH WORLD (a migration, a fixture
 # change, a change to what ingest or triage stores) applies nothing: `just
 # journey-clean`, then the journey recipe seeds as always. The script's
-# header holds the key and the age bound.
+# header holds the key and the age bound. The port is journey_port, handed
+# to the script as JOURNEY_PORT: the script has its own default (8891), which
+# would otherwise bind a workspace's `make` outside its block (openspec
+# lane-workspaces-workz).
 [doc('a seeded journey world, made once and copied into clones: make | apply <clone>')]
 [group('verify')]
 journey-world-seed *args:
-    @bash scripts/journey-world-seed.sh {{ args }}
+    @JOURNEY_PORT={{ journey_port }} bash scripts/journey-world-seed.sh {{ args }}
 
 # Journey files on N servers and N worlds at once (openspec
 # improve-lane-resources): `just journey-shards 3 touch-floors.e2e.ts`. N is

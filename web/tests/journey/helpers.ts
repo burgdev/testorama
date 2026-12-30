@@ -98,6 +98,13 @@ export const test = base.extend<{ fetchFailures: string[]; clean: FetchAssert }>
 
 export { expect }
 
+/** the registry lists' letters (j, k, x) are dropped while the filter bar is
+ *  editing, and the bar holds that for 160ms after the focus has left it
+ *  (TorFilter's collapse grace): a letter pressed straight after the bar had
+ *  the focus, by a Tab walk or a blur, waits for the bar to rest */
+export const filterAtRest = (page: Page) =>
+  expect(page.getByTestId('tor-filter-bar'), 'the filter bar rests: the letters are live').not.toHaveClass(/\bediting\b/)
+
 /** wait for the SPA to be alive: the nav rendered (app boot done) —
  *  the sidenav at narrow/wide, the bottom tab bar at compact (Block 0
  *  R2, owner decision D1: at ≤640 the rail unmounts from view and the

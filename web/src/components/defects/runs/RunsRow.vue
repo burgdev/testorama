@@ -26,6 +26,16 @@
  * status-skipped family and the minus glyph. A MUTE subject renders
  * the bell-off muted chip instead of the match chip on its failures
  * (the mute's grammar, kept through the shared core).
+ *
+ * IN A NARROW PANE (openspec fix-touch-floors-rest, R2, the container
+ * `runs-pane` at 767px or less) the row takes lines: compare, caret and
+ * status, then the name whole, and under it, inside the same link, the
+ * message, "changed" and the match chip; the retry count over the
+ * duration at the right; under By test name the branch and the
+ * properties on a last line. UNDER A FINGER (R1, R3) the compare cell
+ * and the caret stand 44 wide, the link and an attempt are 44px boxes,
+ * and the retry count stands 13px under the row's top in a narrow pane,
+ * so its band ends inside its own row.
  */
 import type { RunsRowData, RunsRowDoc } from './runsRow.model'
 import { hasRowDisclosure, isFailureRow } from './runsRow.model'
@@ -196,7 +206,7 @@ function statusWord(r: RunsRowData): string {
              starts at the same x -->
         <button
           v-if="hasRowDisclosure(row)"
-          class="r-expand tor-ring-inset"
+          class="r-expand tor-ring-inset tor-hit"
           type="button"
           tabindex="-1"
           :aria-expanded="expanded"
@@ -253,20 +263,24 @@ function statusWord(r: RunsRowData): string {
                under By test name the case IS the group — the row's label
                becomes its RUN identity (mono short id + tail). opus 2.5:
                names read text-primary; teal + underline only on hover -->
-          <template v-if="groupBy === 'tests'">
+          <!-- the label is one box (no box at all in a wide pane), so a
+               narrow one can give it the whole first line -->
+          <span class="r-label">
+            <template v-if="groupBy === 'tests'">
+              <span
+                class="r-runctx tor-mono"
+                :title="row.testrunId"
+              >{{ shortId('run', row.testrunId) }}</span>
+              <span
+                class="r-case"
+                :title="row.runTitle"
+              >{{ runNameTail(row.runTitle) ?? row.runTitle }}</span>
+            </template>
             <span
-              class="r-runctx tor-mono"
-              :title="row.testrunId"
-            >{{ shortId('run', row.testrunId) }}</span>
-            <span
+              v-else
               class="r-case"
-              :title="row.runTitle"
-            >{{ runNameTail(row.runTitle) ?? row.runTitle }}</span>
-          </template>
-          <span
-            v-else
-            class="r-case"
-          >{{ primaryLabel(row) }}</span>
+            >{{ primaryLabel(row) }}</span>
+          </span>
           <span
             v-if="row.messageFirstLine"
             class="r-msg tor-mono"
@@ -339,7 +353,7 @@ function statusWord(r: RunsRowData): string {
              7ch][vs slot] so every row scans one vertical line -->
         <button
           v-if="row.retries > 0"
-          class="r-retrycount"
+          class="r-retrycount tor-hit"
           type="button"
           tabindex="-1"
           :aria-expanded="expanded"
@@ -523,6 +537,9 @@ function statusWord(r: RunsRowData): string {
   font-size: var(--tor-text-sm);
   text-decoration: none;
   line-height: var(--tor-lh-table);
+}
+.r-label {
+  display: contents;
 }
 .r-status {
   flex: none;
@@ -788,5 +805,144 @@ function statusWord(r: RunsRowData): string {
   flex: none;
   color: var(--color-text-muted);
   font-size: var(--tor-text-2xs);
+}
+/* ══ a narrow pane: the row in lines (openspec fix-touch-floors-rest) */
+@container runs-pane (max-width: 767px) {
+  /* one grid: the lead cells, the label, the counts, and the facts under
+   * the label */
+  .r-row :deep(.tor-list-row-line) {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+  }
+  .r-row :deep(.tor-list-row-actions) {
+    grid-area: 1 / 1;
+    margin: 0;
+  }
+  .r-row :deep(.tor-list-row-status) {
+    grid-area: 1 / 2;
+  }
+  .r-row :deep(.tor-list-row-title) {
+    grid-area: 1 / 3;
+    white-space: normal;
+  }
+  .r-row :deep(.tor-list-row-counts) {
+    grid-area: 1 / 4;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 2px;
+    margin: 0;
+  }
+  .r-row :deep(.tor-list-row-meta) {
+    grid-area: 2 / 3 / 3 / -1;
+    flex-wrap: wrap;
+    padding: 0 0 6px 2px;
+    white-space: normal;
+  }
+  /* a row with no branch and no property has no last line */
+  .r-row :deep(.tor-list-row-meta:empty) {
+    display: none;
+  }
+  .r-main {
+    flex-wrap: wrap;
+    align-content: center;
+    row-gap: 2px;
+    height: auto;
+    min-height: 36px;
+    padding-block: 4px;
+  }
+  .r-label {
+    display: flex;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--tor-space-2);
+    min-width: 0;
+  }
+  /* under By test name a title with no room beside the run's id takes
+   * the line under it */
+  .r-case {
+    flex: 1 1 8em;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .r-msg {
+    flex: 1 1 60px;
+  }
+  .r-main .r-match {
+    margin-left: 0;
+  }
+  /* the row's own tail: an attempt's duration keeps its line */
+  .r-retrycount,
+  .r-row .r-dur {
+    align-self: flex-end;
+  }
+  .r-attempt {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    height: auto;
+    min-height: 28px;
+  }
+}
+/* two edges where the column holds them: every match chip ends at one x,
+ * with a message before it or without one */
+@container runs-pane (min-width: 480px) and (max-width: 767px) {
+  .r-main .r-match {
+    margin-left: auto;
+  }
+}
+/* ══ the floor: the pointer's, at any width. After the narrow pane's
+ * rules, so the 44px boxes win over their heights */
+@media (pointer: coarse) {
+  .r-cmpcell,
+  .r-expand {
+    width: 44px;
+  }
+  .r-main,
+  .r-attempt {
+    min-height: 44px;
+  }
+}
+@container runs-pane (max-width: 767px) {
+  @media (pointer: coarse) {
+    .r-row :deep(.tor-list-row-counts:has(.r-retrycount)) {
+      align-self: start;
+      justify-content: flex-start;
+    }
+    .r-retrycount {
+      margin-top: 13px;
+    }
+  }
+}
+/* a pane of a 320 px phone: the counts take their own line under the
+ * label, so the name, its chips and the run's id have the room */
+@container runs-pane (max-width: 300px) {
+  .r-row :deep(.tor-list-row-title) {
+    grid-area: 1 / 3 / 2 / -1;
+  }
+  .r-row :deep(.tor-list-row-counts) {
+    grid-area: 2 / 3 / 3 / -1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--tor-space-2);
+  }
+  /* from the caret's column: the label's alone is narrower than a chip */
+  .r-row :deep(.tor-list-row-meta) {
+    grid-area: 3 / 2 / 4 / -1;
+  }
+  .r-row .r-retrycount,
+  .r-row .r-dur {
+    align-self: center;
+    width: auto;
+  }
+}
+/* on its own line the count's band needs its 13px under it too */
+@container runs-pane (max-width: 300px) {
+  @media (pointer: coarse) {
+    .r-retrycount {
+      margin-block: 13px;
+    }
+  }
 }
 </style>

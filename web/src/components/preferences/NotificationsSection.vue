@@ -281,6 +281,7 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
     <p
       v-if="loading"
       class="state"
+      aria-busy="true"
     >
       Loading subscriptions…
     </p>

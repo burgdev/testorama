@@ -221,6 +221,7 @@ function nameOf(cell: LastRunCell, label: string): string {
     <p
       v-if="loading && !cells.length"
       class="state"
+      aria-busy="true"
       data-testid="lrs-loading"
     >
       Loading recent runs…

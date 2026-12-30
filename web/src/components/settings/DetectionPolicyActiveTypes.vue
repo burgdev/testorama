@@ -418,6 +418,7 @@ onMounted(arrive)
         <p
           v-else-if="g.id === 'js' && candidatesState === 'loading'"
           class="dp-note"
+          aria-busy="true"
           data-testid="detection-policy-candidates-loading"
         >
           {{ COPY.candidatesLoading }}
@@ -470,7 +471,10 @@ onMounted(arrive)
                 @change="toggle(row.type, $event)"
               >
               <span class="tor-mono dp-type">{{ row.type }}</span>
-              <span class="dp-words">{{ row.words }}</span>
+              <span
+                class="dp-words"
+                :aria-busy="candidatesState === 'loading' && row.unresolved || undefined"
+              >{{ row.words }}</span>
             </label>
             <TorEntityId
               v-if="row.id"
