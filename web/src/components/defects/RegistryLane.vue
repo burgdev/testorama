@@ -2387,6 +2387,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
             </th>
             <th
               scope="col"
+              class="num"
               :aria-sort="sortAria('occurrences')"
             >
               <button
@@ -2402,6 +2403,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
             </th>
             <th
               scope="col"
+              class="num"
               :aria-sort="sortAria('cases')"
             >
               <button
@@ -3317,6 +3319,13 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
 }
 .th-sort:hover {
   color: var(--color-text-primary);
+}
+/* A NUMBER HEAD STANDS ON ITS CELLS' SIDE (openspec fix-tables-rest, R2):
+   Count and Cases take the cells' class, and the head's control (one
+   inline box) goes whole, its word and mark ending at the values' edge. The
+   row's `.reg .num` is the Row's scoped rule and cannot reach the Lane's th */
+.reg th.num {
+  text-align: right;
 }
 .reg tbody tr:last-child td {
   border-bottom: 0;

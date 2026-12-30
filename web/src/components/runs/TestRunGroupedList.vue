@@ -508,7 +508,14 @@ function indentNarrow(node: GroupNode): Record<string, string> {
           <th scope="col">
             Started
           </th>
-          <th scope="col">
+          <!-- A NUMBER HEAD STANDS ON ITS CELLS' SIDE (openspec
+               fix-tables-rest, R2): Duration takes the cells' class and the
+               file's th.num rule; the group head's Duration cell below
+               takes num with its run rows' -->
+          <th
+            scope="col"
+            class="num"
+          >
             Duration
           </th>
           <th
@@ -613,7 +620,8 @@ function indentNarrow(node: GroupNode): Record<string, string> {
             <td class="muted tor-nums">
               {{ lastStart(node) ? relTime(lastStart(node)!) : EMPTY_VALUE }}
             </td>
-            <td class="muted">
+            <!-- the Duration dash on the run rows' side (fix-tables-rest, R2) -->
+            <td class="muted num">
               {{ EMPTY_VALUE }}
             </td>
             <td class="gtotals">
