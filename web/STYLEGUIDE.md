@@ -172,7 +172,7 @@ adds files and edits no shared one.
   position until both feeds have landed or failed, its place held and both
   verbs still), and a failed read is the error state with Retry, or one
   note with Retry under the rows that did land, never an empty state.
-- **The list row**: `.tor-row-on` for activation, hover = background$
+- **The list row**: `.tor-row-on` for activation, hover = background
   only, hairline separators, no zebra. A row that navigates carries
   `action="none"` ids inside it (the row is the link).
 - **The inline confirmation** (`DismissSuggestionAsk` shape): local,

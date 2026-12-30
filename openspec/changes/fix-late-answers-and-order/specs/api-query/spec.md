@@ -25,5 +25,5 @@ another order is refused.
   minted for another order is refused as such
 
 #### Scenario: A caller names the sequence
-- **WHEN** the history is read with `order=created:desc,seq:asc`
+- **WHEN** the history is read with `order=created:desc&order=seq:asc`
 - **THEN** the older attempt stands first within each testrun, as asked
