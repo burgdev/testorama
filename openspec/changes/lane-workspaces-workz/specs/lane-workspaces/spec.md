@@ -1,0 +1,164 @@
+## ADDED Requirements
+
+### Requirement: A lane workspace is created and provisioned by one command
+
+A lane workspace SHALL be made by one command, `just lane-new
+<change> [<base>]` (`dev lane new <change> [<base>]`,
+`scripts/lane-workspace.sh new`): it asks Paseo for a worktree
+workspace on branch `<change>` cut from `<base>` (`origin/main` by
+default), the change as its slug, and provisions it through
+`provision`, from the repository's main checkout or any of its
+worktrees.
+
+`scripts/lane-workspace.sh provision <path>` SHALL run these steps, in
+this order and each once: allocate the workspace's port block with
+`workz sync --isolated --no-install`; link `web/node_modules` to the
+shared install where the workspace has none (a real directory is a
+private install and is left alone; a link is left as it is); copy the
+type check's seed in (`scripts/web-types-seed.sh apply`); copy the
+journey world's snapshot in (`scripts/journey-world-seed.sh apply`),
+where a refusal is one line and no failure; make `_work/logs` and
+write `_work/lane.json` naming the change, the workspace id, the path,
+the first and the last port of the block, the shared install's path
+and the moment of provisioning.
+
+`new` SHALL check, before it asks Paseo for anything: that workz, the
+Paseo CLI and git are on PATH; the shared install
+(`TESTORAMA_SHARED_WEB_MODULES`, else the first tree in
+`git worktree list` whose `web/node_modules` is a real directory
+holding a type check); and an `.workz.toml` with an `[isolation]`
+section at the repository's main checkout (the parent of the common
+directory). A missing one SHALL end the command non-zero, name the
+cure, and make nothing.
+
+The shared install SHALL be linked, never installed into, and nothing
+in the flow SHALL install. `new` SHALL take under ten seconds on the
+development box; the implementing handoff SHALL name the measured
+wall.
+
+#### Scenario: A new workspace
+
+- **WHEN** `just lane-new add-x` runs with everything in place
+- **THEN** one line names the workspace id, its path and a block of
+  ten ports
+- **AND** `web/node_modules` resolves to the shared install, `.env.local`
+  holds `PORT` and `PORT_END`, `_work/lane.json` names the change, the
+  id, the path, both ports and the install
+- **AND** `git status --short` in the workspace prints nothing
+
+#### Scenario: A prerequisite is missing
+
+- **WHEN** the main checkout carries no `.workz.toml` with an
+  `[isolation]` section
+- **THEN** the command ends non-zero and names the fast-forward that
+  cures it
+- **AND** the Paseo CLI was not called and no workspace exists
+
+#### Scenario: The snapshot is stale
+
+- **WHEN** the newest snapshot is older than its age bound
+- **THEN** the workspace is provisioned with no world
+- **AND** one line names `just journey-world-seed make` and the command
+  ends zero
+
+#### Scenario: Provisioned twice
+
+- **WHEN** `provision` runs again on a provisioned workspace
+- **THEN** it ends zero and says so
+- **AND** the world's database, the caches and the link are the same
+  files as before
+
+### Requirement: A lane workspace owns a block of ports and the recipes use it
+
+workz SHALL give each workspace a block of ten ports from the
+repository's base port (8960), recorded in the managed block of the
+workspace's `.env.local` (`PORT` and `PORT_END`) and in workz's
+registry. `scripts/lane-port.sh` SHALL print the block's first port
+(`--end`: its last; `--next`: its second), reading the managed block
+alone; outside a workspace, or with no block, it SHALL print nothing
+and end non-zero.
+
+The justfile's `journey_port` SHALL default to the block's first port
+where there is one and to 8891 elsewhere, `JOURNEY_PORT` overriding
+both. `scripts/journey-shards.sh`'s base SHALL default to the block's
+second port where there is one and to 8901 elsewhere,
+`JOURNEY_SHARD_PORT` overriding both. `scripts/wait-own-server.sh`'s
+check SHALL stay before every seed, whatever the port.
+
+#### Scenario: In a workspace
+
+- **WHEN** `just --evaluate journey_port` runs in a workspace whose
+  block is 8960 to 8969
+- **THEN** it prints 8960
+- **AND** with `JOURNEY_PORT=8951` in the environment it prints 8951
+
+#### Scenario: Outside a workspace
+
+- **WHEN** `just --evaluate journey_port` runs in a clone or in a
+  worktree without a managed block
+- **THEN** it prints 8891
+
+#### Scenario: A line outside the managed block
+
+- **WHEN** `.env.local` holds `PORT=1` above the markers and `PORT=8960`
+  between them
+- **THEN** `scripts/lane-port.sh` prints 8960
+
+#### Scenario: The shards
+
+- **WHEN** `just journey-shards 2 <files>` runs in a workspace whose
+  block is 8960 to 8969
+- **THEN** the shards bind 8961 and 8962
+
+### Requirement: A lane workspace is released at its landing and never reaped
+
+A workspace's block SHALL be released at its landing by `just
+lane-release <change>` (`scripts/lane-workspace.sh release`): it finds
+the workspace's path by its branch. While that path exists it refuses
+and touches nothing. After Paseo archived the workspace it runs
+`workz done --no-reap --no-compose-down --force <change>` from the
+main checkout, then reads workz's registry, and ends non-zero while
+the change's entry is still there.
+
+Nothing in the repository's scripts and recipes SHALL call `workz
+reap`, `workz doctor`, `workz run` or `workz start`, or `workz sync`
+without `--no-install`.
+
+#### Scenario: Before the archive
+
+- **WHEN** the workspace's path exists
+- **THEN** `release` is refused and the registry entry stands
+
+#### Scenario: After the archive
+
+- **WHEN** the workspace's path is gone
+- **THEN** `release` ends zero and the registry no longer names the
+  change
+- **AND** one line says so
+
+#### Scenario: A listener in the block
+
+- **WHEN** a process listens on a port of the block and `release` runs
+  after the archive
+- **THEN** that process is alive afterwards
+
+### Requirement: A lane workspace keeps the lot's build until it lands
+
+A lane workspace SHALL keep the lot's build until it lands: its
+logs, its evidence pair's manifest and shots and its mutants' records
+live under the workspace's `_work/`, which git ignores. The workspace
+is Paseo's to remove, at the landing, by the master, after the
+change's commit; no sweep of the scratch root reaches it. A lane
+works in its own workspace alone: it does not commit, fetch, prune,
+check out another branch, or create another worktree.
+
+#### Scenario: A clean workspace
+
+- **WHEN** a lot is provisioned and has run its gates
+- **THEN** `git status --short` in the workspace prints nothing
+
+#### Scenario: A review reads the lot
+
+- **WHEN** a reviewer reads a lot
+- **THEN** it reads the workspace's `_work` and its tree through
+  `git --no-optional-locks -C <workspace>`, and builds nothing
