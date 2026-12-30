@@ -98,12 +98,15 @@ export const test = base.extend<{ fetchFailures: string[]; clean: FetchAssert }>
 
 export { expect }
 
-/** the registry lists' letters (j, k, x) are dropped while the filter bar is
- *  editing, and the bar holds that for 160ms after the focus has left it
- *  (TorFilter's collapse grace): a letter pressed straight after the bar had
- *  the focus, by a Tab walk or a blur, waits for the bar to rest */
+/** waits for the filter bar to rest, before a list's letter (j, k, x) that
+ *  follows the bar's focus, by a Tab walk or a blur. The wait is the journey's
+ *  own discipline (journey-battery, "A letter after a Tab walk waits for the
+ *  letters to be live"): the bar at rest is a stable fact, its overlay, its +N
+ *  and its class settling together after TorFilter's 160ms collapse grace. The
+ *  product does not need it: the letters are live the moment the focus leaves
+ *  the bar (web-ui-defects, fix-registry-key-race) */
 export const filterAtRest = (page: Page) =>
-  expect(page.getByTestId('tor-filter-bar'), 'the filter bar rests: the letters are live').not.toHaveClass(/\bediting\b/)
+  expect(page.getByTestId('tor-filter-bar'), 'the filter bar rests: its overlay, +N and class have settled').not.toHaveClass(/\bediting\b/)
 
 /** wait for the SPA to be alive: the nav rendered (app boot done) —
  *  the sidenav at narrow/wide, the bottom tab bar at compact (Block 0
