@@ -12,7 +12,7 @@ the order user > project > space > org > built-in default, stating
 each value's source as `user`, `project`, `space`, `org` or `default` (the
 instance's rows stand outside the list). The seam SHALL treat the planes as a LIST
 (extensible by design). The space plane SHALL fill only member
-projects; an ungrouped project resolves user > project > global >
+projects; an ungrouped project resolves user > project > org >
 built-in. The space KV surface SHALL be admin-bundled (`spaces:read` /
 `spaces:write`). The project plane also carries the project's repository (its
 address and provider) on the project row itself, outside the KV: it is
@@ -35,8 +35,8 @@ no valid key SHALL read as off, on either plane, a flagged row alike. The label 
 - **THEN** the effective read answers theme from `user`, density from `project`, `default_project` from `space`, and a theme-less principal answers `org` — never silently merged
 
 #### Scenario: Ungrouped skips the space plane
-- **WHEN** a project belongs to no space and the same key exists on the global plane
-- **THEN** the effective read answers `global` for that key (the space plane contributes nothing)
+- **WHEN** a project belongs to no space and the same key exists on the org plane
+- **THEN** the effective read answers `org` for that key (the space plane contributes nothing)
 
 #### Scenario: User prefs are self-service
 - **WHEN** any authenticated principal reads or writes /api/v1/me/prefs

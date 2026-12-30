@@ -2,7 +2,8 @@
 
 Basis: `fix-version-label-scope-view` and its review (option B; "Option A replaces the line");
 `web-ui-settings`, "Four settings planes with stated-source resolution" and "The version label's
-form states a global value it cannot read"; STYLEGUIDE's inheritable row (`InheritableSetting`).
+form states a global value it cannot read"; STYLEGUIDE's inheritable row (`InheritableSetting`);
+`fix-late-answers-and-order` and its standing rule (W5, read past this base).
 Allure parity (hard rule 6): the vendored report has no settings; nothing to match.
 Read on `main` `f09a18f2`.
 
@@ -68,8 +69,9 @@ web already maps to `global`.
 entry's source is "user | project | global | default", and the route's description names the same
 four planes. The server answers `space` and `org` and never `global`. Both texts are corrected in
 this change, because the new field's `global` would otherwise read as the list's. Words only.
-The requirement's own ladder sentence and its resolution scenario, and the guide's ladder
-sentence, say `global` for that tier as well and are corrected in the same breath.
+The requirement's own ladder and ungrouped sentences, its resolution and ungrouped
+scenarios, and the guide's ladder sentence, say `global` for that tier as well and are
+corrected in the same breath.
 
 ## The server
 
