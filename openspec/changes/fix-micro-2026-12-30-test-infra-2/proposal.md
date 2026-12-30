@@ -1,9 +1,10 @@
 # Proposal: fix-micro-2026-12-30-test-infra-2
 
-A13's micro of Dec 30, the test-infrastructure class: tests, scripts and
-one workflow comment, no pixel moves (the diff under `web/src` is empty).
-One spec-as-list, one lane, one GLM review, one landing. Base: `main` at
-`05ae312c`.
+A SMALL change (A20) of Dec 30 in the micro's form (A13's spec-as-list),
+the test-infrastructure class: tests and one workflow comment, no pixel moves
+(the diff under `web/src` is empty). One spec-as-list, one lane that also
+implements, one fresh-context review (the spec verdict, then the code), one
+landing. Base: `main` at `05ae312c`.
 
 Sources: QUEUE's TEST lines of Dec 29 and 30 (the list-keys J7 review's
 correction; the settings floors' archive ledger), the fix-touch-floors-settings
@@ -92,7 +93,11 @@ into `helpers.ts`, shared). `journey-battery`'s requirement is MODIFIED: the
 wait is owed after a blur as after a Tab walk.
 
 **The pin:** P9 at 1440 (light and dark) and 390 (light), and list-keys J7's
-four cells that use the helper, green.
+four cells that use the helper, green. No mutant reds P9 alone: its
+assertion holds whether the letters are dropped or live (the refusal
+leaves no row to select); the wait is the requirement's, read in the cell
+(`filterAtRest` before the two presses), and J7's cells are the ones that
+red without it.
 
 ## What does not change
 
