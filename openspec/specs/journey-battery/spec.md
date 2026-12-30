@@ -707,9 +707,13 @@ SHALL be stopped when it ends, by its recorded pid and executable.
 
 A journey SHALL wait for a filter bar that had the focus to rest before it
 presses one of a list's letters, whether the focus left it by a Tab walk or
-by a blur: the bar holds its editing state after the focus has left it, the
-list's keymap yields while it does, and the press is dropped, not queued. The
-wait is the shared helper (`filterAtRest`), never a sleep.
+by a blur: the wait is the journey's own discipline (the bar at rest is a
+stable fact: its overlay, its +N and its class settle together), kept from
+fix-small-2026-12-29-list-keys-j7-world. Since fix-registry-key-race it is
+no longer the product's need: the letters are live the moment the focus
+leaves the bar (web-ui-defects, "The registry's letters are live the moment
+the filter bar loses the focus"). The wait is the shared helper
+(`filterAtRest`), never a sleep.
 
 #### Scenario: The Defects walk on a fast runner
 - **WHEN** a J7 cell Tabs through the filter bar into the Defects list and

@@ -41521,3 +41521,11 @@ THE CHANGE: native controls inherit the app's font and ink (624 readings fell ba
 - The sweep reads the Spaces pickers' cells (two mutants red); the four E1 offers shots mask the build stamp; the refused-filter cell waits for the bar's rest (`filterAtRest` in `helpers.ts`).
 - The reading review (one fresh-context review, the small class in the micro's form): SPEC APPROVED-WITH-FOLDS (F1, F2), CODE APPROVED-WITH-FOLDS (F3): the three folds applied at the landing. No pixel moved (the diff under `web/src` is empty).
 - RULED (the master): this micro lands before `fix-touch-floors-rest` lots 1 and 2; those lots re-merge main at their landing and port their edits to the owed lists, `readControls`, `View` and the sweep body into `touchFloors.ts` (the record maps the hunks).
+
+## 2026-12-30 17:05 CET: fix-registry-key-race landed (the small class, A20: one lane, spec and code; one reading review on Opus; no fix round)
+
+- The registry lists honour a letter key pressed right after the reader leaves the filter bar: `filterEdit` publishes a second fact beside the editing state (the keys are live once the bar lost focus: no grace window), `RegistryLane`'s `overlayOpen` reads it, `TestRunsView` keeps the editing state where it has a job; the committed `filterAtRest` stays. The cell reds 20 of 20 at the base and greens at the tip; three mutants.
+- A18 exemption ledgered: the change removes a transient (a dropped keypress) while the settled screen is unchanged; the code review alone is owed (the record concurs).
+- Residual queued (Q1 of the record): a tap outside an OPEN panel still drops a letter for the engine's 120 ms exit fade (down from 160 to 280 ms).
+- Records: `_work/briefs/review-fix-registry-key-race.opus.md` (SPEC APPROVED-WITH-FOLDS S1, S2, S2b, S3; CODE APPROVED-WITH-FOLDS C1: all VERBATIM-TRIVIAL, applied at the landing); the handoff `/home/tobias/.tmp-ci/master/records/handoff-impl-fix-registry-key-race.md`.
+- At the landing: the journey-battery delta carried main's blur road and second scenario (a fold the reviews did not write; the test-infra micro had moved the requirement under the change); C1 queued for the docs micro.
