@@ -17,11 +17,14 @@
  * and the remove verb take the 44 box (R4's X: a label that holds a control
  * takes the box floor, never a band, and so does a verb beside it); the
  * picker's icons are 44 squares, five in a row at the compact tier and ten
- * above, the picker itself never past its row at any width (K7 at 320). A
- * wrapped row's lines keep the base's 8 px gap: the only reach in them is
- * the arrows' and the icon's 8 (every other line holds 44 px boxes or
- * inputs), so no band meets a neighbour's paint (R3); at the compact tier
- * the key field gives width so it stays on the first line (R4).
+ * above, the picker itself never past its row at any width (K7 at 320).
+ * Those boxes make a row wider than a tablet's pane, so under a finger it
+ * wraps at every width, and above the compact tier a remove verb keeps its
+ * column at the right. A wrapped row's lines keep the base's 8 px gap: the
+ * only reach in them is the arrows' and the icon's 8 (every other line holds
+ * 44 px boxes or inputs), so no band meets a neighbour's paint (R3). At the
+ * compact tier the key field gives width (R4): from 360 it stands beside its
+ * icon and the row is three lines; at 320 it keeps a line of its own.
  */
 import { computed, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
@@ -686,8 +689,13 @@ export default { name: 'LinkTypesEditor' }
  * at any width draws the base's boxes (the journey's D1 cell holds them).
  * The band (base.css's tor-hit) reaches (44 - box) / 2 past the paint; a
  * later sibling's band would eat it, so two lines whose bands would meet
- * stand far enough apart (here none meet: the rows hold one banded line). */
+ * stand far enough apart (here none meet: a row has one banded line). */
 @media (pointer: coarse) {
+  /* the boxes below make the row's least width about 100 px wider: it wraps
+   * at every width, not at the compact tier alone */
+  .row {
+    flex-wrap: wrap;
+  }
   /* R4, X: the order pair side by side, 44 by 28 each (banded to 44 tall) */
   .orderctl {
     flex-direction: row;
@@ -723,20 +731,27 @@ export default { name: 'LinkTypesEditor' }
     left: min(127px, calc(100% - 476px));
   }
 }
-/* the compact tier: five in a row (246 px), from the row's own left edge,
- * where the icon it picks for stands past the row's width */
+/* above the compact tier a remove verb that wraps stands at the right edge,
+ * in the other rows' column */
+@media (pointer: coarse) and (min-width: 641px) {
+  .mini.danger {
+    margin-left: auto;
+  }
+}
 /* the compact tier: five in a row (246 px), from the row's own left edge,
  * where the icon it picks for stands past the row's width; and the key field
- * gives width where its line is laid out anew (R4), so it stays beside the
- * icon it names (a row wraps to three lines, not four) */
+ * gives width (R4). A line is broken on the basis, before anything shrinks,
+ * so the basis is the least width: the field stands beside its icon from 360
+ * and grows to its 150; at 320 it has no room there and takes its own line */
 @media (pointer: coarse) and (max-width: 640px) {
   .picker {
     grid-template-columns: repeat(5, 44px);
     left: 0;
   }
   .key {
-    flex: 0 1 150px;
-    min-width: 120px;
+    flex: 1 1 108px;
+    min-width: 108px;
+    max-width: 150px;
   }
 }
 </style>

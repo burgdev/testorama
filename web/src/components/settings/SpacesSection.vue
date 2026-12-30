@@ -19,7 +19,8 @@
  * finger the section's verbs (Create space, Rename, Delete, Save, Cancel)
  * wear the house's band (`tor-hit`); the member rows and the cards' lines
  * stand 20 apart, so the member verbs' bands (44 around a 24 px verb) never
- * eat one another. A mouse draws the base's boxes at every width.
+ * eat one another; the bucket holds no such verb, so a member's picker
+ * stands 8 under its name. A mouse draws the base's boxes at every width.
  */
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { NSelect } from 'naive-ui'
@@ -759,6 +760,15 @@ export default { name: 'SpacesSection' }
   }
   .member {
     row-gap: var(--tor-space-5);
+  }
+  /* the bucket's rows hold no 24 px verb: a picker stands nearer its own
+   * project than the next */
+  .bucket .member {
+    row-gap: var(--tor-space-2);
+  }
+  /* Keep wraps under the move picker: its band reaches 10 */
+  .move-area {
+    row-gap: var(--tor-space-3);
   }
 }
 @media (max-width: 640px) {

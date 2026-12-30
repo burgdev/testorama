@@ -1060,8 +1060,9 @@ function moveTab(i: number, dir: -1 | 1) {
 /* THE COARSE FLOOR (openspec fix-touch-floors-settings, lot 3; the file's
  * head). Every rule stands under (pointer: coarse) alone: the floor follows
  * the pointer, the layout the width. A band reaches (44 - box) / 2 past the
- * paint and a later line's band would eat it, so each column of lines that
- * holds one stands 20 px between its lines (R3). */
+ * paint and a later line's band would eat it, so each column of lines stands as
+ * far apart as the bands it holds reach: 20 for verb over verb, 12 or 16
+ * where one side reaches less (R3). */
 @media (pointer: coarse) {
   /* R4, X: a tab's chip holds a line with controls: the box floor, its
    * verbs' bands (44 around a 20 px verb) never leaving it */

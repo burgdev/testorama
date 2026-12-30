@@ -136,12 +136,17 @@ column's word. The prototype did not do that; it needs one wrapper in the cell.
 | `ReportDefaultsForm`: remove a level | 22x31 i | W |
 | `MetricsSettingsForm`: remove, Add column | 24x24 i, 133x30 | W, B |
 | `FilterGroupsEditor`: the group's name | 55 to 61 x 23 | B, 12 px over the row |
+| `FilterGroupsEditor`: Add | 71x28 | B |
+| `LinkTypesEditor`: the error's dismiss | 24x23 i | S |
 | `LinkTypesEditor`: the order pair | 22x14 i | side by side, 44x28, B |
 | `LinkTypesEditor`: icon, remove | 30x28 i, 22x20 i | W; X |
 | `LinkTypesEditor`: the picker's 30 icons | 26x26 i | X, 44x44, five in a row at 390, ten from 641 |
 | `LinkTypesEditor`: the open or closed label; Add type | 104x21, 101x28 | X; B |
+| `LinkTypesEditor`: the row, under a finger | with those boxes, wider than its card at 744, 768, 1024 and 1180 | wraps at every width (the remove verb at the right above 640); at 640 and below the key gives width, 108 to 150 |
 | `SpacesSection`: Rename, Delete, Save, Cancel | 56 to 78 x 35 | B; 22 px between the card's lines |
-| `SpaceIconEditor`: Set icon | 69x24, hit 36 at 390 | B, 12 px over it |
+| `SpacesSection`: a member's Move, Ungroup, Keep | 24 tall | B, G: 20 px between lines |
+| `SpacesSection`: the bucket's pickers; Keep under the move picker | 20 from the name, as from the next; 8 | 8 from the name, 20 from the next; 12 |
+| `SpaceIconEditor`: Set icon | whole at `bde9e1d4` (hit 45) | none: untouched |
 | `VirtualProjectsSection`: New, Edit, Delete, Cancel, Save | 51 to 149 x 35 | B; 22 px between lines |
 
 ### Lot 4
@@ -179,14 +184,16 @@ Height of the section, in px. The rows' own heights are in brackets.
 | Milestone sources | 2,491 to 1,791 (410 to 243) | 900 to 900 |
 | Requirement sources | 489 to 766 (83 to 227) | 317 to 349 (39 to 45) |
 | Server | 1,323 to 1,280 (115 to 110, 131 where a value wraps) | 1,178 to 1,114 (115 to 110) |
-| Reports | 1,158 to 1,322 | 862 to 963 |
-| Link types | 636 to 848 | 310 to 310 |
+| Reports, Report defaults | 1,216 to 1,370 | 978 to 1,051 |
+| Link types | 636 to 704 | 310 to 310 |
 | Detection policy | 1,760 to 1,820 | 1,215 to 1,355 |
-| Spaces | 712 to 790 | 663 to 741 |
+| Spaces | 928 to 1,012 | 727 to 811 |
 | Preferences, Defaults | 965 to 965 | 814 to 965 (the label over its control) |
 | Preferences, My notifications | 329 to 627 (74 and 57 to 230 each) | 308 to 606 (the same) |
 | Preferences, My tokens | 458 to 616 (57 and 120 to 157 and 197) | 422 to 559 (to 157 and 176) |
 | Preferences, My sessions | 272 to 272 | 198 to 208 (40 to 45) |
+
+Link types between those two widths (lot 3's fix round): 310 to 466 at 744, 362 at 768, 350 to 506 at 1024 (the base overflows there), 310 to 362 at 1180.
 
 Axe at 390 finds the same before and after on the sections read (the eight above and
 Connection).
@@ -204,8 +211,8 @@ its list of owed controls, its pinned boxes), at 390 and 820 with `hasTouch`.
 | K4 | At 820 the four other tables and My sessions keep their head row in view and do not scroll; each of their rows stands at least 45 px tall | 1, 2, 4 |
 | K5 | A real tap 1 px inside the band's edge, outside the paint, acts: Delete on a runtime setting asks, a milestone rule's On turns off (1); an offer toggles, "all layers" opens (2); Link types' second arrow moves its row, Rename opens a space's field (3); a segment of Defaults is chosen, a token's Revoke asks (4); Export downloads, the preview's Cancel closes (5) | all |
 | K6 | The key field's right edge lies inside its pane at 390 and 820 | 4 |
-| K7 | At 320 no section of the lot scrolls sideways, `#main` read too | all |
-| K8 | `settings-sections.e2e.ts`: Server held to the width of every other section (1); axe finds no unnamed picker on Spaces, with the allowance deleted (3) | 1, 3 |
+| K7 | At 320 no section of the lot scrolls sideways, `#main` read too. Link types also with touch at 744, 768, 1024 and 1180, its picker open or not, and at 820 with a Label cleared: no row reaches past its card, each remove verb stands at its row's right edge; J1 and J2 on the rows at 768 and 1024 (3) | all |
+| K8 | `settings-sections.e2e.ts`: Server held to the width of every other section (1); axe finds no unnamed picker on Spaces, with the allowance deleted (3); in `touch-floors.e2e.ts`, each card, bucket and move picker's field that takes focus says its words and is live (3) | 1, 3 |
 | K9 | At 320 a milestone rule's verbs, their cell narrowed at runtime until they stand on two lines: each verb, and the "On" above them, answers over 44 px and keeps its 25 points | 1 |
 | K10 | At 320 and 390 a kind's offers on two lines: the fourth starts under the first, each answers over 44 px and keeps its 25 points | 2 |
 | K11 | At 390 a key's Confirm and Hide, their cell narrowed at runtime until they wrap: both answer over 44 px and keep their 25 points | 2 |
@@ -214,6 +221,9 @@ its list of owed controls, its pinned boxes), at 390 and 820 with `hasTouch`.
 | K14 | With touch at 1024, 1180 and 1366: each offer is painted 22 tall inside its own row, and J1 and J2 hold on Label kinds | 2 |
 | K15 | At 320 and 390 "Offered as" stands on the first line of its chips | 2 |
 | K16 | At 320, 390 and 820 a display name stands 8 from its kind, and at the cell's edge when it wraps | 2 |
+| K17 | With touch at 360 and 390 a link type's key field stands beside its icon and its row is at most 170 tall; at 320, 360 and 390 no key is cut | 3 |
+| K18 | With touch at 390 a bucket picker stands nearer its own project's name than the next one's | 3 |
+| K19 | With touch at 320, the move area open, the picker answers 1 px inside its lower edge, over Keep | 3 |
 | D1 | At 1440 with a mouse no box differs and no band is drawn, on the lot's views; at 820 with a mouse the four early tables are rows, no band is drawn and no room of the floor is added (the offers stand 6 px apart) | all |
 
 `#main` is read because the document hides it: Labels at 390 reads 391 on the document
@@ -265,6 +275,13 @@ The view with the open icon picker is read inside the picker alone.
 | M38 | the kind's `margin-right: 0` dropped | K16 |
 | M39 | the display name's -5 px dropped | K16 |
 | M40 | a long kind's `overflow-wrap` dropped | K13 |
+| M41 | the coarse wrap of Link types' row dropped | K7 at 744, 768, 1024, 1180 and at 820 cleared; J1 at 1024 |
+| M42 | the key field's basis back at 150 | K17 at 360 and 390 |
+| M43 | the card picker's `input-props` dropped | K8 |
+| M44 | the move picker's `input-props` dropped | K8 |
+| M45 | the bucket's line gap dropped | K18 |
+| M46 | the move area's line gap dropped | K19 |
+| M47 | the wrapped remove verb's `margin-left: auto` dropped | K7 at 744 to 1180 and at 820 cleared |
 
 ## The tests that move
 

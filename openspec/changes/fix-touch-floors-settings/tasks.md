@@ -248,7 +248,29 @@ edit (`mutants/<m>/<m>.diff`, the before copy beside it) and the source restored
 - 6.3: `_work/shots/fix-touch-floors-settings/lot3/` (untracked): `before/` at `bde9e1d4` (the base binary `d56731ba`),
   `after/` at the tip (the bundle `af18ccf0`), `READ.md` by `readpair.py`: 188 shots a side, light and dark at 320, 390,
   820, 820 with a mouse and 1440, and the two focus views at 390 and 820, one database and one clock; at 1440 16 equal by
-  their sums, the other 20 within 21 px on the rail's foot; at 820 with a mouse 28 equal, the other 8 within 47 px; axe's
+  their sums, the other 20 within 30 px of
+  raster noise on corner and glyph edges; at 820 with a mouse 28 equal, the other 8 within 48 px; axe's
   `label` findings stand on 60 before shots and no after shot (the pickers, R6).
-- The gates: `gate-bundle.log`, `gate-build.log`, `gate-openspec.log`, `gate-file-line.log` (none), `gate-types.log`
-  (green, full check), `gate-lint.log`.
+- The gates: `gate-bundle.log`, `gate-build.log`, `gate-openspec.log`, `gate-file-line.log` (none), `fixround/gate-types.log`
+  (green after the last edit), `gate-lint.log`.
+
+### Lot 3, the fix round (both reviews, one round; logs under `fixround/`)
+
+On the tree with lot 2 merged (`4a90f1a8`); lot 2's two owed entries for the inherit row on Reports are gone.
+
+- Code F1 (the UI review's F2): Link types' row wraps under a finger at every width, the remove verb at the right above
+  640. K7 red at `48c1d0a8` at 744, 768, 1024, 1180 and at 820 with a Label cleared (`red-48c.log`: 42, 18, 186, 30 and
+  154 px past the row; no width withdrawn); `base-bde9.log`: the base fits at 744, 768 and 1180. M41, M47.
+- Code F2 (the UI review's F1): the key's basis is its least width; a row is 162 tall at 360 and 390 (198 before), K17. M42.
+- Code F3: each card, bucket and move picker's focused field says its words, K8 in `touch-floors.e2e.ts`; green at
+  `48c1d0a8` (the code was right), M43 and M44 red.
+- UI F3 and F4: the bucket's picker 8 under its name (K18, M45); the move area's lines 12 apart (K19, M46).
+- M8, M13 and M14 again, red. M13 and `settings-sections`' K8 read axe only under `SETTINGS_SHOTS`: the whole file ran
+  with it.
+- The sweep still reads no filterable picker (`readControls`): queued for the journey's next owner, as both reviews file it.
+- Gates: `gate-types.log` (green), `gate-touch-floors-whole.log` (486: 484 passed, 2 skipped),
+  `gate-settings-sections-whole.log` (188: 164 passed, 24 skipped), `gate-control-look.log` (50, 82 skipped),
+  `gate-visual.log` (14), `gate-vitest.log` (17 files, 478 passed, 1 skipped), `gate-land-check.log` (9 ok),
+  `gate-lint.log`.
+- The pair: `_work/shots/fix-touch-floors-settings/lot3-fix/` (untracked), 34 shots a side, `before/` at `bde9e1d4`,
+  `after/` on the merged tree; no after shot scrolls sideways or holds an axe node.

@@ -583,13 +583,6 @@ const OWED: { sel: string; owner: string; at: string[] }[] = [
     owner: 'fix-touch-floors-settings lot 5',
     at: ['pref-connection', 'pref-connection-asked'],
   })),
-  // returned (openspec fix-touch-floors-settings, lot 2): the inherit row
-  // (InheritableSetting) stands in Reports too
-  ...['.seg', '.chain-toggle'].map((sel) => ({
-    sel,
-    owner: 'fix-touch-floors-settings lot 2',
-    at: ['set-reports', 'set-reports-open'],
-  })),
 ]
 
 /** J3 (R2): the painted boxes read at the base (88258110). `w` is pinned on
@@ -5170,6 +5163,209 @@ test.describe('settings lot 3 at 320', () => {
   }
 })
 
+// ── lot 3, the fix round: between and above the sweep's two widths ──────
+
+const lot3View = (name: string): View => LOT3S_VIEWS.find((v) => v.name === name)!
+const lot3At = (width: number, height: number) => ({ viewport: { width, height }, hasTouch: true, isMobile: true })
+
+/** runs in the page: every link type's row: its box, how far it reaches past
+ *  itself, and how far its remove verb ends short of the row's content edge
+ *  (negative: past it) */
+function readLinkRows(): { row: string; w: number; h: number; past: number; removeShort: number }[] {
+  return [...document.querySelectorAll<HTMLElement>('[data-testid^="link-type-row-"]')].map((row) => {
+    const r = row.getBoundingClientRect()
+    const s = getComputedStyle(row)
+    const remove = row.querySelector('.mini.danger')!.getBoundingClientRect()
+    return {
+      row: row.dataset.testid!.replace('link-type-row-', ''),
+      w: Math.round(r.width),
+      h: Math.round(r.height),
+      past: row.scrollWidth - row.clientWidth,
+      removeShort: Math.round(r.right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight) - remove.right),
+    }
+  })
+}
+
+/** every row ends inside its card, and each remove verb at its row's right edge */
+async function expectRowsInside(page: Page, at: string): Promise<void> {
+  const past = await reachesPast(page)
+  const rows = await page.evaluate(readLinkRows)
+  console.log(`K7 ${at}: ${JSON.stringify({ past, rows })}`)
+  expect.soft(past, `K7 ${at}: nothing reaches past`).toEqual({ document: 0, viewport: 0, main: 0, blocks: [] })
+  expect.soft(rows.filter((r) => Math.abs(r.removeShort) > 1), `K7 ${at}: each remove stands at its row's right edge`).toEqual([])
+}
+
+for (const [width, height] of [[744, 1133], [768, 1024], [1024, 768], [1180, 820]] as const) {
+  test.describe(`settings lot 3 fix, a tablet at ${width}`, () => {
+    test.use(lot3At(width, height))
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+    })
+
+    for (const name of ['set-links', 'set-links-picker']) {
+      test(`K7 ${name} ${width}: no link type's row is wider than its card`, async ({ page, clean }) => {
+        await lot3View(name).open(page)
+        await coarse(page)
+        await expectRowsInside(page, `${name} ${width}`)
+        clean(`${name} ${width}`)
+      })
+    }
+
+    if (width === 768 || width === 1024) {
+      test(`J1 J2 set-links rows ${width}: every control of a row meets the floor`, async ({ page, clean }) => {
+        await linkPage(page)
+        await coarse(page)
+        const readings = await page.evaluate(readControls, { sel: CONTROLS, scope: '.rows', owed: [], pins: [] })
+        const live = readings.filter((r) => !r.exempt)
+        expect(live.length, 'the sweep read the rows').toBeGreaterThan(12)
+        expect.soft(live.filter(short).map(told), `J1 set-links ${width}`).toEqual([])
+        expect.soft(live.filter((r) => r.stolen).map((r) => `${r.name}: ${r.stolen} of 25 points answer ${r.by}`), `J2 set-links ${width}`).toEqual([])
+        clean(`rows ${width}`)
+      })
+    }
+  })
+}
+
+test.describe('settings lot 3 fix at 820', () => {
+  test.use(lot3At(820, 1180))
+
+  test("K7 set-links 820, a Label cleared: its error keeps the row inside its card", async ({ page, clean }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await linkPage(page)
+    await coarse(page)
+    await page.getByTestId('link-type-label-issue').fill('')
+    await expect(page.getByTestId('link-type-error-issue')).toBeVisible()
+    await expectRowsInside(page, 'set-links label cleared 820')
+    clean('the cleared label')
+  })
+})
+
+/** runs in the page: each link type's row height, and its key field against
+ *  its icon trigger: the shared height and the cut */
+function readKeys(): { row: string; h: number; shared: number; keyW: number; cut: number }[] {
+  return [...document.querySelectorAll<HTMLElement>('[data-testid^="link-type-row-"]')].map((row) => {
+    const key = row.querySelector<HTMLInputElement>('.key')!
+    const k = key.getBoundingClientRect()
+    const i = row.querySelector('.iconbtn')!.getBoundingClientRect()
+    return {
+      row: row.dataset.testid!.replace('link-type-row-', ''),
+      h: Math.round(row.getBoundingClientRect().height),
+      shared: Math.round(Math.min(k.bottom, i.bottom) - Math.max(k.top, i.top)),
+      keyW: Math.round(k.width),
+      cut: key.scrollWidth - key.clientWidth,
+    }
+  })
+}
+
+for (const width of [320, 360, 390]) {
+  test.describe(`settings lot 3 fix, a phone at ${width}`, () => {
+    test.use(lot3At(width, 844))
+
+    test(`K17 set-links ${width}: the key field and its icon`, async ({ page, clean }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await linkPage(page)
+      await coarse(page)
+      const rows = await page.evaluate(readKeys)
+      console.log(`K17 ${width}: ${JSON.stringify(rows)}`)
+      expect(rows.map((r) => r.row)).toEqual(['issue', 'requirement', 'design'])
+      expect.soft(rows.filter((r) => r.cut > 0), `K17 ${width}: no key is cut`).toEqual([])
+      // at 320 the line has no room for both: the key keeps its own line
+      if (width > 320) {
+        expect.soft(rows.filter((r) => r.shared <= 0), `K17 ${width}: the key stands beside its icon`).toEqual([])
+        expect.soft(rows.filter((r) => r.h > 170), `K17 ${width}: a row is three lines`).toEqual([])
+      }
+      clean(`K17 ${width}`)
+    })
+  })
+}
+
+// K8 (code review, F3): the pickers a space makes: the shared world has none,
+// so settings-sections' axe reads the bucket's disabled ones alone
+test.describe('settings lot 3 fix, the pickers by name', () => {
+  test.use(lot3At(390, 844))
+
+  /** the field that takes focus on a tap, its name, and that it is live */
+  async function expectNamed(page: Page, testid: string, words: string): Promise<void> {
+    await page.getByTestId(testid).click()
+    const field = page.locator('input:focus')
+    await expect.soft(field, `K8 ${testid}`).toHaveAccessibleName(words)
+    await expect.soft(field, `K8 ${testid}: live`).toBeEnabled()
+    await page.keyboard.press('Escape')
+    // Escape may leave the focus on the picker's wrapper or on its field
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  }
+
+  test('K8 set-spaces: a card picker and a bucket picker say what they assign', async ({ page, clean }) => {
+    await spacesPage(page)
+    await expectNamed(page, 'space-assign-select-spc_payments', 'Assign a project: Payments platform')
+    await expectNamed(page, 'space-assign-select-spc_search', 'Assign a project: Search and discovery')
+    await expectNamed(page, `ungrouped-assign-select-${PROJECT}`, `Assign to: ${PROJECT}`)
+    await expectNamed(page, 'ungrouped-assign-select-ledger-reconciliation-nightly', 'Assign to: ledger-reconciliation-nightly')
+    clean('the names')
+  })
+
+  test('K8 set-spaces-move: the move picker says its sentence', async ({ page, clean }) => {
+    await lot3View('set-spaces-move').open(page)
+    await expectNamed(page, 'space-move-select-checkout-service', 'Moves checkout-service out of Payments platform into:')
+    clean('the move name')
+  })
+})
+
+/** runs in the page: each bucket member's name and picker, top and foot */
+function readBucket(): { name: number[]; picker: number[] }[] {
+  const span = (e: Element): number[] => {
+    const r = e.getBoundingClientRect()
+    return [Math.round(r.top), Math.round(r.bottom)]
+  }
+  return [...document.querySelectorAll('[data-testid="ungrouped-bucket"] .member')].map((m) => ({
+    name: span(m.querySelector('.member-name')!),
+    picker: span(m.querySelector('.n-base-selection')!),
+  }))
+}
+
+test.describe('settings lot 3 fix, the bucket at 390', () => {
+  test.use(lot3At(390, 844))
+
+  test('K18 set-spaces 390: a picker stands nearer its own project than the next', async ({ page, clean }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await spacesPage(page)
+    await coarse(page)
+    const rows = await page.evaluate(readBucket)
+    console.log(`K18 390: ${JSON.stringify(rows)}`)
+    expect(rows.length).toBeGreaterThan(1)
+    for (const [i, row] of rows.slice(0, -1).entries()) {
+      const own = row.picker[0]! - row.name[1]!
+      const next = rows[i + 1]!.name[0]! - row.picker[1]!
+      expect(own, 'the picker stands under its name').toBeGreaterThanOrEqual(0)
+      expect.soft(own, `K18 member ${i}: ${own} to its own name, ${next} to the next`).toBeLessThan(next)
+    }
+    clean('the bucket')
+  })
+})
+
+test.describe('settings lot 3 fix, the move area at 320', () => {
+  test.use(lot3At(320, 844))
+
+  test("K19 set-spaces-move 320: Keep's band leaves the picker over it whole", async ({ page, clean }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await lot3View('set-spaces-move').open(page)
+    await coarse(page)
+    const read = await page.getByTestId('move-area-checkout-service').evaluate((area) => {
+      const picker = area.querySelector('.n-base-selection')!
+      const keep = [...area.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Keep')!
+      keep.scrollIntoView({ block: 'center' })
+      const p = picker.getBoundingClientRect()
+      const k = keep.getBoundingClientRect()
+      const hit = document.elementFromPoint(k.left + k.width / 2, p.bottom - 1)
+      return { gap: Math.round((k.top - p.bottom) * 10) / 10, answers: hit && picker.contains(hit) ? 'the picker' : (hit?.textContent?.trim().slice(0, 20) ?? 'nothing') }
+    })
+    console.log(`K19 320: ${JSON.stringify(read)}`)
+    expect(read.gap, 'Keep wraps under the picker').toBeGreaterThan(0)
+    expect(read.answers, 'the picker answers at its lower edge').toBe('the picker')
+    clean('the move area')
+  })
+})
+
 // D1: a mouse sees no difference, at 1440 and at 820
 
 /** runs in the page: the lot's controls and blocks as boxes, and every band
@@ -6099,4 +6295,51 @@ for (const size of PAIRS ? EVIDENCE : []) {
       }
     }
   })
+}
+
+// the fix round's pair: the views whose layout it moves, at the widths where
+// it moves them (touch, both themes)
+const LOT3_FIX_SHOTS: { view: View; widths: number[] }[] = [
+  { view: lot3View('set-links'), widths: [320, 360, 390, 744, 768, 820, 1024, 1180] },
+  { view: lot3View('set-links-picker'), widths: [390, 768, 1024] },
+  {
+    view: {
+      name: 'set-links-cleared',
+      open: async (p) => {
+        await linkPage(p)
+        await p.getByTestId('link-type-label-issue').fill('')
+        await expect(p.getByTestId('link-type-error-issue')).toBeVisible()
+      },
+    },
+    widths: [820],
+  },
+  { view: lot3View('set-spaces'), widths: [320, 390, 820] },
+  { view: lot3View('set-spaces-move'), widths: [320, 390] },
+]
+
+for (const { view, widths } of PAIRS ? LOT3_FIX_SHOTS : []) {
+  for (const width of widths) {
+    test.describe(`settings lot 3 fix evidence, ${view.name} at ${width}`, () => {
+      test.use(lot3At(width, width <= 390 ? 2600 : 1400))
+
+      for (const theme of ['light', 'dark'] as const) {
+        test(`E @pair lot3-fix ${view.name} ${theme} ${width}`, async ({ page }) => {
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await pinClock(page)
+          await view.open(page)
+          await page.evaluate(() => document.querySelectorAll('.nav-info-stamp').forEach((e) => (e.textContent = 'edge-pair')))
+          const table = await keep(page, `${view.name}-${theme}-${width}`)
+          const extra = {
+            sideways: await reachesPast(page),
+            linkRows: await page.evaluate(readLinkRows),
+            keys: await page.evaluate(readKeys),
+            bucket: await page.evaluate(readBucket),
+            heights: await page.evaluate(() => [...document.querySelectorAll('#main section')].map((s) => Math.round(s.getBoundingClientRect().height))),
+            axeNodes: (await new AxeBuilder({ page }).analyze()).violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ')}`)),
+          }
+          table(await page.evaluate(readControls, { sel: CONTROLS, scope: view.scope ?? null, owed: [], pins: [] }), extra)
+        })
+      }
+    })
+  }
 }

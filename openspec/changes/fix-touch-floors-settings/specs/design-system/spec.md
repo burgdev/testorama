@@ -207,6 +207,11 @@ keyboard focus indicators stay intact on every device.
 - **WHEN** the property keys of Value types, Milestone sources, Requirement sources and Template variables render at 820 with touch on
 - **THEN** the head row is in view, nothing scrolls sideways, and the Delete of a requirement source hits 44 by 44, every row at least 45 px tall; a row set to 44 px reds the cell
 
+#### Scenario: Each picker in Spaces says what it assigns
+
+- **WHEN** Settings, Global, Spaces renders with projects outside a space, whether or not there is a space to pick
+- **THEN** each picker's field that takes focus is named by its own words and its project or space ("Assign to: checkout-service", "Assign a project: Payments platform"), no two alike, and axe finds no `label` violation; the name dropped from the field reds the cell
+
 #### Scenario: The API key field stays in its pane
 
 - **WHEN** Preferences, Connection & data renders at 390 and at 820
