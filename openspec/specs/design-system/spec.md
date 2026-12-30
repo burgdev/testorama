@@ -3173,6 +3173,8 @@ pseudo-element's computed size:
 | Filter groups editor (`FilterGroupsEditor.vue`) | the group row's three icon verbs: Move up, Move down, Delete group |
 | Attachment chip (`AttachmentChip.vue`), on the sheet and on the wide plane | its island verbs: the rendered or source switch, the syntax toggle, fullscreen, download |
 | Milestones table (`MilestonesTable.vue`, `MilestoneRowMenu.vue`) | the expand verb and the row menu's trigger, at 1024 with touch on (the tablet's table) |
+| Settings, every section of both scopes (`components/settings/**`, `components/detectors/**`, `MilestoneSourcesCard.vue`) | every live control, at rest, with its forms, questions and dialogs open, at 390 and 820 |
+| Preferences, every section (`components/preferences/**`) | every live control, at rest, with its forms, questions and dialogs open, at 390 and 820 |
 
 An icon-only trigger among them (no visible text) SHALL also stand
 44 px wide; a text control SHALL keep its own width. The traceback
@@ -3228,6 +3230,19 @@ by 44, never `.tor-hit` (three verbs 8 px apart: a later sibling's band
 eats the inset); the milestones table's two triggers, the wide tier's
 alone, take the house's band and a 44 wide box (the tablet's row is 54
 tall: nothing paints outside the band, the row does not grow).
+
+A SETTINGS TABLE THAT DOES NOT FIT BECOMES ROWS (openspec
+fix-touch-floors-settings): the tables of Settings and Preferences SHALL
+NOT scroll sideways and SHALL NOT be cut. Runtime settings, Label kinds,
+My notifications and My tokens below 1024, and the property keys of Value types,
+Milestone sources, Requirement sources, Template variables and the import preview's changes at 640 and below, SHALL render each entry as a row: the name first, with
+a single verb or a status at its right; then a line for each other
+column, the column's word before its whole value; several verbs on a last
+line of their own; a confirm question on a full line. The head row SHALL
+be hidden from the eye alone: the table, its rows, cells and column
+heads keep their roles, written in the markup. The column's word SHALL be drawn and not spoken: a cell's accessible name is its value alone. One shared rule SHALL carry the layout. Above
+those widths they stay tables, their rows at least 45 px tall under a
+coarse pointer. The layout follows the width, the floor the pointer.
 
 TOUCH HOVER STICK IS PREVENTED BY POINTER MEDIA (openspec
 fix-product-follow-ups-batch-3, item 6, extending
@@ -3322,6 +3337,36 @@ keyboard focus indicators stay intact on every device.
 
 - **WHEN** a user taps `.sg-rail-btn` on `/_styleguide` or `.tgl-pick` / `.tgl-add` on a grouped list at 390 with touch on (`(hover: hover)` false) in either theme, and when a mouse hovers and leaves those same controls at 1440 (`(hover: hover)` true)
 - **THEN** on touch after the tap, `.sg-rail-btn` paints its resting `.tor-row-on` background and secondary ink (not the stuck hover tint or primary ink: light `0.10` not `0.13`, dark `0.12` not `0.17`), and `.tgl-pick` / `.tgl-add` keep transparent resting backgrounds (not `--color-control-bg-hover`); on a mouse at 1440, hover paints the same wash and ink and leaving clears them; and `:focus-visible` remains outside `@media (hover: hover)` on every `TorGroupLevels` control; dropping `@media (hover: hover)` from any site restores the stuck touch paint and reds both its source pin and journey cell, while wrapping a base or `:focus-visible` rule inside `@media (hover: hover)` reds the source pin
+
+#### Scenario: Settings and Preferences under a finger
+
+- **WHEN** a section of Settings, at either scope, or of Preferences renders at 390 and at 820 with touch on, at rest and with its forms, questions and dialogs open
+- **THEN** every live control hits at least 44 px tall (44 wide where it is icon-only) and every point of its own paint answers to it; on the tip 150 of the 213 controls of Labels and properties were short, Link types' order pair the smallest at 22 by 14
+
+#### Scenario: Server's table on a phone and on a tablet
+
+- **WHEN** Settings, Global, Server renders at 320, 390 and 820 with touch on
+- **THEN** neither the document nor the main region scrolls sideways; each runtime setting shows its name with Delete at its right, then "Value" and "Updated" each before its whole value; a tap 1 px inside the edge of Delete's hit area asks the question; on the tip the table stood 746 px wide in 366, and in 732 at 820; the shared rule dropped reds the cell at every one of the three widths
+
+#### Scenario: The other tables on a phone
+
+- **WHEN** Label kinds, the property keys of Value types, Milestone sources, Requirement sources, Template variables, My notifications, My tokens and the import preview's changes render at 320 and 390
+- **THEN** none scrolls sideways, each value has its column's word in view before it, and the column heads are still found by their role
+
+#### Scenario: A table that fits stays a table
+
+- **WHEN** the property keys of Value types, Milestone sources, Requirement sources and Template variables render at 820 with touch on
+- **THEN** the head row is in view, nothing scrolls sideways, and the Delete of a requirement source hits 44 by 44, every row at least 45 px tall; a row set to 44 px reds the cell
+
+#### Scenario: Each picker in Spaces says what it assigns
+
+- **WHEN** Settings, Global, Spaces renders with projects outside a space, whether or not there is a space to pick
+- **THEN** each picker's field that takes focus is named by its own words and its project or space ("Assign to: checkout-service", "Assign a project: Payments platform"), no two alike, and axe finds no `label` violation; the name dropped from the field reds the cell
+
+#### Scenario: The API key field stays in its pane
+
+- **WHEN** Preferences, Connection & data renders at 390 and at 820
+- **THEN** the key field ends inside its pane; on the tip it ended 24 px past it at 820
 
 ### Requirement: The defects cells mask the seed's stamps
 
@@ -4628,7 +4673,9 @@ height under `(pointer: coarse)` at 390 and at 820 px wide, and one without visi
 least 44 px of width too, measured where the tap lands: from its centre, 1 px at a
 time, while `document.elementFromPoint` answers with the control. Its painted box
 SHALL NOT change: the hit area grows, not the control; a row that is itself the control
-and an icon that stands 44 px wide among neighbours are the two exceptions. Three things are exempt: a
+and an icon that stands 44 px wide among neighbours are the two exceptions, and in Settings
+four places where controls stand in a grid or in a row of small fields: the icon picker's
+icons, a report tab's chip, Link types' order pair, and its open or closed label and remove verb. In Settings and Preferences a text field MAY give or take width where its line is laid out anew, and a switch's segment MAY widen, or below 360 give up side padding, to keep its label on one line. Three things are exempt: a
 disabled control, a link inside a sentence, and a link whose whole row opens the same
 page. A row that is itself the control SHALL stand at least 44 px tall by its own box,
 its stretched link's share included where the row wears a hairline.
@@ -4643,6 +4690,7 @@ dialog's close, the page head's description button, the zen pill, a toast's clos
 | 1 | the shared controls wherever they stand; the shell; the sign-in form; the Projects, space, boards, Test runs, Test cases, Milestones' narrow and storage rows; Detach; History's run toggle; both sort menus |
 | 2 | the report, the result view, the external result, the compare views |
 | 3 | Milestones, the test case page, the defect page and sheet (its Test runs tab, the split strip's cross, the confidence link and the driving defect's link are owed by `fix-touch-floors-defect-runs`), the list heads, the section strips of Settings and Preferences |
+| `fix-touch-floors-settings` | every section of Settings, at both scopes, and of Preferences |
 
 A control still owed by a later lot or a named change SHALL stand on the cell's own
 list with its owner, and a listed control that meets the floor SHALL red the cell, so
@@ -4656,7 +4704,7 @@ the list only shrinks.
 
 #### Scenario: The look is kept
 - **WHEN** the same controls are read on a coarse pointer before and after
-- **THEN** each painted box is equal, but for the two exceptions; Detach given a
+- **THEN** each painted box is equal, but for the exceptions named above; Detach given a
   44 px box reds the cell
 
 #### Scenario: A row under a hairline
@@ -4682,11 +4730,18 @@ control, the points of its paint and of its hit area are its own. Where two cont
 pointer SHALL get more room between them; the band SHALL NOT be cut short, and no
 control SHALL give up part of its own paint.
 
-#### Scenario: Two verbs on two lines
-- **WHEN** Settings, Labels renders at 390 with touch on and a kind's Confirm and Hide
-  wrap onto two lines
+#### Scenario: Two lines of small controls
+- **WHEN** Settings, Labels and properties renders at 390 with touch on and a kind's offers
+  ("metadata", "tree", "filter facet", "case label") wrap onto two lines
+- **THEN** 25 points spread inside each offer all answer to it, and each answers over 44 px;
+  with 6 px between the lines instead of 22, the lower line's band covers the lowest 5 px
+  of the upper offers and the cell reds
+
+#### Scenario: Two verbs of one entry
+- **WHEN** Settings, Labels and properties renders at 390 with touch on and a key's Confirm
+  and Hide stand on its last line
 - **THEN** 25 points spread inside Confirm all answer to Confirm, and both verbs answer
-  over 44 px; without the room, 8 of the 25 answer to Hide and the cell reds
+  over 44 px; with the line narrowed by the cell at runtime until the two wrap, the same holds, and with the room between the two lines taken away points of Confirm answer to Hide and the cell reds
 
 #### Scenario: Two icons side by side
 - **WHEN** the top bar renders at 820 with touch on
