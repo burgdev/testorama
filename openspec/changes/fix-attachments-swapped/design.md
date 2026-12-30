@@ -148,10 +148,14 @@ dedupe keeps one copy of the bytes; it does not make the file absent. Pass
 2 of `storeAttachments` takes a `deduped` file as it takes a stored one:
 the staged bytes, the anchor's member where `memberRef` names one, else the
 blob plane. `attachmentFromRegistry` answers a name with no stored row from
-that name's newest `noop` row, which carries the hash and the anchor's key;
+that name's newest `noop` row by `created_at` (its `version` is the anchor's,
+never an order), which carries the hash and the anchor's key; the read spells
+`status = 'noop'`, so `ix_upload_files_noop` serves it;
 a name with a stored row answers as today. No raw copy, no new registry
-row, the outcome stays noop. The pass for run artifacts reads the same door
-and gains the same answer.
+row, the outcome stays noop. Its link is a link like any other: a twin on
+another result adds its own attachments row and ledger count, emits
+`attachment.stored` and reaches the metrics hook. The pass for run
+artifacts reads the same door and gains the same answer.
 
 Two limits, named. A resumed CLI upload skips a file by its hash alone
 (`probeLandedHashes`), so a twin that was never sent has not arrived: its

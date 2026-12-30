@@ -12,7 +12,7 @@ the master):
 | Lot | Files |
 |---|---|
 | 1, the migration alone | `internal/db/migrations/00071_attachment_sources.sql`, `sqlc.yaml`, `internal/db/queries/models.go` (by `dev sqlc`), `internal/db/upgrade_00071_test.go` (both engines, up and down) |
-| 2, the writers | `internal/ingest/service.go`, `internal/ingest/containers.go`, `internal/ingest/attachment_sources_test.go`, `internal/ingest/profile_harness_test.go`, `internal/server/tus.go`, `internal/server/it_tus_test.go` |
+| 2, the writers | `internal/ingest/service.go`, `internal/ingest/containers.go`, `internal/ingest/attachment_sources_test.go`, `internal/ingest/profile_harness_test.go`, `internal/db/upload_registry_index_test.go`, `internal/server/tus.go`, `internal/server/it_tus_test.go` |
 | 3, the reader | `internal/reports/store.go`, `internal/reports/synthesize.go`, `internal/reports/attachment_identity_test.go`, `web/tests/journey/attachmentsSameName.e2e.ts`, `docs-site/docs/guides/testruns.md` |
 
 In this order; each lot is safe on `main` without the next.
@@ -64,7 +64,8 @@ no applied migration is edited. The journey cell takes A18's cheap form.
       `attachmentFromRegistry`. The cell's three orders in
       `attachment_sources_test.go` (one row, two sources), each step's own
       link in lot 3. The harness's pinned "NO link" becomes a link. M10 and
-      M11 red.
+      M11 red. The noop read's plan is pinned on both engines
+      (`TestUploadRegistryIndexPlannerSQLite` and its Postgres twin).
 - [ ] 2.4 Lot 3. `attStamp` folds the run's `attachment_sources` into
       `flags`. The cell of M9: a container landed again with its
       attachment's bytes A, B, then A, the snapshot read through the cache

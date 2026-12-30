@@ -154,7 +154,8 @@ log naming its commit and every shot's sha256.
 Gates, by lot (`tasks.md`): lot 1, `dev sqlc`, `dev test
 '00071|Sqlc|Migrat|TenancySchema' ./internal/db`; lot 2, `dev test
 'Attach|Retire|Container|Ledger|Dedupe|Noop|ProfileHarness'
-./internal/ingest`, `dev test Tus ./internal/server`; lot 3, `dev test
+./internal/ingest`, `dev test Tus ./internal/server`,
+`dev test UploadRegistry ./internal/db`; lot 3, `dev test
 'SameNamed|AFixtureAndTheResult|Attach|Stamp|Revision' ./internal/reports`
 and `dev web types`. The whole packages are the quiet-window committed-tree
 check.

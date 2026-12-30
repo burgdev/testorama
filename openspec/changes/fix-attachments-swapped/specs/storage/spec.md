@@ -9,8 +9,8 @@ and the tus completion. Two refs of one name whose files hold the same
 bytes SHALL share one attachments row and keep one source each. This SHALL
 hold in every arrival order: a file whose bytes the testrun already holds
 under another name is stored once and SHALL still link. One known limit: a
-file sent alone whose bytes are already linked, before the result that
-names it, may keep no registry row, and is then not known later. A ref
+file sent before the result that names it, whose bytes the testrun has
+already linked, may keep no registry row, and is then not known later. A ref
 linked again to other bytes SHALL name the bytes of its latest link. A run
 ingested before this law SHALL keep no source, and no migration SHALL
 invent one.
@@ -66,3 +66,44 @@ another ref of the same name.
 
 - **WHEN** a result declares two refs of one name and their files arrive one after the other, by batch or by tus
 - **THEN** the first arrival retires its own ref alone, and the second links to the result
+
+### Requirement: The upload registry carries no redundant full index
+
+The upload-file registry (`upload_files`) SHALL NOT carry a full index
+over `(testrun_id, filename, version)` alongside the partial unique
+`uq_upload_files_version` (`WHERE status != 'noop'`): the partial unique
+index serves every status-filtered consumer, and the consumers that read
+`noop` shadow rows (the GC raw sweep's scan and per-name deletes, the
+report-artifact ownership probe, the remote-import version ceiling, the
+attachment read-back of a name with no stored row)
+SHALL read their landed rows through the partial index and their noop
+rows through the small partial index over `WHERE status = 'noop'`. The
+planner's choice per consumer SHALL be pinned by EXPLAIN-based
+regression tests on both dialects (a silent degradation to a table scan
+at millions of rows fails the build, not production), and the migration
+MUST be reversible (Down restores the dropped index).
+
+Rationale (optimize-db-schema A1): the full index duplicated the partial
+unique triple − 21 MB at the owner shape of ~300k rows, one extra index
+write per non-noop upload row, and zero queries that needed it after the
+noop-anchor reshape.
+
+#### Scenario: The planner keeps every consumer on a partial index
+
+- **WHEN** the pinned consumer queries run against a migrated database
+  (dedup probe, landed-hashes scan, attachment read-back and its noop
+  arm, artifact
+  ownership probe, remote-import ceiling, both GC scan arms, both GC
+  delete arms)
+- **THEN** EXPLAIN names `uq_upload_files_version` or
+  `ix_upload_files_noop` as the serving index and no plan degrades to a
+  table scan
+
+#### Scenario: The noop-anchor invariant holds
+
+- **WHEN** content dedupes within a testrun (same-name idempotent
+  re-upload or cross-filename identical bytes) and a `noop` shadow row
+  is written
+- **THEN** a non-noop row of the same testrun exists carrying the same
+  `(version, storage_key)` — the ownership probe and the version ceiling
+  read landed rows only and answer identically
