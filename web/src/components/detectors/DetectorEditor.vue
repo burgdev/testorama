@@ -812,7 +812,7 @@ onBeforeUnmount(() => seq++)
                   :key="t"
                   type="button"
                   role="radio"
-                  class="det-tier tor-ring-inset"
+                  class="det-tier tor-ring-inset tor-hit"
                   :class="{ on: tier === t }"
                   :aria-checked="tier === t"
                   :tabindex="tier === t ? 0 : -1"
@@ -1012,7 +1012,7 @@ onBeforeUnmount(() => seq++)
                 <button
                   ref="diagBtnEls"
                   type="button"
-                  class="det-diag tor-ring-inset"
+                  class="det-diag tor-ring-inset tor-hit"
                   :class="d.severity"
                   :data-testid="`detector-editor-diagnostic-${i}`"
                   @click="editorEl?.focusPos(d.from)"
@@ -1510,6 +1510,35 @@ onBeforeUnmount(() => seq++)
   }
   .det-side {
     position: static;
+  }
+}
+/* THE FLOOR (openspec fix-touch-floors-settings, R3): the fold's head takes
+   a band of its own (the primitive's row is 34px; its sheet is not this
+   change's), and the small verbs get the room their bands need: under the
+   label row (the lint's count over the code), between the marks under the
+   editor, over "Show more" and between wrapped verbs */
+@media (pointer: coarse) {
+  .det-more :deep(.csec-head) {
+    position: relative;
+  }
+  .det-more :deep(.csec-head)::before {
+    content: '';
+    position: absolute;
+    inset: calc(50% - 22px) 0;
+  }
+  .det-label-row {
+    margin-block: var(--tor-space-1) var(--tor-space-2);
+  }
+  .det-diags {
+    gap: var(--tor-space-6);
+    margin-top: var(--tor-space-2);
+  }
+  .det-view-verbs,
+  .det-trail-verbs {
+    row-gap: 22px;
+  }
+  .det-trail-more {
+    margin-top: var(--tor-space-4);
   }
 }
 </style>

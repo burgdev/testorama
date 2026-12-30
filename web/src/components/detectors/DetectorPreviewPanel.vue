@@ -304,6 +304,7 @@ function resultTo(item: SampleItem): RouteLocationRaw | undefined {
             <dd>
               <TorEntityId
                 :id="preview.mismatch.resultId"
+                class="tor-hit"
                 kind="result"
                 :action="resultTo(preview.mismatch) ? 'link' : 'copy'"
                 :to="resultTo(preview.mismatch)"
@@ -352,7 +353,7 @@ function resultTo(item: SampleItem): RouteLocationRaw | undefined {
             </p>
             <button
               type="button"
-              class="dpp-locate tor-ring-inset"
+              class="dpp-locate tor-ring-inset tor-hit"
               data-testid="detector-preview-compile-locate"
               @click="emit('locate', preview.compileError)"
             >
@@ -396,7 +397,7 @@ function resultTo(item: SampleItem): RouteLocationRaw | undefined {
             <button
               v-if="cause !== 'declined' && failure?.position"
               type="button"
-              class="dpp-locate tor-ring-inset"
+              class="dpp-locate tor-ring-inset tor-hit"
               data-testid="detector-preview-failed-locate"
               @click="locateFailure()"
             >
@@ -498,7 +499,7 @@ function resultTo(item: SampleItem): RouteLocationRaw | undefined {
         </p>
         <button
           type="button"
-          class="dpp-locate tor-ring-inset"
+          class="dpp-locate tor-ring-inset tor-hit"
           data-testid="detector-preview-problems-locate"
           @click="emit('problems')"
         >
@@ -554,6 +555,7 @@ function resultTo(item: SampleItem): RouteLocationRaw | undefined {
             >
               <TorEntityId
                 :id="item.resultId"
+                class="tor-hit"
                 kind="result"
                 :action="resultTo(item) ? 'link' : 'copy'"
                 :to="resultTo(item)"
@@ -849,5 +851,16 @@ function resultTo(item: SampleItem): RouteLocationRaw | undefined {
 }
 .dpp-more-groups {
   align-self: flex-start;
+}
+/* THE FLOOR (openspec fix-touch-floors-settings, R3): a band over "Go to
+   line" keeps off the quoted error above it, and "Show more groups" off the
+   last group's result links (their band reaches 13px under the line) */
+@media (pointer: coarse) {
+  .dpp-first-error + .dpp-locate {
+    margin-top: var(--tor-space-1-5);
+  }
+  .dpp-more-groups {
+    margin-top: var(--tor-space-3);
+  }
 }
 </style>

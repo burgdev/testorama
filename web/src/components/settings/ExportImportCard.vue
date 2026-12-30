@@ -158,7 +158,7 @@ function cancel() {
       </div>
       <div class="acts">
         <button
-          class="ghost"
+          class="ghost tor-hit"
           type="button"
           :disabled="exporting"
           data-testid="settings-export"
@@ -171,7 +171,7 @@ function cancel() {
           {{ exporting ? 'Exporting…' : 'Export' }}
         </button>
         <button
-          class="ghost"
+          class="ghost tor-hit"
           type="button"
           data-testid="settings-import"
           @click="pick"
@@ -225,7 +225,9 @@ function cancel() {
 }
 .what {
   flex: 1;
-  min-width: 260px;
+  /* 260px, or the whole of a narrower card: at 320 the topic is 264px wide
+   * and 260 stood 17px past it (openspec fix-touch-floors-settings) */
+  min-width: min(260px, 100%);
 }
 h3 {
   margin: 0;

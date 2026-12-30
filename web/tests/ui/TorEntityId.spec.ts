@@ -213,13 +213,14 @@ describe('TorEntityId — the hit-area source pins (24px fine / 44px coarse, per
     // text mode: the 12px line + 2×6 = 24 fine; + 2×16 = 44 coarse
     expect(src).toContain('inset: -6px')
     expect(src).toContain('inset: -16px -6px')
-    // chip mode: the 18px chip + 2×3 = 24 fine; + 2×13 = 44 coarse
+    // chip mode: the 18px chip + 2×3 = 24 fine; coarse, the padding box of
+    // 16px inside the chip's border + 2×14 = 44
     expect(src).toContain('inset: -3px')
-    expect(src).toContain('inset: -13px -6px')
+    expect(src).toContain('inset: -14px -6px')
     expect(src).toContain('@media (pointer: coarse)')
     // the per-mode pairing exists (the chip overrides the text default)
     expect(src).toMatch(/\.tor-eid-chip\.tor-eid-btn::before\s*\{\s*inset: -3px;/)
-    expect(src).toMatch(/\.tor-eid-chip\.tor-eid-btn::before\s*\{\s*inset: -13px -6px;/)
+    expect(src).toMatch(/\.tor-eid-chip\.tor-eid-btn::before\s*\{\s*(?:\/\*[\s\S]*?\*\/\s*)?inset: -14px -6px;/)
   })
 })
 

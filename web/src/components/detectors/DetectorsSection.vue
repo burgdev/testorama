@@ -347,7 +347,7 @@ function onActivated(): void {
             ref="pickerEls"
             type="button"
             role="radio"
-            class="det-pick tor-ring-inset tor-nums"
+            class="det-pick tor-ring-inset tor-nums tor-hit"
             :class="{ on: tier === t }"
             :aria-checked="tier === t"
             :tabindex="tier === t ? 0 : -1"
@@ -787,6 +787,25 @@ function onActivated(): void {
   .det-facts,
   .det-verbs {
     justify-self: start;
+  }
+}
+/* THE FLOOR (openspec fix-touch-floors-settings, R3): the room the bands
+   need under a finger. The verbs wrap 22px apart; a row's block padding
+   keeps its verbs' band off the next row's id chip (14px above its paint);
+   the bar's two lines (the tier picker, New detector) and the Reload's 44px
+   width follow */
+@media (pointer: coarse) {
+  .det-reload {
+    min-width: 44px;
+  }
+  .det-bar {
+    row-gap: var(--tor-space-4);
+  }
+  .det-row {
+    padding-block: var(--tor-space-5);
+  }
+  .det-verbs {
+    row-gap: 22px;
   }
 }
 </style>

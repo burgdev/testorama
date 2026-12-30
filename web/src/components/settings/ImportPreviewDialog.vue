@@ -125,40 +125,69 @@ function fmt(v: unknown): string {
         </tbody>
       </table>
 
+      <!-- rows at 640 and below (base.css, openspec fix-touch-floors-settings):
+           the key is the name, the op stands at its right; the roles are
+           written, since the rows change the display -->
       <table
         v-if="changes.length"
-        class="changes"
+        class="changes tor-tbl-rows"
+        role="table"
         data-testid="import-changes"
       >
-        <thead>
-          <tr>
-            <th>Section</th>
-            <th>Key</th>
-            <th>Op</th>
-            <th>Before → after</th>
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader">
+              Section
+            </th>
+            <th role="columnheader">
+              Key
+            </th>
+            <th role="columnheader">
+              Op
+            </th>
+            <th role="columnheader">
+              Before → after
+            </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           <tr
             v-for="(c, i) in changes"
             :key="i"
+            role="row"
           >
-            <td class="tor-mono">
+            <td
+              class="tor-mono tor-cell-fact"
+              role="cell"
+              data-word="Section"
+            >
               {{ c.section }}
             </td>
-            <td class="tor-mono">
+            <td
+              class="tor-mono tor-cell-name"
+              role="cell"
+            >
               {{ c.key || '·' }}
             </td>
-            <td>
+            <td
+              class="tor-cell-verb"
+              role="cell"
+            >
               <span
                 class="op"
                 :class="c.op"
               >{{ c.op }}</span>
             </td>
-            <td class="vals">
-              <span class="val before">{{ fmt(c.before) }}</span>
-              <span class="arrow">→</span>
-              <span class="val after">{{ fmt(c.after) }}</span>
+            <td
+              class="tor-cell-fact vals"
+              role="cell"
+              data-word="Before → after"
+            >
+              <span class="pair">
+                <span class="val before">{{ fmt(c.before) }}</span>
+                <span class="arrow">→</span>
+                <span class="val after">{{ fmt(c.after) }}</span>
+              </span>
             </td>
           </tr>
         </tbody>
@@ -184,7 +213,7 @@ function fmt(v: unknown): string {
 
     <template #footer>
       <button
-        class="ghost"
+        class="ghost tor-hit"
         type="button"
         data-testid="import-cancel"
         @click="emit('cancel')"
@@ -192,7 +221,7 @@ function fmt(v: unknown): string {
         Cancel
       </button>
       <button
-        class="primary"
+        class="primary tor-hit"
         type="button"
         :disabled="applying || !changes.length"
         data-testid="import-apply"
@@ -291,6 +320,22 @@ td.keep {
   gap: 6px;
   align-items: baseline;
   min-width: 0;
+}
+/* the pair's wrapper draws no box in the table: the cell's own flex line
+   holds the three, as before (a mouse sees no pixel move). In a row (640
+   and below, base.css) it is the value's lane beside the column's word, and
+   a long pair takes a second line under the first (openspec
+   fix-touch-floors-settings, R1) */
+.pair {
+  display: contents;
+}
+@media (max-width: 640px) {
+  .pair {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: baseline;
+  }
 }
 .val {
   overflow-wrap: anywhere;

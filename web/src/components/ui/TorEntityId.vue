@@ -22,7 +22,7 @@
  * `variant="chip"` is the 18px badge (DefectTooltip geometry, now
  * canonical); interactive chips get a 24px hit area
  * through per-mode ::before insets (-3px chip / -6px text; 44px on
- * coarse pointers, §4.2).
+ * coarse pointers, -14px and -16px, §4.2).
  *
  * ONE ACTION, not booleans (§3.2): a primary activation does one
  * thing. `card` CONTAINS the other actions (copy, open) — S3 wires
@@ -462,7 +462,10 @@ async function doCopy(): Promise<void> {
     inset: -16px -6px; /* text mode: 12 + 2×16 = 44px */
   }
   .tor-eid-chip.tor-eid-btn::before {
-    inset: -13px -6px; /* the chip: 18 + 2×13 = 44px */
+    /* the chip: the inset is set from the padding box, 16px inside the
+     * 1px border of the 18px chip, so 16 + 2×14 = 44px (13 reached 42,
+     * a tap 43; openspec fix-touch-floors-settings) */
+    inset: -14px -6px;
   }
 }
 /* the copy mark: quiet, and the success crossfade rides tokens */
