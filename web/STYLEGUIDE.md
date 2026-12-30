@@ -156,7 +156,23 @@ adds files and edits no shared one.
   one line, a verb and its object in sentence case ended by `…`, on an
   `aria-busy` element or under one that waits for the same part, busy only while
   it waits, without a live dot.
-- **The list row**: `.tor-row-on` for activation, hover = background
+  **The report's head on a run switch** (openspec
+  fix-late-answers-and-order, item 3) waits as at a first load: whatever
+  names the run reads the run of the address alone (`currentRun`), never
+  the former run's detail kept for the no-flicker law, so until the new
+  run's read lands the head shows its short id alone: no verdict chip, no
+  lifecycle word or live dot, no fact line (its room held), no hidden,
+  pinned or finished-by tag, no build or commit chip, no milestone control;
+  the actions menu offers no Keep forever, Hide or Unhide verb and opens
+  no dialog of the former run; the Meta tab shows its skeleton and says
+  nothing; the external report's card, menu entry and links stand down (the
+  status read is asked again for the new run). A switch whose read fails is
+  the error state, never the former run. Under the same law a number that
+  sums two reads waits for both (the report's defect pager states no
+  position until both feeds have landed or failed, its place held and both
+  verbs still), and a failed read is the error state with Retry, or one
+  note with Retry under the rows that did land, never an empty state.
+- **The list row**: `.tor-row-on` for activation, hover = background$
   only, hairline separators, no zebra. A row that navigates carries
   `action="none"` ids inside it (the row is the link).
 - **The inline confirmation** (`DismissSuggestionAsk` shape): local,
