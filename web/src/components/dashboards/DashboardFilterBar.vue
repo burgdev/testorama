@@ -392,7 +392,7 @@ const timeSummary = computed(() => {
           <template #trigger="{ props }">
             <button
               v-bind="props"
-              class="chip qvar"
+              class="chip qvar tor-hit"
               :class="{ active: (selection.vars[v.key] ?? []).length > 0 }"
               type="button"
               :data-testid="`filter-var-${v.key}`"
@@ -541,7 +541,7 @@ const timeSummary = computed(() => {
             <div class="adhoc-actions">
               <button
                 v-if="editable && adhocDraft.trim()"
-                class="pin-btn"
+                class="pin-btn tor-hit"
                 type="button"
                 data-testid="filter-pin"
                 @click="pinAdhoc"
@@ -554,7 +554,7 @@ const timeSummary = computed(() => {
               </button>
               <span class="spacer" />
               <button
-                class="apply"
+                class="apply tor-hit"
                 type="button"
                 data-testid="filter-apply"
                 @click="commitAdhoc"
@@ -579,7 +579,7 @@ const timeSummary = computed(() => {
           <template #trigger="{ props }">
             <button
               v-bind="props"
-              class="chip time"
+              class="chip time tor-hit"
               :class="{ active: !!timeSummary }"
               type="button"
               data-testid="filter-time-trigger"
@@ -621,7 +621,7 @@ const timeSummary = computed(() => {
         <!-- Reset: only when the viewer deviated from the board's defaults -->
         <button
           v-if="deviated"
-          class="chip reset"
+          class="chip reset tor-hit"
           type="button"
           data-testid="filter-reset"
           @click="reset"
@@ -868,5 +868,36 @@ button.chip.active {
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--tor-text-2xs);
+}
+/* under a finger (openspec fix-touch-floors-rest): the chips' bands (tor-hit)
+ * have their room, so the filter row stands 44 and wrapped lines stand
+ * apart; a choice in a chip's panel is itself the control and stands 44 */
+@media (pointer: coarse) {
+  .fbar {
+    row-gap: 18px;
+    padding-block: 8px;
+  }
+  .var-opt,
+  .time-opt {
+    min-height: 44px;
+  }
+  /* Apply's band reaches up toward the filter's own actions above it */
+  .adhoc-actions {
+    padding-top: var(--tor-space-1);
+  }
+}
+</style>
+
+<style>
+/* UNSCOPED: the panel is TorPopover's own. Under a finger each chip's panel
+ * opens clear of its trigger's band, 2px further than the engine sets it
+ * (openspec fix-touch-floors-rest) */
+@media (pointer: coarse) {
+  .tor-pop:has(> .adhoc-pop),
+  .tor-pop:has(> .time-pop),
+  .tor-pop:has(> .var-pop) {
+    /* 8px, not 2: it collapses into the popover's own 6px margin */
+    margin-block: var(--tor-space-2);
+  }
 }
 </style>

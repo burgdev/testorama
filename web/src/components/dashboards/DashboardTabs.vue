@@ -229,10 +229,14 @@ const stripEl = ref<HTMLElement | null>(null)
 const visibleCount = ref(Number.MAX_SAFE_INTEGER)
 const GAP = 4
 
-/** the active tab's ⋯ in the scroller's row (`.dtab-menu`: a 24px box
- *  pulled 3px toward its tab) plus the scroller's gap before it: the
- *  room it takes beyond the active tab, outside zen where it renders */
-const MENU_W = 24 - 3 + GAP
+/** the active tab's ⋯ in the scroller's row (`.dtab-menu`, pulled 3px
+ *  toward its tab) plus the scroller's gap before it: the room it takes
+ *  beyond the active tab, outside zen where it renders. Its box is 24px,
+ *  and 44 under a finger, by the sheet's own pointer query */
+function menuRoom(): number {
+  const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches
+  return (coarse ? 44 : 24) - 3 + GAP
+}
 
 function recomputeOverflow() {
   // the tier law (§2.4): the measured prefix exists ONLY at wide —
@@ -290,7 +294,7 @@ function recomputeOverflow() {
   }
   // F-OP-4: the active tab's ⋯ follows it wherever it sits, so the first
   // fit reserves it too (the prefix's last member hung it past the strip)
-  const menuW = activeTab && !inZen.value ? MENU_W : 0
+  const menuW = activeTab && !inZen.value ? menuRoom() : 0
   let count = fit(avail - menuW)
   if (activeTab && ai >= count) {
     count = fit(avail - activeTab.offsetWidth - GAP - menuW)
@@ -1069,7 +1073,7 @@ defineExpose({
              ZEN reads: the ⋯ is management, out (R1.1). -->
         <button
           v-if="activeTabRow && onBoard && !inZen"
-          class="dtab-menu"
+          class="dtab-menu tor-hit"
           type="button"
           :style="{ order: menuOrder }"
           :aria-label="`Actions for ${activeTabRow.name}`"
@@ -1100,7 +1104,7 @@ defineExpose({
           @select="pickRefresh"
         >
           <button
-            class="ctl"
+            class="ctl tor-hit"
             type="button"
             :aria-label="refreshAria"
             aria-haspopup="menu"
@@ -1120,7 +1124,7 @@ defineExpose({
              browser-level ⛶ stays on the bare bar). -->
         <button
           v-if="viewing && activeBoard && !inZen"
-          class="ctl icon"
+          class="ctl icon tor-hit"
           type="button"
           aria-label="Open board fullscreen"
           title="Open fullscreen board"
@@ -1213,7 +1217,7 @@ defineExpose({
                     <span class="more-count tor-nums">{{ r.widgets }}</span>
                   </button>
                   <button
-                    class="more-pin"
+                    class="more-pin tor-hit"
                     type="button"
                     :aria-label="r.pinned ? `Unpin ${r.name}` : `Pin ${r.name}`"
                     :title="r.pinned ? 'Unpin' : 'Pin to tabs'"
@@ -1263,7 +1267,7 @@ defineExpose({
                 @created="moreShow = false"
               />
               <router-link
-                class="more-manage"
+                class="more-manage tor-hit"
                 :to="{ name: 'dashboards-manage', params: projectParams(props.project) }"
                 data-testid="more-manage"
                 @click="moreShow = false"
@@ -1276,7 +1280,7 @@ defineExpose({
 
         <button
           v-if="viewing && activeBoard && !inZen"
-          class="primary"
+          class="primary tor-hit"
           type="button"
           data-testid="dashboard-edit"
           :title="editIsCopy ? 'Creates your personal copy and opens it in edit mode' : undefined"
@@ -1456,7 +1460,7 @@ defineExpose({
                   <span class="more-count tor-nums">{{ r.widgets }}</span>
                 </button>
                 <button
-                  class="more-pin"
+                  class="more-pin tor-hit"
                   type="button"
                   :aria-label="r.pinned ? `Unpin ${r.name}` : `Pin ${r.name}`"
                   :title="r.pinned ? 'Unpin' : 'Pin to tabs'"
@@ -1480,7 +1484,7 @@ defineExpose({
               @created="sheetOpen = false"
             />
             <router-link
-              class="more-manage"
+              class="more-manage tor-hit"
               :to="{ name: 'dashboards-manage', params: projectParams(props.project) }"
               data-testid="more-manage"
               @click="sheetOpen = false"
@@ -1806,6 +1810,15 @@ a[role='tab'][aria-selected='true']::after {
 .ctl.icon {
   width: 28px;
   padding: 0;
+}
+/* under a finger the two icon-only controls are 44 wide by their boxes;
+ * the height is the band's (tor-hit) */
+@media (pointer: coarse) {
+  .dtab-menu,
+  .ctl.icon {
+    justify-content: center;
+    min-width: 44px;
+  }
 }
 .more-trigger {
   display: inline-flex;
@@ -2134,5 +2147,24 @@ a[role='tab'][aria-selected='true']::after {
   
   
   border-radius: var(--tor-radius-control);
+}
+/* under a finger (openspec fix-touch-floors-rest): a board's row is itself
+ * the control and stands 44; its pin is 44 wide; the Manage link's band has
+ * its room over and under; and the panel opens clear of its own trigger's
+ * band, 2px further than the engine sets it */
+@media (pointer: coarse) {
+  .more-open {
+    min-height: 44px;
+  }
+  .more-pin {
+    min-width: 44px;
+  }
+  .more-manage {
+    margin-block: 11px;
+  }
+  /* 8px, not 2: it collapses into the popover's own 6px margin */
+  .tor-pop:has(> .more-pop) {
+    margin-block: var(--tor-space-2);
+  }
 }
 </style>

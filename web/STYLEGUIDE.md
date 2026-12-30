@@ -653,6 +653,14 @@ section for the living FLIP / expand / reveal demos.
   stands 45 under a coarse pointer (`styleguide/TorListRow.md`); no host
   sets a row's height. A link whose whole row opens the same page owes
   no floor of its own: the row is the target.
+- **A dropdown's row is a control** (openspec fix-touch-floors-rest):
+  under a coarse pointer every `NDropdown` row stands 44 by base.css's one
+  rule (no component sizes its own), and a menu taller than half the screen
+  scrolls (a menu opens on one side of its anchor). **A sheet opens clear of its own trigger's band**: where the
+  popover engine sets a panel closer than the band reaches, the panel takes
+  a margin of `--tor-space-2` under a coarse pointer
+  (`.tor-pop:has(> .<its content>)`; it collapses into the engine's 6px, so
+  the gap is 8).
 - **A band near an edge hangs from one side**: what a scroll container
   reaches above its first row cannot be scrolled to. Where a centred 44
   would reach out of a scroller, into the row above or under the next
