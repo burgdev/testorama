@@ -54,7 +54,9 @@ re-joins is `min(2 s · 2ⁿ, 15 s)`: 2, 4, 8, 15, 15, 15 s — at most six
 re-joins inside the window (at about 2, 6, 14, 29, 44 and 59 s).
 
 - Why a backoff: a re-join is a text row in the batch's load and the seed
-  heal's idempotent check for that result (`typedPrePass`), and the poll
+  heal's idempotent check for that result, and a member of the batch
+  the in-process hooks and the js family see (`typedPrePass`; a js type
+  runs again only for a result without its fact), and the poll
   runs every second (`defaultPoll`); a restart lasting 10 s must not cost
   ten re-joins.
 - Why the first rung is 2 s: the poll's own cadence is 1 s; the host's
@@ -86,26 +88,31 @@ closed by the same rule. Named here, not slipped in.
   own mechanism, design section 9).
 - The park's Δ, `parkMaxAttempts`, the 24 h reap and the sweep's
   re-enqueue branch are untouched.
-- `service.go` changes one line: the retry set's value type
-  (`map[string]bool` → `map[string]pluginRetryEntry`).
+- `service.go` changes the retry set's value type
+  (`map[string]bool` → `map[string]pluginRetryEntry`) and the comment
+  that describes the set, nothing else.
 
 ## The shape in code
 
 - `pluginRetryEntry` replaces the set's `bool`: a zero entry is a SKIPPED
   result (re-joins every batch, as before); `since > 0` marks a WAITING
-  one with `due` and `tries`.
+  one with `due` and `joins`.
 - `pluginRetryMembers` is the wait's clock: a waiting entry re-joins when
   its rung is due and leaves the set when its window closed.
 - `pluginRetryPrune(joined, held, examined)` is the set's one writer per
   batch, in two steps. First the held ids: a waiting seat is seated on its
-  first sighting (unless the org's share is full — `pluginRetryOrgCap`
-  bounds waiting seats as it bounds skipped ones: past it the result is
-  the sweep's, as a park was) or advanced one rung when a re-join found
-  its owner still undescribed. Then the verdicts: a joined id's seat
-  resets to skipped (the group's outcome owns it from there); a waiting
-  id the batch examined and neither joined nor held leaves (its owner is
-  gone, its project stopped enabling the type, or it is hidden); one not
-  examined this batch (its rung not due) waits on; every other seat
-  leaves as before. `examined` is the batch's own `seenWant`.
+  first sighting or advanced one rung when a re-join found its owner
+  still undescribed, and a SKIPPED seat among them becomes a waiting one
+  in place. `pluginRetryOrgCap` bounds new seats as it bounds skipped
+  ones — past it a result is the sweep's, as a park was — and is asked
+  of the unseated only: a seated skipped id held while the share is full
+  must not stay a skipped seat, or it would re-join every poll, unpaced
+  and unbounded, for as long as the plugin was down. Then the verdicts:
+  a joined id's seat resets to skipped (the group's outcome owns it from
+  there); a waiting id the batch examined and neither joined nor held
+  leaves (its owner is gone, its project stopped enabling the type, or
+  it is hidden); one not examined this batch (its rung not due) waits
+  on; every other seat leaves as before. `examined` is the batch's own
+  `seenWant`.
 - `pluginGroupBuilder` gains `held`; `add` records a waitable undescribed
   owner's result under its `(producer, org)` key.

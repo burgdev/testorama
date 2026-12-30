@@ -29,8 +29,8 @@ restart.
   (`design.md` R5).
 - The park stays the durable record; the sweep's Δ, attempts and reap are
   untouched.
-- Zone: `internal/triage` (`plugindetector.go`, `consumer.go`, tests) and
-  this change's files.
+- Zone: `internal/triage` (`plugindetector.go`, `consumer.go`, the set's
+  field in `service.go`, tests) and this change's files.
 
 ## Acceptance
 
@@ -46,11 +46,33 @@ mutants, each red:
   served the re-joined result" (`outcome="" resolved=0`: the fact stored,
   the park stayed open).
 
+`TestPluginRestartWaitLandingCoversASkippedMember` pins R5's wider half
+(the scenario "A served re-joined member's park resolves at once": the
+budget or lock skip's member): a result whose group the batch skipped at
+the one-in-flight lock parks, re-joins the next batch, is served, and its
+park reads ATTACHED after that one poll — no sweep tick, no park
+interval. It reds at the base (no landing: the park stays open) and
+under its mutant:
+
+- **the landing narrowed to waiting seats** (`typedPrePass` appends to
+  `rejoined` only for a waiting seat): red at "the park resolves ATTACHED
+  by the batch that served the re-joined SKIPPED member".
+
 `TestPluginRestartWaitBacksOffAndIsBounded` pins the rulings' numbers
 (the ladder, the window, the share, the waitable states, the landing's
-guard); its mutants: the window removed reds at "past the window the wait
-ends"; the backoff removed reds at "not this batch: a sighting is due only
-after its first rung".
+guard); its mutants, each red:
+
+- the window removed: "past the window the wait ends";
+- the backoff removed: "not this batch: a sighting is due only after its
+  first rung";
+- **the share asked of a seated skipped id** (`pluginRetryPrune` drops
+  `!seated &&` from the cap check): "every seat under the share waits on
+  its rung: the read answers none this batch" — a skipped seat held
+  while the share is full must become a waiting one in place, or it
+  re-joins every poll, unpaced and unbounded;
+- **the conflict refusal dropped** (`pluginRestartWaitable` no longer
+  refuses a type in conflict): the table's conflict row (an owned type
+  whose config key is not).
 
 The Go gate: `dev test PluginRestartWait ./internal/triage` (the
 devtool's focused run carries `-race`); the touched family:

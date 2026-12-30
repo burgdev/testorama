@@ -783,7 +783,9 @@ func pluginRestartWaitRung(rejoins int) time.Duration {
 // never disabled or conflict (deterministic: the fallback resolves at
 // once — nothing to wait for), never unregistered.
 func pluginRestartWaitable(reg plugin.DetectorRegistration, tr plugin.DetectorTypeRegistration, ok bool) bool {
-	if !ok || !tr.Owner {
+	// conflict even on an OWNED type: its config key can be another's
+	// (detectorTypeState answers conflict on !keyOwner)
+	if !ok || !tr.Owner || tr.State == plugin.DetectorStateConflict {
 		return false
 	}
 	switch reg.State {
@@ -853,7 +855,9 @@ func (s *Service) pluginRetryMembers() []string {
 //     the seat from here; a waiting seat resets to a skipped one (the
 //     note deletes it when served, re-seats it when skipped).
 //   - held — the batch found its owner waitable but undescribed: seated
-//     on its first sighting, or advanced one rung of the ladder.
+//     on its first sighting (a skipped seat among them becomes a
+//     waiting one in place: the org's share bounds new seats only), or
+//     advanced one rung of the ladder.
 //   - a waiting seat the batch examined (examined: the ids it loaded)
 //     and neither joined nor held: its owner is gone (stopped, disabled,
 //     conflict, unregistered) or its project stopped enabling the type —
@@ -872,9 +876,13 @@ func (s *Service) pluginRetryPrune(joined, held map[pluginRetryKey]map[string]bo
 	now := nowMillis()
 	// (1) THE HELD IDS: a waitable-but-undescribed owner's results are
 	// seated on their first sighting, or advanced one rung when a re-join
-	// found the owner still undescribed. The org's share bounds them as it
-	// bounds skipped seats (pluginRetryOrgCap): past it a result is the
-	// sweep's, as a park was.
+	// found the owner still undescribed. The org's share bounds NEW seats
+	// as it bounds skipped ones (pluginRetryOrgCap): past it a result is
+	// the sweep's, as a park was. A seated id — a SKIPPED one too (its
+	// group was skipped, then its owner went down before the next batch)
+	// — becomes a waiting seat in place: left a skipped seat it would
+	// re-join every poll, unpaced and unbounded, for as long as the
+	// plugin stayed down.
 	for key, ids := range held {
 		if s.pluginRetry == nil {
 			s.pluginRetry = map[pluginRetryKey]map[string]pluginRetryEntry{}
@@ -885,13 +893,14 @@ func (s *Service) pluginRetryPrune(joined, held map[pluginRetryKey]map[string]bo
 			s.pluginRetry[key] = set
 		}
 		for id := range ids {
-			if e, ok := set[id]; ok && e.since > 0 {
+			e, seated := set[id]
+			if seated && e.since > 0 {
 				e.joins++
 				e.due = now + pluginRestartWaitRung(e.joins).Milliseconds()
 				set[id] = e
 				continue
 			}
-			if len(set) >= pluginRetryOrgCap {
+			if !seated && len(set) >= pluginRetryOrgCap {
 				continue // the org's share is full: the sweep's
 			}
 			set[id] = pluginRetryEntry{since: now, due: now + pluginRestartWaitRung(0).Milliseconds()} // the first sighting

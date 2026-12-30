@@ -154,9 +154,34 @@ func TestPluginRestartWaitBacksOffAndIsBounded(t *testing.T) {
 		t.Fatalf("the over-share result never re-joins; the skipped seats re-join every batch: got %v", members)
 	}
 
+	// THE SHARE IS ASKED OF THE UNSEATED ONLY (the review's F1): a seated
+	// SKIPPED id held while the org's share is full BECOMES a waiting one,
+	// in place — the share full of skipped seats above, every one of them
+	// (and w4) held: the count stays at the share, each seat now waits on
+	// its rung (a first sighting: since > 0, joins 0, one first rung
+	// out), and the read answers NONE this batch. Left a skipped seat it
+	// re-joined every poll, unpaced and unbounded, for as long as the
+	// plugin was down. The mutant that drops `!seated &&` reds here: the
+	// seats stay skipped and the read answers them all.
+	heldAll := map[pluginRetryKey]map[string]bool{key: {"w4": true}}
+	for _, m := range g.members {
+		heldAll[key][m.req.ResultID] = true
+	}
+	e.svc.pluginRetryPrune(nil, heldAll, nil)
+	if under := e.svc.retryCountUnder(trDetProducer, trDefaultOrg); under != pluginRetryOrgCap {
+		t.Fatalf("a held skipped seat becomes a waiting one in place: the count stays at the org's share, got %d seats", under)
+	}
+	if members := e.svc.pluginRetryMembers(); len(members) != 0 {
+		t.Fatalf("every seat under the share waits on its rung: the read answers none this batch, got %d (first %s)", len(members), members[0])
+	}
+	if se := e.retrySeat(t, trDetProducer, trDefaultOrg, "share0000"); se.since == 0 || se.joins != 0 || se.due-se.since != pluginRestartWaitRung(0).Milliseconds() {
+		t.Fatalf("a held skipped seat reads as a first sighting (since > 0, joins 0, due one first rung out), got %+v", se)
+	}
+
 	// R2 THE WAITABLE STATES: loaded, starting, restarting, and running
 	// without a valid describe wait; stopped, the stopping row, disabled,
-	// conflict, an unowned name and an unregistered one never do
+	// conflict (an owned type whose config key is not: the review's F4),
+	// an unowned name and an unregistered one never do
 	reg := plugin.DetectorRegistration{State: plugin.StateRestarting}
 	own := plugin.DetectorTypeRegistration{Owner: true}
 	for _, c := range []struct {
@@ -173,7 +198,7 @@ func TestPluginRestartWaitBacksOffAndIsBounded(t *testing.T) {
 		{"running, stopping", plugin.StateRunning, plugin.DetectorTypeRegistration{Owner: true, State: plugin.DetectorStateDown}, true, false},
 		{"stopped", plugin.StateStopped, own, true, false},
 		{"disabled", plugin.StateDisabled, own, true, false},
-		{"conflict", plugin.StateRestarting, plugin.DetectorTypeRegistration{State: plugin.DetectorStateConflict}, true, false},
+		{"conflict", plugin.StateRestarting, plugin.DetectorTypeRegistration{Owner: true, State: plugin.DetectorStateConflict}, true, false},
 		{"not the owner", plugin.StateRestarting, plugin.DetectorTypeRegistration{}, true, false},
 		{"unregistered", plugin.StateRestarting, own, false, false},
 	} {

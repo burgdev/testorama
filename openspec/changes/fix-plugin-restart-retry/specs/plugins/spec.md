@@ -22,7 +22,7 @@ The system SHALL treat a failing result whose enabled plugin type is owned by a 
 #### Scenario: A served re-joined member's park resolves at once
 
 - **WHEN** a batch serves a result it re-joined from the retry set, whether the result waited on a restart or was skipped by the batch's own budget, and the fact stores
-- **THEN** the result's open plugin park resolves in that batch through the sweep's own engine (attached, or negative when the ladder does not attach), under the same compare-and-set; a served result whose fact did not store keeps the sweep's schedule and attempts
+- **THEN** the result's open plugin park resolves in that batch through the sweep's own engine (attached, negative when the ladder does not attach, or the fallback when the owner reads disabled or its breaker open by then), under the same compare-and-set; a served result whose fact did not store keeps the sweep's schedule and attempts
 
 #### Scenario: A sent call that crashed is the sweep's
 

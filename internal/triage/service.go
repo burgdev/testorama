@@ -129,8 +129,8 @@ type Service struct {
 	// adapter's read while no host is wired), and — under pluginMu — the
 	// adapter's short snapshot memo, the per-plugin-process one-in-flight
 	// locks, the rotating group cursors, the determinism probe's
-	// bookkeeping, the per-(producer, org) retry set (skipped results
-	// bounded per org; waiting ones bounded by the restart window), the
+	// bookkeeping, the per-(producer, org) retry set (skipped and waiting
+	// results bounded per org; a waiting one by the restart window too), the
 	// stop marks (a result whose WRITTEN call a deliberate stop abandoned
 	// parks transiently at its first classification, whatever the plugin
 	// reads by then) and the test knob mirroring a shorter host call
