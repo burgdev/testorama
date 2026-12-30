@@ -103,6 +103,7 @@ const isVideo = computed(() => !isHtml.value && mime.value.startsWith('video/'))
     <p
       v-if="loading"
       class="state"
+      aria-busy="true"
     >
       Loading attachment…
     </p>

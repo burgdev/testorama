@@ -497,6 +497,7 @@ async function detach(link: ResultDefectLink) {
               <p
                 v-if="searching"
                 class="rdl-note"
+                aria-busy="true"
               >
                 Searching…
               </p>

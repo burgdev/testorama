@@ -173,6 +173,7 @@ watch(() => props.project, () => load())
     <p
       v-if="loading"
       class="hint"
+      aria-busy="true"
       data-testid="repo-loading"
     >
       Loading…

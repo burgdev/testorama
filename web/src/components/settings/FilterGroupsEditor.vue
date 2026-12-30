@@ -302,6 +302,7 @@ async function commitRename(g: FilterGroup) {
     <p
       v-if="loading && !groups.length"
       class="state"
+      aria-busy="true"
     >
       Loading filter groups…
     </p>

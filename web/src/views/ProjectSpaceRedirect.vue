@@ -77,7 +77,10 @@ watch(() => route.fullPath, async () => {
 </script>
 
 <template>
-  <p class="pending">
+  <p
+    class="pending"
+    aria-busy="true"
+  >
     Opening…
   </p>
 </template>
