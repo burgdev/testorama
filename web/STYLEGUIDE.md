@@ -638,6 +638,32 @@ section for the living FLIP / expand / reveal demos.
   (base.css). A verb inside
   the name's line that may wrap under the name carries its own room under
   the coarse pointer (Label kinds' pencil and name).
+- **An off row is quiet by its ink, never by its opacity** (openspec
+  fix-settings-small-defects, R1 to R3): a row of a Settings or Preferences
+  table that is off, muted or hidden says so by a word ("Unmute", "Off",
+  "hidden") and by its ink, never by `opacity`. The row wears base.css's
+  marker `tor-row-off` beside the class its own table reads (`muted`,
+  `disabled`, `off`), and its name, its values and its order number (the
+  cells `tor-cell-name`, `tor-cell-fact` and Milestone sources' `.ord`) take
+  `--color-text-muted`: 5.19:1 or more in either theme, under the pointer
+  too. Its verbs, icons and chips keep the ink and the ground they have in a
+  live row ("Unmute" is as live as "Mute"; a whole row at 0.5 read 2.47:1
+  in light). The marker carries the weight alone: it repeats itself, as the
+  rows marker does, and outranks the tables' scoped `.meta`, `.scope` and
+  `.upd` (no `!important`). Label kinds' hidden kind keeps `dim` and says
+  the same ink on its key and its display name, which carry inks of their
+  own; the display name is a button, and under the pointer it takes
+  `--color-text-secondary` on its hover fill (muted reads 4.09:1 there).
+  Kept: the opacity of a row being saved or dragged, which lasts a moment,
+  and that of a disabled control. Two chips wear the ink of their fill
+  (L21): the filter chip's remove in Filter groups and Label kinds'
+  "draft" chip take `--color-text-secondary` (they read 4.50 and 4.36 in
+  light); "draft" is told from "default" by its words and its stronger
+  border, never by a test status's colour. The confirm strip
+  (`ConsequenceStrip`, amber tone) paints an OPAQUE ground,
+  `--tor-diff-text` at 10% mixed into `--color-bg-primary`, in place of the
+  translucent wash, so its sentence, its own or a host's, reads 4.84:1
+  wherever the strip stands (4.38:1 on the page's ground before).
 - **Where a box may grow** (the same change, R4): a control keeps its
   painted box, the band grows the hit. Four places in Settings take a
   44 px box because they hold a line with controls or stand in a grid

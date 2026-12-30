@@ -122,7 +122,15 @@ function onKeydown(e: KeyboardEvent) {
 
 <style scoped>
 /* the frame: the amber diff body in a FULL 1px border (never a side
- * stripe) — consequence stated before the irreversible act */
+ * stripe) — consequence stated before the irreversible act. THE GROUND IS
+ * OPAQUE (openspec fix-settings-small-defects, R7): the amber's own ink at
+ * 10% mixed into --color-bg-primary, in place of the translucent wash
+ * (--tor-diff-bg-subtle): a wash let the surface under it through, and the
+ * sentence read 4.38:1 on the page's ground in light. The amber stays the
+ * sign and the ink; a host that writes its own sentence in the amber ink
+ * (DismissSuggestionAsk, MuteDefectCases, DefectView, RegistryLane) heals
+ * with the ground, unedited. A solid colour, never a gradient, so axe can
+ * read it */
 .cstrip {
   display: flex;
   flex-direction: column;
@@ -130,7 +138,7 @@ function onKeydown(e: KeyboardEvent) {
   padding: var(--tor-space-2) var(--tor-space-3);
   border: 1px solid var(--tor-diff-border);
   border-radius: var(--tor-radius-control);
-  background: var(--tor-diff-bg-subtle);
+  background: color-mix(in oklab, var(--tor-diff-text) 10%, var(--color-bg-primary));
   animation: tor-rise-in var(--tor-motion-base) var(--tor-ease-out);
 }
 @media (prefers-reduced-motion: reduce) {

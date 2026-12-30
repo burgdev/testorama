@@ -1443,3 +1443,31 @@ a:hover {
     align-items: baseline;
   }
 }
+
+/* ── AN OFF ROW IS QUIET BY ITS INK, NEVER BY OPACITY (openspec
+ * fix-settings-small-defects, R1, R2) ───────────────────────────────────
+ *
+ * A row of a Settings or Preferences table that is off, muted or hidden
+ * wears the marker `tor-row-off` beside the class its own table reads
+ * (`muted`, `disabled`, `off`): its name, its values and its order number
+ * take `--color-text-muted`, and nothing in the row takes an opacity. A
+ * whole row at 0.5 dimmed its live verbs too: "Unmute", the only way back,
+ * read 2.47:1 in light, and the column's word 2.04:1. A verb, an icon and a
+ * chip keep the ink and the ground they have in a live row: the rule reaches
+ * the cells alone, never what a cell holds (a button, a chip: inks of their
+ * own). The state is said by a word (Unmute, Off, hidden), so the ink is
+ * never its only sign. KEPT: the opacity of a row being saved or dragged
+ * (`tr.busy`, `tr.dragging`), which lasts a moment, and that of a disabled
+ * control (DESIGN.md, "Control looks").
+ *
+ * THE MARKER REPEATS ITSELF, as the rows rule's does: the tables' scoped
+ * `.meta`, `.scope` and `.upd` set their own ink at (0,2,0); the doubled
+ * marker reaches (0,3,0) and wins by weight, never by `!important`. The
+ * rule reads the cells' markers alone (`tor-cell-name`, `tor-cell-fact`)
+ * and Milestone sources' order cell (`.ord`, named by the design), never a
+ * table's own off class: each table says which row is off by wearing the
+ * marker. Label kinds keeps its `dim` and says the same ink on its two
+ * parts, which carry inks of their own (its own block). */
+.tor-row-off.tor-row-off > :is(.tor-cell-name, .tor-cell-fact, .ord) {
+  color: var(--color-text-muted);
+}

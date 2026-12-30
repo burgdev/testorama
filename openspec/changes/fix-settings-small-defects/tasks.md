@@ -7,23 +7,23 @@ lands. The implementer never commits. `dev lint` and `dev web types` once, at th
 
 ## 0. The start of each lot
 
-- [ ] 0.1 The lane names its base on `main` and reads what moved there in the lot's files; it asks
+- [x] 0.1 The lane names its base on `main` and reads what moved there in the lot's files; it asks
       the master who holds `base.css` and `STYLEGUIDE.md`.
-- [ ] 0.2 The lot's figures are read again at the base. One that differs from the design by more
+- [x] 0.2 The lot's figures are read again at the base. One that differs from the design by more
       than 0.1 in a ratio or 2 px in a width goes to the master before any code.
-- [ ] 0.3 The before side of the evidence pair, its sums and commit in its log.
-- [ ] 0.4 The file count is taken again. More than ten stops the lot and goes to the master.
+- [x] 0.3 The before side of the evidence pair, its sums and commit in its log.
+- [x] 0.4 The file count is taken again. More than ten stops the lot and goes to the master.
 
 ## 1. Lot 1: the inks (items 1, 3, 6)
 
-- [ ] 1.1 `settings-defects.e2e.ts` with its own stage and its `@pair` cells; C1, C2, C4 and C5 red,
+- [x] 1.1 `settings-defects.e2e.ts` with its own stage and its `@pair` cells; C1, C2, C4 and C5 red,
       C3 red by its ink.
-- [ ] 1.2 `base.css`: the shared off row (R1, R2); the four tables wear it and lose their opacity.
-- [ ] 1.3 Label kinds: the hidden kind's two inks and the name's hover (R1, R3); the draft chip (R11).
-- [ ] 1.4 `FilterGroupsEditor`: the chip's remove (R8).
-- [ ] 1.5 `ConsequenceStrip`: the opaque ground (R7), read on a defect page too.
-- [ ] 1.6 `STYLEGUIDE.md`: an off row is quiet by its ink, never by opacity.
-- [ ] 1.7 M1 to M7.
+- [x] 1.2 `base.css`: the shared off row (R1, R2); the four tables wear it and lose their opacity.
+- [x] 1.3 Label kinds: the hidden kind's two inks and the name's hover (R1, R3); the draft chip (R11).
+- [x] 1.4 `FilterGroupsEditor`: the chip's remove (R8).
+- [x] 1.5 `ConsequenceStrip`: the opaque ground (R7), read on a defect page too.
+- [x] 1.6 `STYLEGUIDE.md`: an off row is quiet by its ink, never by opacity.
+- [x] 1.7 M1 to M7.
 
 ## 2. Lot 2: the room (items 2, 5)
 
@@ -60,3 +60,20 @@ lands. The implementer never commits. `dev lint` and `dev web types` once, at th
 - [ ] 4.3 The after side of the evidence; what is equal by its sum is named.
 - [ ] 4.4 The code review and the full UI review on the same commit.
 - [ ] 4.5 At the last lot: the deltas applied, the change archived.
+
+## Lot 1's note (2026-12-30, the implementer; the change stays open)
+
+Lot 1 was implemented on `main` `21994cb3` (the spec's `05ae312c` is in it; merged clean:
+no file of the lot moved there but `STYLEGUIDE.md`, elsewhere in it). The figures were read
+again at the base with the design's own tool and equal the design's, ratio by ratio and axe
+node by axe node (`~/.tmp-ci/settings-small-impl-lot1-logs/base/ink-before.log`). The file
+count is ten (task 0.4). C1 to C5 are red at the base (C3, and C2 in dark, by the ink alone;
+C5 in light alone: its dark chip already read 7.84) and green at the tip; M1 to M7 are red in
+their cells, each restored by sum. The pair: 40 shots a side, one recipe, one database, at
+1440 and 390, light and dark, under the clone's `_work/shots/fix-settings-small-defects/lot1/`
+with a manifest a side; every shot differs by its inks and nothing else moves. Where the spec
+was silent: the marker `tor-row-off` sits on the row, beside the class its table reads, and
+the shared rule reads `.ord` for Milestone sources' order number as R2 names it; the strip
+"in a dialog" of the Evidence is the detector editor's delete ask, the one strip that stands
+in a dialog. Reported, not fixed: the detector editor's code tokens (its CodeMirror lines)
+read under 4.5:1 by axe in light (seven nodes, before and after alike).
