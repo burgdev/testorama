@@ -896,7 +896,7 @@ button.chip.active {
   .tor-pop:has(> .adhoc-pop),
   .tor-pop:has(> .time-pop),
   .tor-pop:has(> .var-pop) {
-    /* 8px, not 2: it collapses into the popover's own 6px margin */
+    /* 8px, not 2: it replaces the engine's own 6px margin (Naive's --n-space) */
     margin-block: var(--tor-space-2);
   }
 }

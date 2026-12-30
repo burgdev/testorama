@@ -326,7 +326,7 @@ defineExpose({ open, create, newForm, canMaintain, show })
   .new-pop .nf-actions {
     padding-block: 7px;
   }
-  /* 8px, not 2: it collapses into the popover's own 6px margin */
+  /* 8px, not 2: it replaces the engine's own 6px margin (Naive's --n-space) */
   .tor-pop:has(> .new-pop) {
     margin-block: var(--tor-space-2);
   }

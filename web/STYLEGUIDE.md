@@ -659,7 +659,7 @@ section for the living FLIP / expand / reveal demos.
   scrolls (a menu opens on one side of its anchor). **A sheet opens clear of its own trigger's band**: where the
   popover engine sets a panel closer than the band reaches, the panel takes
   a margin of `--tor-space-2` under a coarse pointer
-  (`.tor-pop:has(> .<its content>)`; it collapses into the engine's 6px, so
+  (`.tor-pop:has(> .<its content>)`; it stands in place of the engine's own 6px margin, so
   the gap is 8).
 - **A band near an edge hangs from one side**: what a scroll container
   reaches above its first row cannot be scrolled to. Where a centred 44

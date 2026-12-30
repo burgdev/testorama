@@ -2162,7 +2162,7 @@ a[role='tab'][aria-selected='true']::after {
   .more-manage {
     margin-block: 11px;
   }
-  /* 8px, not 2: it collapses into the popover's own 6px margin */
+  /* 8px, not 2: it replaces the engine's own 6px margin (Naive's --n-space) */
   .tor-pop:has(> .more-pop) {
     margin-block: var(--tor-space-2);
   }
