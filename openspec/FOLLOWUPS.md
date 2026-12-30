@@ -41569,3 +41569,10 @@ THE CHANGE: native controls inherit the app's font and ink (624 readings fell ba
 - `.gitleaks.toml`'s header tells the truth above its nine entries; `scripts/web-types-seed.sh`'s half-applied seed names its cure; `helpers.ts`'s `enterProject` comment and the `filterAtRest` comment and message carry today's reason; the four workflows' counts; three archived changes' unticked tasks ticked with evidence or unticked with their reason; the lane skills' two process texts brought to the owner's rulings (a landing may push over a running battery; reviewers read, never build).
 - The review (GLM-5.4): SPEC APPROVED-WITH-FOLDS (S1: the spec-as-list files), CODE APPROVED-WITH-FOLDS (F1 to F5: VERBATIM-TRIVIAL, applied at the landing).
 - Queue: `check-design-zones.sh` red on main (13 orphaned `web/src` files); four remaining "reviewers bundle only" lines (`ci-release`'s SHALL among them) for the next docs micro; N3 (the owner's): the default order turns within a run with no version cut.
+
+
+## 2026-12-30 23:40 CET: fix-small-2026-12-30-lane-workspace-web-gate-pin landed (the small class: one lane, one reading review on Opus: SPEC APPROVED, CODE APPROVED)
+
+- Main's CI was red from the lane-workspaces-workz lot 2 landing: the devtool's pin that every web build and check goes through the web gate read two lines of `scripts/lane-workspace.sh` (a version read of the shared install; a fail-closed check that the install link exists) as a build outside the gate. RULED: the pin's exemption list learns the two sites as reads, with their reasons; the script is untouched; a mutant run that makes either line carry a build or a check reds the pin.
+- The lesson (`QUEUE.md`, 23:05; the lander template's step 8e): a lot that touches `scripts/`, the `justfile` or the tooling owes the devtool's WHOLE package at its landing read (`./devtool test . ./cmd/devtool`): the tooling's source-reading pins live there and a lot's own families do not run them.
+- Record: `_work/briefs/review-fix-small-2026-12-30-lane-workspace-web-gate-pin.opus.md`.
