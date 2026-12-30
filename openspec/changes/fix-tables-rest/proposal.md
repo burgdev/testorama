@@ -85,7 +85,7 @@ control, no word, colour, token, address, API or migration. One lot.
   added: a head stands on its cells' side), `web-ui-defects` (one added: the registry's
   table row keeps every cell on its line), `web-ui-shell` (one modified: the grouped
   list is the one grouped surface).
-- Size: nine files, tests and documents counted. Not the small road: the spec is
+- Size: ten files, tests and documents counted (the tenth, `web/tests/listsScrollTables.spec.ts`, a source read of the removed branch the code review found, folded at the landing). Not the small road: the spec is
   reviewed before the code (Opus round 1), the code review at its tier.
 - Pixels move in three tables (items 1, 2 and 3): the UI review is owed in its full form
   over an evidence pair (A18). Item 4 moves none. No committed baseline moves: the

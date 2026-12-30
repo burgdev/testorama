@@ -36,7 +36,7 @@ at the end.
       group head's Duration cell takes `num` with its run rows.
       (J4, the sides on the grouped host; mutants `J3-head-num`, `J3-dash-num`.)
 - [ ] 2.4 Item 4 (R4): `TestRunTable.vue`'s `groups` branch leaves whole, with its
-      imports and rules; `TestRunsView.vue` passes neither prop.
+      imports and rules; `TestRunsView.vue` passes neither prop; `listsScrollTables.spec.ts`'s read of the branch's `pluralize(` goes too (the code review's lander fold).
       (U1; mutants `U1-prop-back`, `U1-view-passes`.)
 
 ## 3. The documents

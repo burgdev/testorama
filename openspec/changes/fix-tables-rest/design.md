@@ -124,7 +124,7 @@ the two windows' counts and `windowed`; the head row `<tr v-else>` printing `{{ 
 the `grouped` class binding; the rules `.groupkey`, `.group-title`, `.grow-rate`; the
 imports `TestRunGroup`, `ratioPct`, `pluralize`, `statusLabel`; the doc comment's line
 "Grouped mode renders one aggregate row per group". `passRate.spec.ts`, "a group row
-from the server's ratio", mounts it: the one test of the dead branch. The journeys'
+from the server's ratio", mounts it: the one test that mounts the dead branch; `listsScrollTables.spec.ts` reads the narrow group meta's `pluralize(` at source: the one source read of it (found by the code review, folded at the landing). The journeys'
 `tr.grow[data-testrun]` and `.grow` are `TestRunGroupedList`'s rows and do not move.
 
 ### Under a coarse pointer
@@ -239,11 +239,11 @@ One lot, one lane. Tests and documents counted (D1); no baseline.
 | 1 | `web/src/components/defects/RegistryLane.vue`, `web/src/components/defects/RegistryRow.vue` |
 | 2 | `web/src/components/dashboards/WidgetRenderer.vue` |
 | 3 | `web/src/components/runs/TestRunGroupedList.vue` |
-| 4 | `web/src/components/TestRunTable.vue`, `web/src/views/TestRunsView.vue`, `web/tests/passRate.spec.ts` |
+| 4 | `web/src/components/TestRunTable.vue`, `web/src/views/TestRunsView.vue`, `web/tests/passRate.spec.ts`, `web/tests/listsScrollTables.spec.ts` (the code review's fold) |
 | 1, 2, 3 | `web/tests/journey/table-heads.e2e.ts` (J4, the pair) |
 | 2 | `web/STYLEGUIDE.md` ("A column head has one form": the widget leaves "Not yet on it"; the sides; the journey's six hosts) |
 
-Nine files. No active change holds any of them. The `web/src` diff is CSS and
+Ten files. No active change holds any of them. The `web/src` diff is CSS and
 markup: no handler, `tabindex`, route or store.
 
 ## Returned to the queue
