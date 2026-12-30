@@ -897,6 +897,7 @@ const DASH_VIEWS: View[] = [
     widths: [820],
     scope: MENU,
     menu: true,
+    trigger: { sel: () => `[data-testid="tab-menu-${world.board}"]`, h: 24 },
     open: async (p) => {
       await openBoard(p)
       await act(p, p.getByTestId(`tab-menu-${world.board}`), menuRows(p))
@@ -907,6 +908,7 @@ const DASH_VIEWS: View[] = [
     widths: [820],
     scope: MENU,
     menu: true,
+    trigger: { sel: () => '[data-testid="board-refresh"]', h: 28 },
     open: async (p) => {
       await openBoard(p)
       await act(p, p.getByTestId('board-refresh'), menuRows(p))
@@ -967,6 +969,7 @@ const DASH_VIEWS: View[] = [
     name: 'dash-manage-menu',
     scope: MENU,
     menu: true,
+    trigger: { sel: () => `[data-testid="row-menu-${world.board}"]`, h: 26 },
     open: async (p) => {
       await openManage(p)
       await act(p, p.getByTestId(`row-menu-${world.board}`), menuRows(p))
@@ -1142,6 +1145,7 @@ const DASH_TRIGGERS: { name: string; widths?: number[]; page: (p: Page) => Promi
   { name: 'Time range', page: openFiltered, trigger: '[data-testid="filter-time-trigger"]', opens: (p) => p.getByTestId('filter-time-24h') },
   { name: 'a variable', page: openFiltered, trigger: '[data-testid="filter-var-verdict"]', opens: (p) => layerOf(p).locator('.var-opt') },
   { name: 'the token variable', page: openFiltered, trigger: '[data-testid="filter-var-milestone"]', opens: (p) => p.getByTestId('filter-var-pop-milestone') },
+  { name: 'the ad-hoc group', page: openBoard, trigger: '[data-testid="board-group-by-add"]', opens: (p) => p.getByRole('dialog', { name: 'Pick a grouping field' }) },
   { name: 'More', widths: [820], page: (p) => openBoard(p), trigger: '[data-testid="dashboard-more-trigger"]', opens: (p) => p.getByTestId('more-search') },
   { name: 'New dashboard', page: openManage, trigger: '[data-testid="new-dashboard"]', opens: (p) => p.getByTestId('new-dashboard-popover') },
 ]

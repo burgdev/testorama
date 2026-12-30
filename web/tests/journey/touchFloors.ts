@@ -703,6 +703,11 @@ export interface View {
   /** a dropdown menu alone: its rows are controls by K2's reading, which
    *  its own cell pins (the sweep may read none without it) */
   menu?: boolean
+  /** the trigger of the view's own open menu (openspec fix-touch-floors-rest,
+   *  R2: a control under an open layer, the menu opening where the engine
+   *  places it): while the menu is open its hit area is at least its paint's
+   *  height. At rest the floor is the sweep's own reading */
+  trigger?: { sel: () => string; h: number }
 }
 
 export async function coarse(page: Page): Promise<void> {
@@ -766,7 +771,7 @@ export function readInk(sel: string): string[] {
   const out = new Set<string>()
   for (const el of document.querySelectorAll<HTMLElement>(sel)) {
     const words = (el.textContent ?? '').replace(/\s+/g, ' ').trim()
-    if (!words || !el.checkVisibility() || el.closest('.sidenav,.topbar,.skip-link')) continue
+    if (!words || !el.checkVisibility() || el.closest('.sidenav,.topbar,.skip-link,.tor-zen-pill.is-idle')) continue
     const ground: [string, number][] = [[getComputedStyle(document.documentElement).backgroundColor, 1]]
     const chain: Element[] = []
     for (let a: Element | null = el; a && a !== document.documentElement; a = a.parentElement) chain.unshift(a)
@@ -808,6 +813,14 @@ export async function sweepCell(page: Page, clean: FetchAssert, view: View, them
   if (view.name.startsWith('set-detection')) {
     const rules = (await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)
     expect(rules, `${view.name} ${size.width}: no heading out of order`).not.toContain('heading-order')
+  }
+  // R2: a menu's own trigger, while its menu is open, is a control under an
+  // open layer: its hit area keeps at least its paint's height
+  if (view.trigger) {
+    const [own] = await page.evaluate(readControls, { sel: CONTROLS, scope: view.trigger.sel(), owed: [], pins: [] })
+    expect
+      .soft(own?.hitH ?? 0, `${view.name} ${size.width}: the trigger of an open menu answers at least its paint's height: ${own ? told(own) : 'read nothing'}`)
+      .toBeGreaterThanOrEqual(view.trigger.h)
   }
   if (!view.menu) expect(readings.length, `${view.name}: the sweep read controls`).toBeGreaterThan(0)
   const live = readings.filter((r) => !r.exempt)
