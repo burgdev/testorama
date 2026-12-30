@@ -62,3 +62,17 @@ names the same fact (the filter editor owns its own Esc: unchanged).
   is the focus alone: the panel half of the torFilter pin reds.
 - `filterAtRest` (the record's cure) stays in its two cells and passes.
 - The type check: `dev web types`, green (full check, no cache).
+
+## The residual the cure leaves (named, queued)
+
+A panel of the bar that is CLOSING keeps `popKind` until the popover
+engine reports the close, at the END of its 120 ms exit fade
+(`TorPopover` `EXIT_MS`: the content clears with the report, never at the
+fade's start). On that road (a tap outside an open panel) the letters
+still yield for 120 ms after the focus left. Before this change the same
+road yielded for the 160 ms grace, or for the fade and then the grace
+(280 ms) when the focus sat in the panel: the cure shortens that road; it
+does not close it. The law holds by its own definition (a panel that can
+still be re-taken is open). The cure for this road is its own change (a
+keys' fact that follows the focus into the panel, or the engine's closing
+state): queued, not this change's.

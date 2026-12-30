@@ -29,10 +29,14 @@ does: the focus is on the page, where `j` is live by design.
 - One `web-ui-defects` delta (ADDED) states the law; the `journey-battery`
   requirement the record added is MODIFIED to say why its cells still wait
   (the journey's discipline, no longer the product's need).
-- The pixel does not move: no template, style or copy change (the diff
-  under `web/src` is script only); the UI review is not owed (A18).
+- No template, style or copy changes (the diff under `web/src` is script
+  only, and no template reads the new fact): every screen the product
+  renders is the base's. The change moves an interaction (A18, "or an
+  interaction"): inside the race the screen a reader settles on becomes
+  the walk's own focused-row screen, the one the base reaches by the same
+  key once the bar has rested.
 
 The SMALL class (A20): one lane wrote this spec and implemented it; test
-files counted, the change is seven files outside `openspec/`, no migration,
+files counted, the change is six files outside `openspec/`, no migration,
 no route, field, permission or storage change, no security surface, no new
 screen or control.
