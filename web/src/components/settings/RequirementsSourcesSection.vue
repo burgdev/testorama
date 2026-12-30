@@ -289,6 +289,7 @@ const canEdit = (s: ReqSourceRow) => s.origin === 'project'
       <p
         v-if="loading"
         class="state"
+        aria-busy="true"
       >
         Loading sources…
       </p>

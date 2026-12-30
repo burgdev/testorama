@@ -154,7 +154,8 @@ adds files and edits no shared one.
   waits for its own read only: a slow card holds its own box and the
   page around it is drawn. Where a part is too small for a shape it shows
   one line, a verb and its object in sentence case ended by `…`, on an
-  `aria-busy` element, without a live dot.
+  `aria-busy` element or under one that waits for the same part, busy only while
+  it waits, without a live dot.
 - **The list row**: `.tor-row-on` for activation, hover = background
   only, hairline separators, no zebra. A row that navigates carries
   `action="none"` ids inside it (the row is the link).

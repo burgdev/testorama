@@ -241,6 +241,7 @@ function revokeCopy(t: PatToken): string {
     <p
       v-if="loading"
       class="state"
+      aria-busy="true"
     >
       Loading tokens…
     </p>

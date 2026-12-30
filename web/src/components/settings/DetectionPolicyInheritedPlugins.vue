@@ -119,6 +119,7 @@ const segments = computed(() => {
       <p
         v-if="r.note"
         class="dpi-note"
+        :aria-busy="candidatesState === 'loading' || undefined"
         :data-testid="`detection-policy-inherited-note-${r.type}`"
       >
         {{ r.note }}

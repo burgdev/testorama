@@ -290,6 +290,7 @@ async function reconcile(): Promise<void> {
     <div
       v-if="loading"
       class="loading"
+      aria-busy="true"
     >
       Loading link types…
     </div>

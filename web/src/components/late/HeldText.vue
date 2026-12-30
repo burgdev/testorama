@@ -7,7 +7,10 @@ defineProps<{ text?: string }>()
 </script>
 
 <template>
-  <div class="held-text">
+  <div
+    class="held-text"
+    aria-busy="true"
+  >
     <div
       class="held-text-shape"
       aria-hidden="true"
