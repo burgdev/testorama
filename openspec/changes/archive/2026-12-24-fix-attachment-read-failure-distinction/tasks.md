@@ -310,7 +310,7 @@ retry word, the handbook's row).
   touched packages, 0 issues with F1, folded as `1868255d`), the gofmt fold
   `0a1abb8f`, and CI's `ci checks` job (lint) green on `f1873dd8` (run
   51582862391).
-- [x] 8.3 THE HANDOFF: per task, what landed with evidence (test tails,
+- [ ] 8.3 THE HANDOFF: per task, what landed with evidence (test tails,
   the sha256 pairs, the logs' names); the files-touched list COMPLETE
   (the master's pathspec: the synthesizer and its tests, the route, the
   new cell files, the OpenAPI source, the artifact and its dated docs
@@ -321,7 +321,9 @@ retry word, the handbook's row).
   pair's logs; the like items NOT touched, by name; the grep of
   `web/tests/journey/` for any cell naming the old grammar (none is
   expected: no name moved).
-  EVIDENCE: no handoff document was written (the lane died). In its place:
+  NOT DONE: the lane died before its handoff, and no document carries
+  its whole list (the journey grep for the old grammar, the like items
+  not touched); left unticked. The landing read, in its place:
   `_work/briefs/code-review-fix-attachment-read-failure-distinction.prereview-glm53.md`
   and the landing's ledger entry (`openspec/FOLLOWUPS.md`, the beat of
   13:14, Dec 24: the archive commit `f1873dd8`, after the merge

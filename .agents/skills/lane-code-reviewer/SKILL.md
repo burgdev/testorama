@@ -17,8 +17,9 @@ lanes' WIP is not judged), then the code.
   honesty of the lane's evidence (counts, baselines, both-ways
   proofs).
 - Repro > suspicion: ask the implementer for the proof (below).
-- A server you need is started in the background, its pid recorded, its
-  standard streams closed (`setsid nohup … > log 2>&1 < /dev/null &`),
+- A server a granted probe (below) needs is started in the background,
+  its pid recorded, its standard streams closed (`setsid nohup … > log
+  2>&1 < /dev/null &`),
   never in the foreground of a shell call, never through a pipe (a
   serve script that backgrounds a `cd … && setsid …` list keeps the
   caller's pipe alive: a tee on the caller's side waits on the server's

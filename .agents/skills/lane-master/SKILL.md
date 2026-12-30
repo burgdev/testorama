@@ -39,8 +39,10 @@ testorama-design.
    THE TYPE CHECK ONCE PER LANE (the owner's ruling of 2026-12-26): the
    implementer checks before the handoff and after each fix round, its
    log named in the handoff; a handoff without it is returned.
-   Reviewers, evidence pairs and journey rebuilds bundle only (`dev web
-   bundle`). The lander checks the merged tree from the implementer's
+   Reviewers build nothing: they read the implementer's build, pair and
+   logs (A9); a probe the master grants by name, an evidence pair or a
+   journey rebuild bundles only (`dev web bundle`). The lander checks
+   the merged tree from the implementer's
    caches (`bash scripts/web-types-seed.sh apply <landing> <lane>`, then
    `dev web types`), the train's forced check stays in the seed's make
    (step 5), and CI's web job keeps its check.
@@ -91,7 +93,9 @@ testorama-design.
    fifteen minutes. THE MERGE AND THE LEDGER GO AS ONE PUSH (the
    merge commit made locally over `main` with the pull request's head
    as a parent, the archive and the ledger commit on top, pushed
-   once): one battery a landing, none cancelled.
+   once): one push a landing. A ledger-only push starts no run and
+   cancels none; a landing pushed over a running battery cancels that
+   run (Land, above).
 
 ## The release checklist
 

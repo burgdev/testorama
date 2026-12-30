@@ -161,7 +161,8 @@ apply_seed() {
     # Not atomic: a stale record is removed only after the caches moved in.
     # Killed between the two, in a clone that held a record and no caches, the
     # new caches stand under the old record. Very narrow, and the train's
-    # forced check covers it.
+    # forced check covers it. The cure, when it is taken: remove the
+    # record before the loop.
     if [ -z "$had" ]; then
         rm -f "$web/$identity"
         if [ -e "$work/$identity" ]; then mv "$work/$identity" "$web/"; fi
