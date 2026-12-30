@@ -4,11 +4,11 @@
 The report's Defects tab SHALL state only what its two feeds (the run's
 defect rows and its open suggestions) said for the run of the address.
 The pager over an open defect or suggestion SHALL wait for both feeds:
-until both have answered for this run its text SHALL be empty with its
-place held, and its Previous and Next verbs SHALL take no action. A
-failed feed SHALL never read as an empty tab: with no row landed the tab
-shows the error state with Retry, which asks the feeds again; with rows
-landed they stay, and one note under the list names the failure with
+until both feeds have landed or failed for this run its text SHALL be
+empty with its place held, and its Previous and Next verbs SHALL take no
+action. A failed feed SHALL never read as an empty tab: with no row landed
+the tab shows the error state with Retry, which asks the feeds again; with
+rows landed they stay, and one note under the list names the failure with
 Retry. The empty copy ("No defects in this test run") SHALL stand only
 when both feeds answered and the tab's rows are empty.
 
@@ -30,8 +30,32 @@ when both feeds answered and the tab's rows are empty.
 #### Scenario: A feed fails under landed rows
 - **WHEN** the run's defect rows land one row and its open suggestions
   answer 500
-- **THEN** the row stands with one note naming the failure and a Retry,
-  and no "none" sentence; the note left out reds the cell
+- **THEN** the row stands with one note naming the failure and a Retry, no
+  "none" sentence, and the pager reads the landed list ("1 / 1"); the note
+  left out reds the cell, and a pager held empty under the failure reds it
+
+### Requirement: The case page names a run's latest attempt by one rule
+The case page SHALL pick a run's latest attempt by the start-time rule,
+the rule its strip already uses: the attempt with the greatest start time,
+ties by the greater sequence; the wire's order SHALL never decide it. The
+header's status fallback, its title and identity fallbacks, and the defect
+line's target (the case's newest failed or broken attempt by the same
+rule, the newest testrun first) SHALL all follow it, so the header, the
+defect line and the rows cannot disagree about a run.
+
+#### Scenario: The wire answers the older attempt first
+- **WHEN** a run's two attempts both failed, a defect sits on the newer
+  one, and the history arrives with the older attempt first
+- **THEN** the header's chip is the newer attempt's status, the defect
+  line names the newer attempt's defect and its testrun, and its verb
+  targets the newer attempt's result, never "No defect linked yet"; any
+  of the readers taking the wire's first row reds the pin
+
+#### Scenario: The case's own read failed
+- **WHEN** the case's read fails and the history arrives with the older
+  attempt first
+- **THEN** the title and the identity fall back to the newer attempt's
+  name; the first row taken reds the pin
 
 ## MODIFIED Requirements
 

@@ -4,12 +4,13 @@
 The case-history listing (GET /projects/{p}/testcases/{c}/results) SHALL
 order a run's attempts by the attempt's own time, never by its id: when
 the order names no `seq`, the attempt's start time and its sequence (the
-run's ingest order) SHALL follow the named keys in the last named key's
-direction, and the id SHALL decide only a tie that remains. When no order
-is named the default SHALL be `created:desc`: the newest testrun first and,
-within it, the newest attempt first. A caller that names `seq` SHALL keep
-its order. The keyset cursor's fingerprint SHALL name every key of the
-order, so a cursor minted for another order is refused.
+run's ingest order), whichever the order named neither, SHALL follow the
+named keys in the last named key's direction, and the id SHALL decide only
+a tie that remains. When no order is named the default SHALL be
+`created:desc`: the newest testrun first and, within it, the newest attempt
+first. A caller that names `seq` SHALL keep its order. The keyset cursor's
+fingerprint SHALL name every key of the order, so a cursor minted for
+another order is refused.
 
 #### Scenario: Two attempts whose ids sort against their order
 - **WHEN** a testrun holds two attempts of a case whose result ids sort in

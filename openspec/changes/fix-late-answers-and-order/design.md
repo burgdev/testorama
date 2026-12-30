@@ -46,29 +46,37 @@ first attempt seen per run is `latest`; `attempts` keep the wire order), and in
 `CaseDetailView` `latestFailure` (the first failed or broken row), the `statusKey`
 fallback, `headTitle` and `identityItem` (`history[0]`). The case page's own rows already
 go through `runAttempts` (`runRows`): the start-time rule, the greatest `startMs`, ties
-by the greater `seq`. So the strip and the header can disagree about one run.
+by the greater `seq`. So the strip and the header can disagree about one run. Four more
+read the wire's order and ride lot 1's cure alone: the report's Transition quick filter
+(`ensureTransitions`: `mine[0]` and `prior`, the first rows of this run and of another),
+`CompareResultsView`'s default pair (`deriveDefaultPair`: `rows[0]` as the newest
+attempt), the compare's and the metric panel's history rows (drawn in wire order), none
+in a lot 3 file.
 
 The server's default, when no `order` is named, is `created:desc, seq:asc`: the OLDEST
-attempt first. No product reader omits `order` (the TUI, the CLI and the MCP name
-`created:desc`), so nothing shows it; it is the same defect waiting for a reader. The
-report synthesizer's own `caseHistory` (`internal/reports/store.go`) reads `is_latest`
-rows alone, one per run: not of this class.
+attempt first. Three product readers take the default: the TUI's history list, the CLI's
+history table and the MCP's get_case_history (none names `order`; none pins the order in
+a test). The flip serves them the one law; their output changes with it and is named in
+the lot 1 handoff. The report synthesizer's own `caseHistory`
+(`internal/reports/store.go`) reads `is_latest` rows alone, one per run: not of this
+class.
 
 ### The cure
 
 **RULE (lot 1, the server).** A case's history lists a run's attempts newest first by
 the attempt's own time. In `CaseHistory`, when the caller names no `seq`, the attempt's
-start (`start`) and its sequence (`seq`) follow the named keys in the last named key's
-direction; the id decides only a tie that remains. The default is `created:desc`. A
-caller naming `seq` keeps its order. The keyset cursor is unchanged in law: the
-fingerprint names every key (`parseOrder`), so a cursor minted before this change is
-refused as built for another order (`decodeCursor`) and the reader restarts its walk.
+start (`start`) and its sequence (`seq`), whichever of the two the caller named neither,
+follow the named keys in the last named key's direction; the id decides only a tie that
+remains. The default is `created:desc`. A caller naming `seq` keeps its order. The keyset
+cursor is unchanged in law: the fingerprint names every key (`parseOrder`), so a cursor
+minted before this change is refused as built for another order (`decodeCursor`) and the
+reader restarts its walk.
 
 `created:desc` therefore orders by the run's time, then the attempt's start, then its
 sequence, all descending: the server's order and the start-time rule are one rule.
 
-**RULE (lot 3, the readers).** ONE rule decides a run's latest attempt in every reader,
-and the wire's order never does: the start-time rule, exported from
+**RULE (lot 3, the readers).** ONE rule decides a run's latest attempt in every reader
+lot 3 owns, and the wire's order never does: the start-time rule, exported from
 `web/src/lib/lastRuns.ts` beside `runAttempts`. `historyRunRows` picks `latest` by it and
 orders `attempts` newest first by it. `latestFailure` is the newest failed or broken
 attempt of the whole history by it (the newest run first, its attempts newest first);
@@ -113,17 +121,19 @@ answers. Whatever names the run reads `run`: the pane head's title (`TorPaneHead
 verdict chip (`run.verdict`), its lifecycle word, the live state (`run.value?.lifecycle`
 in the head's dot and cadence), the actions menu's Hide or Unhide verb and its dialog
 (`run.value?.hidden`), the Meta tab (`ReportDetailBody`'s `testrun` and `metaRow`'s
-properties), the bare mount's switcher inputs (`current-detail`, `ref-scope`). Only
-`fetchRun`'s catch and `RunSwitcher`'s own guard know the law (`run.value.id ===
-testrunId.value`).
+properties), the bare mount's switcher inputs (`current-detail`, `ref-scope`).
+`readCounters`, `fetchRun`'s catch and `RunSwitcher`'s own guard know the law
+(`run.value.id === testrunId.value`).
 
 **The cure.** **RULE.** Whatever names the run, its state or its verbs reads the run of
 the address: a `currentRun` computed (the loaded detail when its id is the address's
 run, else null) feeds every reader named above; from a switch until the answer they
 show the first load's state (the short id, no chip, no lifecycle word, no live dot, the
-actions menu's verb waiting, the Meta tab's placeholder). `run` itself stays for the
-no-flicker law (`sameRun`), `runContext` and the watchers. *Not taken*: clearing `run`
-at the switch. It re-fires the tab-data watcher under a run with no counters.
+actions menu's verb waiting, the Meta tab's placeholder). The hidden, pinned and
+finished-by tags, the duration line and the attention card's `testrun` are the run's
+readers too. `run` itself stays for the no-flicker law (`sameRun`), `runContext` and the
+watchers. *Not taken*: clearing `run` at the switch. It re-fires the tab-data watcher
+under a run with no counters.
 
 **The cell.** U, `testRunReport.spec.ts`'s switch cell: run A answered; switch to B, B's
 read held: the title is `RUN-` and B's last 7, no verdict chip, no lifecycle word, no
@@ -142,12 +152,14 @@ from disabled to enabled. The auto-pick was ruled no defect (the lot 2 re-check)
 
 **The cure.** **RULE.** The pager is a number that sums two reads: while `defectsUnread`
 its text is empty with its place held, and Previous and Next take no action; after both
-feeds it reads as today. The auto-pick stays.
+feeds have landed or failed it reads as today. The auto-pick stays.
 
 **The cell.** U, `testRunReport.spec.ts`: the queue held, the defects answered with one
 row: the pager text is empty and Next is disabled; the queue lands four rows: "1 / 5",
-Next enabled. J, `report-switch.e2e.ts`: the Defects tab at 1440, the queue held, the
-shot. **Mutant:** the pager reading the half-read list (the base).
+Next enabled. The queue fails instead: "1 / 1" with the note, Next enabled; a former
+run's feed answer let in after the switch lands nothing. J, `report-switch.e2e.ts`: the
+Defects tab at 1440, the queue held, the shot. **Mutant:** the pager reading the
+half-read list (the base); the switch's two raises dropped.
 
 ## Item 5. A failed defects feed shows "none"
 
@@ -202,11 +214,12 @@ the former base beside the new address, and a page still out (`loadMore`) lands 
 base.
 
 **The cure.** **RULE.** The walk is keyed by its base: in defect mode the base of the
-address is one of the watcher's keys. A new base resets the walk (`resetWalk`: the rows
-go, the late page dies) and asks the new one; until it answers the rail shows its
-loading state and the base trigger claims no base it has not read (today it would say
-"oldest" over an explicit `?base=`, from an empty rail). After the answer
-the envelope stays authoritative (M4).
+address is one of the watcher's keys. The key is the base in defect mode alone (a
+constant in the other modes): a base change in history or matrix mode re-fires nothing,
+as today. A new base resets the walk (`resetWalk`: the rows go, the late page dies) and
+asks the new one; until it answers the rail shows its loading state and the base trigger
+claims no base it has not read (today it would say "oldest" over an explicit `?base=`,
+from an empty rail). After the answer the envelope stays authoritative (M4).
 
 **The cell.** U, `defectCompareGroups.spec.ts`: defect mode, page 1 with a next link,
 `loadMore` held; `setBase` to another row: the new walk held, no former row, the
@@ -214,42 +227,20 @@ placeholder; the held page released: nothing lands; the new walk released: its r
 its resolved base. J, `compare-base.e2e.ts` (new): the defect compare at 1440, the new
 walk held, the arrival shot. **Mutant:** the base out of the watcher's keys (the base).
 
-## Item 8. The registry's letter keys in the grace window
+## Item 8. The registry's letter keys (not here)
 
-**The mechanism.** `TorFilter`'s `editing` is the input's focus, an open panel or an
-open dialog; `onRootFocusout` calls `scheduleCollapse`, which clears the focus 160 ms
-later (400 under a pointerdown in the bar: the pointer gap Safari needs); `watch(editing)`
-copies it into the `filterEdit` store (`useFilterEditStore`, one flag, `editing`).
-`RegistryLane`'s `overlayOpen` reads that flag, `DefectsView`'s passes it on, and
-`installDefectsKeys` (`keymap.ts`) gates `j`, `k`, `x` and `X` on `!overlayOpen()`: a
-letter in the window is dropped, not queued. Escape in the input blurs it
-(`onInputKeydown`), so Escape then `j` at once loses the `j`.
-
-**The cure.** **RULE.** The keys yield to the focus, never to the grace. The bar
-publishes two facts: `editing`, with the grace, as today (`TestRunsView`'s `liveActive`
-keeps it), and `held`: the focus within the bar, a panel or a dialog open, cleared the
-moment the focus leaves. The store carries `held` beside `editing`; `overlayOpen` reads
-`held`. The 160 ms collapse and the pointer guard stay as they are.
-
-**The cells.** U, `torFilter.spec.ts`: the input focused, the focus leaves: `held` is
-false at once while `editing` stands through the grace; U, the registry's keymap cell
-(`defectsFrameV3.spec.ts`): Escape in the input, `j` at once moves the cursor.
-J, `list-keys.e2e.ts`: `filterAtRest` and its two call sites go; the two cells press the
-letter straight after the Tab walk and it acts (the J7 cure measured the base: 20 of 20
-and 8 of 10 red, untraced); a third cell presses `j` at once after Escape (the J7
-probe: dropped 10 of 10 at the base). **Mutant:** `overlayOpen` reading `editing` again.
-`ds-defects-look.e2e.ts`'s refused-filter cell presses `j` then `x` after a blur and
-asserts nothing is selected: after the cure it passes by its own truth (the refusal took
-the rows), not by the drop; if it reds at the tip, the lane adds the wait the J7 review
-named (Q2) and says so. The `journey-battery` requirement "A letter after a Tab walk
-waits for the letters to be live" is REMOVED: its law is false after the cure.
+Owned, mechanism and cure alike, by `fix-registry-key-race` (its diff: the second fact
+`hasKeys` beside `editing`, `overlayOpen` reading it, `liveActive` on `editing`). This
+change hands it the `web-ui-defects` delta verbatim and queues the `journey-battery`
+requirement's removal (Returned to the queue).
 
 ## The lots
 
-Six lots, each ten files or fewer outside `openspec/`, each whole without the next.
-Lots 1 to 6 may all run at once: no two share a file, and each owns its own journey file
-(A17 reads each landing's focused cells). Lot 3 is right without lot 1 (its cells stage
-the wire) and lot 1 without lot 3 (the wire is right; the readers keep their pins).
+Five lots, each ten files or fewer outside `openspec/`, each whole without the next.
+Lots 1 to 4 and 6 may all run at once: no two share a file, and each owns its own
+journey file (A17 reads each landing's focused cells). Lot 3 is right without lot 1 (its
+cells stage the wire) and lot 1 without lot 3 (the wire is right; the readers keep their
+pins).
 
 | Lot | Items | Files |
 |---|---|---|
@@ -257,11 +248,10 @@ the wire) and lot 1 without lot 3 (the wire is right; the readers keep their pin
 | 2 | 3, 4, 5 | `web/src/views/TestRunReportView.vue`; `web/src/components/defects/DefectView.vue` only if the pager's held form wants a prop; `web/tests/testRunReport.spec.ts`; `web/tests/journey/report-switch.e2e.ts` (new) |
 | 3 | 1, the readers | `web/src/lib/lastRuns.ts`; `web/src/views/CaseDetailView.vue`; `web/src/components/report/ComposedResultDetail.vue`; `web/tests/lastRunsStrip.spec.ts`; `web/tests/caseDefectLinks.spec.ts`; `web/tests/composedResultDetail.spec.ts`; `web/tests/journey/attempt-order.e2e.ts` (new) |
 | 4 | 2, 6 | `web/src/views/MilestonesView.vue`; `web/src/composables/useDefectsRoute.ts`; `web/src/views/DefectsView.vue` only if the re-seed is wired there; `web/tests/milestones.spec.ts`; `web/tests/defectsRoute.spec.ts`; `web/tests/journey/switch-answers.e2e.ts` (new) |
-| 5 | 8 | `web/src/components/filter/TorFilter.vue`; `web/src/stores/filterEdit.ts`; `web/src/components/defects/RegistryLane.vue`; `web/tests/torFilter.spec.ts`; `web/tests/defectsFrameV3.spec.ts`; `web/tests/journey/list-keys.e2e.ts`; `web/tests/journey/ds-defects-look.e2e.ts` only if its refused-filter cell reds |
 | 6 | 7 | `web/src/views/CompareModeView.vue`; `web/tests/defectCompareGroups.spec.ts`; `web/tests/journey/compare-base.e2e.ts` (new) |
 
 Docs: lot 2 writes the report head's waiting state into `web/STYLEGUIDE.md`'s page
-state ladder; lot 5 writes the filter bar's two facts into `web/styleguide/TorFilterBar.md`.
+state ladder.
 
 ## The zone
 
@@ -273,8 +263,6 @@ state ladder; lot 5 writes the filter bar's two facts into `web/styleguide/TorFi
 | `web/src/views/CaseDetailView.vue` | 3 | `improve-web-performance` lot 2, `fix-touch-floors` lot 3 (landed) |
 | `web/src/views/MilestonesView.vue` | 4 | none known in flight; the master's zone map decides |
 | `web/src/composables/useDefectsRoute.ts`, `web/src/views/DefectsView.vue` | 4 | the queued touch-floors follow-ups (`fix-touch-floors-defect-runs`): the master's zone map decides |
-| `web/src/components/filter/TorFilter.vue` | 5 | `fix-filter-chip-touch` (queued): one lane holds it at a time |
-| `web/src/components/defects/RegistryLane.vue` | 5 | `fix-touch-floors-defect-runs` (queued): the master's zone map decides |
 | `web/src/views/CompareModeView.vue` | 6 | `fix-touch-floors` lot 2 (landed) |
 
 A lot that finds its file held by a live lane stops and hands the conflict to the
@@ -299,31 +287,32 @@ side's log naming its commit and every shot's sha256; the base's cell reds, so t
 comes first. Lot 1 owes no shot of its own: lot 3's pair is the screen its data moves,
 and the reviewer may build a server only for a side they doubt. The settled screens
 (the case page, the report, the History tab, Milestones, Defects before any switch, the
-defect compare) are shot settled on both sides and must be equal by sum, except lot 4's
-Defects after a switch (item 6 moves that settled screen by design: the before shows a
-pressed chip over an address without it, the after an unpressed one). Axe on every after
-shot.
+defect compare) are shot settled on both sides and must be equal by sum, except where the
+defect IS the settled screen: lot 4's Defects after a switch (item 6: a pressed chip over
+an address without it before, an unpressed one after) and lot 2's Defects tab under a
+failed feed (item 5: the empty copy before, the error state or the note after). Axe on
+every after shot.
 
 ## Returned to the queue
 
-- `fetchDefects` and `fetchRunSuggestions` raise no sequence on a run switch: a former
-  run's late answer can land in the new run's first 250 ms, before the tab data asks
-  again (the lot 2 review's line). Of this class and not in the brief's eight: the
-  master rules whether lot 2 takes it (one line in the boot watcher: `dseq++`,
-  `rsgseq++`, as the unmount already does).
 - A live run's first failure shows "None of its failures is linked to a defect." for the
   moment before the feeds are asked (`defectsReadFor` set by the clean counters, the lot
   2 re-check's line): the same sentence as item 5, another trigger.
+- After `fix-registry-key-race` lands, `journey-battery`'s requirement 'A letter after a
+  Tab walk waits for the letters to be live' carries a false reason (the keymap no longer
+  yields to the bar's grace): remove it and retire `filterAtRest` with its two call
+  sites, one micro (A13).
 
 ## Questions for the review
 
 - **Q1.** The no-order default turns from the oldest attempt first to the newest (RULED:
-  one law for every reader). Nothing in the repo reads the default. Keep, or leave the
-  default and cure the named orders alone?
+  one law for every reader, on a corrected premise: three product readers take the
+  default, "The mechanism"). Keep, or leave the default and cure the named orders alone?
 - **Q2.** Both halves of item 1 (the server's keys and the readers' rule), or the server
   alone? RULED: both; the readers' cells stage the wire and red without the rule.
-- **Q3.** The case page's law opens the capability `web-ui-cases` (the brief's name);
-  Milestones' law MODIFIES the shell requirement it extends rather than opening
-  `web-ui-milestones` for one requirement. The reviewer may rule the other way; both are
+- **Q3.** The case page's law is ADDED to `web-ui-reports`, where its five standing laws
+  live (the brief's `web-ui-cases` names no capability on `main`); Milestones' law
+  MODIFIES the shell requirement it extends rather than opening `web-ui-milestones` for
+  one requirement. The reviewer may rule the other way; both are
   one fold.
 - **Q4.** Item 7's capability is `web-ui-compare` (the brief listed none for it).

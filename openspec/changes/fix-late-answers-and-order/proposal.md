@@ -2,10 +2,10 @@
 
 ## Why
 
-One class, eight defects: a late or wrong answer landing in a reader's place. Each was
+One class, seven defects: a late or wrong answer landing in a reader's place. Each was
 found by a review of a landed change and queued; none was cured there.
 
-The owner's words, verbatim:
+The owner's words, verbatim, and one record's:
 
 - 2026-12-25, the order behind `fix-loading-states`: "Do complete ux review, mobile and
   desktop. Try to simplify if possible, more modern." Its first ruling, "A page states
@@ -15,9 +15,9 @@ The owner's words, verbatim:
   collapse out the retries, they might be sometimes from interest". The collapse shows
   one entry per testrun, its LATEST attempt; which attempt is the latest is not ruled
   today, and three readers guess.
-- The case view's second-defect verb (`fix-caseview-verb`): the attach targets "the
-  LATEST FAILURE", the result a triager is looking at when they say "this is also
-  DFC-X".
+- The `fix-caseview-verb` record ruled: the case view's second-defect verb
+  (`fix-caseview-verb`): the attach targets "the LATEST FAILURE", the result a triager is
+  looking at when they say "this is also DFC-X".
 - 2026-12-25, the batch law (A16): like items "combine into ONE proposal and ONE spec
   with a section per item".
 
@@ -32,9 +32,6 @@ The queue's words (`QUEUE.md`, each the record of a review):
   answer land (main too)".
 - Dec 28: "a project switch on Defects carries over the search, filter and chips (seen,
   not changed)".
-- Dec 29, the list-keys J7 cure: "the registry lists ignore letter keys for 160 ms after
-  focus leaves the filter bar (the bar stays 'editing'): a reader's quick j, k or x right
-  after leaving the filter is dropped".
 - The `fix-loading-states` lot 2 reviews: the head on a run switch keeps the former run;
   "The report's defect pager counts the rows before both feeds are read"; "`fetchDefects`'
   catch turns a failed defects read into 'none'".
@@ -58,15 +55,13 @@ its own reads said.
 3. **The report's head on a run switch.** The head, its verdict and the Meta tab name the
    run of the address alone: from the switch until the answer, the first load's state.
 4. **The report's defect pager.** It waits for both feeds: no count, no Previous or Next,
-   until the defects and the queue have answered for this run.
+   until the defects and the queue have landed or failed for this run.
 5. **A failed defects feed.** The error state with Retry, or the landed rows with one
    note; never "none".
 6. **Defects across a project switch.** The search, the filter, the chips and the other
    list keys follow the address: the switcher drops the query, so they reset with it.
 7. **"Set as base" in defect mode.** The walk is keyed by the base: a new base asks a new
    walk, the former rows go and its late page dies.
-8. **The registry's letter keys.** They yield to the focus, not to the filter bar's grace
-   window: a `j`, `k` or `x` pressed the moment the focus leaves the bar acts.
 
 ## Price
 
@@ -84,9 +79,10 @@ Defects loses the search, filter and chips with the address, as every other list
 
 ## Impact
 
-- Specs: `api-query` (1 added), `web-ui-reports` (2 modified, 1 added), `web-ui-cases`
-  (a new capability, 1 added), `web-ui-shell` (1 modified), `web-ui-defects` (1
-  modified), `web-ui-compare` (1 modified), `journey-battery` (1 removed).
-- Code: one Go file; ten web files over five lots, two more only where a prop is
-  wanted (`design.md`, "The lots").
+- Specs: `api-query` (1 added), `web-ui-reports` (2 modified, 2 added: the case page's
+  law beside its five standing ones), `web-ui-shell` (1 modified), `web-ui-compare` (1
+  modified).
+- Code: two Go files and the OpenAPI document; ten web source files over four lots
+  plus the two docs (`STYLEGUIDE.md`), two more only where a prop is wanted
+  (`design.md`, "The lots").
 - Not the small class (A20): Go moves, and the change is over ten files.
