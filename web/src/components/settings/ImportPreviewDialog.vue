@@ -329,6 +329,24 @@ td.keep {
 .pair {
   display: contents;
 }
+/* under a finger ABOVE the tier the changes stay a table and base.css stands
+   its rows at 45: a LEAST height on a cell, a HARD one on a td laid out as a
+   flex box (lot 2's review, F1: the same mechanism; lot 5's, F1: a value of
+   two lines stood 45 with its last line on the hairline, one of three ran
+   into the next row). So there the value cell is a cell again and the
+   wrapper carries the flex line; under a mouse the boxes are the base's
+   (D1) (M29) */
+@media (pointer: coarse) and (min-width: 641px) {
+  .vals {
+    display: table-cell;
+  }
+  .pair {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: baseline;
+  }
+}
 @media (max-width: 640px) {
   .pair {
     display: flex;

@@ -725,7 +725,7 @@ const PINS: { view: string; sel: string; h: number; w?: number; width?: number }
   { view: 'pref-tokens-mint', sel: '.tor-dlg-foot .primary', h: 30 },
   { view: 'pref-tokens-reveal', sel: '.tor-dlg-foot .primary', h: 30 },
   { view: 'pref-sessions', sel: '.tbl .iconbtn', w: 44, h: 24 },
-  // fix-touch-floors-settings, lot 5, read at bde9e1d4 (K2)
+  // fix-touch-floors-settings, lot 5, read at bde9e1d4 (K2); .det-reload's 44 is the W cure's width
   { view: 'set-detectors', sel: '.det-reload', w: 44, h: 24 },
   { view: 'set-detectors', sel: '.det-pick', h: 33 },
   { view: 'set-detectors', sel: '.det-verbs .tor-btn', h: 24 },
@@ -2082,11 +2082,18 @@ const IMPORT_DIFF = {
   ],
   warnings: ['mail.smtp_password is secret: the import skips it'],
 }
+/** a value of three lines in its lane (220 px at most): K4 stages it between a
+ *  value of one line and the pair's own of two */
+const LONG_URL = 'https://tracker.example.com/browse/payments-nightly/releases/2026-12-30/'
+const IMPORT_DIFF_LONG = {
+  ...IMPORT_DIFF,
+  changes: [IMPORT_DIFF.changes[0]!, { section: 'vars', key: 'jira', op: 'add', after: LONG_URL }, IMPORT_DIFF.changes[1]!],
+}
 
 /** the Global plane's import with its diff on screen: nothing is written */
-async function importPreview(page: Page): Promise<void> {
+async function importPreview(page: Page, diff: unknown = IMPORT_DIFF): Promise<void> {
   await openSettings(page, 'server', 'global', (q) => q.getByTestId('settings-export'), async (q) => {
-    await q.route(/\/api\/v1\/settings\/import(\?|$)/, (route) => route.fulfill({ json: { data: IMPORT_DIFF } }))
+    await q.route(/\/api\/v1\/settings\/import(\?|$)/, (route) => route.fulfill({ json: { data: diff } }))
   })
   await page.getByLabel('Import Global settings file').setInputFiles({ name: 'global-settings.json', mimeType: 'application/json', buffer: Buffer.from(IMPORT_DOC) })
   await expect(page.getByTestId('import-changes')).toBeVisible()
@@ -3883,6 +3890,44 @@ function readImportRows(): { faults: string[]; rows: number; facts: { row: numbe
   return { faults, rows: rows.length, facts }
 }
 
+/** runs in the page: the import preview's list of changes read as a TABLE:
+ *  each row's height, its value's lines (one line box each) and the room
+ *  under the GLYPH BOX of the value's last line to the row's bottom edge,
+ *  where the hairline is drawn (above it: positive; past it, into the next
+ *  row: negative), then the room from the row's bottom to the next row's
+ *  first line. The glyph box sits inside its line box with the leading around
+ *  it (21 px a line, 18 of glyphs), so a row that grew reads its 5 px of
+ *  padding as 7.5 */
+function readImportTable(): { head: string; rows: { h: number; lines: number; under: number; next: number | null }[] } {
+  const table = document.querySelector<HTMLElement>('[data-testid="import-changes"]')!
+  const lineBoxes = (el: Element): DOMRect[] => {
+    const out: DOMRect[] = []
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const range = document.createRange()
+      range.selectNodeContents(n)
+      out.push(...range.getClientRects())
+    }
+    return out.filter((q) => q.width > 1 && q.height > 1)
+  }
+  const round = (v: number): number => Math.round(v * 10) / 10
+  const rows = [...table.querySelectorAll<HTMLElement>(':scope > tbody > tr')]
+  const boxes = rows.map((tr) => lineBoxes(tr.querySelector('.vals')!))
+  const thead = table.querySelector('thead')!
+  return {
+    head: `${getComputedStyle(thead).display} ${thead.getBoundingClientRect().height > 10 ? 'in view' : 'out of view'}`,
+    rows: rows.map((tr, i) => {
+      const row = tr.getBoundingClientRect()
+      return {
+        h: round(row.height),
+        lines: new Set(boxes[i]!.map((q) => Math.round(q.top))).size,
+        under: round(row.bottom - Math.max(...boxes[i]!.map((q) => q.bottom))),
+        next: boxes[i + 1] ? round(Math.min(...boxes[i + 1]!.map((q) => q.top)) - row.bottom) : null,
+      }
+    }),
+  }
+}
+
 /** K7's lot 5 views: the sections and their dialogs at 320 */
 const LOT5_NARROW = LOT5_VIEWS.map((v) => v.name)
 
@@ -3915,22 +3960,6 @@ for (const width of [320, 390, 820]) {
       })
     }
 
-    // K4: at 820 it stays a table, its rows 45
-    if (width === 820) {
-      test(`K4 set-import-preview 820: a table that fits stays a table`, async ({ page, clean }) => {
-        await importPreview(page)
-        await coarse(page)
-        const read = await page.getByTestId('import-changes').evaluate((t) => ({
-          head: `${getComputedStyle(t.querySelector('thead')!).display} ${t.querySelector('thead')!.getBoundingClientRect().height > 10 ? 'in view' : 'out of view'}`,
-          rows: [...t.querySelectorAll('tbody tr')].map((tr) => Math.round(tr.getBoundingClientRect().height * 10) / 10),
-        }))
-        clean('import preview 820')
-        expect.soft(read.head, 'the head row in view').toBe('table-header-group in view')
-        expect.soft(await lot5Sideways(page), 'nothing scrolls sideways').toEqual(LOT5_STILL)
-        expect.soft(read.rows.filter((h) => h < 45), 'every row at least 45 tall under a coarse pointer').toEqual([])
-      })
-    }
-
     // K7: no section of the lot, and no dialog of it, scrolls sideways
     if (width === 320) {
       for (const name of LOT5_NARROW) {
@@ -3942,6 +3971,33 @@ for (const width of [320, 390, 820]) {
         })
       }
     }
+  })
+}
+
+// K4 (lot 5's review, F1): at 820 and at 1024 with touch the changes stay a
+// table and its rows stand at 45 AT THE LEAST, growing with their lines. The
+// shared rule's 45 is a HARD height on a td laid out as a flex box (lot 2's
+// review, F1: the same mechanism): the value cell is a cell again under a
+// finger above the tier and the pair's wrapper carries the flex line (M29)
+for (const width of [820, 1024]) {
+  test.describe(`lot 5 at ${width}, the import preview`, () => {
+    test.use({ viewport: { width, height: width > 1000 ? 1400 : 1180 }, hasTouch: true, isMobile: true })
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+    })
+
+    test(`K4 set-import-preview ${width}: a table that fits stays a table, its rows grow with their lines`, async ({ page, clean }) => {
+      await importPreview(page, IMPORT_DIFF_LONG)
+      await coarse(page)
+      const read = await page.evaluate(readImportTable)
+      clean(`import preview ${width}`)
+      expect.soft(read.head, 'the head row in view').toBe('table-header-group in view')
+      expect.soft(await lot5Sideways(page), 'nothing scrolls sideways').toEqual(LOT5_STILL)
+      expect.soft(read.rows.map((r) => r.h), 'the rows: 45 at the least, grown with their lines (a line 21 and the padding 10)').toEqual([45, 74, 53])
+      expect.soft(read.rows.map((r) => r.lines), 'the values take one, three and two lines').toEqual([1, 3, 2])
+      expect.soft(read.rows.map((r) => r.under), 'the glyph box of each value\'s last line over its row\'s hairline: the padding kept (5 and the leading), the one-line row centred in its 45').toEqual([14, 7.5, 7.5])
+      expect(read.rows[1]!.next, "the three-line row's next row begins below its hairline").toBeGreaterThanOrEqual(0)
+    })
   })
 }
 
@@ -4503,14 +4559,20 @@ function readImportRatios(): string[] {
   return [...out]
 }
 
-for (const size of PAIRS ? EVIDENCE : []) {
+/** the import preview with a value of three lines beside the pair's own of two
+ *  (lot 5's review, F1): shot at 820 and at 1024 with touch alone, the sizes
+ *  at which the changes stay a table and a row grows with its value */
+const IMPORT_LONG_VIEW: View = { name: 'set-import-preview-long', scope: '[data-testid="import-preview"]', staged: true, open: (p) => importPreview(p, IMPORT_DIFF_LONG) }
+
+for (const size of PAIRS ? [...EVIDENCE, FLAT_TABLET] : []) {
   test.describe(`lot 5 evidence at ${size.tag}`, () => {
     test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch })
 
     for (const theme of ['light', 'dark'] as const) {
       const rings = size.tag === '390' || size.tag === '820' ? LOT5_FOCUS_VIEWS : []
       // Server and Connection hold the export card too: their screens are shot
-      const views = [...LOT5_VIEWS, ...rings, prefView('pref-connection'), SETTINGS_VIEWS.find((v) => v.name === 'set-server')!]
+      const views =
+        size.tag === '1024' ? [lot5View('set-import-preview'), IMPORT_LONG_VIEW] : [...LOT5_VIEWS, ...(size.tag === '820' ? [IMPORT_LONG_VIEW] : []), ...rings, prefView('pref-connection'), SETTINGS_VIEWS.find((v) => v.name === 'set-server')!]
       for (const view of views) {
         test(`E @pair detectors-lot5 ${view.name} ${theme} ${size.tag}`, async ({ page }) => {
           await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })

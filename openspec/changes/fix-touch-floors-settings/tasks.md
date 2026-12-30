@@ -55,8 +55,8 @@ stays open, its deltas unapplied, until lot 5 lands. The implementer never commi
 - [x] 5.0 The detector editor (new and edit), its preview with rows and the activate dialog are opened and read at 390 and 820; the sizes and cures go to the master and into the design before code. More than ten files, or a control that needs a new look: that part returns as its own change and the delta names it as owed.
 - [x] 5.1 K1 red on Detectors with two rows staged, and with the import preview open.
 - [x] 5.2 `DetectorsSection`; `TorEntityId`'s coarse inset and its unit pin.
-- [x] 5.3 `ExportImportCard` and `ImportPreviewDialog`; the owed list holds nothing of
-      this change, and `OWED_SIDEWAYS` loses its two entries (K7 on Connection & data at 320 runs again).
+- [x] 5.3 `ExportImportCard` and `ImportPreviewDialog`; the owed list holds nothing of lot 5
+      (lot 2's seven `labels` entries stay until lot 2 lands), and `OWED_SIDEWAYS` loses its two entries (K7 on Connection & data at 320 runs again).
 - [x] 5.4 M12, M14, M18; M1 on the import preview.
 
 ## 6. The gates of each lot
@@ -164,7 +164,8 @@ the before copy and the mutant beside it) and the source restored to its sha256 
   `TorEntityId.spec.ts` pins it twice, red under the base's bytes `mutant-m12-unit.log`, green `vitest-named.log`.
 - 5.3: `ExportImportCard.vue` (the band on Export and Import; `.what { min-width: min(260px, 100%) }`), `ImportPreviewDialog.vue`
   (the band on Cancel and Apply; the changes as rows at 640 and below, the roles written; the pair in a wrapper that draws
-  no box in the table); `OWED` and `OWED_SIDEWAYS` hold nothing of this change; K7 on Connection & data at 320 green
+  no box in the table; under a finger above the tier the value cell is a cell again and the wrapper carries the flex line, its
+  rows 45 at the least and growing with their lines: the fix round, F1, K4 at 820 and 1024, M29); `OWED` loses lot 5's four entries (lot 2's seven for `labels` stay until lot 2 lands) and `OWED_SIDEWAYS` its two; K7 on Connection & data at 320 green
   (`cont-tip2-lot5.log`).
 - 5.4: `mutant-m12.log` (J1 red, the chips answer 43), `mutant-m18.log` (J1 red, the tiers answer 34), `mutant-m1.log` (K3
   red at 320 and 390), `mutant-m14.log` (D1 red at 1440 and 820), each restored by its sha256.
@@ -175,8 +176,17 @@ the before copy and the mutant beside it) and the source restored to its sha256 
   `gate-loading-states-settings.log` (4), `gate-visual.log` (`coarseFloor`, `a11y`: 14).
 - 6.3: `_work/shots/fix-touch-floors-settings/lot5/` (untracked): `before/` at `bde9e1d4`, `after/` at the tip, `READ.md` by
   `readpair.py`: 172 shots a side, light and dark at 320, 390, 820, 820 with a mouse and 1440; with a mouse at 1440, 22
-  equal by their sums, the other ten by the rail's foot (6 to 9 px), by rounding (3 to 9 px), by the code editor's gutter edge
-  (52 to 57 px) or by the Edit view's trail text (2915 px: a capture race on the base's own screen, its boxes equal to a
-  thousandth: `probe-double3`, `probe-double4`, `probe-edit-boxes.jsonl`).
+  equal by their sums; the other ten: two by 6 to 9 px in the rail's foot, one by a single tinted pixel (Server, dark), three by
+  rounding (3 to 9 px), two by the code editor's gutter edge (52 to 57 px: its anti-aliased bottom row one row lower, both phases
+  on each side's own shots), two by the Edit view's trail text (2915 px: a capture race on the base's own screen, a shot of the
+  base equal to the tip's byte for byte, its boxes equal to a thousandth: `probe-double1` to `probe-double4`,
+  `probe-edit-boxes.jsonl`).
 - The gates: `gate-build.log`, `gate-openspec.log`, `gate-file-line.log` (none), `gate-types.log` (green, full check),
   `gate-typos.log` (2 of 2), `gate-lint.log` (0 issues).
+- The fix round (`fixround/`), on the merge of `e113f338`: red at `eeb8455b` `red-k4-final-eeb8455b.log` (K4 at 820 and at 1024:
+  the rows 45.5, 45 and 45; the room under each value's last line 21, -21 and 0), green `green-lot5-tip-final.log` (54 of 54);
+  `mutant-m29.log` red with the tip's own reading, the source restored by its sha256; the re-shot pair
+  `_work/shots/fix-touch-floors-settings/lot5/fixround/` (8 shots a side at 820 and 1024 with touch, `READ.md`); after the
+  last edit `gate-types.log`, `gate-touch-floors-whole.log` (409 on a fresh world at port 8977), `gate-nav-whole.log` (16, 1
+  skipped), `gate-control-look-whole.log` (50, 82 pair-only skipped), `gate-visual.log` (14), `gate-land-check.log`,
+  `gate-openspec.log`, `gate-vocabulary.log`, `gate-typos.log`, `gate-lint.log`.

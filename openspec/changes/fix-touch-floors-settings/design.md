@@ -83,7 +83,7 @@ paragraph, rather than a new exemption.
 **R6. Absorbed**, since the lots open the same files: the API key field at 820; the Value
 column at 820 (R2 cures it); the three disabled pickers in Spaces without a name (axe
 `label`, critical), each named by its own words and its project ("Assign to", the project's name): the bucket's title would give every picker the same name. The name stands on the field that takes focus, enabled or disabled. The allowance `SPACES_PICKER` and the
-constant `SERVER_WIDTH_AT_390` of `settings-sections.e2e.ts` go with their causes. Detection policy's h4 heads under an h2 become h3 (`DetectionPolicyForm`, `DetectionPolicyActiveTypes`): their classes set the look, no pixel moves, and axe's `heading-order` is gone from the lot's evidence, which asserts it.
+constant `SERVER_WIDTH_AT_390` of `settings-sections.e2e.ts` go with their causes. Detection policy's h4 heads under an h2 become h3 (`DetectionPolicyForm`, `DetectionPolicyActiveTypes`): their classes set the look, no pixel moves, and axe's `heading-order` is gone from the lot's evidence, which asserts it. The export card at 320 (lot 4's review, F3): `.what`'s 260 px least width stood 17 px past a 264 px topic on Connection & data and into the card's own padding on General and Server; it takes `min(260px, 100%)`, and lot 4's two `fixme` cells (K7 on Connection & data at 320) run again.
 
 **R7. Kept apart.** `fix-filter-chip-touch`: its chips stand in the filter bar of the lists,
 never in Settings, and one target for a chip changes what a tap does. The Detach micro:
@@ -156,14 +156,27 @@ column's word. The prototype did not do that; it needs one wrapper in the cell.
 
 ### Lot 5
 
+Measured by lot 5 at `bde9e1d4` on its 14 views at 390 and 820 (538 live controls, 160 short; 320 by the pair), `base-short-controls.txt`. The hit is where a tap lands.
+
 | Control | Box today | Cure and target |
 |---|---|---|
-| `DetectorsSection`: the tier picker; Preview, Activate | 58 to 86 x 33; 24 tall, hit 39 at 390 | B; 22 px between the verbs' lines, the row 20 of padding |
-| `DetectorsSection`: Reload | 36x24 i | W |
-| `DetectorEditor` (New detector, Edit), `DetectorPreviewPanel`, `DetectorActivateDialog`: every control | NOT MEASURED: no state of the sweep opened them; the tier buttons, the preview's row verbs and the code editor's are the likely short ones | read first (5.0), then B, W or G by R3; none takes X |
-| the id chip (`TorEntityId`) in a detector's row | 107x18, hit 43 | its coarse inset 14 instead of 13 |
-| `ExportImportCard`: Export, Import | 88x30, 102x30 | B |
-| `ImportPreviewDialog`: Cancel, "Apply 2 changes" | 73x30, 134x30 | B |
+| `DetectorsSection`: the tier picker (All, Space, Project) | 58 to 86 x 33, hit 34 (31 at 320) | B, 45 |
+| `DetectorsSection`: New detector | 120 x 24, hit 43 at 320 | G: the bar's two lines 16 apart, 45 |
+| `DetectorsSection`: Preview, Activate | 68 and 70 x 24, hit 39 and 40 at 390 | B; G: under 640 the verbs are the row's last line, so the row takes 20 of block padding (40 between a verb and the next row's chip) and its wrapped verbs 22; 45 |
+| `DetectorsSection`: Reload | 36 x 24 i | W, 44 x 24, hit 44 x 44 |
+| `DetectorEditor`: the tier buttons (Space, Project) | 68 and 76 x 33, hit 34 | B, 45 |
+| `DetectorEditor`: the fold's head, "Description and config schema" | 366 (770) x 34, hit 34, 35 | B, drawn from the editor's scope until `TorCollapsible` carries it; 44, 45 |
+| `DetectorEditor`: "2 problems" | 107 x 24, hit 40 | B; G: 8 under the label row; 44, 45 |
+| `DetectorEditor`: a refused global's mark (two at 390, 41.7 tall; one line at 820, 22.8) | 366 (539, 590) x 22.8 to 41.7, hit 23, 24 (42, 43) | B; G: 24 between the marks, 8 over them; 44, 45 |
+| `DetectorEditor`: the last trail row's View; at 320 "Back to the draft" | 50 (120) x 24, hit 37 (28) | G: 16 over "Show N more versions"; 22 between wrapped verbs; 45 |
+| `DetectorPreviewPanel`: "Go to the problems", "Go to line 3, column 17" | 258 to 505 x 22.8, hit 24 | B; G: 6 over it under the quoted error; 44, 45 |
+| `DetectorPreviewPanel`: a result link (80 x 12 at 320 and the mismatch's) | 80 x 18, hit 19 (16) | B where they stand, until `TorEntityId`'s link mode carries it; 45 |
+| `DetectorActivateDialog`: Close, Cancel, Activate detector; answered: Close | 28 x 28, 69 x 28, 136 x 28; 62 x 28, hit 44 | whole at the base: nothing |
+| the id chip (`TorEntityId`) in a detector's row | 107 x 18, hit 43 | its coarse inset 14 instead of 13 (the padding box is 16: 16 + 2 x 14); 45; its hit moves on the Detectors views alone |
+| `ExportImportCard`: Export, Import | 88 x 30, 102 x 30, hit 31 | B, 45 |
+| `ExportImportCard` at 320: `.what`'s 260 px least width | 17 past a 264 px topic on Connection & data, into the card's padding on General and Server | `min(260px, 100%)`: the card 191 to 212; nothing moves at 390 and up (R6) |
+| `ImportPreviewDialog`: Cancel, "Apply 2 changes" | 73 x 30, 134 x 30, hit 30 | B, 45 |
+| `ImportPreviewDialog`: the list of changes (R1 and R2's ninth table) | a table squeezed into 390: the dialog's body 1,184 tall | rows at 640 and below (the body 413; 1,205 to 461 at 320); above the tier a real cell under a finger, 45 at the least and growing with its lines, the pair's wrapper drawing no box in the table |
 
 Already whole: Appearance, Profile, the sections' strips, the scope switch, every `.tor-btn`,
 the filter groups' row verbs, the confirm strips, Server's health link.
@@ -186,9 +199,12 @@ Height of the section, in px. The rows' own heights are in brackets.
 | Preferences, My notifications | 329 to 627 (74 and 57 to 230 each) | 308 to 606 (the same) |
 | Preferences, My tokens | 458 to 616 (57 and 120 to 157 and 197) | 422 to 559 (to 157 and 176) |
 | Preferences, My sessions | 272 to 272 | 198 to 208 (40 to 45) |
+| JS detectors | 586 to 658 (24 more a row) | 328 to 400 (a row 66 to 90) |
+| The detector editor's form (as Edit; New +12, a version viewed +22, two problems +52, the preview +34) | 990 to 1,012 | 883 to 905 |
+| The import preview's body (two changes) | 1,184 to 413 | 284 with a mouse; with a finger its rows stand at 45 at the least |
 
 Axe at 390 finds the same before and after on the sections read (the eight above and
-Connection).
+Connection). Lot 5: at 320 the registry is 664 to 744, the import preview's body 1,205 to 461 and the export card 191 to 212 on General, Server and Connection & data (R6); axe reads the same before and after on every lot 5 shot, with one gain: the import preview at 320 is no longer a sideways scroller.
 
 ## Acceptance
 
@@ -200,7 +216,7 @@ its list of owed controls, its pinned boxes), at 390 and 820 with `hasTouch`.
 | K1 | J1 and J2 on each view of the lot: every live control meets the floor and keeps its 25 points. The lot takes its own entries off the owed list; what a later lot owes on the same view goes on it, by name. Lot 2 also narrows a key's last line at runtime, so Confirm and Hide wrap | all |
 | K2 | J3: the painted box of each control in the lot's table equals the base's, except R4's (its two widths too), the 44 px width of an icon, and what the row layout moves | all |
 | K3 | Rows: at 320 and 390, and at 820 for the four early tables, neither the document NOR `#main` is wider than itself; every value has its column's word in view before it; the table's rows and column heads are still found by role, the roles stand in the markup, and each value cell's accessible name is its value without the column's word | 1, 2, 4, 5 |
-| K4 | At 820 the four other tables and My sessions keep their head row in view and do not scroll; each of their rows stands at least 45 px tall | 1, 2, 4 |
+| K4 | At 820 (and at 1024 with touch, lot 5) the four other tables, My sessions and the import preview's changes keep their head row in view and do not scroll; each of their rows stands at least 45 px tall and grows with its lines: a value of two lines keeps 5 px over its hairline, of three stays inside its row | 1, 2, 4, 5 |
 | K5 | A real tap 1 px inside the band's edge, outside the paint, acts: Delete on a runtime setting asks, a milestone rule's On turns off (1); an offer toggles, "all layers" opens (2); Link types' second arrow moves its row, Rename opens a space's field (3); a segment of Defaults is chosen, a token's Revoke asks (4); Export downloads, the preview's Cancel closes (5) | all |
 | K6 | The key field's right edge lies inside its pane at 390 and 820 | 4 |
 | K7 | At 320 no section of the lot scrolls sideways, `#main` read too | all |
@@ -245,6 +261,7 @@ The view with the open icon picker is read inside the picker alone.
 | M26 | the grouping switch's padding rule dropped (`f1-no-rule`) | J1 at 320 |
 | M27 | My sessions' times kept on one line at 320 (`f2-nowrap`) | K7 and K4 at 320 |
 | M28 | My sessions' last column keeps its trailing padding at 320 (`f2-padding`) | K7 and K4 at 320, by the topic alone |
+| M29 | the import preview's value cell a flex box again under a finger above the tier (its 45 a hard height) | K4: the two-line row's last line on its hairline, the three-line row over its neighbour |
 
 ## The tests that move
 
@@ -263,7 +280,11 @@ hit, lost points), axe, and the 1440 shots, equal by their sums but for the buil
 THE UI REVIEW is the full form in each lot, since markup and styles move; it reads the
 evidence and opens every shot that differs. Beyond the floors it judges: the rows read as
 one list (lot 1), Label kinds' length on a phone (lot 2), Link types' arrows side by
-side (lot 3), the switches (lot 4).
+side (lot 3), the switches (lot 4), the import preview's rows and the editor's room (lot 5).
+A SHOT THAT DIFFERS UNDER A MOUSE IS READ TWICE ON THE BASE'S OWN BINARY before it is called
+the lot's (lot 5: the editor's trail text is drawn in one of two phases from run to run, and
+a shot of the base equalled the tip's byte for byte), and its boxes with their decimals: equal
+boxes and a differing shot are the capture's, never the layout's.
 
 ## Colours and fonts
 
@@ -286,7 +307,7 @@ Order: 1; then 2 and 4 side by side; then 3 and 5 side by side. A pair shares `t
 one train (A15). `InheritableSetting` also draws in Reports and Defect verification, so lot 2
 moves those pages a little: their pairs are shot in lot 2.
 `TorEntityId` draws on many pages: lot 5 names each view of the cell whose chip moves by its
-hit, and no paint may differ.
+hit, and no paint may differ (lot 5: the hit moves on the two Detectors views alone; History's two views answer 45 before and after).
 `SettingsView.vue`, `PreferencesView.vue` and `SpaceView.vue` are not touched.
 `refine-shell-and-tables` writes `STYLEGUIDE.md` (a list is one tab stop); lot 1 writes "A11y
 floors" and the note on tables (R2). Whoever lands second merges.
@@ -306,5 +327,5 @@ floors" and the note on tables (R2). Whoever lands second merges.
 - **Q3. Not measured**: dark theme; 320 beyond
   the nine sections named above (K7 reads the rest).
 - **Q4. The prototype is CSS and a script**, not the components: a lot begins by reading its
-  own views and reports a size that differs before it goes on.
+  own views and reports a size that differs before it goes on (lot 5: 160 short on 14 views the sweep had never opened).
 - **Q5. A real finger** was not tried: Chromium's emulation, as in the change before.
