@@ -21,26 +21,34 @@ mutant is run once and seen red, its file restored to the tip's sum.
 
 ## 2. Lot 2: the report's head and its Defects tab (items 3, 4, 5)
 
-- [ ] 2.1 `TestRunReportView`: `currentRun` feeds every reader that names the run: the
+Lot 2 note (2026-12-30, the implementer): items 3, 4 and 5 are implemented and
+verified in one lane; the head's waiting state is written into
+`web/STYLEGUIDE.md`'s Loading pattern; the defect pager's held place is
+`DefectView.vue`'s own (`pagerHeld`: the position's room kept by its own
+glyphs, "0 / 0", hidden) beside the sheet's pager in the view; the evidence
+pair (27 shots a side, one database, one clock) and every mutant's red are
+in the lot's handoff.
+
+- [x] 2.1 `TestRunReportView`: `currentRun` feeds every reader that names the run: the
       pane head's title, the verdict chip, the lifecycle word, the live state, the
       actions menu's Hide or Unhide verb and dialog, the Meta tab and its property
       strip, the switcher's inputs, the hidden, pinned and finished-by tags, the attention
       card, the build and commit chips, the milestone control, the Keep forever verb and
       its dialog; the boot watcher clears `report` on a run switch
-- [ ] 2.2 `defectPagerText`, `defectPagerIndex` and the Previous and Next verbs wait for
+- [x] 2.2 `defectPagerText`, `defectPagerIndex` and the Previous and Next verbs wait for
       `defectsUnread` to clear; the boot watcher raises `dseq`, `rsgseq` and
       `cheapSeq` on a run switch
-- [ ] 2.3 `fetchDefects` and `fetchRunSuggestions` keep their failure through
+- [x] 2.3 `fetchDefects` and `fetchRunSuggestions` keep their failure through
       `useErrorCopy`; `defectsLoadError` covers a failed feed with no row landed; a
       failed feed under landed rows raises one note with Retry
-- [ ] 2.4 `testRunReport.spec.ts`: the switch cell (B's read held, then failed); the
+- [x] 2.4 `testRunReport.spec.ts`: the switch cell (B's read held, then failed); the
       pager cell (the queue held, then four rows); the three failed-feed cells; the
       changed filter whose read fails; mutants: the former filter's rows kept, the head reading `run`, the pager reading the half list, the catch clearing, the
       switch's three raises dropped (one mutant each), the clear of `report` dropped
-- [ ] 2.5 `report-switch.e2e.ts` (new): the switch with B held; the Defects tab with the
+- [x] 2.5 `report-switch.e2e.ts` (new): the switch with B held; the Defects tab with the
       queue held; the Defects tab with `/defects` failed; the arrival shot inside each
       condition before the assertions; axe
-- [ ] 2.6 Docs: the head's waiting state in `web/STYLEGUIDE.md`'s state ladder
+- [x] 2.6 Docs: the head's waiting state in `web/STYLEGUIDE.md`'s state ladder
 
 ## 3. Lot 3: the readers (item 1)
 
