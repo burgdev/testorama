@@ -890,8 +890,11 @@ useWheelSideways(chipRowEl, laneScrollEl)
  *  case, test run). Its own 32px bar, one row under the search (the
  *  pane's width law: two half-width bars cannot carry filter chips;
  *  the cluster keeps the report's vertical order — search, filter,
- *  quick row, chips). While its popovers/editing overlay are open the
- *  shared filterEdit store carries the signal (overlayOpen below). */
+ *  quick row, chips). While the bar HAS THE KEYS (the focus in it, a
+ *  panel or its dialog open) the shared filterEdit store carries the
+ *  signal (overlayOpen below); its `editing` LINGERS 160 ms after a blur
+ *  and is no overlay here (fix-registry-key-race: a reader's quick j/k/x
+ *  after leaving the bar must not be dropped). */
 const filterEdit = useFilterEditStore()
 
 /** the overlay guard's lane half: the menus, an armed T2 strip, the
@@ -899,7 +902,7 @@ const filterEdit = useFilterEditStore()
  *  shell's keymap yields (only '?' and Esc stay live) */
 function overlayOpen(): boolean {
   return (
-    filterEdit.editing ||
+    filterEdit.hasKeys ||
     sortMenuOpen.value ||
     catMenuOpen.value ||
     !!stripTo.value ||
@@ -944,7 +947,7 @@ function escClose(): boolean {
 }
 
 /** does the lane rung have anything to close? MIRRORS escClose's
- *  closable list exactly (the S4 fix round): `filterEdit.editing` is
+ *  closable list exactly (the S4 fix round): `filterEdit.hasKeys` is
  *  an overlayOpen() state with NO lane rung — the filter editor
  *  owns its own Esc — so it must not claim the press here either;
  *  a claimed-but-unanswered Esc is swallowed and blocks zen's exit */
