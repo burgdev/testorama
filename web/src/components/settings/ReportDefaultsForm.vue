@@ -33,6 +33,16 @@
  * and replaced by a later tab act still carries the hierarchies; and
  * the shape law is re-checked when the write runs, so an incomplete
  * hierarchy committed meanwhile is never written.
+ *
+ * THE COARSE FLOOR (openspec fix-touch-floors-settings, lot 3): under a
+ * finger a tab's chip takes the 44 box (R4's X: it holds a line with
+ * controls), its move and remove verbs and a level's remove stand 44 wide
+ * with their height kept (W), so does a hierarchy's delete verb, and the
+ * add verbs wear the house's band
+ * (`tor-hit`); each column of lines stands exactly as far apart as the bands
+ * it holds reach (a verb facing a verb 20; a verb facing an input its own
+ * reach), so no band reaches a neighbour's paint (R3). A mouse draws the
+ * base's boxes at every width.
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { NAutoComplete, NSelect } from 'naive-ui'
@@ -516,7 +526,7 @@ function moveTab(i: number, dir: -1 | 1) {
             <span class="tabctl">
               <button
                 type="button"
-                class="tbtn"
+                class="tbtn tor-hit"
                 :disabled="i === 0"
                 :aria-label="`Move ${tabLabel(tok)} tab up`"
                 :data-testid="`report-tab-${tok}-up`"
@@ -527,7 +537,7 @@ function moveTab(i: number, dir: -1 | 1) {
               /></button>
               <button
                 type="button"
-                class="tbtn"
+                class="tbtn tor-hit"
                 :disabled="i === tabs.length - 1"
                 :aria-label="`Move ${tabLabel(tok)} tab down`"
                 :data-testid="`report-tab-${tok}-down`"
@@ -538,7 +548,7 @@ function moveTab(i: number, dir: -1 | 1) {
               /></button>
               <button
                 type="button"
-                class="tbtn rm"
+                class="tbtn rm tor-hit"
                 :aria-label="`Remove the ${tabLabel(tok)} tab`"
                 :data-testid="`report-tab-${tok}-rm`"
                 @click="removeTab(tok)"
@@ -561,7 +571,7 @@ function moveTab(i: number, dir: -1 | 1) {
             v-for="tok in inactiveTabs"
             :key="tok"
             type="button"
-            class="tabadd"
+            class="tabadd tor-hit"
             :aria-label="`Add the ${tabLabel(tok)} tab`"
             :data-testid="`report-tab-add-${tok}`"
             @click="addTab(tok)"
@@ -642,7 +652,7 @@ function moveTab(i: number, dir: -1 | 1) {
             >
             <button
               type="button"
-              class="crm"
+              class="crm tor-hit"
               :aria-label="`Delete the ${g.name || g.id} hierarchy`"
               :data-testid="`custom-grouping-${g.id}-rm`"
               @click="removeCustom(g.id)"
@@ -689,7 +699,7 @@ function moveTab(i: number, dir: -1 | 1) {
               >
                 <button
                   type="button"
-                  class="tbtn rm"
+                  class="tbtn rm tor-hit"
                   :disabled="g.levels.length <= CUSTOM_MIN"
                   :aria-label="`Remove level ${li + 1} from ${g.name || g.id}`"
                   :data-testid="`custom-grouping-${g.id}-level-${li + 1}-rm`"
@@ -704,7 +714,7 @@ function moveTab(i: number, dir: -1 | 1) {
           <button
             v-if="g.levels.length < CUSTOM_MAX"
             type="button"
-            class="cadd-level"
+            class="cadd-level tor-hit"
             :data-testid="`custom-grouping-${g.id}-add-level`"
             @click="addLevel(g)"
           >
@@ -723,7 +733,7 @@ function moveTab(i: number, dir: -1 | 1) {
           <button
             v-if="customs.length < CUSTOM_MAX_COUNT"
             type="button"
-            class="cadd"
+            class="cadd tor-hit"
             data-testid="custom-grouping-add"
             @click="addCustom"
           >
@@ -1032,6 +1042,60 @@ function moveTab(i: number, dir: -1 | 1) {
   }
   .sel {
     width: 100%;
+  }
+  /* a hierarchy's head wraps where its name would fall under its least
+   * width (130 px, the width the design accepts for a field on a laid-out
+   * line: fix-touch-floors-settings R4), and the name takes the next line
+   * whole: at 320 the delete verb's 44 px under a finger left it 60
+   * (fix-touch-floors-settings, lot 3). The layout follows the width */
+  .cgroup-head {
+    flex-wrap: wrap;
+  }
+  .cname {
+    flex: 1 1 130px;
+    min-width: 130px;
+  }
+}
+
+/* THE COARSE FLOOR (openspec fix-touch-floors-settings, lot 3; the file's
+ * head). Every rule stands under (pointer: coarse) alone: the floor follows
+ * the pointer, the layout the width. A band reaches (44 - box) / 2 past the
+ * paint and a later line's band would eat it, so each column of lines stands as
+ * far apart as the bands it holds reach: 20 for verb over verb, 12 or 16
+ * where one side reaches less (R3). */
+@media (pointer: coarse) {
+  /* R4, X: a tab's chip holds a line with controls: the box floor, its
+   * verbs' bands (44 around a 20 px verb) never leaving it */
+  .tabchip {
+    min-height: 44px;
+  }
+  /* W: a tab's move and remove, a level's remove, a hierarchy's delete:
+   * 44 wide, the height kept */
+  .tbtn,
+  .crm {
+    min-width: 44px;
+  }
+  /* the offered tabs: lines of banded verbs, 9.5 px of reach each */
+  .tabsoff {
+    row-gap: var(--tor-space-5);
+  }
+  /* the chips over the offered tabs: a chip's verbs' bands end at the chip's
+   * edge, so the offered tab's 9.5 px of reach asks 12 */
+  .tabs {
+    row-gap: var(--tor-space-3);
+  }
+  /* the add-level verb under its levels (44 px rows, no reach): 12 */
+  .cgroup {
+    row-gap: var(--tor-space-3);
+  }
+  /* New hierarchy's 9.5 px over the last add-level's 9.5, across the group's
+   * 9 px edge: the list's gap takes 12 */
+  .customs {
+    row-gap: var(--tor-space-3);
+  }
+  /* New hierarchy's 9.5 px over the Default group by select's 5: 16 */
+  .card {
+    row-gap: var(--tor-space-4);
   }
 }
 </style>

@@ -779,6 +779,30 @@ const PINS: { view: string; sel: string; h: number; w?: number; width?: number }
   { view: 'pref-tokens-mint', sel: '.tor-dlg-foot .primary', h: 30 },
   { view: 'pref-tokens-reveal', sel: '.tor-dlg-foot .primary', h: 30 },
   { view: 'pref-sessions', sel: '.tbl .iconbtn', w: 44, h: 24 },
+  // lot 3 (the painted boxes at bde9e1d4; a W verb stands 44 wide by its box,
+  // and R4's arrows, remove verb and picker icons take their ruled box)
+  { view: 'set-reports', sel: '.tbtn', w: 44, h: 20 },
+  { view: 'set-reports', sel: '.tabadd', h: 25 },
+  { view: 'set-reports', sel: '.cadd-level', h: 25.5 },
+  { view: 'set-reports', sel: '.cadd', h: 25.5 },
+  { view: 'set-reports', sel: '.crm', w: 44, h: 30.5 },
+  { view: 'set-reports', sel: '.rm .iconbtn', w: 44, h: 24 },
+  { view: 'set-reports', sel: '.actions .ghost', h: 30 },
+  { view: 'set-filters', sel: '.gname', h: 23 },
+  { view: 'set-filters', sel: '.addrow .ghost', h: 28 },
+  { view: 'set-links', sel: '.head .btn', h: 28 },
+  { view: 'set-links', sel: '.orderctl .mini', w: 44, h: 28 },
+  { view: 'set-links', sel: '.iconbtn', w: 44, h: 28 },
+  { view: 'set-links', sel: '.mini.danger', w: 44, h: 44 },
+  { view: 'set-links-picker', sel: '.pick', w: 44, h: 44 },
+  { view: 'set-links-refused', sel: '.err .dismiss', w: 24, h: 23 },
+  { view: 'set-spaces', sel: 'form.row .btn', h: 35 },
+  { view: 'set-spaces', sel: '.card-head .btn', h: 35 },
+  { view: 'set-spaces', sel: '.current .tor-btn', h: 24 },
+  { view: 'set-spaces-rename', sel: '.card-head .btn', h: 35 },
+  { view: 'set-virtual', sel: '.vps > .btn', h: 35 },
+  { view: 'set-virtual', sel: '.card-head .btn', h: 35 },
+  { view: 'set-virtual-new', sel: '.actions .btn', h: 35 },
 ]
 
 // ── the reads of a view ─────────────────────────────────────────────────
@@ -2261,6 +2285,262 @@ const PREF_VIEWS: View[] = [
 ]
 
 VIEWS.push(...PREF_VIEWS)
+
+// ── fix-touch-floors-settings, lot 3: reports, filter groups, link types, ─
+// ── spaces, virtual projects ──────────────────────────────────────────────
+// Every list is answered here, in the server's own wire shape: a space, a
+// link type or a report setting written into the shared world would change
+// what other journeys read. A write is answered too, and reaches no server.
+
+/** an answer to every method: the read's data, and nothing written */
+const held = (data: unknown) => (route: Route) => route.fulfill({ json: { data: route.request().method() === 'GET' ? data : {} } })
+
+const linkType = (key: string, label: string, icon: string, builtin = false) => ({ key, label, icon, hasState: builtin, builtin })
+
+/** two member projects of a space and two of none, over the world's own */
+async function stagedProjects(page: Page): Promise<void> {
+  await page.route(/\/api\/v1\/projects(\?|$)/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const res = await route.fetch()
+    const body = (await res.json()) as { data: Record<string, unknown>[] }
+    const own = body.data.find((p) => p.id === PROJECT)!
+    const more = (id: string, spaceId: string, spaceName: string) => ({ ...own, id, name: id, spaceId, spaceName, spaceIcon: '' })
+    await route.fulfill({
+      response: res,
+      json: {
+        ...body,
+        data: [
+          { ...own, spaceId: '', spaceName: '' },
+          more('checkout-service', 'spc_payments', 'Payments platform'),
+          more('wallet', 'spc_payments', 'Payments platform'),
+          more('ledger-reconciliation-nightly', '', ''),
+        ],
+      },
+    })
+  })
+}
+
+const STAGED_SPACES = [
+  {
+    id: 'spc_payments',
+    name: 'Payments platform',
+    position: 0,
+    project_count: 2,
+    iconUrl: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 8 8%22%3E%3Ccircle cx=%224%22 cy=%224%22 r=%224%22 fill=%22%23046c73%22/%3E%3C/svg%3E',
+    members: [
+      { project_id: 'checkout-service', name: 'checkout-service' },
+      { project_id: 'wallet', name: 'wallet' },
+    ],
+  },
+  { id: 'spc_search', name: 'Search and discovery', position: 1, project_count: 0, members: [] },
+]
+
+const STAGED_VPS = [
+  {
+    id: 'vp_payments',
+    name: 'Payments everywhere',
+    members: ['checkout-service', 'wallet'],
+    predicate: 'labels.platform == web',
+    spaceId: 'spc_payments',
+    spaceName: 'Payments platform',
+    position: 0,
+  },
+  { id: 'vp_nightly', name: 'Nightly', members: ['checkout-service'], predicate: '', spaceId: 'spc_payments', spaceName: 'Payments platform', position: 1 },
+]
+
+async function stageLot3(page: Page): Promise<void> {
+  const settings = [
+    { key: 'grouping_options', value: ['suites', 'custom:platform', 'behaviors'] },
+    {
+      key: 'custom_groupings',
+      value: [
+        { id: 'platform', name: 'Platform', icon: 'layers', levels: ['platform', 'subplatform', 'component'] },
+        { id: 'team', name: 'Team ownership of the service', levels: ['team', 'squad'] },
+        { id: 'release', name: 'Release train', levels: ['release', 'build'] },
+      ],
+    },
+  ]
+  const types = [
+    linkType('issue', 'Issue', 'bug', true),
+    linkType('requirement', 'Requirement', 'clipboard-check'),
+    linkType('design', 'Design document', 'file-text'),
+  ]
+  const groups = [
+    { id: 'fg_browsers', name: 'Browsers', position: 0 },
+    { id: 'fg_environments', name: 'Environments', position: 1 },
+    { id: 'fg_teams', name: 'Teams', position: 2 },
+  ]
+  const saved = (id: string, name: string, group: string) => ({ id, name, group, filter: 'status==failed', scope: 'project', favorite: false, owner: '' })
+  const filters = [
+    saved('sf_chrome', 'Chrome only', 'Browsers'),
+    saved('sf_firefox', 'Firefox only', 'Browsers'),
+    saved('sf_staging', 'Staging', ''),
+    saved('sf_slow', 'Slow ones', ''),
+  ]
+  await page.route(/\/api\/v1\/projects\/[^/]+\/settings(\?|$)/, held(settings))
+  await page.route(/\/api\/v1\/projects\/[^/]+\/report\/settings(\?|$)/, held({ defaultGroupBy: 'suite' }))
+  await page.route(/\/api\/v1\/projects\/[^/]+\/results\/group-by(\?|$)/, held([{ key: 'suite', label: 'Suite' }, { key: 'behaviors', label: 'Behaviors' }]))
+  await page.route(/\/api\/v1\/projects\/[^/]+\/settings\/label-kinds(\?|$)/, held(['platform', 'subplatform', 'component'].map((kind) => ({ kind }))))
+  await page.route(
+    /\/api\/v1\/projects\/[^/]+\/metrics\/settings(\?|$)/,
+    held({ mode: 'auto', dims: [{ key: 'browser', class: 'identity' }, { key: 'duration_ms', class: 'breakdown' }] }),
+  )
+  await page.route(/\/api\/v1\/projects\/[^/]+\/settings\/filter-groups(\?|$)/, held(groups))
+  await page.route(/\/api\/v1\/projects\/[^/]+\/filters(\?|$)/, held(filters))
+  await page.route(/\/api\/v1\/config\/link-types(\?|$)/, (route) =>
+    route.fulfill({ json: { data: route.request().method() === 'GET' ? { types } : {} } }),
+  )
+  await page.route(/\/api\/v1\/admin\/spaces(\?|$)/, held(STAGED_SPACES))
+  await page.route(/\/api\/v1\/admin\/virtual-projects(\?|$)/, held(STAGED_VPS))
+  await stagedProjects(page)
+}
+
+const openLot3 = (page: Page, section: string, scope: 'project' | 'global', ready: (p: Page) => Locator, over?: (p: Page) => Promise<void>) =>
+  openSettings(page, section, scope, ready, async (p) => {
+    await stageLot3(p)
+    await over?.(p)
+  })
+
+const reportsPage = async (p: Page): Promise<void> => {
+  await openLot3(p, 'reports', 'project', (q) => q.getByTestId('report-tab-suites'))
+  await expect(p.getByLabel('Column 1', { exact: true })).toBeVisible()
+}
+const filterPage = (p: Page) => openLot3(p, 'filters', 'project', (q) => q.getByTestId('fg-row'))
+const linkPage = (p: Page) => openLot3(p, 'links', 'global', (q) => q.getByTestId('link-type-row-issue'))
+const spacesPage = (p: Page) => openLot3(p, 'spaces', 'global', (q) => q.getByTestId('space-card-spc_payments'))
+const virtualPage = (p: Page) => openLot3(p, 'virtual-projects', 'global', (q) => q.getByTestId('vp-edit-vp_payments'))
+
+const LINK_PICKER = '[data-testid="link-type-iconpicker-requirement"]'
+
+const LOT3S_VIEWS: View[] = [
+  { name: 'set-reports', open: reportsPage },
+  {
+    name: 'set-reports-open',
+    open: async (p) => {
+      await reportsPage(p)
+      await press(p, p.getByTestId('custom-grouping-add'), p.getByTestId('custom-grouping-hierarchy-error'))
+      await press(p, p.getByTestId('mx-add-dim'), p.getByTestId('mx-dim-error-2'))
+      await press(p, p.getByTestId('inherit-chain-grouping_options'), p.getByTestId('inherit-chainlist-grouping_options'))
+    },
+  },
+  {
+    name: 'set-filters',
+    open: async (p) => {
+      await filterPage(p)
+      // filled, so Add is live
+      await p.getByLabel('New group name').fill('Owners')
+    },
+  },
+  {
+    name: 'set-filters-rename',
+    open: async (p) => {
+      await filterPage(p)
+      await press(p, p.getByRole('button', { name: 'Environments' }), p.getByLabel('Group name', { exact: true }))
+    },
+  },
+  {
+    name: 'set-filters-asked',
+    open: async (p) => {
+      await filterPage(p)
+      await press(p, p.getByRole('button', { name: 'Delete group' }).first(), p.getByTestId('fg-confirm-fg_browsers'))
+    },
+  },
+  { name: 'set-links', open: linkPage },
+  {
+    name: 'set-links-picker',
+    scope: LINK_PICKER,
+    open: async (p) => {
+      await linkPage(p)
+      await press(p, p.getByTestId('link-type-icon-requirement'), p.locator(LINK_PICKER))
+    },
+  },
+  {
+    // a refused write: the error line and its dismiss
+    name: 'set-links-refused',
+    staged: true,
+    open: async (p) => {
+      await openLot3(p, 'links', 'global', (q) => q.getByTestId('link-type-row-issue'), async (q) => {
+        await q.route(/\/api\/v1\/config\/link-types(\?|$)/, (r) => (r.request().method() === 'PUT' ? r.fulfill(boom) : r.fallback()))
+      })
+      await press(p, p.getByRole('button', { name: 'Move Issue down' }), p.getByTestId('link-types-save-error'))
+    },
+  },
+  {
+    name: 'set-spaces',
+    open: async (p) => {
+      await spacesPage(p)
+      // filled, so Create space is live
+      await p.getByTestId('space-new-name').fill('Mobile')
+    },
+  },
+  {
+    name: 'set-spaces-rename',
+    open: async (p) => {
+      await spacesPage(p)
+      await press(p, p.getByTestId('space-rename').first(), p.getByLabel('Rename Payments platform'))
+    },
+  },
+  {
+    name: 'set-spaces-asked',
+    open: async (p) => {
+      await spacesPage(p)
+      await press(p, p.getByTestId('space-delete-spc_search'), p.getByTestId('space-confirm-spc_search'))
+    },
+  },
+  {
+    name: 'set-spaces-member',
+    open: async (p) => {
+      await spacesPage(p)
+      await press(p, p.getByTestId('space-ungroup-checkout-service'), p.getByTestId('space-ungroup-confirm-checkout-service'))
+    },
+  },
+  {
+    name: 'set-spaces-move',
+    open: async (p) => {
+      await spacesPage(p)
+      await press(p, p.getByTestId('space-move-checkout-service'), p.getByTestId('move-area-checkout-service'))
+    },
+  },
+  {
+    name: 'set-spaces-icon',
+    open: async (p) => {
+      await spacesPage(p)
+      await press(p, p.getByTestId('space-icon-toggle-spc_payments'), p.getByTestId('space-icon-file-spc_payments'))
+      // picked, so Save icon is live
+      await p.getByTestId('space-icon-file-spc_payments').setInputFiles({
+        name: 'mark.svg',
+        mimeType: 'image/svg+xml',
+        buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="#046c73"/></svg>'),
+      })
+      await expect(p.getByTestId('space-icon-apply')).toBeEnabled()
+    },
+  },
+  { name: 'set-virtual', open: virtualPage },
+  {
+    name: 'set-virtual-new',
+    open: async (p) => {
+      await virtualPage(p)
+      await press(p, p.getByTestId('vp-new'), p.getByTestId('vp-form'))
+      await p.getByTestId('vp-form-name').fill('Release view')
+    },
+  },
+  {
+    name: 'set-virtual-edit',
+    open: async (p) => {
+      await virtualPage(p)
+      await press(p, p.getByTestId('vp-edit-vp_payments'), p.getByTestId('vp-form'))
+    },
+  },
+  {
+    name: 'set-virtual-asked',
+    open: async (p) => {
+      await virtualPage(p)
+      await press(p, p.getByTestId('vp-delete-vp_nightly'), p.getByTestId('vp-confirm-vp_nightly'))
+    },
+  },
+]
+
+VIEWS.push(...LOT3S_VIEWS)
 
 // ── J1 and J2 ───────────────────────────────────────────────────────────
 
@@ -4822,4 +5102,1244 @@ for (const size of PAIRS ? [...EVIDENCE, FLAT_TABLET] : []) {
       }
     }
   })
+}
+
+// ── fix-touch-floors-settings, lot 3: K5, K7, D1 and the evidence ───────
+
+// K5: a real tap 1 px inside the band's edge, outside the paint, acts
+for (const size of WIDTHS) {
+  test.describe(`settings lot 3 at ${size.width}, the taps`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+    })
+
+    test(`K5 ${size.width}: a tap in the second arrow's band moves its row`, async ({ page, clean }) => {
+      await linkPage(page)
+      const rows = page.locator('[data-testid^="link-type-row-"]')
+      await expect(rows.first()).toHaveAttribute('data-testid', 'link-type-row-issue')
+      await tapBand(page, page.getByRole('button', { name: 'Move Issue down' }))
+      await expect(rows.first()).toHaveAttribute('data-testid', 'link-type-row-requirement')
+      clean('the row moved')
+    })
+
+    test(`K5 ${size.width}: a tap in Rename's band opens the space's field`, async ({ page, clean }) => {
+      await spacesPage(page)
+      await tapBand(page, page.getByTestId('space-rename').first())
+      await expect(page.getByLabel('Rename Payments platform')).toBeVisible()
+      clean('the field')
+    })
+  })
+}
+
+/** how far the document, the main region and each block of a section reach
+ *  past themselves: a card that clips hides it from the two scrollers */
+const reachesPast = (page: Page) =>
+  page.evaluate(() => {
+    const main = document.getElementById('main')!
+    return {
+      document: Math.max(0, document.documentElement.scrollWidth - innerWidth),
+      viewport: Math.max(0, innerWidth - Math.round(visualViewport?.width ?? innerWidth)),
+      main: main.scrollWidth - main.clientWidth,
+      // the section strip above the body bleeds past its own box and scrolls
+      // by itself: the body alone is read
+      blocks: [...main.querySelectorAll<HTMLElement>('.settings-body, .settings-body :is(section, article, form, ol, ul, li, fieldset, table, .head, .row, .cgroup)')]
+        .filter((e) => e.checkVisibility() && e.clientWidth > 1 && e.scrollWidth - e.clientWidth > 1)
+        .map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')} +${e.scrollWidth - e.clientWidth}`),
+    }
+  })
+
+test.describe('settings lot 3 at 320', () => {
+  test.use({ viewport: { width: 320, height: 844 }, hasTouch: true, isMobile: true })
+
+  for (const view of LOT3S_VIEWS) {
+    test(`K7 ${view.name} 320: nothing scrolls sideways`, async ({ page, clean }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await view.open(page)
+      await coarse(page)
+      expect(await reachesPast(page)).toEqual({ document: 0, viewport: 0, main: 0, blocks: [] })
+      if (!view.staged) clean(`${view.name} 320`)
+    })
+  }
+})
+
+// ── lot 3, the fix round: between and above the sweep's two widths ──────
+
+const lot3View = (name: string): View => LOT3S_VIEWS.find((v) => v.name === name)!
+const lot3At = (width: number, height: number) => ({ viewport: { width, height }, hasTouch: true, isMobile: true })
+
+/** runs in the page: every link type's row: its box, how far it reaches past
+ *  itself, and how far its remove verb ends short of the row's content edge
+ *  (negative: past it) */
+function readLinkRows(): { row: string; w: number; h: number; past: number; removeShort: number }[] {
+  return [...document.querySelectorAll<HTMLElement>('[data-testid^="link-type-row-"]')].map((row) => {
+    const r = row.getBoundingClientRect()
+    const s = getComputedStyle(row)
+    const remove = row.querySelector('.mini.danger')!.getBoundingClientRect()
+    return {
+      row: row.dataset.testid!.replace('link-type-row-', ''),
+      w: Math.round(r.width),
+      h: Math.round(r.height),
+      past: row.scrollWidth - row.clientWidth,
+      removeShort: Math.round(r.right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight) - remove.right),
+    }
+  })
+}
+
+/** every row ends inside its card, and each remove verb at its row's right edge */
+async function expectRowsInside(page: Page, at: string): Promise<void> {
+  const past = await reachesPast(page)
+  const rows = await page.evaluate(readLinkRows)
+  console.log(`K7 ${at}: ${JSON.stringify({ past, rows })}`)
+  expect.soft(past, `K7 ${at}: nothing reaches past`).toEqual({ document: 0, viewport: 0, main: 0, blocks: [] })
+  expect.soft(rows.filter((r) => Math.abs(r.removeShort) > 1), `K7 ${at}: each remove stands at its row's right edge`).toEqual([])
+}
+
+for (const [width, height] of [[744, 1133], [768, 1024], [1024, 768], [1180, 820]] as const) {
+  test.describe(`settings lot 3 fix, a tablet at ${width}`, () => {
+    test.use(lot3At(width, height))
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+    })
+
+    for (const name of ['set-links', 'set-links-picker']) {
+      test(`K7 ${name} ${width}: no link type's row is wider than its card`, async ({ page, clean }) => {
+        await lot3View(name).open(page)
+        await coarse(page)
+        await expectRowsInside(page, `${name} ${width}`)
+        clean(`${name} ${width}`)
+      })
+    }
+
+    if (width === 768 || width === 1024) {
+      test(`J1 J2 set-links rows ${width}: every control of a row meets the floor`, async ({ page, clean }) => {
+        await linkPage(page)
+        await coarse(page)
+        const readings = await page.evaluate(readControls, { sel: CONTROLS, scope: '.rows', owed: [], pins: [] })
+        const live = readings.filter((r) => !r.exempt)
+        expect(live.length, 'the sweep read the rows').toBeGreaterThan(12)
+        expect.soft(live.filter(short).map(told), `J1 set-links ${width}`).toEqual([])
+        expect.soft(live.filter((r) => r.stolen).map((r) => `${r.name}: ${r.stolen} of 25 points answer ${r.by}`), `J2 set-links ${width}`).toEqual([])
+        clean(`rows ${width}`)
+      })
+    }
+  })
+}
+
+test.describe('settings lot 3 fix at 820', () => {
+  test.use(lot3At(820, 1180))
+
+  test("K7 set-links 820, a Label cleared: its error keeps the row inside its card", async ({ page, clean }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await linkPage(page)
+    await coarse(page)
+    await page.getByTestId('link-type-label-issue').fill('')
+    await expect(page.getByTestId('link-type-error-issue')).toBeVisible()
+    await expectRowsInside(page, 'set-links label cleared 820')
+    clean('the cleared label')
+  })
+})
+
+/** runs in the page: each link type's row height, and its key field against
+ *  its icon trigger: the shared height and the cut */
+function readKeys(): { row: string; h: number; shared: number; keyW: number; cut: number }[] {
+  return [...document.querySelectorAll<HTMLElement>('[data-testid^="link-type-row-"]')].map((row) => {
+    const key = row.querySelector<HTMLInputElement>('.key')!
+    const k = key.getBoundingClientRect()
+    const i = row.querySelector('.iconbtn')!.getBoundingClientRect()
+    return {
+      row: row.dataset.testid!.replace('link-type-row-', ''),
+      h: Math.round(row.getBoundingClientRect().height),
+      shared: Math.round(Math.min(k.bottom, i.bottom) - Math.max(k.top, i.top)),
+      keyW: Math.round(k.width),
+      cut: key.scrollWidth - key.clientWidth,
+    }
+  })
+}
+
+for (const width of [320, 360, 390]) {
+  test.describe(`settings lot 3 fix, a phone at ${width}`, () => {
+    test.use(lot3At(width, 844))
+
+    test(`K17 set-links ${width}: the key field and its icon`, async ({ page, clean }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await linkPage(page)
+      await coarse(page)
+      const rows = await page.evaluate(readKeys)
+      console.log(`K17 ${width}: ${JSON.stringify(rows)}`)
+      expect(rows.map((r) => r.row)).toEqual(['issue', 'requirement', 'design'])
+      expect.soft(rows.filter((r) => r.cut > 0), `K17 ${width}: no key is cut`).toEqual([])
+      // at 320 the line has no room for both: the key keeps its own line
+      if (width > 320) {
+        expect.soft(rows.filter((r) => r.shared <= 0), `K17 ${width}: the key stands beside its icon`).toEqual([])
+        expect.soft(rows.filter((r) => r.h > 170), `K17 ${width}: a row is three lines`).toEqual([])
+      }
+      clean(`K17 ${width}`)
+    })
+  })
+}
+
+// K8 (code review, F3): the pickers a space makes: the shared world has none,
+// so settings-sections' axe reads the bucket's disabled ones alone
+test.describe('settings lot 3 fix, the pickers by name', () => {
+  test.use(lot3At(390, 844))
+
+  /** the field that takes focus on a tap, its name, and that it is live */
+  async function expectNamed(page: Page, testid: string, words: string): Promise<void> {
+    await page.getByTestId(testid).click()
+    const field = page.locator('input:focus')
+    await expect.soft(field, `K8 ${testid}`).toHaveAccessibleName(words)
+    await expect.soft(field, `K8 ${testid}: live`).toBeEnabled()
+    await page.keyboard.press('Escape')
+    // Escape may leave the focus on the picker's wrapper or on its field
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  }
+
+  test('K8 set-spaces: a card picker and a bucket picker say what they assign', async ({ page, clean }) => {
+    await spacesPage(page)
+    await expectNamed(page, 'space-assign-select-spc_payments', 'Assign a project: Payments platform')
+    await expectNamed(page, 'space-assign-select-spc_search', 'Assign a project: Search and discovery')
+    await expectNamed(page, `ungrouped-assign-select-${PROJECT}`, `Assign to: ${PROJECT}`)
+    await expectNamed(page, 'ungrouped-assign-select-ledger-reconciliation-nightly', 'Assign to: ledger-reconciliation-nightly')
+    clean('the names')
+  })
+
+  test('K8 set-spaces-move: the move picker says its sentence', async ({ page, clean }) => {
+    await lot3View('set-spaces-move').open(page)
+    await expectNamed(page, 'space-move-select-checkout-service', 'Moves checkout-service out of Payments platform into:')
+    clean('the move name')
+  })
+})
+
+/** runs in the page: each bucket member's name and picker, top and foot */
+function readBucket(): { name: number[]; picker: number[] }[] {
+  const span = (e: Element): number[] => {
+    const r = e.getBoundingClientRect()
+    return [Math.round(r.top), Math.round(r.bottom)]
+  }
+  return [...document.querySelectorAll('[data-testid="ungrouped-bucket"] .member')].map((m) => ({
+    name: span(m.querySelector('.member-name')!),
+    picker: span(m.querySelector('.n-base-selection')!),
+  }))
+}
+
+test.describe('settings lot 3 fix, the bucket at 390', () => {
+  test.use(lot3At(390, 844))
+
+  test('K18 set-spaces 390: a picker stands nearer its own project than the next', async ({ page, clean }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await spacesPage(page)
+    await coarse(page)
+    const rows = await page.evaluate(readBucket)
+    console.log(`K18 390: ${JSON.stringify(rows)}`)
+    expect(rows.length).toBeGreaterThan(1)
+    for (const [i, row] of rows.slice(0, -1).entries()) {
+      const own = row.picker[0]! - row.name[1]!
+      const next = rows[i + 1]!.name[0]! - row.picker[1]!
+      expect(own, 'the picker stands under its name').toBeGreaterThanOrEqual(0)
+      expect.soft(own, `K18 member ${i}: ${own} to its own name, ${next} to the next`).toBeLessThan(next)
+    }
+    clean('the bucket')
+  })
+})
+
+test.describe('settings lot 3 fix, the move area at 320', () => {
+  test.use(lot3At(320, 844))
+
+  test("K19 set-spaces-move 320: Keep's band leaves the picker over it whole", async ({ page, clean }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await lot3View('set-spaces-move').open(page)
+    await coarse(page)
+    const read = await page.getByTestId('move-area-checkout-service').evaluate((area) => {
+      const picker = area.querySelector('.n-base-selection')!
+      const keep = [...area.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Keep')!
+      keep.scrollIntoView({ block: 'center' })
+      const p = picker.getBoundingClientRect()
+      const k = keep.getBoundingClientRect()
+      const hit = document.elementFromPoint(k.left + k.width / 2, p.bottom - 1)
+      return { gap: Math.round((k.top - p.bottom) * 10) / 10, answers: hit && picker.contains(hit) ? 'the picker' : (hit?.textContent?.trim().slice(0, 20) ?? 'nothing') }
+    })
+    console.log(`K19 320: ${JSON.stringify(read)}`)
+    expect(read.gap, 'Keep wraps under the picker').toBeGreaterThan(0)
+    expect(read.answers, 'the picker answers at its lower edge').toBe('the picker')
+    clean('the move area')
+  })
+})
+
+// D1: a mouse sees no difference, at 1440 and at 820
+
+/** runs in the page: the lot's controls and blocks as boxes, and every band
+ *  drawn in the section */
+function readLot3Boxes(): { bands: string[]; controls: string[]; blocks: string[] } {
+  const main = document.getElementById('main')!
+  const size = (el: Element): string => {
+    const r = el.getBoundingClientRect()
+    return `${Math.round(r.width)}x${Math.round(r.height)}`
+  }
+  const seen = (sel: string): HTMLElement[] => [...main.querySelectorAll<HTMLElement>(sel)].filter((e) => e.checkVisibility())
+  // a control is named by its test id where it has one: a name a lot
+  // gives a control (the pickers' names, R6) is no box
+  const name = (e: Element): string =>
+    e.getAttribute('data-testid') ?? e.getAttribute('aria-label') ?? (e.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 32)
+  return {
+    bands: seen('*')
+      .filter((el) => {
+        const b = getComputedStyle(el, '::before')
+        return b.content !== 'none' && b.position === 'absolute' && b.height === '44px'
+      })
+      .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`),
+    // a picker's inner input is the picker's (its box is the selection's,
+    // and R6 names it: a name is no box)
+    controls: seen('button, input:not([type=file]):not(.n-base-selection-input), .n-base-selection, label.mode, label.statetoggle').map((c) => `${name(c)} ${size(c)}`),
+    blocks: seen('section, article, form, li, .row, .card-head, .picker, .icon-editor').map((b) => `${b.tagName.toLowerCase()}.${b.classList[0] ?? ''} ${size(b)}`),
+  }
+}
+
+/** the boxes read at the base (bde9e1d4) with a mouse (TOR_TF_DUMP writes
+ *  them) */
+const LOT3_BOXES: Record<string, Record<string, { controls: string[]; blocks: string[] }>> = {
+  1440: {
+    'set-reports': {
+      controls: [
+        'settings-scope-project 76x33', 'settings-scope-global 71x33', 'touchfloors 220x34',
+        'settings-nav-general 220x33', 'settings-nav-reports 220x33', 'settings-nav-filters 220x33',
+        'settings-nav-labels 220x33', 'settings-nav-defects 220x33', 'settings-nav-detection-policy 220x33',
+        'settings-nav-detectors 220x33', 'settings-nav-requirements 220x33', 'settings-nav-milestones 220x33',
+        'inherit-mode-grouping_options 76x24', 'manual-mode-grouping_options 65x24',
+        'inherit-chain-grouping_options 57x20', 'report-tab-suites-up 20x20', 'report-tab-suites-down 20x20',
+        'report-tab-suites-rm 20x20', 'report-tab-custom:platform-up 20x20', 'report-tab-custom:platform-down 20x20',
+        'report-tab-custom:platform-rm 20x20', 'report-tab-behaviors-up 20x20', 'report-tab-behaviors-down 20x20',
+        'report-tab-behaviors-rm 20x20', 'report-tab-add-packages 91x25', 'report-tab-add-custom:team 226x25',
+        'report-tab-add-custom:release 116x25', 'layers 128x28', 'custom-grouping-platform-name 487x28',
+        'custom-grouping-platform-rm 22x31', 'Level 1 label key for Platform 619x28',
+        'Level 2 label key for Platform 591x28', 'custom-grouping-platform-level-2-rm 20x20',
+        'Level 3 label key for Platform 591x28', 'custom-grouping-platform-level-3-rm 20x20',
+        'custom-grouping-platform-add-level 61x26', 'no icon 128x28', 'custom-grouping-team-name 487x28',
+        'custom-grouping-team-rm 22x31', 'Level 1 label key for Team ownership of the service 619x28',
+        'Level 2 label key for Team ownership of the service 591x28', 'custom-grouping-team-level-2-rm 20x20',
+        'custom-grouping-team-add-level 61x26', 'no icon 128x28', 'custom-grouping-release-name 487x28',
+        'custom-grouping-release-rm 22x31', 'Level 1 label key for Release train 619x28',
+        'Level 2 label key for Release train 591x28', 'custom-grouping-release-level-2-rm 20x20',
+        'custom-grouping-release-add-level 61x26', 'custom-grouping-add 116x26', 'Suite 260x34',
+        'OffReads no metrics. 160x61', 'mx-mode-off 13x13', 'AutoFinds metrics in CSV and JSO 286x61',
+        'mx-mode-auto 13x13', 'StrictLike Auto, but skips JSON  352x61', 'mx-mode-strict 13x13', 'Column 1 320x28',
+        'Identity: a line per value 220x28', 'Remove column 24x24', 'Column 2 320x28',
+        'Breakdown: a note per point 220x28', 'Remove column 24x24', 'mx-add-dim 133x30',
+      ],
+      blocks: [
+        'section.settings 1080x1260', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33',
+        'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'section.card 836x826', 'li.tabchip 139x27',
+        'li.tabchip 155x27', 'li.tabchip 163x27', 'div.row 836x567', 'li.clevel 683x28', 'li.clevel 683x28',
+        'li.clevel 683x28', 'li.clevel 683x28', 'li.clevel 683x28', 'li.clevel 683x28', 'li.clevel 683x28',
+        'div.row 836x34', 'section.card 836x291',
+      ],
+    },
+    'set-reports-open': {
+      controls: [
+        'settings-scope-project 76x33', 'settings-scope-global 71x33', 'touchfloors 220x34',
+        'settings-nav-general 220x33', 'settings-nav-reports 220x33', 'settings-nav-filters 220x33',
+        'settings-nav-labels 220x33', 'settings-nav-defects 220x33', 'settings-nav-detection-policy 220x33',
+        'settings-nav-detectors 220x33', 'settings-nav-requirements 220x33', 'settings-nav-milestones 220x33',
+        'inherit-mode-grouping_options 76x24', 'manual-mode-grouping_options 65x24',
+        'inherit-chain-grouping_options 67x20', 'report-tab-suites-up 20x20', 'report-tab-suites-down 20x20',
+        'report-tab-suites-rm 20x20', 'report-tab-custom:platform-up 20x20', 'report-tab-custom:platform-down 20x20',
+        'report-tab-custom:platform-rm 20x20', 'report-tab-behaviors-up 20x20', 'report-tab-behaviors-down 20x20',
+        'report-tab-behaviors-rm 20x20', 'report-tab-add-packages 91x25', 'report-tab-add-custom:team 226x25',
+        'report-tab-add-custom:release 116x25', 'report-tab-add-custom:hierarchy 92x25', 'layers 128x28',
+        'custom-grouping-platform-name 487x28', 'custom-grouping-platform-rm 22x31',
+        'Level 1 label key for Platform 619x28', 'Level 2 label key for Platform 591x28',
+        'custom-grouping-platform-level-2-rm 20x20', 'Level 3 label key for Platform 591x28',
+        'custom-grouping-platform-level-3-rm 20x20', 'custom-grouping-platform-add-level 61x26', 'no icon 128x28',
+        'custom-grouping-team-name 487x28', 'custom-grouping-team-rm 22x31',
+        'Level 1 label key for Team ownership of the service 619x28',
+        'Level 2 label key for Team ownership of the service 591x28', 'custom-grouping-team-level-2-rm 20x20',
+        'custom-grouping-team-add-level 61x26', 'no icon 128x28', 'custom-grouping-release-name 487x28',
+        'custom-grouping-release-rm 22x31', 'Level 1 label key for Release train 619x28',
+        'Level 2 label key for Release train 591x28', 'custom-grouping-release-level-2-rm 20x20',
+        'custom-grouping-release-add-level 61x26', 'no icon 128x28', 'custom-grouping-hierarchy-name 487x28',
+        'custom-grouping-hierarchy-rm 22x31', 'Level 1 label key for hierarchy 619x28',
+        'Level 2 label key for hierarchy 591x28', 'custom-grouping-hierarchy-level-2-rm 20x20',
+        'custom-grouping-hierarchy-add-level 61x26', 'custom-grouping-add 116x26', 'Suite 260x34',
+        'OffReads no metrics. 160x61', 'mx-mode-off 13x13', 'AutoFinds metrics in CSV and JSO 286x61',
+        'mx-mode-auto 13x13', 'StrictLike Auto, but skips JSON  352x61', 'mx-mode-strict 13x13', 'Column 1 320x28',
+        'Identity: a line per value 220x28', 'Remove column 24x24', 'Column 2 320x28',
+        'Breakdown: a note per point 220x28', 'Remove column 24x24', 'Column 3 320x28',
+        'Identity: a line per value 220x28', 'Remove column 24x24', 'mx-add-dim 133x30',
+      ],
+      blocks: [
+        'section.settings 1080x1579', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33',
+        'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'section.card 836x1079', 'li.chain-row 446x21',
+        'li.chain-row 446x21', 'li.tabchip 139x27', 'li.tabchip 155x27', 'li.tabchip 163x27', 'div.row 836x755',
+        'li.clevel 683x28', 'li.clevel 683x28', 'li.clevel 683x28', 'li.clevel 683x28', 'li.clevel 683x28',
+        'li.clevel 683x28', 'li.clevel 683x28', 'li.clevel 683x28', 'li.clevel 683x28', 'div.row 836x34',
+        'section.card 836x356',
+      ],
+    },
+    'set-filters': {
+      controls: [
+        'settings-scope-project 76x33', 'settings-scope-global 71x33', 'touchfloors 220x34',
+        'settings-nav-general 220x33', 'settings-nav-reports 220x33', 'settings-nav-filters 220x33',
+        'settings-nav-labels 220x33', 'settings-nav-defects 220x33', 'settings-nav-detection-policy 220x33',
+        'settings-nav-detectors 220x33', 'settings-nav-requirements 220x33', 'settings-nav-milestones 220x33',
+        'Browsers 70x23', 'Remove Chrome only from Browsers 12x14', 'Remove Firefox only from Browsers 12x14',
+        'Move up 24x24', 'Move down 24x24', 'Delete group 24x24', 'Environments 98x23', 'Move up 24x24',
+        'Move down 24x24', 'Delete group 24x24', 'Teams 51x23', 'Move up 24x24', 'Move down 24x24',
+        'Delete group 24x24', 'Choose a group… 180x28', 'Choose a group… 180x28', 'New group name 280x28',
+        'fg-create 71x28',
+      ],
+      blocks: [
+        'section.settings 1080x487', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33',
+        'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'section.card 836x360', 'li.grow 836x37',
+        'li.grow 836x37', 'li.grow 836x37',
+      ],
+    },
+    'set-filters-rename': {
+      controls: [
+        'settings-scope-project 76x33', 'settings-scope-global 71x33', 'touchfloors 220x34',
+        'settings-nav-general 220x33', 'settings-nav-reports 220x33', 'settings-nav-filters 220x33',
+        'settings-nav-labels 220x33', 'settings-nav-defects 220x33', 'settings-nav-detection-policy 220x33',
+        'settings-nav-detectors 220x33', 'settings-nav-requirements 220x33', 'settings-nav-milestones 220x33',
+        'Browsers 70x23', 'Remove Chrome only from Browsers 12x14', 'Remove Firefox only from Browsers 12x14',
+        'Move up 24x24', 'Move down 24x24', 'Delete group 24x24', 'Group name 177x28', 'Move up 24x24',
+        'Move down 24x24', 'Delete group 24x24', 'Teams 51x23', 'Move up 24x24', 'Move down 24x24',
+        'Delete group 24x24', 'Choose a group… 180x28', 'Choose a group… 180x28', 'New group name 280x28',
+        'fg-create 71x28',
+      ],
+      blocks: [
+        'section.settings 1080x491', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33',
+        'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'section.card 836x364', 'li.grow 836x37',
+        'li.grow 836x41', 'li.grow 836x37',
+      ],
+    },
+    'set-filters-asked': {
+      controls: [
+        'settings-scope-project 76x33', 'settings-scope-global 71x33', 'touchfloors 220x34',
+        'settings-nav-general 220x33', 'settings-nav-reports 220x33', 'settings-nav-filters 220x33',
+        'settings-nav-labels 220x33', 'settings-nav-defects 220x33', 'settings-nav-detection-policy 220x33',
+        'settings-nav-detectors 220x33', 'settings-nav-requirements 220x33', 'settings-nav-milestones 220x33',
+        'Browsers 70x23', 'Remove Chrome only from Browsers 12x14', 'Remove Firefox only from Browsers 12x14',
+        'Move up 24x24', 'Move down 24x24', 'fg-confirm-verb-fg_browsers 68x28', 'Cancel 69x28', 'Environments 98x23',
+        'Move up 24x24', 'Move down 24x24', 'Delete group 24x24', 'Teams 51x23', 'Move up 24x24', 'Move down 24x24',
+        'Delete group 24x24', 'Choose a group… 180x28', 'Choose a group… 180x28', 'New group name 280x28',
+        'fg-create 71x28',
+      ],
+      blocks: [
+        'section.settings 1080x568', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33',
+        'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'section.card 836x441', 'li.grow 836x118',
+        'li.grow 836x37', 'li.grow 836x37',
+      ],
+    },
+    'set-links': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 220x33',
+        'settings-nav-virtual-projects 220x33', 'settings-nav-labels 220x33', 'settings-nav-defects 220x33',
+        'settings-nav-requirements 220x33', 'settings-nav-milestones 220x33', 'settings-nav-links 220x33',
+        'settings-nav-variables 220x33', 'settings-nav-server 220x33', 'link-types-add 101x28', 'Move Issue up 22x14',
+        'Move Issue down 22x14', 'link-type-icon-issue 30x28', 'link-type-key-issue 150x28',
+        'link-type-label-issue 333x28', 'open/closed 104x21', 'link-type-state-issue 13x13',
+        'link-type-remove-issue 22x20', 'Move Requirement up 22x14', 'Move Requirement down 22x14',
+        'link-type-icon-requirement 30x28', 'link-type-key-requirement 150x28', 'link-type-label-requirement 394x28',
+        'open/closed 104x21', 'link-type-state-requirement 13x13', 'link-type-remove-requirement 22x20',
+        'Move Design document up 22x14', 'Move Design document down 22x14', 'link-type-icon-design 30x28',
+        'link-type-key-design 150x28', 'link-type-label-design 394x28', 'open/closed 104x21',
+        'link-type-state-design 13x13', 'link-type-remove-design 22x20',
+      ],
+      blocks: [
+        'section.settings 1080x431', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33',
+        'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'section.card 836x265', 'li.row 802x43',
+        'li.row 802x43', 'li.row 802x43',
+      ],
+    },
+    'set-links-picker': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 220x33',
+        'settings-nav-virtual-projects 220x33', 'settings-nav-labels 220x33', 'settings-nav-defects 220x33',
+        'settings-nav-requirements 220x33', 'settings-nav-milestones 220x33', 'settings-nav-links 220x33',
+        'settings-nav-variables 220x33', 'settings-nav-server 220x33', 'link-types-add 101x28', 'Move Issue up 22x14',
+        'Move Issue down 22x14', 'link-type-icon-issue 30x28', 'link-type-key-issue 150x28',
+        'link-type-label-issue 333x28', 'open/closed 104x21', 'link-type-state-issue 13x13',
+        'link-type-remove-issue 22x20', 'Move Requirement up 22x14', 'Move Requirement down 22x14',
+        'link-type-icon-requirement 30x28', 'Icon link 26x26', 'Icon bug 26x26', 'Icon clipboard-check 26x26',
+        'Icon external 26x26', 'Icon git-branch 26x26', 'Icon git-pr 26x26', 'Icon github 26x26', 'Icon gitlab 26x26',
+        'Icon file-text 26x26', 'Icon code 26x26', 'Icon book-open 26x26', 'Icon list-checks 26x26',
+        'Icon message-square 26x26', 'Icon tag 26x26', 'Icon hash 26x26', 'Icon paperclip 26x26', 'Icon target 26x26',
+        'Icon compass 26x26', 'Icon flask 26x26', 'Icon beaker 26x26', 'Icon package 26x26', 'Icon rocket 26x26',
+        'Icon sitemap 26x26', 'Icon wrench 26x26', 'Icon video 26x26', 'Icon camera 26x26', 'Icon ruler 26x26',
+        'Icon gauge 26x26', 'Icon zap 26x26', 'Icon database 26x26', 'link-type-key-requirement 150x28',
+        'link-type-label-requirement 394x28', 'open/closed 104x21', 'link-type-state-requirement 13x13',
+        'link-type-remove-requirement 22x20', 'Move Design document up 22x14', 'Move Design document down 22x14',
+        'link-type-icon-design 30x28', 'link-type-key-design 150x28', 'link-type-label-design 394x28',
+        'open/closed 104x21', 'link-type-state-design 13x13', 'link-type-remove-design 22x20',
+      ],
+      blocks: [
+        'section.settings 1080x431', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33',
+        'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'section.card 836x265', 'li.row 802x43',
+        'li.row 802x43', 'div.picker 296x100', 'li.row 802x43',
+      ],
+    },
+    'set-links-refused': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 220x33',
+        'settings-nav-virtual-projects 220x33', 'settings-nav-labels 220x33', 'settings-nav-defects 220x33',
+        'settings-nav-requirements 220x33', 'settings-nav-milestones 220x33', 'settings-nav-links 220x33',
+        'settings-nav-variables 220x33', 'settings-nav-server 220x33', 'link-types-add 101x28',
+        'Dismiss the error 24x23', 'Move Issue up 22x14', 'Move Issue down 22x14', 'link-type-icon-issue 30x28',
+        'link-type-key-issue 150x28', 'link-type-label-issue 333x28', 'open/closed 104x21',
+        'link-type-state-issue 13x13', 'link-type-remove-issue 22x20', 'Move Requirement up 22x14',
+        'Move Requirement down 22x14', 'link-type-icon-requirement 30x28', 'link-type-key-requirement 150x28',
+        'link-type-label-requirement 394x28', 'open/closed 104x21', 'link-type-state-requirement 13x13',
+        'link-type-remove-requirement 22x20', 'Move Design document up 22x14', 'Move Design document down 22x14',
+        'link-type-icon-design 30x28', 'link-type-key-design 150x28', 'link-type-label-design 394x28',
+        'open/closed 104x21', 'link-type-state-design 13x13', 'link-type-remove-design 22x20',
+      ],
+      blocks: [
+        'section.settings 1080x431', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33',
+        'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'section.card 836x300', 'li.row 802x43',
+        'li.row 802x43', 'li.row 802x43',
+      ],
+    },
+    'set-spaces': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 220x33',
+        'settings-nav-virtual-projects 220x33', 'settings-nav-labels 220x33', 'settings-nav-defects 220x33',
+        'settings-nav-requirements 220x33', 'settings-nav-milestones 220x33', 'settings-nav-links 220x33',
+        'settings-nav-variables 220x33', 'settings-nav-server 220x33', 'space-new-name 181x35', 'space-create 108x35',
+        'space-rename 78x35', 'space-delete-spc_payments 68x35', 'space-icon-toggle-spc_payments 69x24',
+        'space-icon-remove-spc_payments 70x24', 'space-move-checkout-service 53x24',
+        'space-ungroup-checkout-service 74x24', 'space-move-wallet 53x24', 'space-ungroup-wallet 74x24',
+        'Pick a project… 240x28', 'space-rename 78x35', 'space-delete-spc_search 68x35',
+        'space-icon-toggle-spc_search 69x24', 'Pick a project… 240x28', 'Pick a space… 200x28',
+        'Pick a space… 200x28',
+      ],
+      blocks: [
+        'section.settings 1080x844', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33',
+        'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'section.spaces 836x718', 'form.row 836x35',
+        'article.card 836x219', 'div.card-head 802x35', 'div.icon-editor 802x24', 'li.member 802x24',
+        'li.member 802x24', 'div.row 802x28', 'article.card 836x186', 'div.card-head 802x35',
+        'div.icon-editor 802x24', 'div.row 802x28', 'article.card 836x131', 'div.card-head 802x23',
+        'li.member 802x28', 'li.member 802x28',
+      ],
+    },
+    'set-spaces-rename': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 220x33',
+        'settings-nav-virtual-projects 220x33', 'settings-nav-labels 220x33', 'settings-nav-defects 220x33',
+        'settings-nav-requirements 220x33', 'settings-nav-milestones 220x33', 'settings-nav-links 220x33',
+        'settings-nav-variables 220x33', 'settings-nav-server 220x33', 'space-new-name 181x35', 'space-create 108x35',
+        'Rename Payments platform 181x35', 'space-rename-save 56x35', 'Cancel 69x35',
+        'space-icon-toggle-spc_payments 69x24', 'space-icon-remove-spc_payments 70x24',
+        'space-move-checkout-service 53x24', 'space-ungroup-checkout-service 74x24', 'space-move-wallet 53x24',
+        'space-ungroup-wallet 74x24', 'Pick a project… 240x28', 'space-rename 78x35', 'space-delete-spc_search 68x35',
+        'space-icon-toggle-spc_search 69x24', 'Pick a project… 240x28', 'Pick a space… 200x28',
+        'Pick a space… 200x28',
+      ],
+      blocks: [
+        'section.settings 1080x844', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33',
+        'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'section.spaces 836x718', 'form.row 836x35',
+        'article.card 836x219', 'div.card-head 802x35', 'div.icon-editor 802x24', 'li.member 802x24',
+        'li.member 802x24', 'div.row 802x28', 'article.card 836x186', 'div.card-head 802x35',
+        'div.icon-editor 802x24', 'div.row 802x28', 'article.card 836x131', 'div.card-head 802x23',
+        'li.member 802x28', 'li.member 802x28',
+      ],
+    },
+    'set-spaces-asked': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 220x33',
+        'settings-nav-virtual-projects 220x33', 'settings-nav-labels 220x33', 'settings-nav-defects 220x33',
+        'settings-nav-requirements 220x33', 'settings-nav-milestones 220x33', 'settings-nav-links 220x33',
+        'settings-nav-variables 220x33', 'settings-nav-server 220x33', 'space-new-name 181x35', 'space-create 108x35',
+        'space-rename 78x35', 'space-delete-spc_payments 68x35', 'space-icon-toggle-spc_payments 69x24',
+        'space-icon-remove-spc_payments 70x24', 'space-move-checkout-service 53x24',
+        'space-ungroup-checkout-service 74x24', 'space-move-wallet 53x24', 'space-ungroup-wallet 74x24',
+        'Pick a project… 240x28', 'space-rename 78x35', 'space-confirm-verb-spc_search 68x28', 'Cancel 69x28',
+        'space-icon-toggle-spc_search 69x24', 'Pick a project… 240x28', 'Pick a space… 200x28',
+        'Pick a space… 200x28',
+      ],
+      blocks: [
+        'section.settings 1080x937', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33',
+        'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'section.spaces 836x811', 'form.row 836x35',
+        'article.card 836x219', 'div.card-head 802x35', 'div.icon-editor 802x24', 'li.member 802x24',
+        'li.member 802x24', 'div.row 802x28', 'article.card 836x279', 'div.card-head 802x35',
+        'div.icon-editor 802x24', 'div.row 802x28', 'article.card 836x131', 'div.card-head 802x23',
+        'li.member 802x28', 'li.member 802x28',
+      ],
+    },
+    'set-spaces-member': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 220x33',
+        'settings-nav-virtual-projects 220x33', 'settings-nav-labels 220x33', 'settings-nav-defects 220x33',
+        'settings-nav-requirements 220x33', 'settings-nav-milestones 220x33', 'settings-nav-links 220x33',
+        'settings-nav-variables 220x33', 'settings-nav-server 220x33', 'space-new-name 181x35', 'space-create 108x35',
+        'space-rename 78x35', 'space-delete-spc_payments 68x35', 'space-icon-toggle-spc_payments 69x24',
+        'space-icon-remove-spc_payments 70x24', 'space-ungroup-confirm-verb-checkout-service 79x28', 'Cancel 69x28',
+        'space-move-wallet 53x24', 'space-ungroup-wallet 74x24', 'Pick a project… 240x28', 'space-rename 78x35',
+        'space-delete-spc_search 68x35', 'space-icon-toggle-spc_search 69x24', 'Pick a project… 240x28',
+        'Pick a space… 200x28', 'Pick a space… 200x28',
+      ],
+      blocks: [
+        'section.settings 1080x930', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33',
+        'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'section.spaces 836x804', 'form.row 836x35',
+        'article.card 836x305', 'div.card-head 802x35', 'div.icon-editor 802x24', 'li.member 802x110',
+        'li.member 802x24', 'div.row 802x28', 'article.card 836x186', 'div.card-head 802x35',
+        'div.icon-editor 802x24', 'div.row 802x28', 'article.card 836x131', 'div.card-head 802x23',
+        'li.member 802x28', 'li.member 802x28',
+      ],
+    },
+    'set-spaces-move': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 220x33',
+        'settings-nav-virtual-projects 220x33', 'settings-nav-labels 220x33', 'settings-nav-defects 220x33',
+        'settings-nav-requirements 220x33', 'settings-nav-milestones 220x33', 'settings-nav-links 220x33',
+        'settings-nav-variables 220x33', 'settings-nav-server 220x33', 'space-new-name 181x35', 'space-create 108x35',
+        'space-rename 78x35', 'space-delete-spc_payments 68x35', 'space-icon-toggle-spc_payments 69x24',
+        'space-icon-remove-spc_payments 70x24', 'space-ungroup-checkout-service 74x24', 'Pick the new space… 240x28',
+        'Keep 52x24', 'space-move-wallet 53x24', 'space-ungroup-wallet 74x24', 'Pick a project… 240x28',
+        'space-rename 78x35', 'space-delete-spc_search 68x35', 'space-icon-toggle-spc_search 69x24',
+        'Pick a project… 240x28', 'Pick a space… 200x28', 'Pick a space… 200x28',
+      ],
+      blocks: [
+        'section.settings 1080x894', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33',
+        'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'section.spaces 836x768', 'form.row 836x35',
+        'article.card 836x269', 'div.card-head 802x35', 'div.icon-editor 802x24', 'li.member 802x74',
+        'li.member 802x24', 'div.row 802x28', 'article.card 836x186', 'div.card-head 802x35',
+        'div.icon-editor 802x24', 'div.row 802x28', 'article.card 836x131', 'div.card-head 802x23',
+        'li.member 802x28', 'li.member 802x28',
+      ],
+    },
+    'set-spaces-icon': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 220x33',
+        'settings-nav-virtual-projects 220x33', 'settings-nav-labels 220x33', 'settings-nav-defects 220x33',
+        'settings-nav-requirements 220x33', 'settings-nav-milestones 220x33', 'settings-nav-links 220x33',
+        'settings-nav-variables 220x33', 'settings-nav-server 220x33', 'space-new-name 181x35', 'space-create 108x35',
+        'space-rename 78x35', 'space-delete-spc_payments 68x35', 'space-icon-toggle-spc_payments 81x24',
+        'space-icon-remove-spc_payments 70x24', 'space-icon-apply 79x24', 'Clear pick 81x24',
+        'space-move-checkout-service 53x24', 'space-ungroup-checkout-service 74x24', 'space-move-wallet 53x24',
+        'space-ungroup-wallet 74x24', 'Pick a project… 240x28', 'space-rename 78x35', 'space-delete-spc_search 68x35',
+        'space-icon-toggle-spc_search 69x24', 'Pick a project… 240x28', 'Pick a space… 200x28',
+        'Pick a space… 200x28',
+      ],
+      blocks: [
+        'section.settings 1080x1160', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33',
+        'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'section.spaces 836x1034', 'form.row 836x35',
+        'article.card 836x535', 'div.card-head 802x35', 'div.icon-editor 802x340', 'li.member 802x24',
+        'li.member 802x24', 'div.row 802x28', 'article.card 836x186', 'div.card-head 802x35',
+        'div.icon-editor 802x24', 'div.row 802x28', 'article.card 836x131', 'div.card-head 802x23',
+        'li.member 802x28', 'li.member 802x28',
+      ],
+    },
+    'set-virtual': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 220x33',
+        'settings-nav-virtual-projects 220x33', 'settings-nav-labels 220x33', 'settings-nav-defects 220x33',
+        'settings-nav-requirements 220x33', 'settings-nav-milestones 220x33', 'settings-nav-links 220x33',
+        'settings-nav-variables 220x33', 'settings-nav-server 220x33', 'vp-new 147x35', 'vp-edit-vp_payments 51x35',
+        'vp-delete-vp_payments 68x35', 'vp-edit-vp_nightly 51x35', 'vp-delete-vp_nightly 68x35',
+      ],
+      blocks: [
+        'section.settings 1080x509', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33',
+        'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'section.vps 836x383', 'article.card 836x108',
+        'div.card-head 802x35', 'article.card 836x108', 'div.card-head 802x35',
+      ],
+    },
+    'set-virtual-new': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 220x33',
+        'settings-nav-virtual-projects 220x33', 'settings-nav-labels 220x33', 'settings-nav-defects 220x33',
+        'settings-nav-requirements 220x33', 'settings-nav-milestones 220x33', 'settings-nav-links 220x33',
+        'settings-nav-variables 220x33', 'settings-nav-server 220x33', 'vp-form-name 802x37',
+        'Pick the space first… 802x34', 'Pick a space first 802x34', 'vp-form-predicate 802x37',
+        'vp-form-cancel 69x35', 'vp-form-save 149x35', 'vp-edit-vp_payments 51x35', 'vp-delete-vp_payments 68x35',
+        'vp-edit-vp_nightly 51x35', 'vp-delete-vp_nightly 68x35',
+      ],
+      blocks: [
+        'section.settings 1080x861', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33',
+        'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'section.vps 836x735', 'form.editor 836x388',
+        'article.card 836x108', 'div.card-head 802x35', 'article.card 836x108', 'div.card-head 802x35',
+      ],
+    },
+    'set-virtual-edit': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 220x33',
+        'settings-nav-virtual-projects 220x33', 'settings-nav-labels 220x33', 'settings-nav-defects 220x33',
+        'settings-nav-requirements 220x33', 'settings-nav-milestones 220x33', 'settings-nav-links 220x33',
+        'settings-nav-variables 220x33', 'settings-nav-server 220x33', 'vp-form-name 802x37',
+        'Payments platform 802x34', 'checkout-servicewallet 802x34', 'vp-form-predicate 802x37',
+        'vp-form-cancel 69x35', 'vp-form-save 149x35', 'vp-edit-vp_payments 51x35', 'vp-delete-vp_payments 68x35',
+        'vp-edit-vp_nightly 51x35', 'vp-delete-vp_nightly 68x35',
+      ],
+      blocks: [
+        'section.settings 1080x861', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33',
+        'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'section.vps 836x735', 'form.editor 836x388',
+        'article.card 836x108', 'div.card-head 802x35', 'article.card 836x108', 'div.card-head 802x35',
+      ],
+    },
+    'set-virtual-asked': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 220x33',
+        'settings-nav-virtual-projects 220x33', 'settings-nav-labels 220x33', 'settings-nav-defects 220x33',
+        'settings-nav-requirements 220x33', 'settings-nav-milestones 220x33', 'settings-nav-links 220x33',
+        'settings-nav-variables 220x33', 'settings-nav-server 220x33', 'vp-new 147x35', 'vp-edit-vp_payments 51x35',
+        'vp-delete-vp_payments 68x35', 'vp-edit-vp_nightly 51x35', 'vp-confirm-verb-vp_nightly 68x28', 'Cancel 69x28',
+      ],
+      blocks: [
+        'section.settings 1080x594', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33',
+        'li. 220x33', 'li. 220x33', 'li. 220x33', 'li. 220x33', 'section.vps 836x468', 'article.card 836x108',
+        'div.card-head 802x35', 'article.card 836x193', 'div.card-head 802x35',
+      ],
+    },
+  },
+  820: {
+    'set-reports': {
+      controls: [
+        'settings-scope-project 76x33', 'settings-scope-global 71x33', 'touchfloors 220x34',
+        'settings-nav-general 70x33', 'settings-nav-reports 70x33', 'settings-nav-filters 100x33',
+        'settings-nav-labels 156x33', 'settings-nav-defects 136x33', 'settings-nav-detection-policy 123x33',
+        'settings-nav-detectors 99x33', 'settings-nav-requirements 156x33', 'settings-nav-milestones 136x33',
+        'inherit-mode-grouping_options 76x24', 'manual-mode-grouping_options 65x24',
+        'inherit-chain-grouping_options 57x20', 'report-tab-suites-up 20x20', 'report-tab-suites-down 20x20',
+        'report-tab-suites-rm 20x20', 'report-tab-custom:platform-up 20x20', 'report-tab-custom:platform-down 20x20',
+        'report-tab-custom:platform-rm 20x20', 'report-tab-behaviors-up 20x20', 'report-tab-behaviors-down 20x20',
+        'report-tab-behaviors-rm 20x20', 'report-tab-add-packages 91x25', 'report-tab-add-custom:team 226x25',
+        'report-tab-add-custom:release 116x25', 'layers 128x28', 'custom-grouping-platform-name 383x28',
+        'custom-grouping-platform-rm 22x31', 'Level 1 label key for Platform 515x28',
+        'Level 2 label key for Platform 487x28', 'custom-grouping-platform-level-2-rm 20x20',
+        'Level 3 label key for Platform 487x28', 'custom-grouping-platform-level-3-rm 20x20',
+        'custom-grouping-platform-add-level 61x26', 'no icon 128x28', 'custom-grouping-team-name 383x28',
+        'custom-grouping-team-rm 22x31', 'Level 1 label key for Team ownership of the service 515x28',
+        'Level 2 label key for Team ownership of the service 487x28', 'custom-grouping-team-level-2-rm 20x20',
+        'custom-grouping-team-add-level 61x26', 'no icon 128x28', 'custom-grouping-release-name 383x28',
+        'custom-grouping-release-rm 22x31', 'Level 1 label key for Release train 515x28',
+        'Level 2 label key for Release train 487x28', 'custom-grouping-release-level-2-rm 20x20',
+        'custom-grouping-release-add-level 61x26', 'custom-grouping-add 116x26', 'Suite 260x34',
+        'OffReads no metrics. 160x61', 'mx-mode-off 13x13', 'AutoFinds metrics in CSV and JSO 286x61',
+        'mx-mode-auto 13x13', 'StrictLike Auto, but skips JSON  352x61', 'mx-mode-strict 13x13', 'Column 1 320x28',
+        'Identity: a line per value 220x28', 'Remove column 24x24', 'Column 2 320x28',
+        'Breakdown: a note per point 220x28', 'Remove column 24x24', 'mx-add-dim 133x30',
+      ],
+      blocks: [
+        'section.settings 732x1385', 'li. 70x33', 'li. 70x33', 'li. 100x33', 'li. 156x33', 'li. 136x33', 'li. 123x33',
+        'li. 99x33', 'li. 156x33', 'li. 136x33', 'section.card 732x826', 'li.tabchip 139x27', 'li.tabchip 155x27',
+        'li.tabchip 163x27', 'div.row 732x567', 'li.clevel 579x28', 'li.clevel 579x28', 'li.clevel 579x28',
+        'li.clevel 579x28', 'li.clevel 579x28', 'li.clevel 579x28', 'li.clevel 579x28', 'div.row 732x34',
+        'section.card 732x359',
+      ],
+    },
+    'set-reports-open': {
+      controls: [
+        'settings-scope-project 76x33', 'settings-scope-global 71x33', 'touchfloors 220x34',
+        'settings-nav-general 70x33', 'settings-nav-reports 70x33', 'settings-nav-filters 100x33',
+        'settings-nav-labels 156x33', 'settings-nav-defects 136x33', 'settings-nav-detection-policy 123x33',
+        'settings-nav-detectors 99x33', 'settings-nav-requirements 156x33', 'settings-nav-milestones 136x33',
+        'inherit-mode-grouping_options 76x24', 'manual-mode-grouping_options 65x24',
+        'inherit-chain-grouping_options 67x20', 'report-tab-suites-up 20x20', 'report-tab-suites-down 20x20',
+        'report-tab-suites-rm 20x20', 'report-tab-custom:platform-up 20x20', 'report-tab-custom:platform-down 20x20',
+        'report-tab-custom:platform-rm 20x20', 'report-tab-behaviors-up 20x20', 'report-tab-behaviors-down 20x20',
+        'report-tab-behaviors-rm 20x20', 'report-tab-add-packages 91x25', 'report-tab-add-custom:team 226x25',
+        'report-tab-add-custom:release 116x25', 'report-tab-add-custom:hierarchy 92x25', 'layers 128x28',
+        'custom-grouping-platform-name 383x28', 'custom-grouping-platform-rm 22x31',
+        'Level 1 label key for Platform 515x28', 'Level 2 label key for Platform 487x28',
+        'custom-grouping-platform-level-2-rm 20x20', 'Level 3 label key for Platform 487x28',
+        'custom-grouping-platform-level-3-rm 20x20', 'custom-grouping-platform-add-level 61x26', 'no icon 128x28',
+        'custom-grouping-team-name 383x28', 'custom-grouping-team-rm 22x31',
+        'Level 1 label key for Team ownership of the service 515x28',
+        'Level 2 label key for Team ownership of the service 487x28', 'custom-grouping-team-level-2-rm 20x20',
+        'custom-grouping-team-add-level 61x26', 'no icon 128x28', 'custom-grouping-release-name 383x28',
+        'custom-grouping-release-rm 22x31', 'Level 1 label key for Release train 515x28',
+        'Level 2 label key for Release train 487x28', 'custom-grouping-release-level-2-rm 20x20',
+        'custom-grouping-release-add-level 61x26', 'no icon 128x28', 'custom-grouping-hierarchy-name 383x28',
+        'custom-grouping-hierarchy-rm 22x31', 'Level 1 label key for hierarchy 515x28',
+        'Level 2 label key for hierarchy 487x28', 'custom-grouping-hierarchy-level-2-rm 20x20',
+        'custom-grouping-hierarchy-add-level 61x26', 'custom-grouping-add 116x26', 'Suite 260x34',
+        'OffReads no metrics. 160x61', 'mx-mode-off 13x13', 'AutoFinds metrics in CSV and JSO 286x61',
+        'mx-mode-auto 13x13', 'StrictLike Auto, but skips JSON  352x61', 'mx-mode-strict 13x13', 'Column 1 320x28',
+        'Identity: a line per value 220x28', 'Remove column 24x24', 'Column 2 320x28',
+        'Breakdown: a note per point 220x28', 'Remove column 24x24', 'Column 3 320x28',
+        'Identity: a line per value 220x28', 'Remove column 24x24', 'mx-add-dim 133x30',
+      ],
+      blocks: [
+        'section.settings 732x1704', 'li. 70x33', 'li. 70x33', 'li. 100x33', 'li. 156x33', 'li. 136x33', 'li. 123x33',
+        'li. 99x33', 'li. 156x33', 'li. 136x33', 'section.card 732x1079', 'li.chain-row 446x21',
+        'li.chain-row 446x21', 'li.tabchip 139x27', 'li.tabchip 155x27', 'li.tabchip 163x27', 'div.row 732x755',
+        'li.clevel 579x28', 'li.clevel 579x28', 'li.clevel 579x28', 'li.clevel 579x28', 'li.clevel 579x28',
+        'li.clevel 579x28', 'li.clevel 579x28', 'li.clevel 579x28', 'li.clevel 579x28', 'div.row 732x34',
+        'section.card 732x425',
+      ],
+    },
+    'set-filters': {
+      controls: [
+        'settings-scope-project 76x33', 'settings-scope-global 71x33', 'touchfloors 220x34',
+        'settings-nav-general 70x33', 'settings-nav-reports 70x33', 'settings-nav-filters 101x33',
+        'settings-nav-labels 156x33', 'settings-nav-defects 136x33', 'settings-nav-detection-policy 123x33',
+        'settings-nav-detectors 99x33', 'settings-nav-requirements 156x33', 'settings-nav-milestones 136x33',
+        'Browsers 70x23', 'Remove Chrome only from Browsers 12x14', 'Remove Firefox only from Browsers 12x14',
+        'Move up 24x24', 'Move down 24x24', 'Delete group 24x24', 'Environments 98x23', 'Move up 24x24',
+        'Move down 24x24', 'Delete group 24x24', 'Teams 51x23', 'Move up 24x24', 'Move down 24x24',
+        'Delete group 24x24', 'Choose a group… 180x28', 'Choose a group… 180x28', 'New group name 280x28',
+        'fg-create 71x28',
+      ],
+      blocks: [
+        'section.settings 732x544', 'li. 70x33', 'li. 70x33', 'li. 101x33', 'li. 156x33', 'li. 136x33', 'li. 123x33',
+        'li. 99x33', 'li. 156x33', 'li. 136x33', 'section.card 732x360', 'li.grow 732x37', 'li.grow 732x37',
+        'li.grow 732x37',
+      ],
+    },
+    'set-filters-rename': {
+      controls: [
+        'settings-scope-project 76x33', 'settings-scope-global 71x33', 'touchfloors 220x34',
+        'settings-nav-general 70x33', 'settings-nav-reports 70x33', 'settings-nav-filters 101x33',
+        'settings-nav-labels 156x33', 'settings-nav-defects 136x33', 'settings-nav-detection-policy 123x33',
+        'settings-nav-detectors 99x33', 'settings-nav-requirements 156x33', 'settings-nav-milestones 136x33',
+        'Browsers 70x23', 'Remove Chrome only from Browsers 12x14', 'Remove Firefox only from Browsers 12x14',
+        'Move up 24x24', 'Move down 24x24', 'Delete group 24x24', 'Group name 177x28', 'Move up 24x24',
+        'Move down 24x24', 'Delete group 24x24', 'Teams 51x23', 'Move up 24x24', 'Move down 24x24',
+        'Delete group 24x24', 'Choose a group… 180x28', 'Choose a group… 180x28', 'New group name 280x28',
+        'fg-create 71x28',
+      ],
+      blocks: [
+        'section.settings 732x548', 'li. 70x33', 'li. 70x33', 'li. 101x33', 'li. 156x33', 'li. 136x33', 'li. 123x33',
+        'li. 99x33', 'li. 156x33', 'li. 136x33', 'section.card 732x364', 'li.grow 732x37', 'li.grow 732x41',
+        'li.grow 732x37',
+      ],
+    },
+    'set-filters-asked': {
+      controls: [
+        'settings-scope-project 76x33', 'settings-scope-global 71x33', 'touchfloors 220x34',
+        'settings-nav-general 70x33', 'settings-nav-reports 70x33', 'settings-nav-filters 101x33',
+        'settings-nav-labels 156x33', 'settings-nav-defects 136x33', 'settings-nav-detection-policy 123x33',
+        'settings-nav-detectors 99x33', 'settings-nav-requirements 156x33', 'settings-nav-milestones 136x33',
+        'Browsers 70x23', 'Remove Chrome only from Browsers 12x14', 'Remove Firefox only from Browsers 12x14',
+        'Move up 24x24', 'Move down 24x24', 'fg-confirm-verb-fg_browsers 68x28', 'Cancel 69x28', 'Environments 98x23',
+        'Move up 24x24', 'Move down 24x24', 'Delete group 24x24', 'Teams 51x23', 'Move up 24x24', 'Move down 24x24',
+        'Delete group 24x24', 'Choose a group… 180x28', 'Choose a group… 180x28', 'New group name 280x28',
+        'fg-create 71x28',
+      ],
+      blocks: [
+        'section.settings 732x625', 'li. 70x33', 'li. 70x33', 'li. 101x33', 'li. 156x33', 'li. 136x33', 'li. 123x33',
+        'li. 99x33', 'li. 156x33', 'li. 136x33', 'section.card 732x441', 'li.grow 732x118', 'li.grow 732x37',
+        'li.grow 732x37',
+      ],
+    },
+    'set-links': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 65x33',
+        'settings-nav-virtual-projects 117x33', 'settings-nav-labels 156x33', 'settings-nav-defects 136x33',
+        'settings-nav-requirements 156x33', 'settings-nav-milestones 136x33', 'settings-nav-links 85x33',
+        'settings-nav-variables 139x33', 'settings-nav-server 61x33', 'link-types-add 101x28', 'Move Issue up 22x14',
+        'Move Issue down 22x14', 'link-type-icon-issue 30x28', 'link-type-key-issue 150x28',
+        'link-type-label-issue 229x28', 'open/closed 104x21', 'link-type-state-issue 13x13',
+        'link-type-remove-issue 22x20', 'Move Requirement up 22x14', 'Move Requirement down 22x14',
+        'link-type-icon-requirement 30x28', 'link-type-key-requirement 150x28', 'link-type-label-requirement 290x28',
+        'open/closed 104x21', 'link-type-state-requirement 13x13', 'link-type-remove-requirement 22x20',
+        'Move Design document up 22x14', 'Move Design document down 22x14', 'link-type-icon-design 30x28',
+        'link-type-key-design 150x28', 'link-type-label-design 290x28', 'open/closed 104x21',
+        'link-type-state-design 13x13', 'link-type-remove-design 22x20',
+      ],
+      blocks: [
+        'section.settings 732x448', 'li. 65x33', 'li. 117x33', 'li. 156x33', 'li. 136x33', 'li. 156x33', 'li. 136x33',
+        'li. 85x33', 'li. 139x33', 'li. 61x33', 'section.card 732x265', 'li.row 698x43', 'li.row 698x43',
+        'li.row 698x43',
+      ],
+    },
+    'set-links-picker': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 65x33',
+        'settings-nav-virtual-projects 117x33', 'settings-nav-labels 156x33', 'settings-nav-defects 136x33',
+        'settings-nav-requirements 156x33', 'settings-nav-milestones 136x33', 'settings-nav-links 85x33',
+        'settings-nav-variables 139x33', 'settings-nav-server 61x33', 'link-types-add 101x28', 'Move Issue up 22x14',
+        'Move Issue down 22x14', 'link-type-icon-issue 30x28', 'link-type-key-issue 150x28',
+        'link-type-label-issue 229x28', 'open/closed 104x21', 'link-type-state-issue 13x13',
+        'link-type-remove-issue 22x20', 'Move Requirement up 22x14', 'Move Requirement down 22x14',
+        'link-type-icon-requirement 30x28', 'Icon link 26x26', 'Icon bug 26x26', 'Icon clipboard-check 26x26',
+        'Icon external 26x26', 'Icon git-branch 26x26', 'Icon git-pr 26x26', 'Icon github 26x26', 'Icon gitlab 26x26',
+        'Icon file-text 26x26', 'Icon code 26x26', 'Icon book-open 26x26', 'Icon list-checks 26x26',
+        'Icon message-square 26x26', 'Icon tag 26x26', 'Icon hash 26x26', 'Icon paperclip 26x26', 'Icon target 26x26',
+        'Icon compass 26x26', 'Icon flask 26x26', 'Icon beaker 26x26', 'Icon package 26x26', 'Icon rocket 26x26',
+        'Icon sitemap 26x26', 'Icon wrench 26x26', 'Icon video 26x26', 'Icon camera 26x26', 'Icon ruler 26x26',
+        'Icon gauge 26x26', 'Icon zap 26x26', 'Icon database 26x26', 'link-type-key-requirement 150x28',
+        'link-type-label-requirement 290x28', 'open/closed 104x21', 'link-type-state-requirement 13x13',
+        'link-type-remove-requirement 22x20', 'Move Design document up 22x14', 'Move Design document down 22x14',
+        'link-type-icon-design 30x28', 'link-type-key-design 150x28', 'link-type-label-design 290x28',
+        'open/closed 104x21', 'link-type-state-design 13x13', 'link-type-remove-design 22x20',
+      ],
+      blocks: [
+        'section.settings 732x448', 'li. 65x33', 'li. 117x33', 'li. 156x33', 'li. 136x33', 'li. 156x33', 'li. 136x33',
+        'li. 85x33', 'li. 139x33', 'li. 61x33', 'section.card 732x265', 'li.row 698x43', 'li.row 698x43',
+        'div.picker 296x100', 'li.row 698x43',
+      ],
+    },
+    'set-links-refused': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 65x33',
+        'settings-nav-virtual-projects 117x33', 'settings-nav-labels 156x33', 'settings-nav-defects 136x33',
+        'settings-nav-requirements 156x33', 'settings-nav-milestones 136x33', 'settings-nav-links 85x33',
+        'settings-nav-variables 139x33', 'settings-nav-server 61x33', 'link-types-add 101x28',
+        'Dismiss the error 24x23', 'Move Issue up 22x14', 'Move Issue down 22x14', 'link-type-icon-issue 30x28',
+        'link-type-key-issue 150x28', 'link-type-label-issue 229x28', 'open/closed 104x21',
+        'link-type-state-issue 13x13', 'link-type-remove-issue 22x20', 'Move Requirement up 22x14',
+        'Move Requirement down 22x14', 'link-type-icon-requirement 30x28', 'link-type-key-requirement 150x28',
+        'link-type-label-requirement 290x28', 'open/closed 104x21', 'link-type-state-requirement 13x13',
+        'link-type-remove-requirement 22x20', 'Move Design document up 22x14', 'Move Design document down 22x14',
+        'link-type-icon-design 30x28', 'link-type-key-design 150x28', 'link-type-label-design 290x28',
+        'open/closed 104x21', 'link-type-state-design 13x13', 'link-type-remove-design 22x20',
+      ],
+      blocks: [
+        'section.settings 732x483', 'li. 65x33', 'li. 117x33', 'li. 156x33', 'li. 136x33', 'li. 156x33', 'li. 136x33',
+        'li. 85x33', 'li. 139x33', 'li. 61x33', 'section.card 732x300', 'li.row 698x43', 'li.row 698x43',
+        'li.row 698x43',
+      ],
+    },
+    'set-spaces': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 66x33',
+        'settings-nav-virtual-projects 117x33', 'settings-nav-labels 156x33', 'settings-nav-defects 136x33',
+        'settings-nav-requirements 156x33', 'settings-nav-milestones 136x33', 'settings-nav-links 84x33',
+        'settings-nav-variables 139x33', 'settings-nav-server 61x33', 'space-new-name 181x35', 'space-create 108x35',
+        'space-rename 78x35', 'space-delete-spc_payments 68x35', 'space-icon-toggle-spc_payments 69x24',
+        'space-icon-remove-spc_payments 70x24', 'space-move-checkout-service 53x24',
+        'space-ungroup-checkout-service 74x24', 'space-move-wallet 53x24', 'space-ungroup-wallet 74x24',
+        'Pick a project… 240x28', 'space-rename 78x35', 'space-delete-spc_search 68x35',
+        'space-icon-toggle-spc_search 69x24', 'Pick a project… 240x28', 'Pick a space… 200x28',
+        'Pick a space… 200x28',
+      ],
+      blocks: [
+        'section.settings 732x901', 'li. 66x33', 'li. 117x33', 'li. 156x33', 'li. 136x33', 'li. 156x33', 'li. 136x33',
+        'li. 84x33', 'li. 139x33', 'li. 61x33', 'section.spaces 732x718', 'form.row 732x35', 'article.card 732x219',
+        'div.card-head 698x35', 'div.icon-editor 698x24', 'li.member 698x24', 'li.member 698x24', 'div.row 698x28',
+        'article.card 732x186', 'div.card-head 698x35', 'div.icon-editor 698x24', 'div.row 698x28',
+        'article.card 732x131', 'div.card-head 698x23', 'li.member 698x28', 'li.member 698x28',
+      ],
+    },
+    'set-spaces-rename': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 66x33',
+        'settings-nav-virtual-projects 117x33', 'settings-nav-labels 156x33', 'settings-nav-defects 136x33',
+        'settings-nav-requirements 156x33', 'settings-nav-milestones 136x33', 'settings-nav-links 84x33',
+        'settings-nav-variables 139x33', 'settings-nav-server 61x33', 'space-new-name 181x35', 'space-create 108x35',
+        'Rename Payments platform 181x35', 'space-rename-save 56x35', 'Cancel 69x35',
+        'space-icon-toggle-spc_payments 69x24', 'space-icon-remove-spc_payments 70x24',
+        'space-move-checkout-service 53x24', 'space-ungroup-checkout-service 74x24', 'space-move-wallet 53x24',
+        'space-ungroup-wallet 74x24', 'Pick a project… 240x28', 'space-rename 78x35', 'space-delete-spc_search 68x35',
+        'space-icon-toggle-spc_search 69x24', 'Pick a project… 240x28', 'Pick a space… 200x28',
+        'Pick a space… 200x28',
+      ],
+      blocks: [
+        'section.settings 732x901', 'li. 66x33', 'li. 117x33', 'li. 156x33', 'li. 136x33', 'li. 156x33', 'li. 136x33',
+        'li. 84x33', 'li. 139x33', 'li. 61x33', 'section.spaces 732x718', 'form.row 732x35', 'article.card 732x219',
+        'div.card-head 698x35', 'div.icon-editor 698x24', 'li.member 698x24', 'li.member 698x24', 'div.row 698x28',
+        'article.card 732x186', 'div.card-head 698x35', 'div.icon-editor 698x24', 'div.row 698x28',
+        'article.card 732x131', 'div.card-head 698x23', 'li.member 698x28', 'li.member 698x28',
+      ],
+    },
+    'set-spaces-asked': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 66x33',
+        'settings-nav-virtual-projects 117x33', 'settings-nav-labels 156x33', 'settings-nav-defects 136x33',
+        'settings-nav-requirements 156x33', 'settings-nav-milestones 136x33', 'settings-nav-links 84x33',
+        'settings-nav-variables 139x33', 'settings-nav-server 61x33', 'space-new-name 181x35', 'space-create 108x35',
+        'space-rename 78x35', 'space-delete-spc_payments 68x35', 'space-icon-toggle-spc_payments 69x24',
+        'space-icon-remove-spc_payments 70x24', 'space-move-checkout-service 53x24',
+        'space-ungroup-checkout-service 74x24', 'space-move-wallet 53x24', 'space-ungroup-wallet 74x24',
+        'Pick a project… 240x28', 'space-rename 78x35', 'space-confirm-verb-spc_search 68x28', 'Cancel 69x28',
+        'space-icon-toggle-spc_search 69x24', 'Pick a project… 240x28', 'Pick a space… 200x28',
+        'Pick a space… 200x28',
+      ],
+      blocks: [
+        'section.settings 732x994', 'li. 66x33', 'li. 117x33', 'li. 156x33', 'li. 136x33', 'li. 156x33', 'li. 136x33',
+        'li. 84x33', 'li. 139x33', 'li. 61x33', 'section.spaces 732x811', 'form.row 732x35', 'article.card 732x219',
+        'div.card-head 698x35', 'div.icon-editor 698x24', 'li.member 698x24', 'li.member 698x24', 'div.row 698x28',
+        'article.card 732x279', 'div.card-head 698x35', 'div.icon-editor 698x24', 'div.row 698x28',
+        'article.card 732x131', 'div.card-head 698x23', 'li.member 698x28', 'li.member 698x28',
+      ],
+    },
+    'set-spaces-member': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 66x33',
+        'settings-nav-virtual-projects 117x33', 'settings-nav-labels 156x33', 'settings-nav-defects 136x33',
+        'settings-nav-requirements 156x33', 'settings-nav-milestones 136x33', 'settings-nav-links 84x33',
+        'settings-nav-variables 139x33', 'settings-nav-server 61x33', 'space-new-name 181x35', 'space-create 108x35',
+        'space-rename 78x35', 'space-delete-spc_payments 68x35', 'space-icon-toggle-spc_payments 69x24',
+        'space-icon-remove-spc_payments 70x24', 'space-ungroup-confirm-verb-checkout-service 79x28', 'Cancel 69x28',
+        'space-move-wallet 53x24', 'space-ungroup-wallet 74x24', 'Pick a project… 240x28', 'space-rename 78x35',
+        'space-delete-spc_search 68x35', 'space-icon-toggle-spc_search 69x24', 'Pick a project… 240x28',
+        'Pick a space… 200x28', 'Pick a space… 200x28',
+      ],
+      blocks: [
+        'section.settings 732x987', 'li. 66x33', 'li. 117x33', 'li. 156x33', 'li. 136x33', 'li. 156x33', 'li. 136x33',
+        'li. 84x33', 'li. 139x33', 'li. 61x33', 'section.spaces 732x804', 'form.row 732x35', 'article.card 732x305',
+        'div.card-head 698x35', 'div.icon-editor 698x24', 'li.member 698x110', 'li.member 698x24', 'div.row 698x28',
+        'article.card 732x186', 'div.card-head 698x35', 'div.icon-editor 698x24', 'div.row 698x28',
+        'article.card 732x131', 'div.card-head 698x23', 'li.member 698x28', 'li.member 698x28',
+      ],
+    },
+    'set-spaces-move': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 66x33',
+        'settings-nav-virtual-projects 117x33', 'settings-nav-labels 156x33', 'settings-nav-defects 136x33',
+        'settings-nav-requirements 156x33', 'settings-nav-milestones 136x33', 'settings-nav-links 84x33',
+        'settings-nav-variables 139x33', 'settings-nav-server 61x33', 'space-new-name 181x35', 'space-create 108x35',
+        'space-rename 78x35', 'space-delete-spc_payments 68x35', 'space-icon-toggle-spc_payments 69x24',
+        'space-icon-remove-spc_payments 70x24', 'space-ungroup-checkout-service 74x24', 'Pick the new space… 240x28',
+        'Keep 52x24', 'space-move-wallet 53x24', 'space-ungroup-wallet 74x24', 'Pick a project… 240x28',
+        'space-rename 78x35', 'space-delete-spc_search 68x35', 'space-icon-toggle-spc_search 69x24',
+        'Pick a project… 240x28', 'Pick a space… 200x28', 'Pick a space… 200x28',
+      ],
+      blocks: [
+        'section.settings 732x951', 'li. 66x33', 'li. 117x33', 'li. 156x33', 'li. 136x33', 'li. 156x33', 'li. 136x33',
+        'li. 84x33', 'li. 139x33', 'li. 61x33', 'section.spaces 732x768', 'form.row 732x35', 'article.card 732x269',
+        'div.card-head 698x35', 'div.icon-editor 698x24', 'li.member 698x74', 'li.member 698x24', 'div.row 698x28',
+        'article.card 732x186', 'div.card-head 698x35', 'div.icon-editor 698x24', 'div.row 698x28',
+        'article.card 732x131', 'div.card-head 698x23', 'li.member 698x28', 'li.member 698x28',
+      ],
+    },
+    'set-spaces-icon': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 66x33',
+        'settings-nav-virtual-projects 117x33', 'settings-nav-labels 156x33', 'settings-nav-defects 136x33',
+        'settings-nav-requirements 156x33', 'settings-nav-milestones 136x33', 'settings-nav-links 84x33',
+        'settings-nav-variables 139x33', 'settings-nav-server 61x33', 'space-new-name 181x35', 'space-create 108x35',
+        'space-rename 78x35', 'space-delete-spc_payments 68x35', 'space-icon-toggle-spc_payments 81x24',
+        'space-icon-remove-spc_payments 70x24', 'space-icon-apply 79x24', 'Clear pick 81x24',
+        'space-move-checkout-service 53x24', 'space-ungroup-checkout-service 74x24', 'space-move-wallet 53x24',
+        'space-ungroup-wallet 74x24', 'Pick a project… 240x28', 'space-rename 78x35', 'space-delete-spc_search 68x35',
+        'space-icon-toggle-spc_search 69x24', 'Pick a project… 240x28', 'Pick a space… 200x28',
+        'Pick a space… 200x28',
+      ],
+      blocks: [
+        'section.settings 732x1217', 'li. 66x33', 'li. 117x33', 'li. 156x33', 'li. 136x33', 'li. 156x33',
+        'li. 136x33', 'li. 84x33', 'li. 139x33', 'li. 61x33', 'section.spaces 732x1034', 'form.row 732x35',
+        'article.card 732x535', 'div.card-head 698x35', 'div.icon-editor 698x340', 'li.member 698x24',
+        'li.member 698x24', 'div.row 698x28', 'article.card 732x186', 'div.card-head 698x35',
+        'div.icon-editor 698x24', 'div.row 698x28', 'article.card 732x131', 'div.card-head 698x23',
+        'li.member 698x28', 'li.member 698x28',
+      ],
+    },
+    'set-virtual': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 65x33',
+        'settings-nav-virtual-projects 118x33', 'settings-nav-labels 156x33', 'settings-nav-defects 136x33',
+        'settings-nav-requirements 156x33', 'settings-nav-milestones 136x33', 'settings-nav-links 84x33',
+        'settings-nav-variables 139x33', 'settings-nav-server 61x33', 'vp-new 147x35', 'vp-edit-vp_payments 51x35',
+        'vp-delete-vp_payments 68x35', 'vp-edit-vp_nightly 51x35', 'vp-delete-vp_nightly 68x35',
+      ],
+      blocks: [
+        'section.settings 732x566', 'li. 65x33', 'li. 118x33', 'li. 156x33', 'li. 136x33', 'li. 156x33', 'li. 136x33',
+        'li. 84x33', 'li. 139x33', 'li. 61x33', 'section.vps 732x383', 'article.card 732x108', 'div.card-head 698x35',
+        'article.card 732x108', 'div.card-head 698x35',
+      ],
+    },
+    'set-virtual-new': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 65x33',
+        'settings-nav-virtual-projects 118x33', 'settings-nav-labels 156x33', 'settings-nav-defects 136x33',
+        'settings-nav-requirements 156x33', 'settings-nav-milestones 136x33', 'settings-nav-links 84x33',
+        'settings-nav-variables 139x33', 'settings-nav-server 61x33', 'vp-form-name 698x37',
+        'Pick the space first… 698x34', 'Pick a space first 698x34', 'vp-form-predicate 698x37',
+        'vp-form-cancel 69x35', 'vp-form-save 149x35', 'vp-edit-vp_payments 51x35', 'vp-delete-vp_payments 68x35',
+        'vp-edit-vp_nightly 51x35', 'vp-delete-vp_nightly 68x35',
+      ],
+      blocks: [
+        'section.settings 732x918', 'li. 65x33', 'li. 118x33', 'li. 156x33', 'li. 136x33', 'li. 156x33', 'li. 136x33',
+        'li. 84x33', 'li. 139x33', 'li. 61x33', 'section.vps 732x735', 'form.editor 732x388', 'article.card 732x108',
+        'div.card-head 698x35', 'article.card 732x108', 'div.card-head 698x35',
+      ],
+    },
+    'set-virtual-edit': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 65x33',
+        'settings-nav-virtual-projects 118x33', 'settings-nav-labels 156x33', 'settings-nav-defects 136x33',
+        'settings-nav-requirements 156x33', 'settings-nav-milestones 136x33', 'settings-nav-links 84x33',
+        'settings-nav-variables 139x33', 'settings-nav-server 61x33', 'vp-form-name 698x37',
+        'Payments platform 698x34', 'checkout-servicewallet 698x34', 'vp-form-predicate 698x37',
+        'vp-form-cancel 69x35', 'vp-form-save 149x35', 'vp-edit-vp_payments 51x35', 'vp-delete-vp_payments 68x35',
+        'vp-edit-vp_nightly 51x35', 'vp-delete-vp_nightly 68x35',
+      ],
+      blocks: [
+        'section.settings 732x918', 'li. 65x33', 'li. 118x33', 'li. 156x33', 'li. 136x33', 'li. 156x33', 'li. 136x33',
+        'li. 84x33', 'li. 139x33', 'li. 61x33', 'section.vps 732x735', 'form.editor 732x388', 'article.card 732x108',
+        'div.card-head 698x35', 'article.card 732x108', 'div.card-head 698x35',
+      ],
+    },
+    'set-virtual-asked': {
+      controls: [
+        'settings-scope-project 75x33', 'settings-scope-global 72x33', 'settings-nav-spaces 65x33',
+        'settings-nav-virtual-projects 118x33', 'settings-nav-labels 156x33', 'settings-nav-defects 136x33',
+        'settings-nav-requirements 156x33', 'settings-nav-milestones 136x33', 'settings-nav-links 84x33',
+        'settings-nav-variables 139x33', 'settings-nav-server 61x33', 'vp-new 147x35', 'vp-edit-vp_payments 51x35',
+        'vp-delete-vp_payments 68x35', 'vp-edit-vp_nightly 51x35', 'vp-confirm-verb-vp_nightly 68x28', 'Cancel 69x28',
+      ],
+      blocks: [
+        'section.settings 732x651', 'li. 65x33', 'li. 118x33', 'li. 156x33', 'li. 136x33', 'li. 156x33', 'li. 136x33',
+        'li. 84x33', 'li. 139x33', 'li. 61x33', 'section.vps 732x468', 'article.card 732x108', 'div.card-head 698x35',
+        'article.card 732x193', 'div.card-head 698x35',
+      ],
+    },
+  },
+}
+
+test.describe('settings lot 3, a mouse', () => {
+  // every view of the lot: each component's screen at rest and each of its
+  // own open forms and questions
+  const atRest = LOT3S_VIEWS
+
+  for (const [width, height] of [[1440, 900], [820, 1180]] as const) {
+    test(`D1 settings lot 3 ${width}: no band is drawn and no box differs`, async ({ page, clean, fetchFailures }) => {
+      test.setTimeout(240_000)
+      await page.setViewportSize({ width, height })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      for (const view of atRest) {
+        await view.open(page)
+        if (view.staged) {
+          // the view's own refused write is the one failure its stage
+          // answers (the link types' PUT): nothing else failed, and the
+          // guard reads on from here
+          expect(fetchFailures.filter((f) => !f.includes('/api/v1/config/link-types'))).toEqual([])
+          fetchFailures.length = 0
+        }
+        const read = await page.evaluate(readLot3Boxes)
+        if (DUMP) appendFileSync(DUMP, JSON.stringify({ d1: view.name, width, controls: read.controls, blocks: read.blocks }) + '\n')
+        expect.soft(read.bands, `${view.name}: a 44 px band under a fine pointer`).toEqual([])
+        expect.soft({ controls: read.controls, blocks: read.blocks }, `${view.name} ${width}: the boxes are the base's`).toEqual(LOT3_BOXES[width]?.[view.name])
+        await page.unrouteAll({ behavior: 'ignoreErrors' })
+      }
+      clean(`D1 lot 3 ${width}`)
+    })
+  }
+})
+
+// ── E: lot 3's evidence pair (under TOR_TF_PAIRS alone) ─────────────────
+
+/** shots alone, at 390 and 820 with touch: the new arrow pair and a tab
+ *  chip's verb, focused. No J1 cell: the screens are the views' own */
+const LOT3_FOCUS_VIEWS: View[] = [
+  {
+    name: 'set-links-focus',
+    open: async (p) => {
+      await linkPage(p)
+      await focusByKeys(p, p.getByRole('button', { name: 'Move Requirement down' }), 'outline')
+    },
+  },
+  {
+    name: 'set-reports-focus',
+    open: async (p) => {
+      await reportsPage(p)
+      await focusByKeys(p, p.getByTestId('report-tab-suites-down'), 'outline')
+    },
+  },
+]
+
+/** runs in the page: each control's own text against the ground under it,
+ *  the colours painted into one pixel as the browser mixes them */
+function readLot3Ratios(): string[] {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 1
+  const g = canvas.getContext('2d', { willReadFrequently: true })!
+  const paint = (layers: [string, number][]): number[] => {
+    g.clearRect(0, 0, 1, 1)
+    for (const [colour, alpha] of layers) {
+      g.globalAlpha = alpha
+      g.fillStyle = colour
+      g.fillRect(0, 0, 1, 1)
+    }
+    return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3)
+  }
+  const light = (rgb: number[]): number => {
+    const [r, gr, b] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r! + 0.7152 * gr! + 0.0722 * b!
+  }
+  const out = new Set<string>()
+  for (const el of document.querySelectorAll<HTMLElement>('#main button, #main label.statetoggle, #main label.mode')) {
+    if (!el.checkVisibility() || el.matches(':disabled')) continue
+    const ground: [string, number][] = [[getComputedStyle(document.documentElement).backgroundColor, 1], [getComputedStyle(document.body).backgroundColor, 1]]
+    const chain: Element[] = []
+    for (let a: Element | null = el; a && a !== document.body; a = a.parentElement) chain.unshift(a)
+    let opacity = 1
+    for (const a of chain) {
+      const s = getComputedStyle(a)
+      opacity *= Number(s.opacity)
+      ground.push([s.backgroundColor, 1])
+    }
+    const ink = getComputedStyle(el).color
+    const back = light(paint(ground))
+    const fore = light(paint([...ground, [ink, opacity]]))
+    const ratio = Math.round(((Math.max(back, fore) + 0.05) / (Math.min(back, fore) + 0.05)) * 100) / 100
+    out.add(`${el.tagName.toLowerCase()}.${el.classList[0] ?? ''} ${ink} ${ratio}`)
+  }
+  return [...out].sort()
+}
+
+for (const size of PAIRS ? EVIDENCE : []) {
+  test.describe(`settings lot 3 evidence at ${size.tag}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch })
+
+    for (const theme of ['light', 'dark'] as const) {
+      const rings = size.tag === '390' || size.tag === '820' ? LOT3_FOCUS_VIEWS : []
+      for (const view of [...LOT3S_VIEWS, ...rings]) {
+        test(`E @pair settings-lot3 ${view.name} ${theme} ${size.tag}`, async ({ page }) => {
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await pinClock(page)
+          await view.open(page)
+          await page.evaluate(() => document.querySelectorAll('.nav-info-stamp').forEach((e) => (e.textContent = 'edge-pair')))
+          const table = await keep(page, `${view.name}-${theme}-${size.tag}`)
+          const boxes = await page.evaluate(readLot3Boxes)
+          const extra = {
+            sideways: await reachesPast(page),
+            heights: await page.evaluate(() => [...document.querySelectorAll('#main section')].map((s) => Math.round(s.getBoundingClientRect().height))),
+            blocks: boxes.blocks,
+            bands: boxes.bands.length,
+            ratios: await page.evaluate(readLot3Ratios),
+            axeNodes: (await new AxeBuilder({ page }).analyze()).violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ')}`)),
+          }
+          table(await page.evaluate(readControls, { sel: CONTROLS, scope: view.scope ?? null, owed: [], pins: [] }), extra)
+        })
+      }
+    }
+  })
+}
+
+// the fix round's pair: the views whose layout it moves, at the widths where
+// it moves them (touch, both themes)
+const LOT3_FIX_SHOTS: { view: View; widths: number[] }[] = [
+  { view: lot3View('set-links'), widths: [320, 360, 390, 744, 768, 820, 1024, 1180] },
+  { view: lot3View('set-links-picker'), widths: [390, 768, 1024] },
+  {
+    view: {
+      name: 'set-links-cleared',
+      open: async (p) => {
+        await linkPage(p)
+        await p.getByTestId('link-type-label-issue').fill('')
+        await expect(p.getByTestId('link-type-error-issue')).toBeVisible()
+      },
+    },
+    widths: [820],
+  },
+  { view: lot3View('set-spaces'), widths: [320, 390, 820] },
+  { view: lot3View('set-spaces-move'), widths: [320, 390] },
+]
+
+for (const { view, widths } of PAIRS ? LOT3_FIX_SHOTS : []) {
+  for (const width of widths) {
+    test.describe(`settings lot 3 fix evidence, ${view.name} at ${width}`, () => {
+      test.use(lot3At(width, width <= 390 ? 2600 : 1400))
+
+      for (const theme of ['light', 'dark'] as const) {
+        test(`E @pair lot3-fix ${view.name} ${theme} ${width}`, async ({ page }) => {
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await pinClock(page)
+          await view.open(page)
+          await page.evaluate(() => document.querySelectorAll('.nav-info-stamp').forEach((e) => (e.textContent = 'edge-pair')))
+          const table = await keep(page, `${view.name}-${theme}-${width}`)
+          const extra = {
+            sideways: await reachesPast(page),
+            linkRows: await page.evaluate(readLinkRows),
+            keys: await page.evaluate(readKeys),
+            bucket: await page.evaluate(readBucket),
+            heights: await page.evaluate(() => [...document.querySelectorAll('#main section')].map((s) => Math.round(s.getBoundingClientRect().height))),
+            axeNodes: (await new AxeBuilder({ page }).analyze()).violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ')}`)),
+          }
+          table(await page.evaluate(readControls, { sel: CONTROLS, scope: view.scope ?? null, owed: [], pins: [] }), extra)
+        })
+      }
+    })
+  }
 }

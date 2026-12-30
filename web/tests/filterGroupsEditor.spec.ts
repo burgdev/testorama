@@ -299,7 +299,9 @@ describe('FilterGroupsEditor: the chip\'s remove takes the floor (the source pin
     const coarse = rulesOf(mediaBodies('pointer: coarse').join('\n'))
     expect(has(coarse['.member-x'], 'min-width: 44px'), 'the remove stands 44 wide').toBe(true)
     expect(has(coarse['.grow'], 'min-height: 44px'), 'the group row stands 44 tall').toBe(true)
-    expect(has(coarse['.grow'], 'row-gap: 12px'), 'the row\'s own lines stand far enough apart that the icon buttons dropped under a full last chip line eat no band').toBe(true)
+    // 24 since fix-touch-floors-settings (lot 3): the group's name wears the band too, and a
+    // wrapped chips line's removes reach 12 above theirs; two bands meet only at 22.5 or more
+    expect(has(coarse['.grow'], 'row-gap: var(--tor-space-6)'), 'the row\'s own lines stand far enough apart that the icon buttons dropped under a full last chip line, and the banded name over a chips line, eat no band').toBe(true)
     expect(has(coarse['.group-members'], 'row-gap: 24px'), 'the chip lines stand 44 apart (a 20px line and a 24px gap)').toBe(true)
 
     // the fine pointer: a transparent 24 by 24 inset centred on the remove, nothing painted moved
@@ -399,7 +401,7 @@ describe('FilterGroupsEditor: the group row\'s verbs are one unit and take the b
     const css = STYLE.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media\s*\([^)]*\)\s*\{[^{}]*(\{[^{}]*\}[^{}]*)*\}/g, '')
     expect(rulesOf(css)['.grow-verbs .iconbtn'], 'the floor stands under the pointer\'s media alone (never bare: the fine pointer keeps 24 by 24)').toBeUndefined()
     expect(has(coarse['.grow'], 'min-height: 44px'), "the row's own standing box floor stays").toBe(true)
-    expect(has(coarse['.grow'], 'row-gap: 12px'), "the row's own standing line gap stays").toBe(true)
+    expect(has(coarse['.grow'], 'row-gap: var(--tor-space-6)'), "the row's own standing line gap stays (24 px: fix-touch-floors-settings, lot 3)").toBe(true)
   })
 })
 

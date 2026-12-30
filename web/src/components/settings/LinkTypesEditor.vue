@@ -8,6 +8,23 @@
  * PUT /api/v1/config/link-types full-replace (the list order IS the
  * position); a type links still reference refuses the drop with its
  * count (409) and the editor surfaces exactly which.
+ *
+ * THE COARSE FLOOR (openspec fix-touch-floors-settings, lot 3; the design's
+ * lot 3 table): the painted boxes stay under a mouse. Under a finger the
+ * order pair stands side by side, 44 by 28 each, banded to the 44 height
+ * (two stacked floors would need 88 px of row: R4's first X); the icon
+ * trigger stands 44 wide with its height kept (W); the open/closed label
+ * and the remove verb take the 44 box (R4's X: a label that holds a control
+ * takes the box floor, never a band, and so does a verb beside it); the
+ * picker's icons are 44 squares, five in a row at the compact tier and ten
+ * above, the picker itself never past its row at any width (K7 at 320).
+ * Those boxes make a row wider than a tablet's pane, so under a finger it
+ * wraps at every width, and above the compact tier a remove verb keeps its
+ * column at the right. A wrapped row's lines keep the base's 8 px gap: the
+ * only reach in them is the arrows' and the icon's 8 (every other line holds
+ * 44 px boxes or inputs), so no band meets a neighbour's paint (R3). At the
+ * compact tier the key field gives width (R4): from 360 it stands beside its
+ * icon and the row is three lines; at 320 it keeps a line of its own.
  */
 import { computed, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
@@ -231,7 +248,7 @@ async function reconcile(): Promise<void> {
       </div>
       <div class="head-actions">
         <button
-          class="btn"
+          class="btn tor-hit"
           type="button"
           data-testid="link-types-add"
           :disabled="loading"
@@ -259,7 +276,7 @@ async function reconcile(): Promise<void> {
     >
       {{ saveError }}
       <button
-        class="dismiss"
+        class="dismiss tor-hit-square"
         type="button"
         aria-label="Dismiss the error"
         @click="saveError = ''"
@@ -303,7 +320,7 @@ async function reconcile(): Promise<void> {
         /></span>
         <span class="orderctl">
           <button
-            class="mini"
+            class="mini tor-hit"
             type="button"
             :aria-label="`Move ${row.label} up`"
             :disabled="i === 0"
@@ -313,7 +330,7 @@ async function reconcile(): Promise<void> {
             :size="12"
           /></button>
           <button
-            class="mini"
+            class="mini tor-hit"
             type="button"
             :aria-label="`Move ${row.label} down`"
             :disabled="i === rows.length - 1"
@@ -324,7 +341,7 @@ async function reconcile(): Promise<void> {
           /></button>
         </span>
         <button
-          class="iconbtn"
+          class="iconbtn tor-hit"
           type="button"
           :aria-label="`Pick the icon for ${row.label}`"
           :title="`Icon: ${iconOf(row)}`"
@@ -380,7 +397,7 @@ async function reconcile(): Promise<void> {
           @input="setLabel(row, ($event.target as HTMLInputElement).value)"
           @change="commit"
         >
-        <label class="statetoggle tor-hit">
+        <label class="statetoggle">
           <input
             type="checkbox"
             :checked="row.hasState"
@@ -663,6 +680,78 @@ export default { name: 'LinkTypesEditor' }
   }
   .label {
     flex-basis: 100%;
+  }
+}
+
+/* THE COARSE FLOOR (openspec fix-touch-floors-settings, lot 3; R3's cures
+ * by the design's own table). THE FLOOR FOLLOWS THE POINTER, the layout the
+ * width: every rule here stands under (pointer: coarse) alone, so a mouse
+ * at any width draws the base's boxes (the journey's D1 cell holds them).
+ * The band (base.css's tor-hit) reaches (44 - box) / 2 past the paint; a
+ * later sibling's band would eat it, so two lines whose bands would meet
+ * stand far enough apart (here none meet: a row has one banded line). */
+@media (pointer: coarse) {
+  /* the boxes below make the row's least width about 100 px wider: it wraps
+   * at every width, not at the compact tier alone */
+  .row {
+    flex-wrap: wrap;
+  }
+  /* R4, X: the order pair side by side, 44 by 28 each (banded to 44 tall) */
+  .orderctl {
+    flex-direction: row;
+    gap: 1px;
+  }
+  .orderctl .mini {
+    width: 44px;
+    height: 28px;
+  }
+  /* W: the icon trigger stands 44 wide, its height kept */
+  .iconbtn {
+    min-width: 44px;
+  }
+  /* R4, X: the open/closed label holds a checkbox, so it takes the box
+   * floor, never tor-hit (a later sibling's band eats the inset) */
+  .statetoggle {
+    min-height: 44px;
+  }
+  /* R4, X: the remove verb beside it, a 44 px square */
+  .mini.danger {
+    width: 44px;
+    height: 44px;
+  }
+  /* R4, X: the picker's icons, a grid without room: ten in a row above the
+   * compact tier, standing 476 px wide; the picker hangs under the icon it
+   * picks for, and never past its row (min(): the row's own width decides) */
+  .pick {
+    width: 44px;
+    height: 44px;
+  }
+  .picker {
+    grid-template-columns: repeat(10, 44px);
+    left: min(127px, calc(100% - 476px));
+  }
+}
+/* above the compact tier a remove verb that wraps stands at the right edge,
+ * in the other rows' column */
+@media (pointer: coarse) and (min-width: 641px) {
+  .mini.danger {
+    margin-left: auto;
+  }
+}
+/* the compact tier: five in a row (246 px), from the row's own left edge,
+ * where the icon it picks for stands past the row's width; and the key field
+ * gives width (R4). A line is broken on the basis, before anything shrinks,
+ * so the basis is the least width: the field stands beside its icon from 360
+ * and grows to its 150; at 320 it has no room there and takes its own line */
+@media (pointer: coarse) and (max-width: 640px) {
+  .picker {
+    grid-template-columns: repeat(5, 44px);
+    left: 0;
+  }
+  .key {
+    flex: 1 1 108px;
+    min-width: 108px;
+    max-width: 150px;
   }
 }
 </style>
