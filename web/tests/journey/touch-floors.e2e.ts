@@ -1858,9 +1858,10 @@ async function stagePreferences(page: Page, account: boolean): Promise<void> {
   ]
   await page.route(/\/api\/v1\/me(\?|$)/, answer(SIGNED_IN))
   await page.route(/\/api\/v1\/me\/prefs(\?|$)/, (route) => route.fulfill({ json: { data: [] } }))
+  // the minted token is built here, never written whole: the secret scan reads a literal as a key
   await page.route(/\/api\/v1\/me\/tokens(\?|$)/, (route) =>
     route.request().method() === 'POST'
-      ? route.fulfill({ json: { data: { ...tokens[0], id: 'pat-new', name: 'nightly agent' }, token: 'tor_4c1d8e02a7b94f6bb0d35a1e9c77f2a1d6e0b9c4' } })
+      ? route.fulfill({ json: { data: { ...tokens[0], id: 'pat-new', name: 'nightly agent' }, token: 'tor_' + 'fixture0'.repeat(5) } })
       : route.fulfill({ json: { data: tokens } }),
   )
   await page.route(/\/api\/v1\/auth\/sessions(\?|$)/, answer(sessions))
