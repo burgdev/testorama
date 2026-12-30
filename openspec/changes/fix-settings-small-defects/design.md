@@ -239,7 +239,7 @@ the four tables' rows on a laptop.
 | 2 | `styles/base.css`, `web/STYLEGUIDE.md`; `preferences/`: `NotificationsSection.vue`, `MyTokens.vue`, `DefaultsSection.vue`; `settings/LabelKindRegistry.vue`, `analytics/MilestoneSourcesCard.vue`; `settings-defects.e2e.ts`, `touch-floors-settings.e2e.ts`; `settingsTableRows.spec.ts` (new) | 10 |
 | 3 | `lib/format.ts`, `preferences/MySessions.vue`; `relTimeUntil.spec.ts`, `settings-sessions.e2e.ts` (both new) | 4 |
 
-Order: 3 beside 1 (no file in common); then 2, which waits for 1 (five files in common). If one
+Order: 3 beside 1 (no file in common); then 2, which waits for 1 (six files in common, five of them on `main` today). If one
 lane is free, 3 goes first: it is the one false fact of the six.
 
 `fix-touch-floors-rest` is open: its lots 1, 3 and 4 name `STYLEGUIDE.md`, lot 1 `base.css`. One
