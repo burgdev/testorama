@@ -131,6 +131,9 @@ beside them. The help lists keys; `?` still opens it for a reader with a keyboar
 **R11. A pointer is the primary pointer.** `(pointer: coarse)` is a tablet; a laptop with a touch
 screen answers `fine` and keeps today's forms. The change adds no `any-pointer` rule.
 
+**R12. A menu's own trigger while its menu is open** is a control under an open layer (as "How it was measured" sets them aside): menus open as the engine places them; with the menu open Auto-refresh
+answers 42, a Manage row's menu 41, a tab's ⋯ 29 (its menu is the tab's context menu, set at the tap point by openMenu); at rest 44. "Opens clear" is a sheet's alone.
+
 ## The measured table
 
 ### Lot 1, the boards (390 and 820; the same from 1024 up)

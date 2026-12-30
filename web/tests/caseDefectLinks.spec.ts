@@ -640,3 +640,74 @@ describe('simplify-testcase-page: the name first (R7)', () => {
     w.unmount()
   })
 })
+
+// ══ openspec fix-late-answers-and-order item 1, lot 3: the case page names a
+// run's latest attempt by ONE rule, the start-time rule its strip already
+// uses; the wire's order never decides it ═════════════════════════════════
+
+describe('fix-late-answers-and-order item 1: the case page names a run’s latest attempt by one rule (lot 3)', () => {
+  const head = (w: Wrapper) => w.find('[data-testid="case-head"]')
+  const title = (w: Wrapper) => w.find('h1').text()
+  const chip = (w: Wrapper) => head(w).find('.tor-status-chip')
+  const facts = (w: Wrapper) => w.findAll('[data-testid="tor-meta"] .tor-meta-item').map((f) => f.text().replace(/\u200B/g, ''))
+  const section = (w: Wrapper) => w.find('[data-testid="case-defect-links"]')
+  const feedsAsked = () => apiMock.mock.calls.map((c) => String(c[0])).filter((p) => p.endsWith('/defects'))
+
+  /** one run, two failing attempts, the wire answering the OLDER first (the
+   *  server's old default order; a feed may answer either way). The first
+   *  attempt broke on a fixture, the retry failed on an assertion: both are
+   *  failing (a target each for the defect line) and their statuses differ,
+   *  so the chip's pin can red the reader that takes the wire's first row */
+  function retriedRun(): { older: HistoryItem; newer: HistoryItem } {
+    const at = now - 60_000
+    const older = hrow('res_older', 'broken', 'run_retry', 'nightly-2026-12-30', {
+      startMs: at, seq: 1, createdAt: at, isLatest: false,
+      name: 'the older name', fullName: 'pkg / the older name',
+      message: 'fixture error: the page never loaded',
+    })
+    const newer = hrow('res_newer', 'failed', 'run_retry', 'nightly-2026-12-30', {
+      startMs: at + 5000, seq: 2, createdAt: at, isLatest: true,
+      name: 'the newer name', fullName: 'pkg / the newer name',
+      message: 'AssertionError: 5898 != 6797',
+    })
+    return { older, newer }
+  }
+
+  it('the wire answers the older attempt first: the chip is the newer attempt’s status, the defect line names the newer attempt’s defect and its testrun, and its verb targets the newer attempt’s result, never "No defect linked yet"', async () => {
+    const { older, newer } = retriedRun()
+    routeApi(/\/testcases$/, envelope([caseItem()]))
+    routeApi(/\/results$/, envelope([older, newer]))
+    routeApi(/\/mutes/, envelope([]))
+    routeApi(/\/comments$/, envelope([], 0))
+    // the defect sits on the NEWER attempt alone (the specific route stands
+    // after the generic one: the router reads the last match first)
+    routeApi(/\/results\/[^/]+\/defects$/, envelope([]))
+    routeApi(/\/results\/res_newer\/defects$/, envelope([DEFECT]))
+    const w = mount(CaseDetailView, { attachTo: document.body, global: { stubs: { RouterLink: RouterLinkStub } } })
+    await flushPromises()
+
+    // the header's chip: the newer attempt's status
+    expect(chip(w).attributes('data-status')).toBe('failed')
+    // the defect line: the run, and the NEWER attempt's defect
+    expect(section(w).exists()).toBe(true)
+    expect(section(w).text()).toContain('Latest failure in')
+    expect(section(w).text()).toContain('nightly-2026-12-30')
+    expect(section(w).find('[data-testid="result-defect-links-primary-dfc_01M7XRVC02DRKHN6N2J471Q0NB"]').exists()).toBe(true)
+    expect(section(w).text()).not.toContain('No defect linked yet')
+    // the verb's target: the newer attempt's result (the scope the attach
+    // writes under), and the links feed asked for it alone
+    expect(w.findComponent(ResultDefectLinks).props('resultId')).toBe('res_newer')
+    expect(feedsAsked()).toContain('/api/v1/projects/p1/results/res_newer/defects')
+    expect(feedsAsked()).not.toContain('/api/v1/projects/p1/results/res_older/defects')
+    w.unmount()
+  })
+
+  it('the case’s own read failed: the title and the identity fall back to the newer attempt’s name, and the chip to its status', async () => {
+    const { older, newer } = retriedRun()
+    const w = await view({ history: [older, newer], caseRead: failed })
+    expect(title(w)).toBe('the newer name')
+    expect(facts(w).at(-1)).toBe('pkg / the newer name')
+    expect(chip(w).attributes('data-status')).toBe('failed')
+    w.unmount()
+  })
+})

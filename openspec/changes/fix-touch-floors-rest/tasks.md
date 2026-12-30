@@ -10,29 +10,40 @@ and `dev web types` once, at the end of each lot.
 ## 0. The start of each lot
 
 - [ ] 0.1 The lane names its base on `main` and reads what moved there in the lot's files.
+      Lot 1: base `b89e212c` (spec tip `0797b0e8`); nothing outside `openspec/` moved there.
 - [ ] 0.2 The lot's views are read once at the base by the floors' own walk (`readControls`,
       the 25 points): a short control that is not in the design's tables is named to the
       master before any code.
+      Lot 1: three short controls outside the design table, cured and named to the master: a variable's
+      rows, the unsaved-changes bar's verbs, the new popover's scope radios (`K-red-base*.log`).
 - [ ] 0.3 The before side of the evidence pair, light and dark, at the lot's widths, its sums
       and commit in its log.
+      Lot 1: `_work/shots/fix-touch-floors-rest/lot1/manifest.json`, 118 shots a side (`pair-before.log`).
 - [ ] 0.4 The file count is taken again. More than ten stops the lot and goes to the master.
+      Lot 1: 10 files outside `openspec/`.
 
 ## 1. Lot 1: the boards, read
 
-- [ ] 1.1 K1, K2, K3 and D1 red on the board, its More sheet and menu, Manage, the new
+- [x] 1.1 K1, K2, K3 and D1 red on the board, its More sheet and menu, Manage, the new
       popover, the delete question, the filter bar with its three sheets, the bare header, zen,
       focus and the empty board, at 390 and 820.
-- [ ] 1.2 `base.css`: the rows of every dropdown menu stand 44 under a coarse pointer (R5);
+      Done: `K-red-base-final.log`, `K-late-red-base.log`; D1 green at base (`D1-green-base-2.log`).
+- [x] 1.2 `base.css`: the rows of every dropdown menu stand 44 under a coarse pointer (R5);
       `.n-dropdown-option` joins the sweep's `CONTROLS`, so J1 and J2 read them (K2).
-- [ ] 1.3 The strip, More, Manage, the templates, the popovers and the filter bar wear their
+      Done: `base.css`, with a height cap so a menu scrolls (`Mscroll.log`); `K-green.log`.
+- [x] 1.3 The strip, More, Manage, the templates, the popovers and the filter bar wear their
       cures (the design's lot 1 table). At 390 the Filter sheet gives its two chips 2 px, inside
       the sheet or by its offset (Q9): they answer 44.
-- [ ] 1.4 `STYLEGUIDE.md`: "A11y floors" names the menu's rows and a sheet's room over its
+      Done: `K-green.log`, `journey-touch-floors.log`.
+- [x] 1.4 `STYLEGUIDE.md`: "A11y floors" names the menu's rows and a sheet's room over its
       own trigger.
-- [ ] 1.5 The owed list loses the dashboards' entries and gains the conditions on the board's
+      Done: `web/STYLEGUIDE.md`, "A11y floors".
+- [x] 1.5 The owed list loses the dashboards' entries and gains the conditions on the board's
       filter sheets, owed by lot 3 (K3).
-- [ ] 1.6 M1 red in K1 (a tab's menu without the band); M2 red in K1 only through K2's new
+      Done: `journey-touch-floors.log` (J1 reds on a stale entry).
+- [x] 1.6 M1 red in K1 (a tab's menu without the band); M2 red in K1 only through K2's new
       control; M19 red in D1.
+      Done: `M1.log`, `M2.log` (`M2b.log`: green without the new control), `M19.log`.
 
 ## 2. Lot 2: the Test runs tab and the three controls
 

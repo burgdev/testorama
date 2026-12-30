@@ -297,13 +297,36 @@ async function seedLot3(request: APIRequestContext, world: World): Promise<Lot3>
   return { other, suggestion: queue.data[0]!.id, runs: confirmed!.id, confirmable: confirmable!.id }
 }
 
+// ── fix-touch-floors-rest, lot 1: two more boards ───────────────────────
+// one that declares a pinned filter and two quick filters, one empty
+
+export interface Dash {
+  filtered: string
+  empty: string
+}
+
+async function seedDash(request: APIRequestContext): Promise<Dash> {
+  const boards = (await ok<{ data: { id: string; name: string }[] }>(await request.get(`${API}/dashboards`), 'boards')).data
+  const templates = (await ok<{ data: { key: string; doc: Record<string, unknown> }[] }>(await request.get(`${API}/dashboards/templates`), 'templates')).data
+  const doc = templates.find((t) => t.key === 'last-test-runs')!.doc
+  const make = async (name: string, over: Record<string, unknown>): Promise<string> => {
+    const have = boards.find((b) => b.name === name)?.id
+    if (have) return have
+    const created = await ok<{ data?: { id: string }; id?: string }>(await request.post(`${API}/dashboards`, { data: { name, doc: { ...doc, name, ...over } } }), `board ${name}`)
+    return created.data?.id ?? created.id ?? ''
+  }
+  const filters = { pinned: 'verdict!=unstable', vars: [{ key: 'verdict', label: 'Verdict', multi: true }, { key: 'milestone', label: 'Milestone' }] }
+  return { filtered: await make('Release filters', { filters }), empty: await make('Nothing yet', { widgets: [] }) }
+}
+
 /** the whole fixture, idempotent: each journey file seeds it in its own
  *  `beforeAll`, so either file stands alone on a shard */
-export async function seedFixture(request: APIRequestContext): Promise<{ world: World; two: Lot2; three: Lot3 }> {
+export async function seedFixture(request: APIRequestContext): Promise<{ world: World; two: Lot2; three: Lot3; dash: Dash }> {
   const world = await seed(request)
   const two = await seedLot2(request)
   const three = await seedLot3(request, world)
-  return { world, two, three }
+  const dash = await seedDash(request)
+  return { world, two, three, dash }
 }
 
 // ── the measure ─────────────────────────────────────────────────────────
@@ -329,6 +352,8 @@ export const CONTROLS = [
   '.n-base-selection',
   // a Test runs row opens the report by its own click: the row is the target
   'li[data-testrun]',
+  // a dropdown menu's row carries no role (openspec fix-touch-floors-rest, K2)
+  '.n-dropdown-option',
 ].join(',')
 
 interface Reading {
@@ -554,14 +579,15 @@ const OWED: { sel: string; owner: string; at: string[] }[] = [
   // (`.rxh-toggle`) answers 34 px tall at 390 and 42 at 820, as at b89e212c
   // lot 3's: the text search's clear, drawn where the runs tab's filter holds words
   { owner: 'fix-touch-floors-rest lot 3', sel: '.torf-clear', at: ['runs-nomatch'] },
-  // returned: the dashboards
-  { owner: 'fix-touch-floors-dashboards', sel: '.dashboards .tor-list-row .iconbtn', at: ['boards-manage'] },
-  { owner: 'fix-touch-floors-dashboards', sel: '.tpl-chip', at: ['boards-manage'] },
-  ...['.dtab-menu', 'button.ctl', '[data-testid="dashboard-edit"]'].map((sel) => ({
+  // the conditions on the board's filter sheet, their + and their input:
+  // the filter's own lot (openspec fix-touch-floors-rest, lot 3)
+  ...['.tok-grip', '.tok.field', '.tok-editbtn', '.tok-xbtn'].map((sel) => ({
     sel,
-    owner: 'fix-touch-floors-dashboards',
-    at: ['board@820'],
+    owner: 'fix-touch-floors-rest lot 3',
+    at: ['dash-filter-sheet'],
   })),
+  // at 390 the sheet's + and input answer 44 already
+  ...['.tok.add', 'input.torf-input'].map((sel) => ({ sel, owner: 'fix-touch-floors-rest lot 3', at: ['dash-filter-sheet@820'] })),
 ]
 
 /** K7's debts: a view whose sideways scroll is another lot's file. Its cell
@@ -674,6 +700,14 @@ export interface View {
   widths?: number[]
   /** this view stages a failure: no fetch guard */
   staged?: boolean
+  /** a dropdown menu alone: its rows are controls by K2's reading, which
+   *  its own cell pins (the sweep may read none without it) */
+  menu?: boolean
+  /** the trigger of the view's own open menu (openspec fix-touch-floors-rest,
+   *  R2: a control under an open layer, the menu opening where the engine
+   *  places it): while the menu is open its hit area is at least its paint's
+   *  height. At rest the floor is the sweep's own reading */
+  trigger?: { sel: () => string; h: number }
   /** an open layer that holds no control: the view is shot and the layer
    *  proven bare; what it lies over is read by the views that are closed */
   bare?: string
@@ -715,6 +749,53 @@ export async function tapBand(page: Page, control: Locator, edge: 'top' | 'foot'
 
 // ── the sweep cell (J1, J2, J3) ─────────────────────────────────────────
 
+/** the views of fix-touch-floors-rest, lot 1, whose pair carries the
+ *  computed ratios too */
+const BOARD_VIEW = /^(dash-|board$|boards-manage$)/
+
+/** runs in the page: the rail's build stamp as one text, so two sides of the
+ *  pair built at two times shoot the same pixels */
+export function pinStamp(): void {
+  document.querySelectorAll('.nav-info-stamp').forEach((e) => (e.textContent = 'edge-pair'))
+}
+
+/** runs in the page: each worded control's ink on its ground, the colours
+ *  painted into one pixel as the browser mixes them (the pair's manifest) */
+export function readInk(sel: string): string[] {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 1
+  const g = canvas.getContext('2d', { willReadFrequently: true })!
+  const light = (layers: [string, number][]): number => {
+    g.clearRect(0, 0, 1, 1)
+    for (const [colour, alpha] of layers) {
+      g.globalAlpha = alpha
+      g.fillStyle = colour
+      g.fillRect(0, 0, 1, 1)
+    }
+    const [r, gr, b] = [...g.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r! + 0.7152 * gr! + 0.0722 * b!
+  }
+  const out = new Set<string>()
+  for (const el of document.querySelectorAll<HTMLElement>(sel)) {
+    const words = (el.textContent ?? '').replace(/\s+/g, ' ').trim()
+    if (!words || !el.checkVisibility() || el.closest('.sidenav,.topbar,.skip-link,.tor-zen-pill.is-idle')) continue
+    const ground: [string, number][] = [[getComputedStyle(document.documentElement).backgroundColor, 1]]
+    const chain: Element[] = []
+    for (let a: Element | null = el; a && a !== document.documentElement; a = a.parentElement) chain.unshift(a)
+    let opacity = 1
+    for (const a of chain) {
+      const s = getComputedStyle(a)
+      opacity *= Number(s.opacity)
+      ground.push([s.backgroundColor, 1])
+    }
+    const ink = getComputedStyle(el).color
+    const back = light(ground)
+    const fore = light([...ground, [ink, opacity]])
+    out.add(`${words.slice(0, 32)} ${ink} ${Math.round(((Math.max(back, fore) + 0.05) / (Math.min(back, fore) + 0.05)) * 100) / 100}`)
+  }
+  return [...out]
+}
+
 /** one view's J1, J2 and J3 cell at one width and theme: both journey files
  *  declare it (`J1 J2 @pair <view> <theme> <width>`), each over its own
  *  views and pins */
@@ -727,10 +808,14 @@ export async function sweepCell(page: Page, clean: FetchAssert, view: View, them
   const owedHere = OWED.filter((o) => o.at.includes(view.name) || o.at.includes(`${view.name}@${size.width}`))
   const arg = { sel: CONTROLS, scope: view.scope ?? null, owed: owedHere.map((o) => o.sel), pins: pinned.map((p) => p.sel) }
   // THE SHOT COMES FIRST: the base's cell reds, and a walk scrolls
+  if (PAIRS && BOARD_VIEW.test(view.name)) await page.evaluate(pinStamp)
   const table = await keep(page, `${view.name}-${theme}-${size.width}`)
   const readings = await page.evaluate(readControls, arg)
   if (DUMP && theme === 'light') appendFileSync(DUMP, JSON.stringify({ view: view.name, width: size.width, readings }) + '\n')
-  table(readings, PAIRS && view.extra ? await view.extra(page) : undefined)
+  // under PAIRS the manifest's `extra`: the view's own read where it declares
+  // one (lot 2), else a board view's ink ratios (lot 1)
+  const extra = !PAIRS ? undefined : view.extra ? await view.extra(page) : BOARD_VIEW.test(view.name) ? await page.evaluate(readInk, CONTROLS) : undefined
+  table(readings, extra)
   if (!view.staged) clean(`${view.name} ${size.width}`)
   if (view.bare) {
     await expect(page.locator(view.bare).first()).toBeVisible()
@@ -744,7 +829,15 @@ export async function sweepCell(page: Page, clean: FetchAssert, view: View, them
     const rules = (await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)
     expect(rules, `${view.name} ${size.width}: no heading out of order`).not.toContain('heading-order')
   }
-  expect(readings.length, `${view.name}: the sweep read controls`).toBeGreaterThan(0)
+  // R2: a menu's own trigger, while its menu is open, is a control under an
+  // open layer: its hit area keeps at least its paint's height
+  if (view.trigger) {
+    const [own] = await page.evaluate(readControls, { sel: CONTROLS, scope: view.trigger.sel(), owed: [], pins: [] })
+    expect
+      .soft(own?.hitH ?? 0, `${view.name} ${size.width}: the trigger of an open menu answers at least its paint's height: ${own ? told(own) : 'read nothing'}`)
+      .toBeGreaterThanOrEqual(view.trigger.h)
+  }
+  if (!view.menu) expect(readings.length, `${view.name}: the sweep read controls`).toBeGreaterThan(0)
   const live = readings.filter((r) => !r.exempt)
   expect
     .soft(

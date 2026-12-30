@@ -40,6 +40,8 @@ import {
   pinClock,
   keep,
   moved,
+  pinStamp,
+  readInk,
   settle,
   visit,
   boom,
@@ -50,6 +52,7 @@ import {
   type World,
   type Lot2,
   type Lot3,
+  type Dash,
   type Pin,
   type View,
 } from './touchFloors'
@@ -64,6 +67,24 @@ const PINS: Pin[] = [
   { view: 'projects', sel: '.tor-btn.primary', h: 28 },
   { view: 'milestones', sel: '.tor-page-header-more', w: 26, h: 26, width: 390 },
   { view: 'board', sel: '.crumb-section.link', h: 27 },
+  // fix-touch-floors-rest, lot 1, read at b89e212c: a banded control keeps
+  // its paint, one that stands 44 wide keeps its height
+  { view: 'board', sel: '.dtab-menu', h: 24, width: 820 },
+  { view: 'board', sel: 'button.ctl', h: 28, width: 820 },
+  { view: 'board', sel: '[data-testid="dashboard-edit"]', h: 28, width: 820 },
+  { view: 'dash-more', sel: '.more-pin', h: 24 },
+  { view: 'dash-filters', sel: 'button.chip', h: 28 },
+  { view: 'dash-filter-sheet', sel: '[data-testid="filter-apply"]', h: 28 },
+  { view: 'dash-manage', sel: '.dashboards .iconbtn', h: 26 },
+  { view: 'dash-manage', sel: '.tpl-chip', h: 26 },
+  { view: 'dash-manage-new', sel: '.new-pop .ghost', h: 30 },
+  { view: 'dash-manage-new', sel: '.new-pop .primary', h: 30 },
+  { view: 'dash-manage-delete', sel: '.confirm .danger', h: 24 },
+  { view: 'dash-manage-delete', sel: '.confirm .ghost', h: 24 },
+  { view: 'dash-zen', sel: '[data-testid="board-bare-fullscreen"]', h: 26 },
+  { view: 'dash-focus', sel: '.focus-exit', h: 26 },
+  // a phone draws no editor, so no verb
+  { view: 'dash-empty', sel: '[data-testid="board-empty-edit"]', h: 21, width: 820 },
   { view: 'compare', sel: '.crumb-run-link', h: 27, width: 820 },
   { view: 'new-project', sel: '.tor-dlg-x', w: 28, h: 28 },
   { view: 'new-project', sel: '.dialog-actions .tor-btn', h: 28 },
@@ -165,10 +186,11 @@ const PINS: Pin[] = [
 let world: World
 let two: Lot2
 let three: Lot3
+let dash: Dash
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(180_000)
   const request = await playwright.request.newContext({ baseURL: BASE })
-  ;({ world, two, three } = await seedFixture(request))
+  ;({ world, two, three, dash } = await seedFixture(request))
   await request.dispose()
 })
 
@@ -836,6 +858,159 @@ const LOT3_VIEWS: View[] = [
 
 VIEWS.push(...LOT3_VIEWS)
 
+// ── fix-touch-floors-rest, lot 1: the boards, read ──────────────────────
+// the board with its sheets, menus and questions open, Manage, the new
+// popover, the delete question, the filter bar and its sheets, the bare
+// header, zen, focus and the empty board
+
+const BOARDS = (): string => `${HOME}/dashboards`
+const openBoard = async (page: Page, query = '', id = world.board): Promise<void> => {
+  await visit(page, `${BOARDS()}/${id}${query}`, page.getByTestId('board-header').or(page.getByTestId('tor-zen-exit')))
+  // the grid's widgets arrive after the header
+  await settle(page, 300)
+}
+/** the board that declares filters, one condition and a time range applied */
+const openFiltered = (page: Page): Promise<void> => openBoard(page, '?filter=verdict%3D%3Dfailed&from=1798000000000', dash.filtered)
+const openManage = (page: Page): Promise<void> => visit(page, `${BOARDS()}/manage`, page.locator('.tpl-chip'))
+const act = async (page: Page, control: Locator, opens: Locator): Promise<void> => {
+  await control.click()
+  await expect(opens.first()).toBeVisible()
+  await settle(page, 400)
+}
+const layerOf = (page: Page): Locator => page.locator('[data-tor-layer]')
+const menuRows = (page: Page): Locator => page.locator('.n-dropdown-menu .n-dropdown-option')
+const MENU = '.n-dropdown-menu'
+
+const DASH_VIEWS: View[] = [
+  {
+    name: 'dash-more',
+    scope: layer,
+    open: async (p) => {
+      await openBoard(p)
+      await act(p, p.getByTestId('dashboard-more-trigger'), p.getByTestId('more-search'))
+      await p.getByTestId('more-search').fill('e')
+      await expect(p.getByTestId('more-search-clear')).toBeVisible()
+    },
+  },
+  {
+    name: 'dash-tab-menu',
+    widths: [820],
+    scope: MENU,
+    menu: true,
+    trigger: { sel: () => `[data-testid="tab-menu-${world.board}"]`, h: 24 },
+    open: async (p) => {
+      await openBoard(p)
+      await act(p, p.getByTestId(`tab-menu-${world.board}`), menuRows(p))
+    },
+  },
+  {
+    name: 'dash-refresh-menu',
+    widths: [820],
+    scope: MENU,
+    menu: true,
+    trigger: { sel: () => '[data-testid="board-refresh"]', h: 28 },
+    open: async (p) => {
+      await openBoard(p)
+      await act(p, p.getByTestId('board-refresh'), menuRows(p))
+    },
+  },
+  {
+    name: 'dash-widget-menu',
+    scope: MENU,
+    menu: true,
+    open: async (p) => {
+      await openBoard(p)
+      await act(p, p.getByTestId('widget-menu-w5'), menuRows(p))
+    },
+  },
+  { name: 'dash-filters', open: openFiltered },
+  {
+    name: 'dash-filter-sheet',
+    scope: layer,
+    open: async (p) => {
+      await openFiltered(p)
+      await act(p, p.getByTestId('filter-adhoc-trigger'), p.getByTestId('filter-apply'))
+    },
+  },
+  {
+    name: 'dash-time-sheet',
+    scope: layer,
+    open: async (p) => {
+      await openFiltered(p)
+      await act(p, p.getByTestId('filter-time-trigger'), p.getByTestId('filter-time-24h'))
+    },
+  },
+  {
+    name: 'dash-var-sheet',
+    scope: layer,
+    open: async (p) => {
+      await openFiltered(p)
+      await act(p, p.getByTestId('filter-var-verdict'), layerOf(p).locator('.var-opt'))
+    },
+  },
+  {
+    name: 'dash-token-sheet',
+    scope: layer,
+    open: async (p) => {
+      await openFiltered(p)
+      await act(p, p.getByTestId('filter-var-milestone'), p.getByTestId('filter-var-pop-milestone'))
+    },
+  },
+  {
+    name: 'dash-group-sheet',
+    scope: layer,
+    open: async (p) => {
+      await openFiltered(p)
+      await act(p, p.getByTestId('board-group-by-add'), p.getByRole('dialog', { name: 'Pick a grouping field' }))
+    },
+  },
+  { name: 'dash-manage', open: openManage },
+  {
+    name: 'dash-manage-menu',
+    scope: MENU,
+    menu: true,
+    trigger: { sel: () => `[data-testid="row-menu-${world.board}"]`, h: 26 },
+    open: async (p) => {
+      await openManage(p)
+      await act(p, p.getByTestId(`row-menu-${world.board}`), menuRows(p))
+    },
+  },
+  {
+    name: 'dash-manage-new',
+    scope: layer,
+    open: async (p) => {
+      await openManage(p)
+      await act(p, p.getByTestId('new-dashboard'), p.getByTestId('new-dashboard-popover'))
+      await p.getByTestId('new-dashboard-name').fill('Nightly health')
+    },
+  },
+  {
+    name: 'dash-manage-delete',
+    open: async (p) => {
+      await openManage(p)
+      await act(p, p.getByTestId(`row-menu-${world.board}`), menuRows(p))
+      await act(p, menuRows(p).filter({ hasText: 'Delete' }), p.getByTestId(`confirm-delete-${world.board}`))
+    },
+  },
+  { name: 'dash-zen', open: async (p) => visit(p, `${BOARDS()}/${world.board}?zen=1`, p.getByTestId('board-bare-fullscreen')) },
+  { name: 'dash-focus', open: async (p) => openBoard(p, '?focus=w5') },
+  { name: 'dash-focus-missing', open: async (p) => openBoard(p, '?focus=nothing') },
+  { name: 'dash-empty', open: async (p) => openBoard(p, '', dash.empty) },
+  {
+    // the unsaved question: a dirty draft left by a tab
+    name: 'dash-leave',
+    widths: [820],
+    scope: '[data-testid="unsaved-confirm"]',
+    open: async (p) => {
+      await visit(p, `${BOARDS()}/${world.board}/edit`, p.getByTestId('settings-var-add'))
+      await p.getByTestId('settings-var-add').click()
+      await act(p, p.getByTestId(`tab-${dash.empty}`), p.getByTestId('unsaved-confirm'))
+    },
+  },
+]
+
+VIEWS.push(...DASH_VIEWS)
+
 // ── fix-touch-floors-rest, lot 2: the Test runs tab and the three controls ──
 // THE FIXTURE IS STAGED ON THE WIRE (task 2.1): the runview project's
 // confirmed defect, its rows widened on the way to the page with a branch,
@@ -1179,6 +1354,409 @@ for (const size of WIDTHS) {
     }
   })
 }
+
+/** a sheet opens clear of its own trigger's band */
+const DASH_TRIGGERS: { name: string; widths?: number[]; page: (p: Page) => Promise<void>; trigger: string; opens: (p: Page) => Locator }[] = [
+  { name: 'Filter', page: openFiltered, trigger: '[data-testid="filter-adhoc-trigger"]', opens: (p) => p.getByTestId('filter-apply') },
+  { name: 'Time range', page: openFiltered, trigger: '[data-testid="filter-time-trigger"]', opens: (p) => p.getByTestId('filter-time-24h') },
+  { name: 'a variable', page: openFiltered, trigger: '[data-testid="filter-var-verdict"]', opens: (p) => layerOf(p).locator('.var-opt') },
+  { name: 'the token variable', page: openFiltered, trigger: '[data-testid="filter-var-milestone"]', opens: (p) => p.getByTestId('filter-var-pop-milestone') },
+  { name: 'the ad-hoc group', page: openBoard, trigger: '[data-testid="board-group-by-add"]', opens: (p) => p.getByRole('dialog', { name: 'Pick a grouping field' }) },
+  { name: 'More', widths: [820], page: (p) => openBoard(p), trigger: '[data-testid="dashboard-more-trigger"]', opens: (p) => p.getByTestId('more-search') },
+  { name: 'New dashboard', page: openManage, trigger: '[data-testid="new-dashboard"]', opens: (p) => p.getByTestId('new-dashboard-popover') },
+]
+
+for (const size of WIDTHS) {
+  test.describe(`boards at ${size.width}, a finger`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+    })
+
+    for (const t of DASH_TRIGGERS) {
+      if (t.widths && !t.widths.includes(size.width)) continue
+      test(`K1 ${size.width}: ${t.name} answers 44 with its sheet open`, async ({ page, clean }) => {
+        await t.page(page)
+        await coarse(page)
+        await act(page, page.locator(t.trigger), t.opens(page))
+        const [read] = await page.evaluate(readControls, { sel: CONTROLS, scope: t.trigger, owed: [], pins: [] })
+        expect({ tall: read!.hitH >= 44, stolen: read!.stolen }, told(read!)).toEqual({ tall: true, stolen: 0 })
+        clean(t.name)
+      })
+    }
+
+    test(`K1 ${size.width}: the filter row stands 44 and the templates keep their line`, async ({ page, clean }) => {
+      await openBoard(page)
+      await coarse(page)
+      expect((await page.locator('.fbar').boundingBox())!.height, 'the filter row').toBe(44)
+      await openManage(page)
+      expect((await page.locator('.tpl-row').boundingBox())!.height, 'the templates on one line, as before').toBe(26)
+      clean('heights')
+    })
+
+    // the sweep reads no radio button (its input takes no pointer)
+    test(`K1 ${size.width}: the new popover's two scopes answer 44`, async ({ page, clean }) => {
+      await openManage(page)
+      await coarse(page)
+      await act(page, page.getByTestId('new-dashboard'), page.getByTestId('new-dashboard-popover'))
+      const scopes = await page.evaluate(readControls, { sel: '.n-radio-button', scope: '[data-testid="new-dashboard-popover"]', owed: [], pins: [] })
+      expect(scopes.map((r) => r.hitH >= 44), scopes.map(told).join(' | ')).toEqual([true, true])
+      expect(scopes.map((r) => r.h), 'the painted box is the base\'s').toEqual([34, 34])
+      clean('scopes')
+    })
+
+    test(`K1 ${size.width}: a tap in Manage dashboards' band opens Manage`, async ({ page, clean }) => {
+      await openBoard(page)
+      await act(page, page.getByTestId('dashboard-more-trigger'), page.getByTestId('more-manage'))
+      await tapBand(page, page.getByTestId('more-manage'))
+      await expect(page.getByTestId('dashboards-manage')).toBeVisible()
+      clean('manage')
+    })
+
+    test(`K1 ${size.width}: a tap in Apply's band applies`, async ({ page, clean }) => {
+      await openFiltered(page)
+      await act(page, page.getByTestId('filter-adhoc-trigger'), page.getByTestId('filter-apply'))
+      await tapBand(page, page.getByTestId('filter-apply'), 'foot')
+      await expect(page.getByTestId('filter-apply')).toHaveCount(0)
+      clean('applied')
+    })
+
+    test(`K2 ${size.width}: a dropdown's row is a control, 44 tall, and a tap at its top edge chooses it`, async ({ page, clean }) => {
+      await openManage(page)
+      await coarse(page)
+      await act(page, page.getByTestId(`row-menu-${world.board}`), menuRows(page))
+      const rows = await page.evaluate(readControls, { sel: CONTROLS, scope: MENU, owed: [], pins: [] })
+      expect(rows.length, 'every row of the menu is read').toBe(await menuRows(page).count())
+      expect(rows.map((r) => r.hitH >= 44), rows.map(told).join(' | ')).toEqual(rows.map(() => true))
+      const row = menuRows(page).filter({ hasText: 'Delete' })
+      const box = (await row.boundingBox())!
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + 1)
+      await expect(page.getByTestId(`confirm-delete-${world.board}`)).toBeVisible()
+      clean('a row chosen')
+    })
+  })
+}
+
+test.describe('boards at 820, the strip under a finger', () => {
+  test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true })
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+  })
+
+  test('K1 820: a tap in the band of Auto-refresh opens its menu', async ({ page, clean }) => {
+    await openBoard(page)
+    await tapBand(page, page.getByTestId('board-refresh'))
+    await expect(menuRows(page).first()).toBeVisible()
+    clean('refresh')
+  })
+
+  test('K1 820: a tap in the band of Edit opens the editor', async ({ page, clean }) => {
+    await openBoard(page)
+    await tapBand(page, page.getByTestId('dashboard-edit'))
+    await expect(page.getByTestId('builder-grid')).toBeVisible()
+    clean('edit')
+  })
+})
+
+test.describe('boards at 1024, a finger on the wide strip', () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true })
+
+  test('K1 1024: the active tab and its menu are whole in the strip', async ({ page, clean, request }) => {
+    test.setTimeout(120_000)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    // boards of this cell's own, deleted after it: enough that the strip
+    // overflows, so the prefix has to yield to the active tab and to its
+    // 44 wide menu; the widths step past every place the last tab can fall
+    const doc = (await ok<{ data: { id: string; doc: Record<string, unknown> }[] }>(await request.get(`${API}/dashboards`), 'boards')).data.find((b) => b.id === dash.empty)!.doc
+    const made: string[] = []
+    try {
+      for (const name of ['Filler', 'Filler of a longer name', 'Filler two', 'Filler of the middle', 'Fill', 'Filler the last']) {
+        const created = await ok<{ data?: { id: string }; id?: string }>(await request.post(`${API}/dashboards`, { data: { name, doc: { ...doc, name } } }), `board ${name}`)
+        made.push(created.data?.id ?? created.id ?? '')
+      }
+      await openBoard(page, '', made[made.length - 1]!)
+      await coarse(page)
+      await expect(page.getByTestId('dashboard-more-trigger'), 'the strip overflows').toContainText(/\d/)
+      for (let width = 1024; width <= 1216; width += 8) {
+        await page.setViewportSize({ width, height: 768 })
+        await settle(page, 200)
+        const fit = await page.evaluate(() => {
+          const list = document.querySelector('.dtabs-list')!.getBoundingClientRect()
+          const menu = document.querySelector('.dtab-menu')!.getBoundingClientRect()
+          const tab = document.querySelector('.dtabs-list [aria-selected="true"]')!.getBoundingClientRect()
+          return { tab: tab.right <= list.right + 0.5, menu: menu.right <= list.right + 0.5, w: menu.width }
+        })
+        expect.soft(fit, `at ${width}`).toEqual({ tab: true, menu: true, w: 44 })
+      }
+    } finally {
+      for (const id of made) await request.delete(`${API}/dashboards/${id}`)
+    }
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await openBoard(page, '', dash.empty)
+    await coarse(page)
+    const [read] = await page.evaluate(readControls, { sel: CONTROLS, scope: '.dtab-menu', owed: [], pins: [] })
+    expect({ w: read!.hitW >= 44, h: read!.hitH >= 44 }, told(read!)).toEqual({ w: true, h: true })
+    await act(page, page.getByTestId(`tab-menu-${dash.empty}`), menuRows(page))
+    for (const h of await menuRows(page).evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(h).toBe(44)
+    clean('1024')
+  })
+})
+
+test.describe('boards at 320, a finger on wrapped templates', () => {
+  test.use({ viewport: { width: 320, height: 700 }, hasTouch: true, isMobile: true })
+
+  test("K1 320: the templates' lines stand 18 apart and each answers 44", async ({ page, clean }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openManage(page)
+    await coarse(page)
+    const lines = await page.locator('.tpl-chip').evaluateAll((els) => {
+      const boxes = els.map((e) => e.getBoundingClientRect())
+      const tops = [...new Set(boxes.map((b) => b.top))].sort((a, b) => a - b)
+      return { count: tops.length, gap: tops.length > 1 ? tops[1]! - tops[0]! - boxes[0]!.height : 0 }
+    })
+    expect(lines).toEqual({ count: 2, gap: 18 })
+    const reads = await page.evaluate(readControls, { sel: CONTROLS, scope: '.tpl-row', owed: [], pins: [] })
+    expect(reads.length, 'the templates').toBe(3)
+    expect(reads.filter((r) => short(r) || r.stolen).map(told)).toEqual([])
+    clean('320')
+  })
+})
+
+test.describe('boards, a short screen with a finger', () => {
+  // a phone held sideways: the tab menu's six rows run past the room under it
+  test.use({ viewport: { width: 820, height: 360 }, hasTouch: true, isMobile: true })
+
+  test('K1 820: a menu taller than the screen scrolls, and its last row is reached', async ({ page, clean }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openBoard(page)
+    await act(page, page.getByTestId(`tab-menu-${world.board}`), menuRows(page))
+    const last = menuRows(page).last()
+    await last.scrollIntoViewIfNeeded()
+    const read = await page.locator(MENU).evaluate((menu) => {
+      const m = menu.getBoundingClientRect()
+      const rows = menu.querySelectorAll('.n-dropdown-option')
+      const r = rows[rows.length - 1]!.getBoundingClientRect()
+      const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      return {
+        scrolls: menu.scrollHeight > menu.clientHeight,
+        inside: m.top >= 0 && m.bottom <= innerHeight,
+        last: r.top >= m.top - 0.5 && r.bottom <= m.bottom + 0.5,
+        reached: rows[rows.length - 1]!.contains(h),
+        height: r.height,
+      }
+    })
+    expect(read).toEqual({ scrolls: true, inside: true, last: true, reached: true, height: 44 })
+    clean('short screen')
+  })
+})
+
+// D1: with a mouse no band is drawn and no box differs on the lot's views
+
+/** runs in the page: every control and every row, line or panel the lot's
+ *  rules size, as boxes; a popover's distance from its trigger, which no box
+ *  shows; and every band drawn */
+function readDashBoxes(sel: string): { bands: string[]; boxes: string[] } {
+  const rows = '.fbar,.tpl-row,.nf,.nf-actions,.tor-list-row,.dtabs,.focus-bar,.time-pop,.var-list li,.adhoc-actions,.more-row,.more-foot,.leave-bar,.bare-head,.n-radio-button,.n-dropdown-menu,.tor-pop'
+  // the page and its layers: the shell's rail and bar are not the lot's, and
+  // the rail's names count what other cells file
+  const seen = (q: string): HTMLElement[] =>
+    [...document.querySelectorAll<HTMLElement>(q)].filter((e) => e.checkVisibility() && e.getBoundingClientRect().width > 1 && !e.closest('.sidenav,.topbar,.skip-link'))
+  // by test id, accessible name or class: never by text, which holds ages;
+  // a board's id differs from world to world
+  const name = (e: Element): string =>
+    (e.getAttribute('data-testid') ?? e.getAttribute('aria-label') ?? [...e.classList][0] ?? e.tagName.toLowerCase()).replace(/dsh_[0-9a-f]+/g, '#')
+  const boxes = seen(`${sel},${rows}`).map((e) => {
+    const r = e.getBoundingClientRect()
+    return `${name(e)} ${Math.round(r.width)}x${Math.round(r.height)}`
+  })
+  for (const pop of seen('.tor-pop')) {
+    const trigger = document.getElementById(`${pop.id}-t`)
+    if (trigger) boxes.push(`gap ${name(trigger)} ${Math.round(pop.getBoundingClientRect().top - trigger.getBoundingClientRect().bottom)}`)
+  }
+  const bands = seen('*')
+    .filter((el) => {
+      const b = getComputedStyle(el, '::before')
+      return b.content !== 'none' && b.position === 'absolute' && b.height === '44px'
+    })
+    .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`)
+  return { bands, boxes }
+}
+
+/** the boxes read at the base (b89e212c) with a mouse at 1440 (TOR_TF_DUMP
+ *  writes them) */
+const BOARD_BOXES_AT_1440: Record<string, string[]> = {
+  'dash-board': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 129x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'board-refresh 58x28',
+    'board-fullscreen 28x28', 'dashboard-more-trigger 71x28', 'dashboard-edit 51x28', 'fbar 1172x32', 'filter-adhoc-trigger 72x28',
+    'board-group-by-add 153x24', 'widget-menu-w1 24x24', 'widget-menu-w2 24x24', 'widget-menu-w3 24x24', 'widget-menu-w4 24x24',
+    'widget-form-w5 34x24', 'widget-menu-w5 24x24', 'a 66x18', 'a 66x18', 'a 66x18', 'a 66x18',
+  ],
+  'dash-more': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 129x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'board-refresh 58x28',
+    'board-fullscreen 28x28', 'dashboard-more-trigger 71x28', 'dashboard-edit 51x28', 'fbar 1172x32', 'filter-adhoc-trigger 72x28',
+    'board-group-by-add 153x24', 'widget-menu-w1 24x24', 'widget-menu-w2 24x24', 'widget-menu-w3 24x24', 'widget-menu-w4 24x24',
+    'widget-form-w5 34x24', 'widget-menu-w5 24x24', 'a 66x18', 'a 66x18', 'a 66x18', 'a 66x18', 'More dashboards 322x249', 'more-search 278x30',
+    'more-search-clear 22x22', 'more-row 304x31', 'more-open-# 278x31', 'more-pin-# 24x24', 'more-row 304x31', 'more-open-# 278x31',
+    'more-pin-# 24x24', 'more-row 304x31', 'more-open-# 278x31', 'more-pin-# 24x24', 'more-row 304x31', 'more-open-# 278x31', 'more-pin-# 24x24',
+    'more-foot 304x37', 'new-dashboard 144x28', 'more-manage 124x21', 'gap dashboard-more-trigger 6',
+  ],
+  'dash-tab-menu': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 129x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'board-refresh 58x28',
+    'board-fullscreen 28x28', 'dashboard-more-trigger 71x28', 'dashboard-edit 51x28', 'fbar 1172x32', 'filter-adhoc-trigger 72x28',
+    'board-group-by-add 153x24', 'widget-menu-w1 24x24', 'widget-menu-w2 24x24', 'widget-menu-w3 24x24', 'widget-menu-w4 24x24',
+    'widget-form-w5 34x24', 'widget-menu-w5 24x24', 'a 66x18', 'a 66x18', 'a 66x18', 'a 66x18', 'n-dropdown-menu 141x230', 'n-dropdown-option 141x34',
+    'n-dropdown-option 141x34', 'n-dropdown-option 141x34', 'n-dropdown-option 141x34', 'n-dropdown-option 141x34', 'n-dropdown-option 141x34',
+  ],
+  'dash-refresh-menu': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 129x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'board-refresh 58x28',
+    'board-fullscreen 28x28', 'dashboard-more-trigger 71x28', 'dashboard-edit 51x28', 'fbar 1172x32', 'filter-adhoc-trigger 72x28',
+    'board-group-by-add 153x24', 'widget-menu-w1 24x24', 'widget-menu-w2 24x24', 'widget-menu-w3 24x24', 'widget-menu-w4 24x24',
+    'widget-form-w5 34x24', 'widget-menu-w5 24x24', 'a 66x18', 'a 66x18', 'a 66x18', 'a 66x18', 'n-dropdown-menu 140x178', 'n-dropdown-option 140x34',
+    'n-dropdown-option 140x34', 'n-dropdown-option 140x34', 'n-dropdown-option 140x34', 'n-dropdown-option 140x34',
+  ],
+  'dash-widget-menu': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 129x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'board-refresh 58x28',
+    'board-fullscreen 28x28', 'dashboard-more-trigger 71x28', 'dashboard-edit 51x28', 'fbar 1172x32', 'filter-adhoc-trigger 72x28',
+    'board-group-by-add 153x24', 'widget-menu-w1 24x24', 'widget-menu-w2 24x24', 'widget-menu-w3 24x24', 'widget-menu-w4 24x24',
+    'widget-form-w5 34x24', 'widget-menu-w5 24x24', 'a 66x18', 'a 66x18', 'a 66x18', 'a 66x18', 'n-dropdown-menu 143x76', 'n-dropdown-option 143x34',
+    'n-dropdown-option 143x34',
+  ],
+  'dash-filters': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 132x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'board-refresh 58x28',
+    'board-fullscreen 28x28', 'dashboard-more-trigger 71x28', 'dashboard-edit 51x28', 'fbar 1172x32', 'filter-var-verdict 106x28',
+    'filter-var-milestone 122x28', 'filter-adhoc-trigger 72x28', 'filter-time-trigger 114x28', 'filter-reset 58x28', 'board-group-by-add 153x24',
+    'widget-menu-w1 24x24', 'widget-menu-w2 24x24', 'widget-menu-w3 24x24', 'widget-menu-w4 24x24', 'widget-form-w5 34x24', 'widget-menu-w5 24x24',
+    'a 66x18', 'a 66x18',
+  ],
+  'dash-filter-sheet': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 132x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'board-refresh 58x28',
+    'board-fullscreen 28x28', 'dashboard-more-trigger 71x28', 'dashboard-edit 51x28', 'fbar 1172x32', 'filter-var-verdict 106x28',
+    'filter-var-milestone 122x28', 'filter-adhoc-trigger 72x28', 'filter-time-trigger 114x28', 'filter-reset 58x28', 'board-group-by-add 153x24',
+    'widget-menu-w1 24x24', 'widget-menu-w2 24x24', 'widget-menu-w3 24x24', 'widget-menu-w4 24x24', 'widget-form-w5 34x24', 'widget-menu-w5 24x24',
+    'a 66x18', 'a 66x18', 'Add a filter 466x96', 'Move verdict = failed 20x20', 'Edit condition verdict = 68x24',
+    'Edit value failed of verdict 33x20', 'Remove value failed from verdict 20x20', 'filter-add 24x24', 'filter-input 24x24', 'filter-save 24x24',
+    'filter-expand 24x24', 'adhoc-actions 440x28', 'filter-apply 62x28', 'gap filter-adhoc-trigger 6',
+  ],
+  'dash-time-sheet': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 132x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'board-refresh 58x28',
+    'board-fullscreen 28x28', 'dashboard-more-trigger 71x28', 'dashboard-edit 51x28', 'fbar 1172x32', 'filter-var-verdict 106x28',
+    'filter-var-milestone 122x28', 'filter-adhoc-trigger 72x28', 'filter-time-trigger 114x28', 'filter-reset 58x28', 'board-group-by-add 153x24',
+    'widget-menu-w1 24x24', 'widget-menu-w2 24x24', 'widget-menu-w3 24x24', 'widget-menu-w4 24x24', 'widget-form-w5 34x24', 'widget-menu-w5 24x24',
+    'a 66x18', 'a 66x18', 'Time range 315x217', 'time-pop 289x191', 'filter-time-24h 289x30', 'filter-time-7d 289x30', 'filter-time-30d 289x30',
+    'filter-time-90d 289x30', 'filter-time-all 289x30', 'From date 118x24', 'To date 118x24', 'gap filter-time-trigger 6',
+  ],
+  'dash-var-sheet': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 132x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'board-refresh 58x28',
+    'board-fullscreen 28x28', 'dashboard-more-trigger 71x28', 'dashboard-edit 51x28', 'fbar 1172x32', 'filter-var-verdict 106x28',
+    'filter-var-milestone 122x28', 'filter-adhoc-trigger 72x28', 'filter-time-trigger 114x28', 'filter-reset 58x28', 'board-group-by-add 153x24',
+    'widget-menu-w1 24x24', 'widget-menu-w2 24x24', 'widget-menu-w3 24x24', 'widget-menu-w4 24x24', 'widget-form-w5 34x24', 'widget-menu-w5 24x24',
+    'a 66x18', 'a 66x18', 'Values for Verdict 266x113', 'li 240x30', 'input 13x13', 'li 240x30', 'input 13x13', 'gap filter-var-verdict 6',
+  ],
+  'dash-token-sheet': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 132x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'board-refresh 58x28',
+    'board-fullscreen 28x28', 'dashboard-more-trigger 71x28', 'dashboard-edit 51x28', 'fbar 1172x32', 'filter-var-verdict 106x28',
+    'filter-var-milestone 122x28', 'filter-adhoc-trigger 72x28', 'filter-time-trigger 114x28', 'filter-reset 58x28', 'board-group-by-add 153x24',
+    'widget-menu-w1 24x24', 'widget-menu-w2 24x24', 'widget-menu-w3 24x24', 'widget-menu-w4 24x24', 'widget-form-w5 34x24', 'widget-menu-w5 24x24',
+    'a 66x18', 'a 66x18', 'Values for Milestone 813x189', 'li 787x52', 'filter-var-opt-@current 13x13', 'li 787x52', 'filter-var-opt-@previous 13x13',
+    'gap filter-var-milestone 6',
+  ],
+  'dash-group-sheet': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 132x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'board-refresh 58x28',
+    'board-fullscreen 28x28', 'dashboard-more-trigger 71x28', 'dashboard-edit 51x28', 'fbar 1172x32', 'filter-var-verdict 106x28',
+    'filter-var-milestone 122x28', 'filter-adhoc-trigger 72x28', 'filter-time-trigger 114x28', 'filter-reset 58x28', 'board-group-by-add 153x24',
+    'widget-menu-w1 24x24', 'widget-menu-w2 24x24', 'widget-menu-w3 24x24', 'widget-menu-w4 24x24', 'widget-form-w5 34x24', 'widget-menu-w5 24x24',
+    'a 66x18', 'a 66x18', 'Pick a grouping field 480x279', 'board-group-by-add-search 478x32', 'board-group-by-add-builtin-by-verdict 462x32',
+    'board-group-by-add-nav-run 152x32', 'board-group-by-add-nav-label 152x32', 'board-group-by-add-field- 318x32',
+    'board-group-by-add-field-verdict 318x32', 'board-group-by-add-field-lifecycle 318x32', 'board-group-by-add-field-external_ref 318x32',
+    'gap board-group-by-add 6',
+  ],
+  'dash-manage': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 129x34', 'tab-# 81x34', 'dashboard-more-trigger 71x28', 'new-dashboard 146x28',
+    'dashboard-row-# 1172x34', 'tor-list-row-link 1172x33', 'row-menu-# 26x26', 'dashboard-row-# 1172x34', 'tor-list-row-link 1172x33',
+    'row-menu-# 26x26', 'dashboard-row-# 1172x34', 'tor-list-row-link 1172x33', 'row-menu-# 26x26', 'dashboard-row-# 1172x34',
+    'tor-list-row-link 1172x33', 'row-menu-# 26x26', 'tpl-row 1172x26', 'template-last-test-runs 127x26', 'template-trends 85x26',
+    'template-quality 87x26',
+  ],
+  'dash-manage-menu': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 129x34', 'tab-# 81x34', 'dashboard-more-trigger 71x28', 'new-dashboard 146x28',
+    'dashboard-row-# 1172x34', 'tor-list-row-link 1172x33', 'row-menu-# 26x26', 'dashboard-row-# 1172x34', 'tor-list-row-link 1172x33',
+    'row-menu-# 26x26', 'dashboard-row-# 1172x34', 'tor-list-row-link 1172x33', 'row-menu-# 26x26', 'dashboard-row-# 1172x34',
+    'tor-list-row-link 1172x33', 'row-menu-# 26x26', 'tpl-row 1172x26', 'template-last-test-runs 127x26', 'template-trends 85x26',
+    'template-quality 87x26', 'n-dropdown-menu 141x85', 'n-dropdown-option 141x34', 'n-dropdown-option 141x34',
+  ],
+  'dash-manage-new': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 129x34', 'tab-# 81x34', 'dashboard-more-trigger 71x28', 'new-dashboard 146x28',
+    'dashboard-row-# 1172x34', 'tor-list-row-link 1172x33', 'row-menu-# 26x26', 'dashboard-row-# 1172x34', 'tor-list-row-link 1172x33',
+    'row-menu-# 26x26', 'dashboard-row-# 1172x34', 'tor-list-row-link 1172x33', 'row-menu-# 26x26', 'dashboard-row-# 1172x34',
+    'tor-list-row-link 1172x33', 'row-menu-# 26x26', 'tpl-row 1172x26', 'template-last-test-runs 127x26', 'template-trends 85x26',
+    'template-quality 87x26', 'New dashboard 326x289', 'nf 300x54', 'new-dashboard-name 300x30', 'nf 300x52', 'n-base-selection 300x28', 'nf 300x58',
+    'n-radio-button 81x34', 'n-radio-input 72x30', 'n-radio-button 179x34', 'n-radio-input 170x30', 'nf-actions 300x30', 'ghost 73x30',
+    'new-dashboard-create 73x30', 'gap new-dashboard 6',
+  ],
+  'dash-manage-delete': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 129x34', 'tab-# 81x34', 'dashboard-more-trigger 71x28', 'new-dashboard 146x28',
+    'dashboard-row-# 1172x34', 'tor-list-row-link 1172x33', 'row-menu-# 26x26', 'dashboard-row-# 1172x34', 'tor-list-row-link 1172x33',
+    'confirm-delete-yes-# 61x24', 'ghost 52x24', 'dashboard-row-# 1172x34', 'tor-list-row-link 1172x33', 'row-menu-# 26x26',
+    'dashboard-row-# 1172x34', 'tor-list-row-link 1172x33', 'row-menu-# 26x26', 'tpl-row 1172x26', 'template-last-test-runs 127x26',
+    'template-trends 85x26', 'template-quality 87x26',
+  ],
+  'dash-zen': [
+    'dashboard-tabs 1392x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 129x34', 'tab-# 81x34', 'board-bare-header 1392x40',
+    'board-bare-fullscreen 26x26', 'widget-menu-w1 24x24', 'widget-menu-w2 24x24', 'widget-menu-w3 24x24', 'widget-menu-w4 24x24',
+    'widget-form-w5 34x24', 'widget-menu-w5 24x24', 'a 66x18', 'a 66x18', 'a 66x18', 'a 66x18', 'tor-zen-exit 83x32',
+  ],
+  'dash-focus': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 129x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'board-refresh 58x28',
+    'board-fullscreen 28x28', 'dashboard-more-trigger 71x28', 'dashboard-edit 51x28', 'fbar 1172x32', 'filter-adhoc-trigger 72x28',
+    'board-group-by-add 153x24', 'focus-bar 1172x28', 'focus-exit 121x26', 'a 66x18', 'a 66x18', 'a 66x18', 'a 66x18',
+  ],
+  'dash-focus-missing': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 129x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'board-refresh 58x28',
+    'board-fullscreen 28x28', 'dashboard-more-trigger 71x28', 'dashboard-edit 51x28', 'fbar 1172x32', 'filter-adhoc-trigger 72x28',
+    'board-group-by-add 153x24', 'focus-exit 121x26',
+  ],
+  'dash-empty': [
+    'dashboard-tabs 1172x36', 'tab-# 130x34', 'tab-# 218x34', 'tab-# 129x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'board-refresh 58x28',
+    'board-fullscreen 28x28', 'dashboard-more-trigger 71x28', 'dashboard-edit 51x28', 'fbar 1172x32', 'filter-adhoc-trigger 72x28',
+    'board-group-by-add 153x24', 'board-empty-edit 78x21',
+  ],
+  'dash-leave': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 129x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'dashboard-more-trigger 71x28',
+    'unsaved-confirm 1172x46', 'unsaved-keep 106x28', 'unsaved-discard 73x28', 'unsaved-save 57x28', 'add-widget 117x30', 'builder-settings 171x30',
+    'builder-preview 110x30', 'ghost 73x30', 'builder-save 61x30', 'fbar 1172x32', 'filter-var- 68x28', 'filter-adhoc-trigger 72x28',
+    'filter-time-trigger 104x28', 'board-group-by-add 153x24', 'builder-config-w1 24x24', 'builder-duplicate-w1 24x24', 'builder-rm-w1 24x24',
+    'builder-config-w2 24x24', 'builder-duplicate-w2 24x24', 'builder-rm-w2 24x24', 'builder-config-w3 24x24', 'builder-duplicate-w3 24x24',
+    'builder-rm-w3 24x24', 'builder-config-w4 24x24', 'builder-duplicate-w4 24x24', 'builder-rm-w4 24x24', 'builder-config-w5 24x24',
+    'builder-duplicate-w5 24x24', 'builder-rm-w5 24x24', 'settings-name 266x28', 'filter-add 24x24', 'filter-input 224x24',
+    'settings-group-levels-add 153x24', 'settings-var-key-0 18x28', 'settings-var-label-0 80x28', 'settings-var-default-0 90x28',
+    'settings-var-multi-0 13x28', 'settings-var-rm-0 22x22', 'settings-var-add 131x26', 'n-base-selection 266x28', 'n-base-selection 266x28',
+    'settings-set-default 152x28', 'settings-delete 85x28',
+  ],
+}
+
+test.describe('boards, a mouse', () => {
+  // the pair shoots both themes; the boxes are the same in both
+  for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+    test(`D1 @pair boards 1440${theme === 'dark' ? ' dark' : ''}: no band is drawn and no box differs`, async ({ page, clean }) => {
+      test.setTimeout(240_000)
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      await pinClock(page)
+      for (const view of [{ name: 'dash-board', open: (p: Page) => openBoard(p) }, ...DASH_VIEWS]) {
+        await view.open(page)
+        expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)
+        if (PAIRS) await page.evaluate(pinStamp)
+        const table = await keep(page, `d1-${view.name}-${theme}-1440`)
+        if (PAIRS) table([], await page.evaluate(readInk, CONTROLS))
+        const read = await page.evaluate(readDashBoxes, CONTROLS)
+        if (DUMP && theme === 'light') appendFileSync(DUMP, JSON.stringify({ boards: view.name, boxes: read.boxes }) + '\n')
+        expect.soft(read.bands, `${view.name}: a 44 px band under a fine pointer`).toEqual([])
+        expect.soft(read.boxes, `${view.name}: the boxes are the base's`).toEqual(BOARD_BOXES_AT_1440[view.name])
+        await page.keyboard.press('Escape')
+      }
+      clean('D1 boards')
+    })
+  }
+})
 
 // ── J4 to J7 ────────────────────────────────────────────────────────────
 

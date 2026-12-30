@@ -452,7 +452,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
       <span class="leave-actions">
         <button
           ref="keepBtn"
-          class="ghost"
+          class="ghost tor-hit"
           type="button"
           data-testid="unsaved-keep"
           @click="keepEditing"
@@ -460,7 +460,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
           Keep editing
         </button>
         <button
-          class="ghost"
+          class="ghost tor-hit"
           type="button"
           data-testid="unsaved-discard"
           @click="discardAndLeave"
@@ -468,7 +468,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
           Discard
         </button>
         <button
-          class="primary"
+          class="primary tor-hit"
           type="button"
           data-testid="unsaved-save"
           :disabled="saving"
@@ -561,7 +561,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload)
         >
           <button
             v-if="!bare && !tv && !compact"
-            class="verb"
+            class="verb tor-hit"
             type="button"
             data-testid="board-empty-edit"
             @click="startEdit"

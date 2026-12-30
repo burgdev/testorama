@@ -156,6 +156,22 @@ adds files and edits no shared one.
   one line, a verb and its object in sentence case ended by `…`, on an
   `aria-busy` element or under one that waits for the same part, busy only while
   it waits, without a live dot.
+  **The report's head on a run switch** (openspec
+  fix-late-answers-and-order, item 3) waits as at a first load: whatever
+  names the run reads the run of the address alone (`currentRun`), never
+  the former run's detail kept for the no-flicker law, so until the new
+  run's read lands the head shows its short id alone: no verdict chip, no
+  lifecycle word or live dot, no fact line (its room held), no hidden,
+  pinned or finished-by tag, no build or commit chip, no milestone control;
+  the actions menu offers no Keep forever, Hide or Unhide verb and opens
+  no dialog of the former run; the Meta tab shows its skeleton and says
+  nothing; the external report's card, menu entry and links stand down (the
+  status read is asked again for the new run). A switch whose read fails is
+  the error state, never the former run. Under the same law a number that
+  sums two reads waits for both (the report's defect pager states no
+  position until both feeds have landed or failed, its place held and both
+  verbs still), and a failed read is the error state with Retry, or one
+  note with Retry under the rows that did land, never an empty state.
 - **The list row**: `.tor-row-on` for activation, hover = background
   only, hairline separators, no zebra. A row that navigates carries
   `action="none"` ids inside it (the row is the link).
@@ -637,6 +653,14 @@ section for the living FLIP / expand / reveal demos.
   stands 45 under a coarse pointer (`styleguide/TorListRow.md`); no host
   sets a row's height. A link whose whole row opens the same page owes
   no floor of its own: the row is the target.
+- **A dropdown's row is a control** (openspec fix-touch-floors-rest):
+  under a coarse pointer every `NDropdown` row stands 44 by base.css's one
+  rule (no component sizes its own), and a menu taller than half the screen
+  scrolls (a menu opens on one side of its anchor). **A sheet opens clear of its own trigger's band**: where the
+  popover engine sets a panel closer than the band reaches, the panel takes
+  a margin of `--tor-space-2` under a coarse pointer
+  (`.tor-pop:has(> .<its content>)`; it stands in place of the engine's own 6px margin, so
+  the gap is 8).
 - **A band near an edge hangs from one side**: what a scroll container
   reaches above its first row cannot be scrolled to. Where a centred 44
   would reach out of a scroller, into the row above or under the next
