@@ -12,7 +12,7 @@ the master):
 | Lot | Files |
 |---|---|
 | 1, the migration alone | `internal/db/migrations/00071_attachment_sources.sql`, `sqlc.yaml`, `internal/db/queries/models.go` (by `dev sqlc`), `internal/db/upgrade_00071_test.go` (both engines, up and down) |
-| 2, the writers | `internal/ingest/service.go`, `internal/ingest/containers.go`, `internal/ingest/attachment_sources_test.go`, `internal/server/tus.go`, `internal/server/it_tus_test.go` |
+| 2, the writers | `internal/ingest/service.go`, `internal/ingest/containers.go`, `internal/ingest/attachment_sources_test.go`, `internal/ingest/profile_harness_test.go`, `internal/server/tus.go`, `internal/server/it_tus_test.go` |
 | 3, the reader | `internal/reports/store.go`, `internal/reports/synthesize.go`, `internal/reports/attachment_identity_test.go`, `web/tests/journey/attachmentsSameName.e2e.ts`, `docs-site/docs/guides/testruns.md` |
 
 In this order; each lot is safe on `main` without the next.
@@ -25,8 +25,9 @@ no applied migration is edited. The journey cell takes A18's cheap form.
 - [ ] 1.1 The cells of `proposal.md` for the reader are written in
       `internal/reports/attachment_identity_test.go`, from the lane's logs
       (`attachswap-impl-logs/full-road/`): the two red at the base, the
-      run from before, and those of M5, M7 and M8. The two are red at the
-      base: `dev test 'SameNamed|AFixtureAndTheResult' ./internal/reports`.
+      run from before, those of M5, M7 and M8, and each step's own link in
+      R7's three orders. The two are red at the base:
+      `dev test 'SameNamed|AFixtureAndTheResult' ./internal/reports`.
 - [ ] 1.2 The journey cell uploads its own fixture (a result with a note of
       its own and a step's note of one name; a passed test; its own
       project) and shoots BEFORE it asserts. The fixture's contents are
@@ -36,13 +37,14 @@ no applied migration is edited. The journey cell takes A18's cheap form.
       (A18: the lane's pair, one committed recipe, each log naming its
       commit and the shots' sha256).
 
-## 2. The table and its writers (R1, R4, R6)
+## 2. The table and its writers (R1, R4, R6, R7)
 
 - [ ] 2.1 Lot 1. The migration `00071_attachment_sources.sql`, one portable
       file, its line in `sqlc.yaml`'s schema list, then `dev sqlc`. The
       upgrade test on both engines: up on a run from before leaves its
       attachments rows as they were and the new table empty; a deleted
-      result takes its rows; down drops the table.
+      result takes its rows; down drops the table. `org_id` as R1 writes
+      it: the tenancy stamp gate green on both engines.
 - [ ] 2.2 Lot 2. `attStage`, `attLink` and `attLinkTus` carry the source as
       written, through the three passes, `refIndexFor` and
       `foldAttRefLinks`; `commitAttachmentChunk` and the tus
@@ -58,6 +60,11 @@ no applied migration is edited. The journey cell takes A18's cheap form.
       refs of one name, the files in two later batches, and again by tus.
       The tus half reads the two rows and no `no-result-references`; each
       step's own file is read in lot 3. M6 red on both lanes.
+- [ ] 2.3b Lot 2. A file skipped as known content links (R7): pass 2 and
+      `attachmentFromRegistry`. The cell's three orders in
+      `attachment_sources_test.go` (one row, two sources), each step's own
+      link in lot 3. The harness's pinned "NO link" becomes a link. M10 and
+      M11 red.
 - [ ] 2.4 Lot 3. `attStamp` folds the run's `attachment_sources` into
       `flags`. The cell of M9: a container landed again with its
       attachment's bytes A, B, then A, the snapshot read through the cache
@@ -69,8 +76,8 @@ no applied migration is edited. The journey cell takes A18's cheap form.
 
 - [ ] 3.1 `AttachmentRow.Sources` read by the store; `stepAttachmentLink`
       takes `attRef{name, source}` and reads the pair in R2's order. The
-      step cell, the run from before and the cells of M5 and M7 green; M1,
-      M4, M5 and M7 red.
+      step cell, the run from before, the cells of M5 and M7 and R7's
+      three orders green; M1, M4, M5 and M7 red.
 - [ ] 3.2 `attachmentLinks` leaves out the rows the fixture's refs resolve
       to (`fixtureAttachmentRefs`), and the rows that keep no source and
       bear a fixture's name. The fixture cell and the cell of M8 green; M3

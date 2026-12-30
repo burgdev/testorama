@@ -28,6 +28,10 @@ confirmation's Q3). A reader must open the file they chose.
   the first file of a name to land retires every ref of that name, and a
   second file that arrives later is never linked; by tus it is dropped
   with `no-result-references`.
+- The run's content dedupe skips a file whose bytes already landed under
+  another name, and links the skipped file only when it shares a batch with
+  the ref that names it. Today the name match hides the gap; a step that
+  asks for its own file (R2) would lose its chip.
 - The client is faithful: `resultAttachments.ts` places by id and name.
 
 ## Why this is not the small class (the lane's finding, 2026-12-30)
@@ -49,17 +53,21 @@ needs one new table: a migration, out of A20.
   linked. Both writers upsert it in the transaction that links the ref;
   `attachments` is untouched.
 - **R2**: the synthesizer resolves a ref by its name AND its source. A ref
-  whose own file has not landed carries no link, never another ref's file;
-  a run from before keeps the name match.
+  whose own file has not landed carries no link, never another ref's file
+  (one named limit, a replaced file's old row: `design.md` R2); a run from
+  before keeps the name match.
 - **R3**: a fixture's attachments are left out of the body's list by the
   rows its own refs resolve to, never by its name at large; a row that
   keeps no source keeps the base's rule.
-- **R4**: a replaced file is the ref's: the upsert moves the ref to the new
-  bytes, new or seen before, and the report's stamp moves with it.
+- **R4**: a replaced file is the ref's: the upsert moves the ref to the
+  bytes of its latest link, new or seen before, and the report's stamp
+  moves with it.
 - **R5**: runs from before keep no source, and nothing invents one: no
   backfill.
 - **R6**: a ref is retired by its name and its source, so a second file of
   one name still links when it arrives later.
+- **R7**: a file the run's content dedupe skips still links under its own
+  source: the bytes are stored once, the ref keeps its file.
 - No route, response field or client change: a link's `id` is a hash, as
   today, and only its value is corrected. `UNIQUE (result_id, name, hash)`
   stays; the blob is what dedupes.
@@ -88,7 +96,7 @@ The cells red at the base `5c9d3c89` (the lane ran them there:
   step's `notes.md` opened shows its own text, the result's own its own;
   the pair's shots before the assertions.
 
-The cells of the first spec review's findings, each with its mutant:
+The cells of the two spec reviews' findings, each with its mutant:
 
 - Three steps, one name, the second and third with the same bytes: each
   opens its own bytes, whichever hash sorts first (two fixtures, one per
@@ -103,6 +111,14 @@ The cells of the first spec review's findings, each with its mutant:
 - A container landed again with its attachment's bytes A, B, then A: the
   fixture opens A, read through the cached snapshot. **M9** the stamp
   without `attachment_sources`: red.
+- Two refs of one name whose two files hold the same bytes, in three
+  orders: both files in one later batch; one each in two later batches;
+  both in one batch before the result. One attachments row, two sources,
+  and each step's link opens the bytes. **M10** pass 2 skips a `deduped`
+  file: the first two orders red. **M11** the registry read ignores `noop`
+  rows: the third red.
+- `TestIngestProfileHarness`: its deliberate twins now link, and no
+  declared ref is left over.
 
 M9 reds only where nothing else moves the stamp. A landed container moves
 the run's container stamp, so the last A arrives ALONE, after its changed
@@ -135,8 +151,9 @@ control does. The pair is the journey cell's: the before at the change's
 base on `main`, the after at the tip, one committed recipe, each side's
 log naming its commit and every shot's sha256.
 
-Gates, by lot (`tasks.md`): lot 1, `dev sqlc`, `dev test '00071|Sqlc|Migrat'
-./internal/db`; lot 2, `dev test 'Attach|Retire|Container|Ledger'
+Gates, by lot (`tasks.md`): lot 1, `dev sqlc`, `dev test
+'00071|Sqlc|Migrat|TenancySchema' ./internal/db`; lot 2, `dev test
+'Attach|Retire|Container|Ledger|Dedupe|Noop|ProfileHarness'
 ./internal/ingest`, `dev test Tus ./internal/server`; lot 3, `dev test
 'SameNamed|AFixtureAndTheResult|Attach|Stamp|Revision' ./internal/reports`
 and `dev web types`. The whole packages are the quiet-window committed-tree
