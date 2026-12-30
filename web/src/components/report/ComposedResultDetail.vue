@@ -97,6 +97,7 @@ import ResultMetadata from './ResultMetadata.vue'
 import LastRunsStrip from '@/components/analytics/LastRunsStrip.vue'
 import { parseHistoryColumnKey, useHistoryPrefs } from '@/stores/historyPrefs'
 import { historyFilterHints, matchesHistory } from '@/lib/historyFilter'
+import { newestFirst } from '@/lib/lastRuns'
 import { collectExpandable, expansionOf, findStepPath, sharedFixturesHidden } from './stepExpansion'
 import { ORIGIN_LABEL, resultAttachments, type AttachmentOrigin } from './resultAttachments'
 import { stageHasFailure, stageSpanMs } from './stageTiming'
@@ -1088,10 +1089,11 @@ const historyFilter = computed(() => {
 
 /** fix-history-matrix (the per-run collapse, owner ruling 2026-11-13):
  *  the History list shows ONE entry per testrun — the LATEST attempt
- *  of the case in that run (the fetch arrives created:desc, so the
- *  first attempt seen per run id is the newest) — with the run's
- *  attempt count as a marker. The owner refinement: the retries stay
- *  reachable IN PLACE — the count marker toggles the run's earlier
+ *  of the case in that run, picked by the start-time rule
+ *  (`newestFirst`, lib/lastRuns: fix-late-answers-and-order item 1;
+ *  never the wire's first row, which a feed may answer in either order)
+ *  — with the run's attempt count as a marker. The owner refinement: the retries
+ *  stay reachable IN PLACE — the count marker toggles the run's earlier
  *  attempts open/closed ("it should be possible to collapse out the
  *  retries, they might be sometimes from interest"); collapsed by
  *  default. Per-attempt DETAIL keeps its home in the Retries tab. */
@@ -1100,7 +1102,7 @@ interface HistoryRunRow {
   runId: string
   /** the run's LATEST attempt — the row's representative */
   latest: HistoryWireItem
-  /** newest → oldest (the fetch order), latest included */
+  /** newest → oldest by the start-time rule, latest included */
   attempts: HistoryWireItem[]
   /** the CURRENT testrun's own entry (the this-testrun marker) */
   isThisRun: boolean
@@ -1113,6 +1115,12 @@ const historyRunRows = computed<HistoryRunRow[]>(() => {
     const row = byRun.get(runId)
     if (row) row.attempts.push(h)
     else byRun.set(runId, { runId, latest: h, attempts: [h], isThisRun: runId === props.testrunId })
+  }
+  // ONE rule picks the entry's representative and orders its earlier
+  // attempts: the run's first-seen row is only its placeholder
+  for (const row of byRun.values()) {
+    row.attempts.sort(newestFirst)
+    row.latest = row.attempts[0]!
   }
   return [...byRun.values()]
 })

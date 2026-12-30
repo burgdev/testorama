@@ -44,15 +44,33 @@ mutant is run once and seen red, its file restored to the tip's sum.
 
 ## 3. Lot 3: the readers (item 1)
 
-- [ ] 3.1 `web/src/lib/lastRuns.ts`: the start-time rule exported beside `runAttempts`
-- [ ] 3.2 `ComposedResultDetail.historyRunRows`: `latest` and `attempts` by the rule
-- [ ] 3.3 `CaseDetailView`: `latestFailure`, `statusKey`, `headTitle`, `identityItem`
-      by the rule
-- [ ] 3.4 `lastRunsStrip.spec.ts`, `composedResultDetail.spec.ts`,
-      `caseDefectLinks.spec.ts`: the cells of the design's table, the wire older first;
-      mutants: each reader taking the first row again
-- [ ] 3.5 `attempt-order.e2e.ts` (new): the case page and the History tab under a held
+Lot note (2026-12-30, the lot's lane; logs under `/home/tobias/.tmp-ci/lateanswers-impl-lot3-logs/`):
+ONE rule, `newerAttempt`, `newestFirst` and `latestAttempt` in `web/src/lib/lastRuns.ts`, and
+`runAttempts` itself stands on it; the three readers take it, and no reader under the zone reads
+`history[0]` or the wire's first row. The pair: `_work/shots/fix-late-answers-and-order/lot3/{before,after}/`,
+12 shots a side, `pair.json` and `compare.json` beside them.
+
+- [x] 3.1 `web/src/lib/lastRuns.ts`: the start-time rule exported beside `runAttempts`
+      (`newerAttempt`, `newestFirst`, `latestAttempt`; `runAttempts` reads them). The rule's cells
+      in `lastRunsStrip.spec.ts` red at the base (the exports absent) and green at the tip
+      (`vitest-new-cells-at-base.log`, `vitest-zone-at-tip.log`: 159 passed).
+- [x] 3.2 `ComposedResultDetail.historyRunRows`: `latest` and `attempts` by the rule
+      (the entry's cell: the representative is the newest, its chip and link, the earlier attempts
+      newest first, the client filter reads the representative; mutants M1 the first row again and
+      M2 the attempts unsorted, both red: `mutant-M1.out`, `mutant-M2.out`).
+- [x] 3.3 `CaseDetailView`: `latestFailure`, `statusKey`, `headTitle`, `identityItem`
+      by the rule (`newestAttempt`; `latestFailure` is the rule's pick over the failing rows). Two
+      cells in `caseDefectLinks.spec.ts` (the wire older first; the case's own read failed); mutants
+      M3 to M6, one per reader, each red (`mutant-M3.out` to `mutant-M6.out`).
+- [x] 3.4 `lastRunsStrip.spec.ts`, `composedResultDetail.spec.ts`,
+      `caseDefectLinks.spec.ts`: the cells of the design's table, the wire older first; mutants: each
+      reader taking the first row again (and M7, the rule itself returning the first row: six cells
+      red, `mutant-M7-latestAttempt-first-row.log`); every restore checked by sha256 (`tip/SUMS`).
+- [x] 3.5 `attempt-order.e2e.ts` (new): the case page and the History tab under a held
       history answered older first; the arrival shot before the assertions; axe
+      (9 cells: J1, J2 and the settled J3 at 1440-light, 1440-dark and 390-light; the before 6 red on
+      the defect line's sentence and the entry's status, 3 green settled; the after 9 passed;
+      `journey-before.log`, `journey-after.log`).
 
 ## 4. Lot 4: the switches (items 2, 6)
 
