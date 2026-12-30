@@ -699,7 +699,10 @@ li[draggable='true']:active {
 .member-x {
   border: 0;
   background: none;
-  color: var(--color-text-muted);
+  /* the chip has a fill (accent-bg-subtle), and muted is not licensed on a
+   * fill (L21; openspec fix-settings-small-defects, R8): the remove wears
+   * the fill's tier, the secondary ink (6.05:1 in light; muted read 4.50) */
+  color: var(--color-text-secondary);
   font-size: var(--tor-text-sm);
   cursor: pointer;
   padding: 0;

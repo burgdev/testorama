@@ -321,7 +321,7 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
           :key="s.id"
         >
           <tr
-            :class="{ muted: s.muted }"
+            :class="{ muted: s.muted, 'tor-row-off': s.muted }"
             role="row"
           >
             <td
@@ -486,9 +486,9 @@ td {
   border-bottom: 1px solid var(--color-border-subtle);
   vertical-align: top;
 }
-tr.muted {
-  opacity: 0.5;
-}
+/* a muted subscription is quiet by its ink, never by opacity (openspec
+ * fix-settings-small-defects, R1): the row wears base.css's `tor-row-off`
+ * and its words take the muted ink; "Unmute" stays as live as "Mute" */
 .ev {
   font-size: var(--tor-text-xs);
 }

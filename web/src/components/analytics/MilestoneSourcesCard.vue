@@ -582,7 +582,7 @@ const templateHint = computed(() => {
         <tr
           v-for="(r, i) in visible"
           :key="r.id"
-          :class="{ disabled: !r.enabled }"
+          :class="{ disabled: !r.enabled, 'tor-row-off': !r.enabled }"
           :data-testid="`ms-row-${r.id}`"
           role="row"
         >
@@ -962,9 +962,10 @@ td {
   border-bottom: 1px solid var(--color-border-subtle);
   vertical-align: top;
 }
-tr.disabled {
-  opacity: 0.5;
-}
+/* a rule that is off is quiet by its ink, never by opacity (openspec
+ * fix-settings-small-defects, R1): the row wears base.css's `tor-row-off`
+   and its words, its order number too, take the muted ink; "Off", Edit,
+   Delete and the arrows stay as live as in any other row */
 .ord {
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);

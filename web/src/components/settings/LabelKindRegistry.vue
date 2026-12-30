@@ -597,9 +597,19 @@ tr[draggable='true']:active,
 li[draggable='true']:active {
   cursor: grabbing;
 }
+/* a hidden kind is quiet by its ink, never by opacity (openspec
+ * fix-settings-small-defects, R1): its key and its display name take the
+ * muted ink; the red "hidden" says the state, and every verb stays as live
+ * as a live kind's */
 tr.dim .kind,
 tr.dim .displayname {
-  opacity: 0.5;
+  color: var(--color-text-muted);
+}
+/* the display name is a button: under the pointer it rests on its hover
+ * fill, where the muted ink reads 4.09:1 in light, and takes the fill's
+ * tier, the secondary ink (R3; 5.50:1) */
+tr.dim .displayname:hover {
+  color: var(--color-text-secondary);
 }
 .ord {
   white-space: nowrap;
@@ -683,12 +693,15 @@ tr.dim .displayname {
   color: var(--color-intent-primary-text);
 }
 /* draft is a PENDING state, not a failure (critic round 1, finding 6):
- * quiet slate (the skipped role) — never the salmon failure hue, which
- * stays reserved for data. */
+ * never the salmon failure hue, which stays reserved for data. Its chip
+ * wears the fill's ink tier (L21: secondary on a control fill; the skipped
+ * status's slate read 4.36:1 in light, openspec fix-settings-small-defects,
+ * R11) and is told from "default" by its words and its stronger border
+ * ("draft · found 1mo ago"), never by a test status's colour */
 .status.draft {
   border-color: var(--color-border-strong, var(--color-border-default));
   background: var(--color-control-bg);
-  color: var(--color-status-skipped-text, var(--color-text-secondary));
+  color: var(--color-text-secondary);
 }
 /* above the tiers the offers cell is the flex box it always was (an anonymous
  * cell wraps it, and its chips' line sat by the row's baseline: a real cell
