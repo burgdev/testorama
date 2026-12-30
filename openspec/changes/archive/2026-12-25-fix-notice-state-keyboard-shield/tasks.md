@@ -54,11 +54,16 @@ is the design's §4; an item that needs another file returns to the master.
   after at the tip, one recipe; each log names its commit and every shot's
   sha256.
   DONE: evidence/manifest.md.
-- [ ] 4.4 `dev build`, `dev check`, the token lint, the vocabulary gate,
+- [x] 4.4 `dev build`, `dev check`, the token lint, the vocabulary gate,
   `dev typos`, `openspec validate --strict`; `dev lint` once.
   RUN: dev-build.log, web-build.log, token-lint.log, vocabulary.log, typos.log,
   openspec-validate.log, law-specs.log, dev-lint.log (0 issues). NOT RUN: `dev
   check`, which is the whole Tier 2 battery (A11: the master's).
+  GATE EVIDENCE (ticked 2026-12-30, fix-micro-2026-12-30-docs): `dev check`'s
+  parts ran sharded on the landed commit `a6d3a33f`, `ci.yaml` run
+  51699446538: `ci checks`, every `go race` leg, `web` and `web-security`
+  success. That run is red in `journeys (1/4)` and `ci` (one journey cell,
+  Tier 3, not part of `dev check`; cured at `d0b00b51`).
 - [x] 4.5 The handoff: the files, the mutants' logs, the pair, what the spec
   was silent on.
   DONE: /home/tobias/.tmp-ci/master/records/handoff-impl-fix-notice-state-keyboard-shield.md.

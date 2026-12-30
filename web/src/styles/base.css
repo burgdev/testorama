@@ -1053,6 +1053,22 @@ a:hover {
   }
 }
 
+/* A DROPDOWN'S ROW IS A CONTROL (openspec fix-touch-floors-rest, R5): it
+ * stands 44 under a finger. Naive writes its height inline on the menu, so
+ * the row sets the variable for itself. A menu taller than its room scrolls,
+ * and no row runs off the screen: the engine places it on one side of its
+ * anchor, and half the screen less a gap is what one side always has. No
+ * dropdown here has a submenu, which the scroll box would clip. */
+@media (pointer: coarse) {
+  .n-dropdown-option {
+    --n-option-height: 44px;
+  }
+  .n-dropdown-menu {
+    max-height: calc(50dvh - var(--tor-space-6));
+    overflow-y: auto;
+  }
+}
+
 /* THE PAGE HEAD's "?" (openspec fix-touch-floors R3): the description
  * button's 44px square reaches 9px above its paint, so a head with
  * actions gives the row under them the room; a head without them keeps
