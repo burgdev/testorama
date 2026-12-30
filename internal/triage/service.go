@@ -129,11 +129,12 @@ type Service struct {
 	// adapter's read while no host is wired), and — under pluginMu — the
 	// adapter's short snapshot memo, the per-plugin-process one-in-flight
 	// locks, the rotating group cursors, the determinism probe's
-	// bookkeeping, the per-(producer, org) retry set of skipped results
-	// (bounded per org), the stop marks (a result whose WRITTEN call a
-	// deliberate stop abandoned parks transiently at its first
-	// classification, whatever the plugin reads by then) and the test knob
-	// mirroring a shorter host call budget.
+	// bookkeeping, the per-(producer, org) retry set (skipped and waiting
+	// results bounded per org; a waiting one by the restart window too), the
+	// stop marks (a result whose WRITTEN call a deliberate stop abandoned
+	// parks transiently at its first classification, whatever the plugin
+	// reads by then) and the test knob mirroring a shorter host call
+	// budget.
 	pluginHostCell         atomic.Pointer[pluginHostCell]
 	pluginSnap             *plugin.DetectorSnapshot
 	pluginMu               sync.Mutex
@@ -142,7 +143,7 @@ type Service struct {
 	pluginFlight           map[string]*sync.Mutex
 	pluginCursor           map[string]int
 	pluginProbeBook        map[pluginProbeKey]*pluginProbeState
-	pluginRetry            map[pluginRetryKey]map[string]bool
+	pluginRetry            map[pluginRetryKey]map[string]pluginRetryEntry
 	pluginVerdicts         map[pluginVerdictKey]error
 	pluginStopped          map[string]pluginStoppedMark
 	pluginCallUnitOverride time.Duration
