@@ -82,7 +82,7 @@ Defects loses the search, filter and chips with the address, as every other list
 - Specs: `api-query` (1 added), `web-ui-reports` (2 modified, 2 added: the case page's
   law beside its five standing ones), `web-ui-shell` (1 modified), `web-ui-compare` (1
   modified).
-- Code: two Go files and the OpenAPI document; ten web source files over four lots
-  plus the two docs (`STYLEGUIDE.md`), two more only where a prop is wanted
+- Code: two Go files and the OpenAPI document; seven web source files over four
+  lots plus one doc (`STYLEGUIDE.md`), two more only where the cure needs them
   (`design.md`, "The lots").
 - Not the small class (A20): Go moves, and the change is over ten files.

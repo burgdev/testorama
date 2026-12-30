@@ -9,7 +9,10 @@ empty with its place held, and its Previous and Next verbs SHALL take no
 action. A failed feed SHALL never read as an empty tab: with no row landed
 the tab shows the error state with Retry, which asks the feeds again; with
 rows landed they stay, and one note under the list names the failure with
-Retry. The empty copy ("No defects in this test run") SHALL stand only
+Retry. Rows read under a former search or filter SHALL NOT stay under a new
+one whose read failed. A filter the server refuses is no failed feed: its
+refusal stands in the filter bar and the tab stays up. The empty copy ("No
+defects in this test run") SHALL stand only
 when both feeds answered and the tab's rows are empty.
 
 #### Scenario: The pager waits for the queue
@@ -101,11 +104,13 @@ the duration, the totals, the environment and the executor)
 from the same read of the test run as the left pane's head, so the two panes
 never differ: not after a switch to another run, and not while a live run
 moves. On a switch the overview, the left head and the report's other readers of the
-run (the Meta tab, the actions menu's Hide or Unhide verb, the live state) SHALL never
+run (the Meta tab, the milestone control, the actions menu's Keep forever and Hide
+verbs, the live state, the external report's card, entry and links) SHALL never
 show the previous run under the new run's address; until the new run is read
 the overview shows its loading state, the left head's title is the new
 run's short id with no verdict, no lifecycle word and no live dot, the Meta tab names
-no property of the former run, and the actions menu offers no Hide or Unhide verb. A
+no property of the former run, and the actions menu offers no Keep forever, Hide or
+Unhide verb. A
 switch whose read fails shows the
 error state, never the former run.
 The trend SHALL be read again for the new run.
@@ -140,8 +145,9 @@ a second time.
   another run whose read is held back
 - **THEN** the left head's title is `RUN-` and the new run's last 7
   characters, no verdict, lifecycle word or live dot stands in the head, the Meta
-  tab names no property of the former run, the actions menu offers no Hide or Unhide
-  verb, and the overview shows its loading state; a reader taking the former run
+  tab names no property of the former run, the actions menu offers no Keep forever,
+  Hide or Unhide verb, no external report's card stands, and the overview
+  shows its loading state; a reader taking the former run
   until the answer reds the cell
 
 #### Scenario: A live run moves

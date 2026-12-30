@@ -131,16 +131,25 @@ run, else null) feeds every reader named above; from a switch until the answer t
 show the first load's state (the short id, no chip, no lifecycle word, no live dot, the
 actions menu's verb waiting, the Meta tab's placeholder). The hidden, pinned and
 finished-by tags, the duration line and the attention card's `testrun` are the run's
-readers too. `run` itself stays for the no-flicker law (`sameRun`), `runContext` and the
+readers too, and so are the build and commit chips, the milestone control and the
+menu's Keep forever verb with its dialog. The report status (`report`: the link card, the
+menu's External report entry, the Links section) names the run as well and carries no id:
+the boot watcher clears it on a run switch, so neither a held nor a failed status read
+leaves the former run's card. `run` itself stays for the no-flicker law (`sameRun`),
+`runContext` and the
 watchers. *Not taken*: clearing `run` at the switch. It re-fires the tab-data watcher
-under a run with no counters.
+under a run with no counters. The finished run's background check
+(`cheapBackgroundCheck`) writes `run` too, under its own `cheapSeq`: the boot watcher
+raises it, so a check asked for A never replaces B's loaded detail.
 
 **The cell.** U, `testRunReport.spec.ts`'s switch cell: run A answered; switch to B, B's
 read held: the title is `RUN-` and B's last 7, no verdict chip, no lifecycle word, no
 live dot, the Meta tab names no property of A, the actions menu hides its Hide or
-Unhide verb; B fails: the error state, never A. J, `report-switch.e2e.ts` (new): A to B
-by the switcher, B's read held, the arrival shot. **Mutant:** a reader taking `run`
-again (the base).
+Unhide verb; B fails: the error state, never A. From an A in link mode: no link card
+while B is held, none after B's own status read fails. J,
+`report-switch.e2e.ts` (new): A to B by the switcher, B's read held, the arrival shot. **Mutant:** a reader taking `run`
+again (the base); the clear of `report` dropped; the raise of `cheapSeq`
+dropped (A's check let in after B has landed: the head leaves B).
 
 ## Item 4. The defect pager before both feeds
 
@@ -172,14 +181,19 @@ as read and empty, and the lane draws `defectsEmptyCopy`: "No defects in this te
 thrown, through `useErrorCopy` (as `resultsFailure` does). With no row landed the tab
 shows the error state with Retry (`defectsLoadError`'s form, widened to the feeds);
 Retry asks the feeds again. With rows landed they stay, and one note under the list
-names the failure with Retry, as the registry's failed walk does. The empty copy stands
+names the failure with Retry, as the registry's failed walk does. The failed feed's own
+rows stay only while the search and the filter they were read under stand (a true-up);
+where either moved, they go. A refused filter (the 400) is no failed feed: its words stay
+in the filter bar (`defectsFilterError`), the tab stays up. The empty copy stands
 only when both feeds ANSWERED empty.
 
 **The cell.** U, `testRunReport.spec.ts`: the defects feed answers 500 and the queue
 empty: the error state with Retry and no "No defects in this test run"; Retry re-asks,
 the rows land. The defects feed lands one row and the queue fails: the row stands, the
-note with Retry, no "none". J, `report-switch.e2e.ts`: the Defects tab, `/defects`
-answered 500, the shot. **Mutant:** the catch clearing to the empty state (the base).
+note with Retry, no "none". The filter changes over landed defect rows and its read
+answers 500: none of the former rows stands. J, `report-switch.e2e.ts`: the Defects tab, `/defects`
+answered 500, the shot. **Mutant:** the catch clearing to the empty state (the base);
+the former filter's rows kept.
 
 ## Item 6. Defects carries the search, filter and chips across a switch
 

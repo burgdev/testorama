@@ -15,7 +15,9 @@ mutant is run once and seen red, its file restored to the tip's sum.
 - [ ] 1.3 The history endpoint's `order` parameter in `openapi.go` (undocumented today):
       its default and its tie; `api/openapi-v1.json` regenerated
 - [ ] 1.4 Mutant: the two keys dropped (the Go cell reds on the id's order)
-- [ ] 1.5 Gates: `dev test CaseHistory internal/query`, `dev build`
+- [ ] 1.5 Gates: `dev test CaseHistory internal/query`, `dev build`; the handoff names the
+      readers of the default whose output turns (the TUI's history list, the CLI's history
+      table, the MCP's get_case_history and its prompt packet)
 
 ## 2. Lot 2: the report's head and its Defects tab (items 3, 4, 5)
 
@@ -23,16 +25,18 @@ mutant is run once and seen red, its file restored to the tip's sum.
       pane head's title, the verdict chip, the lifecycle word, the live state, the
       actions menu's Hide or Unhide verb and dialog, the Meta tab and its property
       strip, the switcher's inputs, the hidden, pinned and finished-by tags, the attention
-      card
+      card, the build and commit chips, the milestone control, the Keep forever verb and
+      its dialog; the boot watcher clears `report` on a run switch
 - [ ] 2.2 `defectPagerText`, `defectPagerIndex` and the Previous and Next verbs wait for
-      `defectsUnread` to clear; the boot watcher raises `dseq` and `rsgseq` on a run switch
+      `defectsUnread` to clear; the boot watcher raises `dseq`, `rsgseq` and
+      `cheapSeq` on a run switch
 - [ ] 2.3 `fetchDefects` and `fetchRunSuggestions` keep their failure through
       `useErrorCopy`; `defectsLoadError` covers a failed feed with no row landed; a
       failed feed under landed rows raises one note with Retry
 - [ ] 2.4 `testRunReport.spec.ts`: the switch cell (B's read held, then failed); the
-      pager cell (the queue held, then four rows); the three failed-feed cells; mutants:
-      the head reading `run`, the pager reading the half list, the catch clearing, the
-      switch's two raises dropped
+      pager cell (the queue held, then four rows); the three failed-feed cells; the
+      changed filter whose read fails; mutants: the former filter's rows kept, the head reading `run`, the pager reading the half list, the catch clearing, the
+      switch's three raises dropped (one mutant each), the clear of `report` dropped
 - [ ] 2.5 `report-switch.e2e.ts` (new): the switch with B held; the Defects tab with the
       queue held; the Defects tab with `/defects` failed; the arrival shot inside each
       condition before the assertions; axe
