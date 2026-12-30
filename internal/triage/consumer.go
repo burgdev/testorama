@@ -360,16 +360,24 @@ func (c *Consumer) typedPrePass(ctx context.Context, batch []outboxEvt) {
 	// whose plugin group a prior batch skipped re-join this batch — the
 	// texts load by result id and the grouping resolves their project
 	// afresh; a hidden or pruned result reads as absent and drops out.
+	// So does a result WAITING on a restart (fix-plugin-restart-retry): one
+	// whose owner was loaded and self-healing but undescribed when it was
+	// ingested, seated in the same set with a bounded, paced wait — the
+	// read answers it only when its rung is due.
 	// DEDUP BY RESULT ID: a retry id that also arrives fresh in this
 	// batch is one result, sent once (two members would send it twice).
 	seenWant := make(map[string]bool, len(want))
 	for i := range want {
 		seenWant[want[i].resultID] = true
 	}
+	// rejoined: the ids this batch takes from the retry set alone — the
+	// landing below is theirs (a fresh event's own processResult follows)
+	var rejoined []string
 	for _, id := range c.svc.pluginRetryMembers() {
 		if !seenWant[id] {
 			seenWant[id] = true
 			want = append(want, failing{resultID: id})
+			rejoined = append(rejoined, id)
 		}
 	}
 	if len(want) == 0 {
@@ -471,7 +479,11 @@ func (c *Consumer) typedPrePass(ctx context.Context, batch []outboxEvt) {
 	// OWN (producer, org) key this batch (hidden or pruned, its project no
 	// longer enabling the type, or an owner that moved so it joins only
 	// the new owner's group) leaves the set for good, before any call is
-	// made
+	// made — unless the batch found its owner waitable but undescribed
+	// (a restart), when it waits on, bounded and paced
+	// (fix-plugin-restart-retry). examined is what the batch loaded: a
+	// waiting id among them that joined nothing and is held by nothing
+	// has an owner that is gone, and leaves.
 	joined := map[pluginRetryKey]map[string]bool{}
 	for _, g := range groups.list {
 		key := pluginRetryKey{producer: g.producer, org: g.org}
@@ -482,7 +494,7 @@ func (c *Consumer) typedPrePass(ctx context.Context, batch []outboxEvt) {
 			joined[key][m.req.ResultID] = true
 		}
 	}
-	c.svc.pluginRetryPrune(joined)
+	c.svc.pluginRetryPrune(joined, groups.held, seenWant)
 	// (2b) the plugin bridge's groups: concurrent across plugins, serial
 	// within one, every skipped group recording nothing (plugindetector.go).
 	// THE PINNED IDENTITY (the final seam review, finding 2): each type
@@ -501,6 +513,12 @@ func (c *Consumer) typedPrePass(ctx context.Context, batch []outboxEvt) {
 			}
 		}
 	}
+	// THE LANDING (fix-plugin-restart-retry): a park whose fact this batch
+	// stored for a member it RE-JOINED resolves now, by the sweep's own
+	// engine — no fresh event follows a re-joined member, so without this
+	// the fact landed next batch while the attach waited a park interval.
+	// Only a park whose fact IS stored resolves; the sweep keeps the rest.
+	c.svc.pluginRetryLand(ctx, rejoined)
 	// (3) THE JS FAMILY'S BATCH SPLIT: per project, then per DETECTORS
 	// ROW AND GENERATION (runJSForProject) — each group its own sandbox
 	// batch under its own (org, row id) breaker scope, so one org's
