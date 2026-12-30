@@ -165,7 +165,7 @@ function mockApi() {
       const next = after ? '' : `http://x/api/v1/projects/${PROJECT}/testruns?limit=50&order=created:desc&after=CURSOR`
       return { data, page: { total: data.length }, links: { next } }
     }
-    if (u.includes('/testruns/') && u.includes('api')) return { data: rid === TESTRUN ? run : { ...run, id: rid } }
+    if (u.includes('/testruns/') && u.includes('api')) return { data: rid === TESTRUN ? run : { ...run, id: rid, title: 'Nightly #141', externalRef: REF } }
     return { data: {} }
   })
 }
@@ -297,8 +297,10 @@ describe('item 6 — the breadcrumb shows the report (view wiring)', () => {
     await new Promise((r) => setTimeout(r, 20))
     await flushPromises()
     expect(bodyHas('[data-testid="run-switcher-pop"]')).toBe(false)
-    // the trigger re-labels onto the NEW run (its cached list row — the
-    // boot watcher refetched the detail under the same title)
+    // the trigger re-labels onto the NEW run: its detail (openspec
+    // fix-late-answers-and-order, item 3: the switcher's ref scope dips to
+    // '' while the new run is read, and its own rescope law drops the
+    // cached rows; the next open fetches the lineage again)
     expect(w.find('[data-testid="run-switcher"]').text()).toContain('Nightly #141')
     expect(w.find('[data-testid="run-switcher"]').attributes('aria-expanded')).toBe('false')
     w.unmount()

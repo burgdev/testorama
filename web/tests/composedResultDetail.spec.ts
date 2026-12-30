@@ -1956,6 +1956,76 @@ describe('ComposedResultDetail — composed sections', () => {
     w.unmount()
   })
 
+  it('fix-late-answers-and-order item 1: the History entry\u2019s representative is the start-time rule\u2019s pick, never the wire\u2019s first row (the older attempt answered first); the earlier attempts stand newest first; the client filter reads the newer', async () => {
+    // one prior run, three attempts, the wire answering them OLDER first
+    // (the server's old default order; a feed may answer either way: the
+    // rule, not the wire, decides). They differ in status, duration and
+    // label so every reader of the entry can be read
+    const att = (id: string, status: ResultItem['status'], startMs: number, seq: number, platform: string, duration: number) => ({
+      ...result, id, status, startMs, seq, duration, createdAt: 1793590000000,
+      testrun: { id: 'lprior', title: 'nightly #41', lifecycle: 'finished', createdAt: 1793590000000 },
+      labels: [{ name: 'platform', value: platform }],
+    })
+    const older = att('lp_older', 'passed', 10, 1, 'im910', 3)
+    const middle = att('lp_middle', 'failed', 20, 2, 'im910', 5)
+    const newest = att('lp_newest', 'failed', 30, 3, 'Elara', 7)
+    apiMock.mockImplementation(async (url: string | URL) => {
+      const u = typeof url === 'string' ? url : url.toString()
+      if (u.includes('/document')) return doc
+      if (u.includes('/metrics/series')) return seriesEnv
+      if (u.includes('/testcases/') && u.includes('/results')) return { data: [historyEnv.data[0]!, older, middle, newest] }
+      return { data: {} }
+    })
+    const w = await mountDetail()
+    await w.find('[data-testid="detail-tab-history"]').trigger('click')
+    await flushPromises()
+    // the platform label as a chip column, so the entry's chips can be read
+    await w.find('[data-testid="history-key-picker-toggle"]').trigger('click')
+    await flushPromises()
+    ;(document.querySelector('[data-testid="history-key-platform"]') as HTMLButtonElement).click()
+    await flushPromises()
+    await w.find('[data-testid="history-key-picker-toggle"]').trigger('click')
+    await flushPromises()
+
+    // ONE entry for the run, its representative the NEWEST attempt: its
+    // status icon, its link, its chip and its duration
+    const entry = w.find('[data-testid="history-run-lprior"]')
+    expect(w.findAll('li[data-testid^="history-run-"]')).toHaveLength(2)
+    expect(entry.find('.row-icon').attributes('title')).toBe('failed')
+    expect(entry.find('a.row-link').attributes('href')).toContain('#lp_newest')
+    expect(entry.find('[data-testid="history-dim-platform"]').text()).toBe('(platform|Elara)')
+    expect(entry.find('[data-testid="history-row-date"]').text()).toContain('7ms')
+
+    // the client filter reads the representative: the older attempts'
+    // status and label match no run
+    const input = w.find('[data-testid="history-filter-input"]')
+    await input.setValue('status==passed')
+    await flushPromises()
+    expect(w.find('[data-testid="composed-history"]').exists()).toBe(false)
+    expect(w.text()).toContain('No attempts match the current filter')
+    await input.setValue('label.platform==im910')
+    await flushPromises()
+    expect(w.find('[data-testid="composed-history"]').exists()).toBe(false)
+    // the newest's status: both runs
+    await input.setValue('status==failed')
+    await flushPromises()
+    expect(w.findAll('[data-testid="composed-history"] .row')).toHaveLength(2)
+    expect(w.find('[data-testid="history-filter-count"]').text()).toBe('2 of 2 runs')
+    await input.setValue('')
+    await flushPromises()
+
+    // the earlier attempts stand under the entry, NEWEST first: the
+    // middle (started 20), then the older (10); the representative is
+    // not repeated
+    await w.find('[data-testid="history-run-toggle-lprior"]').trigger('click')
+    await flushPromises()
+    const subs = w.findAll('[data-testid^="history-attempt-"]')
+    expect(subs.map((s) => s.attributes('data-testid'))).toEqual(['history-attempt-lp_middle', 'history-attempt-lp_older'])
+    expect(subs[0]!.find('.row-icon').attributes('title')).toBe('failed')
+    expect(subs[1]!.find('.row-icon').attributes('title')).toBe('passed')
+    w.unmount()
+  })
+
   it('fix-history-matrix: the matrix collapses per parameter combination — never a duplicate base row, and the current row clearly highlighted', async () => {
     // the owner's case: fixation_light On (viewed, retried) + Off; the
     // wire (created:desc) carries the viewed result, an On retry, the

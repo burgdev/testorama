@@ -169,10 +169,14 @@ defineExpose({ open, create, newForm, canMaintain, show })
           name="new-dashboard-scope"
           data-testid="new-dashboard-scope"
         >
-          <NRadioButton value="personal">
+          <NRadioButton
+            class="tor-hit"
+            value="personal"
+          >
             Only me
           </NRadioButton>
           <NRadioButton
+            class="tor-hit"
             value="project"
             :disabled="!canMaintain"
           >
@@ -189,14 +193,14 @@ defineExpose({ open, create, newForm, canMaintain, show })
       </p>
       <div class="nf-actions">
         <button
-          class="ghost"
+          class="ghost tor-hit"
           type="button"
           @click="show = false"
         >
           Cancel
         </button>
         <button
-          class="primary"
+          class="primary tor-hit"
           type="submit"
           :disabled="!newForm.name.trim() || creating"
           data-testid="new-dashboard-create"
@@ -314,5 +318,17 @@ defineExpose({ open, create, newForm, canMaintain, show })
 .new-pop .ghost:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+/* under a finger (openspec fix-touch-floors-rest): the two verbs' bands
+ * (tor-hit) have their room round the line, and the panel opens clear of
+ * its own trigger's band */
+@media (pointer: coarse) {
+  .new-pop .nf-actions {
+    padding-block: 7px;
+  }
+  /* 8px, not 2: it replaces the engine's own 6px margin (Naive's --n-space) */
+  .tor-pop:has(> .new-pop) {
+    margin-block: var(--tor-space-2);
+  }
 }
 </style>

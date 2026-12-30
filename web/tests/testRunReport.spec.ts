@@ -71,11 +71,14 @@ vi.spyOn(console, 'error').mockImplementation(() => {})
 import type { ResultItem, RunGlobalsSection, TestRunDetail, TreeNode, TreeResult } from '@/api/types'
 import { useLiveStore } from '@/stores/live'
 import { absTime, relTime } from '@/lib/format'
+import { shortId } from '@/lib/entityId'
 const apiMock = vi.mocked((await import('@/api/client')).api)
 
 const { createRouter, createMemoryHistory } = await import('vue-router')
 const { routes } = await import('@/router/routes')
 const parts = await import('@/components/late/parts')
+const RegistryLane = (await import('@/components/defects/RegistryLane.vue')).default
+const { useAuthStore } = await import('@/stores/auth')
 // these cells read a late part as a second visit does, its code already here
 // (the held and failed frames are latePart.spec's and the journey's)
 beforeAll(async () => {
@@ -2507,5 +2510,354 @@ describe('the report’s first reads (fix-loading-states)', () => {
     expect(w.find('[data-testid="pane-panel-defects"]').text()).toContain('boom in the queue')
     expect(w.find('[data-testid="registry-chips"]').exists()).toBe(true)
     w.unmount()
+  })
+
+  /**
+   * openspec fix-late-answers-and-order, lot 2 (items 3, 4, 5): the head names
+   * the run of the address alone; the defect pager waits for both feeds; a
+   * failed feed is never an empty one.
+   */
+  describe('late answers and order (fix-late-answers-and-order)', () => {
+    type Inner = (url: string | URL, opts?: { params?: Record<string, unknown> }) => Promise<unknown>
+    const OTHER = 'other'
+    const toRun = (router: Awaited<ReturnType<typeof mountReport>>['router'], testrunId: string, hash = '') =>
+      router.push({ name: 'testrun-report', params: { spaceId: 'general', project: PROJECT, testrunId }, hash })
+    /** `answer` returns undefined for the reads it leaves to the world */
+    function world(answer: (u: URL) => unknown) {
+      const inner = apiMock.getMockImplementation() as Inner
+      apiMock.mockImplementation((async (url: string | URL, opts?: { params?: Record<string, unknown> }) => {
+        const own = await answer(new URL(String(url), 'http://x'))
+        return own === undefined ? inner(url, opts) : own
+      }) as never)
+    }
+    const statusRead = (id: string) => (u: URL) => u.pathname.endsWith(`/testruns/${id}/report`)
+    const failed500 = () => {
+      throw Object.assign(new Error('internal error'), { status: 500 })
+    }
+    const head = (w: W) => w.find('.rp-panehead h1').text()
+    const inDocument = (testid: string) => document.querySelector(`[data-testid="${testid}"]`)
+
+    /** a run that has something to say in every place the head names one */
+    const rich: TestRunDetail = {
+      ...run,
+      title: 'Former suite',
+      lifecycle: 'live',
+      hidden: { hidden: true, hiddenBy: 'ann' },
+      pinned: true,
+      finishReason: 'timeout',
+      milestone: { id: 'ms_1', name: 'Release 9' } as never,
+      properties: { 'env.browser': 'firefox', 'executor.name': 'former-ci', 'build.order': '41', 'build.url': 'https://ci.example.test/41' },
+      links: [{ name: 'commit', label: 'commit', url: 'https://git.example.test/c/abc1234', value: 'abc1234def' }],
+    }
+
+    it('a switch with the new run’s read held: the head, the Meta tab and the menu name no fact of the former run; a failed read is the error state', async () => {
+      let refuse = false
+      let open!: () => void
+      const gate = new Promise<void>((r) => (open = r))
+      world(async (u) => {
+        if (runRead(TESTRUN)(u)) return { data: rich }
+        if (statusRead(TESTRUN)(u)) {
+          return { data: { mode: 'embedded', available: true, url: 'https://ci.example.test/report', links: [{ label: 'Former ticket', url: 'https://t.example.test/1' }] } }
+        }
+        if (runRead(OTHER)(u)) {
+          await gate
+          if (refuse) failed500()
+        }
+        return undefined
+      })
+      const { w, router } = await mountReport()
+      useAuthStore().profile = { kind: 'anonymous' } as never
+      useLiveStore().conn = 'live'
+      await settle()
+      const sub = () => w.find('.rp-sub').text()
+      // the former run stands in every place first
+      expect(head(w)).toBe('Former suite')
+      expect(sub()).toContain('live now')
+      expect(w.find('.rp-hidden-tag').exists()).toBe(true)
+      expect(w.find('[data-testid="rp-pinned-tag"]').exists()).toBe(true)
+      expect(w.find('[data-testid="report-live-dot"]').exists()).toBe(true)
+      expect(w.find('[data-testid="run-commit-chip"]').exists()).toBe(true)
+      expect(w.find('[data-testid="quick-failures"]').exists()).toBe(true)
+      const metaText = () => w.find('[data-testid="run-meta-body"]').text()
+      await toRun(router, TESTRUN, '#tab=meta')
+      await settle()
+      expect(metaText()).toContain('Environments')
+      expect(metaText()).toContain('browser')
+      expect(metaText()).toContain('firefox')
+      expect(metaText()).toContain('former-ci')
+      expect(metaText()).toContain('Former ticket')
+      await toRun(router, TESTRUN)
+      await settle()
+      // its unpin dialog stands open when the reader leaves
+      await w.find('[data-testid="report-menu"]').trigger('click')
+      await settle()
+      ;(inDocument('menu-pin') as HTMLButtonElement).click()
+      await settle()
+      expect(inDocument('pin-confirm'), 'the dialog is open').not.toBeNull()
+
+      await toRun(router, OTHER)
+      await settle()
+      useLiveStore().conn = 'live'
+      await settle()
+      expect(head(w)).toBe(shortId('run', OTHER))
+      expect(sub(), 'no chip, word, tag or milestone').toBe(shortId('run', OTHER))
+      expect(w.find('[data-testid="report-live-dot"]').exists()).toBe(false)
+      expect(w.find('.rp-meta-held').exists(), 'the fact line holds its room').toBe(true)
+      expect(w.find('.rp-build-fact').exists()).toBe(false)
+      expect(w.find('[data-testid="run-commit-chip"]').exists()).toBe(false)
+      expect(w.find('[data-testid="run-time-fact"]').exists()).toBe(false)
+      expect(w.find('[data-testid="quick-failures"]').exists(), 'the former run’s failures').toBe(false)
+      expect(w.find('[data-testid="pane-panel-tests"]').classes()).toContain('rp-tests-held')
+      await vi.waitFor(() => expect(inDocument('pin-confirm'), 'the former run’s dialog').toBeNull())
+      await w.find('[data-testid="report-menu"]').trigger('click')
+      await settle()
+      expect(inDocument('menu-compare'), 'the menu is open').not.toBeNull()
+      expect(inDocument('menu-pin')).toBeNull()
+      expect(inDocument('menu-hide')).toBeNull()
+      expect(inDocument('menu-reporturl')).toBeNull()
+      await w.find('[data-testid="report-menu"]').trigger('click')
+
+      await toRun(router, OTHER, '#tab=meta')
+      await settle()
+      const meta = w.find('[data-testid="run-meta-body"]')
+      expect(meta.text(), 'no property of the former run, by name or value').not.toMatch(/Environments|browser|firefox|former-ci|Former ticket/)
+      expect(meta.text(), 'nothing is said of an unread run').not.toContain('No metadata')
+      expect(w.find('[data-testid="run-meta-loading"]').exists()).toBe(true)
+      expect(w.find('[data-testid="run-meta-links"]').exists()).toBe(false)
+
+      refuse = true
+      open()
+      await settle()
+      expect(w.find('[data-testid="rp-boot-error"]').exists()).toBe(true)
+      expect(w.text()).not.toContain('Former suite')
+      w.unmount()
+    })
+
+    it('a switch from a link-mode run: no external report card while the new run is read, nor after its status read fails', async () => {
+      let openRun!: () => void
+      const gate = new Promise<void>((r) => (openRun = r))
+      let refused = 0
+      world(async (u) => {
+        if (statusRead(TESTRUN)(u)) return { data: { mode: 'link', available: true, url: 'https://ci.example.test/report' } }
+        if (runRead(OTHER)(u)) {
+          await gate
+          return { data: { ...run, id: OTHER, title: 'Run B' } }
+        }
+        if (statusRead(OTHER)(u)) {
+          refused++
+          failed500()
+        }
+        return undefined
+      })
+      const { w, router } = await mountReport()
+      expect(w.find('.rp-linkcard').exists()).toBe(true)
+      await toRun(router, OTHER)
+      await settle()
+      expect(w.find('.rp-linkcard').exists(), 'held').toBe(false)
+      openRun()
+      await settle()
+      expect(refused, 'the status read was asked and failed').toBeGreaterThan(0)
+      expect(head(w)).toBe('Run B')
+      expect(w.find('.rp-linkcard').exists(), 'failed').toBe(false)
+      w.unmount()
+    })
+
+    it('the former run’s background check, let in after the new run landed, writes nothing', async () => {
+      let holdCheck = false
+      let open!: () => void
+      const gate = new Promise<void>((r) => (open = r))
+      let held = 0
+      world(async (u) => {
+        if (runRead(TESTRUN)(u) && holdCheck) {
+          held++
+          await gate
+          // moved, so the check would write it
+          return { data: { ...run, resultSeq: 9 } }
+        }
+        if (runRead(OTHER)(u)) return { data: { ...run, id: OTHER, title: 'Run B' } }
+        return undefined
+      })
+      const { w, router } = await mountReport()
+      expect(head(w)).toBe('Demo suite')
+      holdCheck = true
+      document.dispatchEvent(new Event('visibilitychange'))
+      await settle()
+      expect(held, 'the check is out').toBe(1)
+      await toRun(router, OTHER)
+      await settle()
+      expect(head(w)).toBe('Run B')
+      // the refresh a check asks for would read B again and heal the write
+      holdReads(runRead(OTHER))
+      open()
+      await settle()
+      expect(head(w)).toBe('Run B')
+      w.unmount()
+    })
+
+    // ── the Defects tab ──────────────────────────────────────────────────
+    const dfc = (id: string, updatedAt: number) => ({
+      id, projectId: PROJECT, title: `Defect ${id}`, state: 'known', category: 'product', updatedAt, createdAt: 1, createdBy: 't', occurrences: 1,
+    })
+    const sug = (id: string) => ({
+      id, projectId: PROJECT, kind: 'fingerprint', caseId: 'case-a', resultId: 'ra', category: 'product',
+      state: 'open', sampleMessage: `boom ${id}`, occurrences: 1, firstSeenAt: 1, lastSeenAt: 2,
+    })
+    const listed = (rows: unknown[]) => ({ data: rows, page: { total: rows.length } })
+    /** `defects` and `queue` answer each read of their feed */
+    function feeds(o: { defects: (u: URL) => unknown; queue: (u: URL) => unknown }) {
+      world(async (u) => {
+        const one = /\/defects\/(dfc_\w+)$/.exec(u.pathname)
+        if (one) return { data: { defect: dfc(one[1]!, 1), links: [], occurrences: [], mutes: [] } }
+        if (u.pathname.endsWith('/defects')) return o.defects(u)
+        if (u.pathname.endsWith('/occurrences')) return { data: [] }
+        if (u.pathname.endsWith('/triage/queue')) return o.queue(u)
+        return undefined
+      })
+    }
+    const pane = (w: W) => w.find('[data-testid="pane-panel-defects"]')
+    const pager = (w: W) => w.find('[data-testid="defect-pager-pos"]')
+    const next = (w: W) => w.find('[data-testid="defect-next"]').attributes('disabled')
+    const note = (w: W) => w.find('[data-testid="run-defects-note"]')
+    const errorRetry = (w: W) => pane(w).find('[role="alert"]').findAll('button').find((b) => b.text().includes('Retry'))
+    const lane = (w: W) => w.findComponent(RegistryLane)
+
+    it('the queue held: the pager states no number and takes no step, then reads the whole list', async () => {
+      feeds({
+        defects: () => listed([dfc('dfc_1', 40)]),
+        queue: () => listed([sug('sug_1'), sug('sug_2'), sug('sug_3'), sug('sug_4')]),
+      })
+      const release = holdReads((u) => u.pathname.endsWith('/triage/queue'))
+      const { w } = await mountReport(DEFECTS_TAB)
+      await fanOut()
+      await vi.waitFor(() => expect(pager(w).exists()).toBe(true))
+      expect(pager(w).text()).toBe('')
+      expect(pager(w).classes(), 'the place of the position is held').toContain('is-held')
+      expect(next(w)).toBeDefined()
+      release()
+      await fanOut()
+      expect(pager(w).text()).toBe('1 / 5')
+      expect(pager(w).classes()).not.toContain('is-held')
+      expect(next(w)).toBeUndefined()
+      w.unmount()
+    })
+
+    it('a former run’s queue answer let in after the switch lands nothing', async () => {
+      feeds({ defects: () => listed([]), queue: () => listed([sug('sug_1'), sug('sug_2'), sug('sug_3')]) })
+      const release = holdReads((u) => u.pathname.endsWith('/triage/queue'))
+      const { w, router } = await mountReport(DEFECTS_TAB)
+      await fanOut()
+      holdReads((u) => runRead(OTHER)(u) || resultsRead(OTHER)(u))
+      await toRun(router, OTHER, '#tab=defects')
+      // inside the new run's debounce: nothing has asked its queue yet
+      release()
+      await settle()
+      expect(w.find('[data-testid="pane-tab-defects"]').text(), 'the former run’s count').not.toMatch(/\d/)
+      w.unmount()
+    })
+
+    it('another project under the same run id: the former project’s feed answers land nothing', async () => {
+      feeds({ defects: () => listed([dfc('dfc_1', 40)]), queue: () => listed([sug('sug_1'), sug('sug_2')]) })
+      const release = holdReads((u) => u.pathname.includes('/projects/demo/') && feedsRead(u))
+      const { w, router } = await mountReport(DEFECTS_TAB)
+      await fanOut()
+      holdReads((u) => u.pathname.includes('/projects/elsewhere/'))
+      await router.push({ name: 'testrun-report', params: { spaceId: 'general', project: 'elsewhere', testrunId: TESTRUN }, hash: '#tab=defects' })
+      await settle()
+      release()
+      await settle()
+      const badge = w.find('[data-testid="pane-tab-defects"]').text()
+      expect(badge, 'the former project’s counts').not.toMatch(/\d/)
+      w.unmount()
+    })
+
+    it('the queue fails under a landed defect: the row and one note, the pager over the landed list; Retry asks again', async () => {
+      let down = true
+      feeds({ defects: () => listed([dfc('dfc_1', 40)]), queue: () => (down ? failed500() : listed([sug('sug_1')])) })
+      const { w } = await mountReport(DEFECTS_TAB)
+      await fanOut()
+      await vi.waitFor(() => expect(pager(w).exists()).toBe(true))
+      expect(pane(w).text()).toContain('Defect dfc_1')
+      expect(note(w).text()).toContain('Suggestions unavailable: server error (500).')
+      expect(pane(w).text()).not.toContain('No defects')
+      expect(pager(w).text()).toBe('1 / 1')
+      // a feed that holds no row states no number
+      expect(w.find('[data-testid="status-queue"]').text()).not.toMatch(/\d/)
+      down = false
+      await note(w).find('button').trigger('click')
+      await fanOut()
+      expect(note(w).exists()).toBe(false)
+      expect(pane(w).text()).toContain('boom sug_1')
+      expect(pager(w).text()).toBe('1 / 2')
+      w.unmount()
+    })
+
+    it('the queue fails under two landed defects: the pager steps', async () => {
+      feeds({ defects: () => listed([dfc('dfc_1', 40), dfc('dfc_2', 20)]), queue: failed500 })
+      const { w } = await mountReport(DEFECTS_TAB)
+      await fanOut()
+      await vi.waitFor(() => expect(pager(w).exists()).toBe(true))
+      expect(pager(w).text()).toBe('1 / 2')
+      expect(next(w)).toBeUndefined()
+      w.unmount()
+    })
+
+    it('the defects feed fails and the queue is empty: the error with Retry, never "none"; Retry waits, then the rows land', async () => {
+      let down = true
+      feeds({ defects: () => (down ? failed500() : listed([dfc('dfc_1', 40)])), queue: () => listed([]) })
+      const { w } = await mountReport(DEFECTS_TAB)
+      await fanOut()
+      expect(holding(w)).toBe(false)
+      expect(pane(w).text()).toContain('Defects unavailable: server error (500)')
+      expect(pane(w).text()).not.toContain('No defects')
+      expect(w.find('[data-testid="status-total"]').text(), 'no number over a failed read').not.toMatch(/\d/)
+      expect(note(w).exists()).toBe(false)
+      down = false
+      const release = holdReads((u) => u.pathname.endsWith('/defects'))
+      await errorRetry(w)!.trigger('click')
+      await settle()
+      expect(holding(w), 'asked again').toBe(true)
+      expect(pane(w).text()).not.toContain('No defects')
+      release()
+      await fanOut()
+      expect(pane(w).text()).toContain('Defect dfc_1')
+      expect(pane(w).text()).not.toContain('unavailable')
+      w.unmount()
+    })
+
+    it('a failed read keeps the rows of its own filter alone; a refused filter is the bar’s, not a failed feed', async () => {
+      let answer: 'rows' | 'down' | 'refused' = 'rows'
+      feeds({
+        defects: () => {
+          if (answer === 'down') failed500()
+          if (answer === 'refused') throw Object.assign(new Error('unknown filter field "x"'), { status: 400 })
+          return listed([dfc('dfc_1', 40)])
+        },
+        // a suggestion no filter can list: its row must not count as one here
+        queue: () => listed([sug('sug_1')]),
+      })
+      const { w } = await mountReport(DEFECTS_TAB)
+      await fanOut()
+      expect(pane(w).text()).toContain('Defect dfc_1')
+      // a true-up that fails: the same filter and search, the row stands
+      answer = 'down'
+      lane(w).vm.$emit('retry')
+      await fanOut()
+      expect(pane(w).text()).toContain('Defect dfc_1')
+      expect(note(w).text()).toContain('Defects unavailable')
+      // another filter whose read fails: the former filter's rows go
+      lane(w).vm.$emit('update:filter', 'category==product')
+      await fanOut()
+      expect(pane(w).text()).not.toContain('Defect dfc_1')
+      expect(pane(w).text()).toContain('Defects unavailable: server error (500)')
+      expect(pane(w).text()).not.toMatch(/No defects/)
+      // the server refuses the filter: its words in the bar, the tab up
+      answer = 'refused'
+      lane(w).vm.$emit('update:filter', 'x==1')
+      await fanOut()
+      expect(pane(w).text()).not.toContain('Defects unavailable')
+      expect(note(w).exists()).toBe(false)
+      expect(pane(w).text()).toContain('No list for this filter')
+      w.unmount()
+    })
   })
 })

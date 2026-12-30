@@ -2,11 +2,13 @@
  * A printed pass rate never reads greener than the truth (openspec
  * fix-pass-rate-rounding): every rate is rounded DOWN, so 100 means every
  * test passed. The helpers' cells, then the surfaces that have no spec of
- * their own for it: the test runs table (its flat cell and its server-ratio
- * group row), the narrow row, the cases overview's sentence, the dashboards'
- * tile and table. The projects page and a space's page are pinned beside
- * their own fixtures (projectOverviewOwnerRound, spaceLanding).
+ * their own for it: the test runs table (its flat cell), the narrow row, the
+ * cases overview's sentence, the dashboards' tile and table. The projects page
+ * and a space's page are pinned beside their own fixtures
+ * (projectOverviewOwnerRound, spaceLanding).
  */
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -99,21 +101,19 @@ describe('the surfaces', () => {
     w.unmount()
   })
 
-  it('the test runs table: a group row from the server’s ratio', () => {
-    const w = mount(TestRunTable, {
-      props: {
-        project: 'demo',
-        items: [],
-        groups: [{ group: { branch: 'main' }, testruns: 1, counters: counters(996, 1000), successRatio: 0.996 }],
-        groupKeys: ['branch'],
-        order: 'created:desc',
-        total: 1,
-        loadingMore: false,
-      },
-      global: stubs,
-    })
-    expect(w.find('tr.grow td.num').text()).toBe('99%')
-    w.unmount()
+  it('the flat table takes no groups (fix-tables-rest, U1): TestRunTable declares no groups or groupKeys prop and imports no TestRunGroup; TestRunsView passes neither', () => {
+    const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8')
+    const table = read('../src/components/TestRunTable.vue')
+    const props = table.match(/defineProps<\{([\s\S]*?)\}>\(\)/)?.[1]
+    expect(props, 'TestRunTable declares its props').toBeDefined()
+    expect.soft(props, 'no groups prop').not.toMatch(/\bgroups\b/)
+    expect.soft(props, 'no groupKeys prop').not.toMatch(/\bgroupKeys\b/)
+    expect.soft(table, 'no TestRunGroup import').not.toMatch(/\bTestRunGroup\b/)
+    const view = read('../src/views/TestRunsView.vue')
+    const mount = view.match(/<TestRunTable\b([\s\S]*?)\/>/)?.[1]
+    expect(mount, 'TestRunsView mounts TestRunTable').toBeDefined()
+    expect.soft(mount, 'the view passes no groups').not.toMatch(/:groups=/)
+    expect.soft(mount, 'the view passes no group-keys').not.toMatch(/:group-keys=/)
   })
 
   it('the narrow row', () => {

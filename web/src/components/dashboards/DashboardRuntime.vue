@@ -302,7 +302,7 @@ const gridStyle = computed(() => {
         <span class="focus-title">{{ singleWidget.title || singleWidget.type }}</span>
         <span class="focus-hint">Esc shows all widgets</span>
         <button
-          class="focus-exit"
+          class="focus-exit tor-hit"
           type="button"
           data-testid="focus-exit"
           @click="emit('exit-focus')"
@@ -337,7 +337,7 @@ const gridStyle = computed(() => {
       </p>
       <button
         v-if="!props.solo"
-        class="focus-exit"
+        class="focus-exit tor-hit"
         type="button"
         data-testid="focus-exit"
         @click="emit('exit-focus')"
