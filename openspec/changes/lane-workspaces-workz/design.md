@@ -38,10 +38,10 @@ running; workz 0.15.0, Paseo 0.23.2, just 1.40.0, Docker 29.10.2).
 | `workz sync --isolated --no-install --json` | 0.03 s; writes a block of ten ports into a managed block of `.env.local` and one entry into `~/.config/workz/ports.json` |
 | the allocator | takes the lowest free block from the base; it IGNORES live listeners (it handed out 8940 to 8949 over a foreign server on 8941, with no warning) |
 | the base port | `[isolation] base_port` in `.workz.toml` (the file's name; `workz` reports `no .workz.toml (using defaults)` without it), read from the MAIN checkout only (a copy in the worktree changed nothing) |
-| env files | copies `.env*` and the like from the main checkout (this repository keeps none) and writes the managed block of `.env.local`: the port record |
+| env files | copies `.env*` and the like from the main checkout (this repository tracks none; whether the owner's checkout holds any is read at lot 2) and writes the managed block of `.env.local`: the port record |
 | `workz reap --dry-run` | named the foreign server on 8941 as the kill target of that block: a reap reaches ANY listener in a block |
 | `workz done --no-reap --no-compose-down --force` | released the registry entry; printed `worktree directory already gone` while the directory stood (the probe's worktrees, like Paseo's, were not where `workz start` puts its own) |
-| `workz doctor` | over 60 s: one `lsof` per port of every allocation in the global registry (25 ports in 12 s; the owner's 207 allocations are 2,070 ports, about 17 minutes) |
+| `workz doctor` | did not end in 60 s: one `lsof` per port of every allocation in the global registry (207 allocations, 2,070 ports); its full time is not measured |
 | `workz sync` without `--no-install` | installed nothing: the lockfile is under `web/`, which its root-level detection does not see |
 | `.workz.toml`'s `post_start` hook | runs under `workz start` only; `sync` never runs it |
 | `symlink_add = ["web/node_modules"]` | links from the MAIN checkout's path; with none there, nothing |
@@ -58,19 +58,20 @@ running; workz 0.15.0, Paseo 0.23.2, just 1.40.0, Docker 29.10.2).
 
 ### 2.4 The Postgres leg
 
-The server tests reach the Postgres dialect through testcontainers: 65
-sites of `postgres.Run` in 41 files, one container per gated test, a
+The server tests reach the Postgres dialect through testcontainers: 40
+calls of `postgres.Run` in 38 files, one container per gated test, a
 skip with `docker/Postgres unavailable` where Docker is absent (the
 `pg-skip-guard` refuses a silent skip in CI). A container is 1.9 to 2.3
 s on this box. CI's `e2e-pg-s3` job owns two containers of its own on
 8951 to 8953. `createdb` is not on PATH; the lanes' world is SQLite.
 
-So the shared database of the lanes is the journey world: one seeded
-world per landing, copied into each workspace in 0.16 s (the record of
-Dec 28). A Postgres
-server shared by the gated tests (a database per test from a template)
-would save seconds per gated test and needs a helper change in 41
-files: it returns to the queue, with these numbers.
+The design reads "shared-DB" as the journey world: one seeded world per
+landing, copied into each workspace in 0.16 s (the record of Dec 28). A
+Postgres server shared by the gated tests (a database per test from a
+template) would save about 2 s per gated test and needs a helper change
+in 38 files and a server someone keeps running: it returns to the queue,
+with these numbers. This is the lane's lean, pending the owner's word
+(the proposal's question); the lots do not wait for it.
 
 ## 3. What workz replaces, what it cannot, what is refused
 
@@ -97,18 +98,27 @@ the master: just lane-new <change>            = scripts/lane-workspace.sh new <c
   |-- checks first (fail-closed, nothing made): workz, paseo and git on PATH;
   |     the shared install found (TESTORAMA_SHARED_WEB_MODULES, else the first
   |     worktree in `git worktree list` whose web/node_modules is a real install);
-  |     the main checkout's .workz.toml holds [isolation]
+  |     the main checkout's .workz.toml holds [isolation];
+  |     no local branch <change> and no worktree of that name
   |-- paseo workspace create --json --isolation worktree --mode branch-off
   |       --new-branch <change> --base origin/main --worktree-slug <change>
-  |     -> { workspaceId, cwd }                       (owner: Paseo; ~2 s of worktree)
+  |     -> { workspaceId, cwd }                       (owner: Paseo; ~2 s of worktree;
+  |        the fields are read at lot 2; Paseo fetches the base first, 15 s at
+  |        most, and takes the cached ref when the fetch fails)
+  |-- read back: the branch is <change>, HEAD is the base's commit (resolved
+  |     after the create); else non-zero, naming the workspace and its cure
   |-- provision <cwd>                                 (owner: scripts/lane-workspace.sh)
+  |     |   a failed step: non-zero, naming the step, the id, the path and
+  |     |   `just lane-provision <path>`; the id is read from Paseo by the path
   |     |-- workz sync --isolated --no-install --json <cwd>   0.03 s (owner: workz)
+  |     |     the block ends at 9129 or below; a listener in it is named
   |     |-- ln -s <shared install> <cwd>/web/node_modules     (ours)
   |     |-- scripts/web-types-seed.sh apply <cwd>             (ours, 0.06 s)
   |     |-- scripts/journey-world-seed.sh apply <cwd>         (ours, 0.16 s; a refusal
   |     |                                                   is one line, never a failure)
   |     |-- mkdir _work/logs; write _work/lane.json          (the record)
-  |-- one line: the workspace id, the path, the port block, the seconds
+  |-- one line: the workspace id, the path, the port block, the base's commit,
+  |     the seconds
   v
 create_agent({ workspaceId, initialPrompt, settings: { modeId: "auto" } })
   or paseo run --workspace <id> ...                 (owner: the master)
@@ -120,22 +130,31 @@ create_agent({ workspaceId, initialPrompt, settings: { modeId: "auto" } })
   v
 the landing: the master commits by pathspec IN the workspace (branch <change>);
   the read by zone runs there when the merged tree is the tested tip, else in a
-  landing workspace (just lane-new <change>-landing --base <commit>);
-  the landing train makes the type seed there (the lanes' layout) and remakes the
-  world when the newest snapshot is older than half the bound
+  landing workspace (just lane-new <change>-landing <commit>);
+  the landing train makes the type seed there (the lanes' layout) and, when the
+  newest snapshot is older than half the bound, remakes the world after the
+  landing's own journeys: just journey-clean, then just journey-world-seed make
+  v
+the master copies out the evidence that the ledger or the pull request names
   v
 archive_workspace(<id>) -> Paseo removes the worktree   (owner: the master)
-just lane-release <change>                            (ours)
-  |-- refused while the path exists
+  Paseo refuses with its warnings when files are uncommitted or an agent runs;
+  the master reads them and never forces past an uncommitted file
+just lane-release <change>        (ours; the lot's workspace and the landing's)
+  |-- the path from workz's registry: this repository's entry whose branch is
+  |     <change>; no entry: non-zero
+  |-- refused while that path exists, or a worktree on disk has <change> out
   |-- workz done --no-reap --no-compose-down --force <change>, from the main
-      checkout; then the registry is read: the entry must be gone (owner: workz)
+  |     checkout; then the registry is read: the entry must be gone (owner: workz)
+  |-- the local branch deleted when its tip is an ancestor of origin/main,
+  |     else kept and named
 ```
 
 | Script | Owner | Changed in |
 | --- | --- | --- |
 | `scripts/lane-port.sh` | this change: the block's first port from the managed block, nothing elsewhere | lot 1 |
 | `scripts/lane-workspace.sh` | this change: `new`, `provision`, `release`, `show`; the only caller of workz and of the paseo CLI | lot 2 |
-| `scripts/web-types-seed.sh`, `scripts/journey-world-seed.sh` | as they are: `apply <workspace>` is `apply <tree>` | none |
+| `scripts/web-types-seed.sh`, `scripts/journey-world-seed.sh` | the scripts as they are; the world's recipe passes the port (lot 1) | the recipe alone, lot 1 |
 | `justfile` | the journey defaults and the four `lane-*` recipes | lots 1 and 2 |
 | `cmd/devtool` | `dev lane <new|provision|release|show>`: a delegate, under the compile budget | lot 2 |
 | the master's helpers (outside the tree) | `gen-impl.sh` calls `just lane-new`; `queue-dispatch.sh` passes the workspace id; `landing-check.sh`, `journey-probe.sh`, `journey-probe-pair.sh` run in a landing workspace; `cleanup.sh` unchanged | the switch |
@@ -147,11 +166,13 @@ just lane-release <change>                            (ours)
    `.gitignore` (`node_modules/` becomes `node_modules`, so a link is
    ignored; `/.env.local`); `scripts/lane-port.sh` (new); the
    `justfile`'s `journey_port` default (`JOURNEY_PORT`, else the
-   workspace's port, else 8891); `scripts/journey-shards.sh` (its base
-   is the block's second port in a workspace, 8901 elsewhere);
-   `cmd/devtool/lane_port_test.go` (new); `DEVELOPMENT.md` (the
-   section's first half). A lane or the owner can use the ports from
-   this lot on: a workspace made by hand and `workz sync` run by hand.
+   workspace's port, else 8891) and the port `journey-world-seed`'s
+   recipe hands its script; `scripts/journey-shards.sh` (its base is the
+   block's second port in a workspace, 8901 elsewhere, and N no more
+   than the block's ports left); `cmd/devtool/lane_port_test.go` (new);
+   `DEVELOPMENT.md` (the section's first half). A lane or the owner can
+   use the ports from this lot on: a workspace made by hand and `workz
+   sync` run by hand.
 2. **The command and the dispatch (8 files).** `scripts/lane-workspace.sh`
    (new); the `justfile`'s `lane-new`, `lane-provision`, `lane-release`,
    `lane-show` (group `setup`); `cmd/devtool/registry.go` and
@@ -176,17 +197,22 @@ implementer's.
 
 | Behaviour | Cell pins | Reds under |
 | --- | --- | --- |
-| `new` makes a workspace whose link resolves to the shared install, whose `.env.local` holds a block of ten, whose `_work/lane.json` names the change, the workspace id, the path, the ports and the install, and whose `git status --short` prints nothing | `TestLaneWorkspaceNewProvisions` (fake `paseo`, `workz` and install under a scratch root) | a `--isolated` dropped; an `--no-install` dropped; the link elsewhere; a field missing; a file not ignored |
-| the checks come first: with no install, no `.workz.toml` at the main checkout, no workz or no paseo, nothing is made and the cure is named | `TestLaneWorkspaceNewRefusesFirst` | a check moved after the create (the fake paseo was called) |
+| `new` makes a workspace whose link resolves to the shared install, whose `.env.local` holds a block of ten, whose `_work/lane.json` names the change, the workspace id, the path, the ports and the install, and whose `git status --short` prints nothing; its line names the base's commit, and a listener in the block is named and lives | `TestLaneWorkspaceNewProvisions` (fake `paseo`, `workz` and install under a scratch root) | a `--isolated` dropped; an `--no-install` dropped; the link elsewhere; a field missing; a file not ignored; the commit not named; the listener not named |
+| a tree Paseo made on `<change>-1` ends non-zero, named, unprovisioned | `TestLaneWorkspaceNewProvisions` (a fake `paseo` that answers with `<change>-1`) | the read-back dropped |
+| the checks come first: with no install, no `.workz.toml` at the main checkout, no workz or no paseo, or a local branch or worktree of the name, nothing is made and the cure is named | `TestLaneWorkspaceNewRefusesFirst` | a check moved after the create (the fake paseo was called); the branch check dropped |
+| a failure after the create is non-zero and names the step, the id, the path and the cure; a block above 9129 fails and names `just lane-release` | `TestLaneWorkspaceProvisionFailureIsNamed` (a fake `workz` that exits 1) | the exit code swallowed; a success line printed; the ceiling dropped |
 | `provision` twice changes nothing that is there | `TestLaneWorkspaceProvisionIsIdempotent` | a replaced world or cache; a replaced link |
 | a stale or missing snapshot is one line and exit 0, with no world | `TestLaneWorkspaceWorldStaleIsALine` | a refusal as a failure; a world half-copied |
-| `lane-port.sh` reads the managed block only; nothing elsewhere | `TestLanePortReadsTheManagedBlock`, and `just --evaluate journey_port` in a workspace prints the block's port, outside it 8891 | a `PORT=` line outside the block trusted; the default lost |
-| the shards' base is the block's second port in a workspace | `TestJourneyShardsBase` (`journey_shards_test.go`'s form) | the base left at 8901 |
-| `release` is refused while the path exists; after, `workz done` runs with `--no-reap --no-compose-down --force`, the entry is verified gone, and a listener in the block is alive | `TestLaneWorkspaceReleaseNeverReaps` (a listener the cell starts itself) | `--no-reap` dropped; the existence check dropped; the registry not read |
-| the flow never calls `reap`, `doctor`, `run` or `start`, nor `sync` without `--no-install` | `TestLaneWorkspaceScriptNeverCalls` (a text pin over the script, the `vocabulary_gate_test.go` form) | one of them added |
+| `lane-port.sh` reads the managed block only; nothing elsewhere | `TestLanePortReadsTheManagedBlock`, and `just --evaluate journey_port` in a workspace prints the block's port, outside it 8891, where an unrelated recipe still runs | a `PORT=` line outside the block trusted; the default lost; the fallback outside the backtick |
+| in a workspace the world recipe's script sees the block's first port | a cell in `lane_port_test.go` | the recipe's variable dropped |
+| the shards' base is the block's second port in a workspace, and N is no more than the ports left in the block, with a line saying so | `TestJourneyShardsBase` (`journey_shards_test.go`'s form) | the base left at 8901; N not lowered |
+| `release` is refused while the registry's path exists or a worktree on disk has the branch out; with no entry it is non-zero and calls nothing; after, `workz done` runs with `--no-reap --no-compose-down --force`, the entry is verified gone, a listener in the block is alive, a merged branch is deleted, another is kept and named; another repository's entry of the same branch stands | `TestLaneWorkspaceReleaseNeverReaps` (a listener the cell starts itself) | `--no-reap` dropped; the existence check dropped; the registry not read; the path read from `git worktree list`; the repository's prefix dropped; the ancestor check dropped; the worktree check dropped |
+| the flow never calls `reap`, `doctor`, `run` or `start`, nor `sync` without `--no-install` | `TestLaneWorkspaceScriptNeverCalls`: a text pin over `scripts/` and the justfile for `workz` followed by `reap`, `doctor`, `run` or `start`, and for a `sync` without `--no-install` (the `vocabulary_gate_test.go` form) | one of them added, in the script or in another recipe |
 
-The implementer's handoff names the wall of a real `just lane-new` on
-this box (the target: ten seconds) and the lines `workz sync` printed.
+Lot 2's handoff carries, from one real `just lane-new` that the master
+runs: the wall on this box (the target: ten seconds), the fields of
+`paseo workspace create --json`, and what `workz sync` printed, `copied`
+included.
 
 ## 7. The landing inside the flow
 
@@ -207,21 +233,26 @@ this box (the target: ten seconds) and the lines `workz sync` printed.
   bundle`, its check `dev web types`; the battery with an install stays
   CI's and the quiet window's.
 - **The seeds are made there.** The landing train runs
-  `web-types-seed.sh make` in the landing workspace at the landed
-  commit (the lanes' layout, so the lanes' key) and
-  `journey-world-seed.sh make` when the newest snapshot is older than
-  12 hours. Until the first such `make`, a new workspace's first type
-  check is full: the transition says so in its handoff.
+  `web-types-seed.sh make` in the landing workspace at the landed commit
+  (the lanes' layout, so the lanes' key) and, when the newest snapshot
+  is older than 12 hours, after the landing's own journeys `just
+  journey-clean`, then `just journey-world-seed make`, since `make`
+  refuses a tree that holds a world and the provisioning put one there.
+  Until the first such `make`, a new workspace's first type check is
+  full: the transition says so in its handoff.
 - **`workz done` only at the landing**, and only for the registry.
 
 ## 8. The risks
 
-1. **The pool against the journey ports.** The base is 8960: clear of
-   the demo (8670), the journey default (8891), the shards (8901), the
-   Postgres and S3 leg (8951 to 8953), the viewer-cookie world (9221,
-   9222) and the owner's other repositories' pool (3000 to 5449). The
-   allocator ignores listeners (measured), so `wait-own-server.sh`
-   stays the guard of every serve and `JOURNEY_PORT` still overrides.
+1. **The pool against the journey ports.** The base is 8960: above the
+   journey default (8891), the shards (8901), the DAST server (8903) and
+   the Postgres and S3 leg's band (8951 to 8959), and clear of the demo
+   (8670) and the owner's pool (3000 to 5449). The evidence pairs' bands
+   start at 9130 (9130 to 9149, 9180 to 9199) and the viewer-cookie
+   world is 9221 and 9222, so 17 blocks fit; `provision` fails on a
+   block that ends above 9129 and names `just lane-release`. The
+   allocator ignores listeners (measured), so `wait-own-server.sh` stays
+   the guard of every serve and `JOURNEY_PORT` still overrides.
 2. **A reap kills a lane's server.** `reap`, `done` without
    `--no-reap` and `doctor --fix` reach any listener in a block
    (measured). The script passes `--no-reap --no-compose-down` always,
@@ -244,23 +275,34 @@ this box (the target: ten seconds) and the lines `workz sync` printed.
 6. **`.workz.toml` lives in the owner's checkout.** Until it is pulled
    there, `lane-new` refuses and names the one command. No default
    base port is invented: the owner's pool is not ours to share.
-7. **`workz doctor` is unusable here** (about 17 minutes over the
-   owner's 207 allocations): never in the flow.
+7. **`workz doctor` is unusable here**: never in the flow.
 8. **Two instructions meet in a Paseo worktree.** The agent-wide
    `AGENTS.md` says a worktree workspace's branch is the lane's, to
    commit and push as it is; the pipeline law says implementers never
    commit. Lot 3 writes the winner into both lane skills: the master
-   lands. A lane also never fetches, prunes or checks out another
-   branch in its workspace: the refs are the repository's.
+   lands. The same instruction forbids another worktree: the master
+   alone makes workspaces, through `just lane-new`. A lane also never
+   stashes, fetches, prunes, deletes or checks out a branch in its
+   workspace: the stash and the refs are the repository's.
 
 ## 9. What returns to the queue
 
 - `add-lane-plugin`: the Paseo plugin (`worktree.create.after` calls
-  `provision`; A1's allowlist answers permissions).
+  `provision`; A1's allowlist answers permissions). Or a `paseo.json`
+  whose `worktree.setup` calls `provision`, with no plugin to install:
+  weigh it first; its risk is that it runs for every worktree of the
+  repository.
 - `shared-postgres-server-tests`: one Postgres for the gated tests (a
-  database from a template per test; 65 sites in 41 files; a container
-  is about 2 s today).
-- `pr-flow`: the pull request flow of Dec 24, on these workspaces.
+  database from a template per test; 40 calls in 38 files; a container
+  is about 2 s today). Pending the owner's word on Q1.
+- `pr-flow`: the pull request flow of Dec 24, on these workspaces. Three
+  gaps for it: a squash merge leaves the branch's tip outside
+  `origin/main`, so the release keeps the branch, and there the merged
+  pull request must be the proof; Paseo cuts the branch with
+  `--no-track`, so the first push sets the upstream; Paseo's
+  `autoArchiveAfterMerge` (off by default, not set here) would archive
+  at the merge, before the evidence is copied out and before
+  `lane-release`: it stays off.
 - An install in the owner's checkout, so workz's own `symlink_add` does
   the link and `TESTORAMA_SHARED_WEB_MODULES` retires: the owner's.
 
@@ -269,16 +311,18 @@ this box (the target: ten seconds) and the lines `workz sync` printed.
 - **R1 The block over a hand-picked port**, for the incidents of
   Dec 8 and Dec 9 (eleven and six stale servers, the port collisions).
 - **R2 The registry is workz's; the directory is Paseo's.** `done` is
-  called for its registry release only, after the archive: measured,
-  it did not remove a directory here.
+  called for its registry release only, after the archive: measured, it
+  did not remove a directory here. The release reads the path and the
+  branch from that registry, since git no longer lists an archived tree.
 - **R3 `_work/`, not a new `.work/`**: the brief's `.work/` is the
   tree's ignored `_work/` (fix-repo-layout, R-RL1); a second directory
   would split the evidence.
 - **R4 8960, ten ports**: a band clear of every fixed port of the
   repository (the demo, the journey default, the shards, the Postgres
-  and S3 leg, the viewer-cookie world) and of the owner's pool.
-- **R5 Fail-closed before the create**: no workspace is made that the
-  provisioning cannot finish.
+  and S3 leg, the viewer-cookie world) and of the owner's pool, with 17
+  blocks below the evidence pairs' bands.
+- **R5 Fail-closed**: what can be checked is checked before the create;
+  a later failure ends non-zero and names the workspace and its cure.
 - **R6 Clones stay for what they are**: CI, a cold contributor, the
   master's own checks in its worktree; `landing-check.sh` moves to a
   landing workspace at the switch.

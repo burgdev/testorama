@@ -22,7 +22,10 @@ The provisioning of a lane workspace SHALL apply the snapshot and SHALL
 go on without a world when it is refused, keeping the line. A landing
 SHALL remake the snapshot, in a lane workspace at the landed commit,
 when the newest is older than half the age bound, so that a lane on a
-working day finds one within the bound.
+working day finds one within the bound: after the landing's own journeys
+it runs `just journey-clean`, then `just journey-world-seed make`, since
+`make` refuses a tree that holds a world and the provisioning put one
+there.
 
 A lane that needs a fresh world (a migration, a fixture change, a change
 to what ingest or triage stores) SHALL seed it itself, as before.
@@ -53,5 +56,5 @@ to what ingest or triage stores) SHALL seed it itself, as before.
 #### Scenario: The snapshot nears the bound
 
 - **WHEN** a landing runs and the newest snapshot is 13 hours old
-- **THEN** the landing remakes it before the workspace of the next lane
-  is provisioned
+- **THEN** the landing runs `just journey-clean`, then remakes it,
+  before the workspace of the next lane is provisioned

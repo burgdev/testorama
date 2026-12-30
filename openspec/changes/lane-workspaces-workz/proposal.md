@@ -32,27 +32,30 @@ is the tool that provisions them.
 - **A lane workspace replaces the lane clone.** `just lane-new <change>`
   (`dev lane new <change>`) asks Paseo for a worktree workspace on
   branch `<change>` off `origin/main` and provisions it: the shared
-  install linked, the type check's seed and the journey world's
-  snapshot copied in, a block of ten ports of its own, and `_work/`
-  for the lot's build and logs.
+  install linked, the type check's seed and the journey world's snapshot
+  copied in, a block of ten ports of its own, and `_work/` for the lot's
+  build and logs. A name already in use is refused (Paseo would cut
+  `<change>-1` from the old branch), and a step that fails after the
+  create ends non-zero, naming the workspace and its cure.
 - **The ports come from workz.** `workz sync --isolated --no-install`
   gives each workspace a block from the repository's base port (8960),
-  and the journey recipes default to it: `just journey`, `just
-  visual`, `just scale` and `just journey-shards` bind the workspace's
-  ports without a variable. Outside a workspace the defaults are
-  today's.
+  and the journey recipes default to it: `just journey`, `just visual`,
+  `just scale`, `just journey-shards` and `just journey-world-seed` bind
+  the workspace's ports without a variable. Outside a workspace the
+  defaults are today's.
 - **One command, one owner per step.** `scripts/lane-workspace.sh`
   (`new`, `provision`, `release`, `show`) is the only caller of workz
   and of the Paseo CLI in the repository; it never calls `workz reap`,
   `doctor`, `run` or `start`, and never `sync` without `--no-install`.
 - **The release is the landing's.** `just lane-release <change>` runs
-  after Paseo archived the workspace: the registry entry goes, nothing
-  is signalled.
+  after Paseo archived the workspace: the path is read from workz's
+  registry, the entry goes, a merged branch goes with it, nothing is
+  signalled.
 - **The seeds are made where the lanes run.** The type check's seed is
   keyed by the path to the install, so the landing train makes it in a
-  lane workspace; the world's snapshot is remade by a landing when the
-  newest is older than half its age bound (today's is refused as stale:
-  39 hours old against 24).
+  lane workspace; the world's snapshot is remade by a landing (`just
+  journey-clean`, then `make`) when the newest is older than half its
+  age bound (today's is refused as stale: 39 hours old against 24).
 - **The words follow**: the `lane-worker`, `lane-master`,
   `lane-code-reviewer` and `lane-ui-reviewer` skills, A1's sentence in
   `AGENTS.md`, and `DEVELOPMENT.md` name the workspace where they name
@@ -97,5 +100,19 @@ The target for the whole of `just lane-new` is ten seconds.
 
 ## For the owner's decision
 
-None in this change. The pull request flow's own decisions (when,
-drafts, who merges, the branch protection) stay in its design.
+One question (Q1): what "shared-DB" means. The owner's words are
+"workz/shared-DB lane workspaces" and no record says more.
+
+- (a) One seeded journey world, copied into each workspace: 0.16 s
+  against 13 to 51 s for a fresh seed. In this change.
+- (b) One Postgres server for all lanes, a database per lane: saves
+  about 2 s per Postgres test, costs a helper change in 38 files and a
+  server someone keeps running. Queued with its numbers.
+
+The design answers (a) now and (b) from the queue: lanes run on SQLite,
+and a focused run starts one or two containers. That is the lane's lean,
+pending the owner's word. The lots do not wait for the answer; (b) would
+be its own change.
+
+The pull request flow's own decisions (when, drafts, who merges, the
+branch protection) stay in its design.
