@@ -39,6 +39,8 @@ end non-zero, naming the workspace, when the branch is not `<change>` or
 HEAD is not the base's commit (the base resolved after the create, which
 fetches it). That line names the cure: `paseo workspace archive <id>`,
 then the removal of the branch Paseo made; nothing is provisioned.
+When the Paseo CLI itself fails, `new` SHALL end non-zero with its line
+and run no step of `provision`.
 
 A step of `provision` that fails (the port block, the link, the record)
 SHALL end the command non-zero, naming the step, the workspace id, its
@@ -104,7 +106,7 @@ when its fetch fails.
 - **WHEN** `provision` runs again on a provisioned workspace
 - **THEN** it ends zero and says so
 - **AND** the world's database, the caches and the link are the same
-  files as before
+  files as before, and the port block is the same
 
 ### Requirement: A lane workspace owns a block of ports and the recipes use it
 

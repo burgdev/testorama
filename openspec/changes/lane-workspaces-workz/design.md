@@ -200,8 +200,9 @@ implementer's.
 | `new` makes a workspace whose link resolves to the shared install, whose `.env.local` holds a block of ten, whose `_work/lane.json` names the change, the workspace id, the path, the ports and the install, and whose `git status --short` prints nothing; its line names the base's commit, and a listener in the block is named and lives | `TestLaneWorkspaceNewProvisions` (fake `paseo`, `workz` and install under a scratch root) | a `--isolated` dropped; an `--no-install` dropped; the link elsewhere; a field missing; a file not ignored; the commit not named; the listener not named |
 | a tree Paseo made on `<change>-1` ends non-zero, named, unprovisioned | `TestLaneWorkspaceNewProvisions` (a fake `paseo` that answers with `<change>-1`) | the read-back dropped |
 | the checks come first: with no install, no `.workz.toml` at the main checkout, no workz or no paseo, or a local branch or worktree of the name, nothing is made and the cure is named | `TestLaneWorkspaceNewRefusesFirst` | a check moved after the create (the fake paseo was called); the branch check dropped |
+| the Paseo CLI exits non-zero at the create: `new` ends non-zero with its line and runs no step of `provision` | `TestLaneWorkspaceNewRefusesFirst` (a fake `paseo` that exits 1) | the exit code swallowed; `provision` called |
 | a failure after the create is non-zero and names the step, the id, the path and the cure; a block above 9129 fails and names `just lane-release` | `TestLaneWorkspaceProvisionFailureIsNamed` (a fake `workz` that exits 1) | the exit code swallowed; a success line printed; the ceiling dropped |
-| `provision` twice changes nothing that is there | `TestLaneWorkspaceProvisionIsIdempotent` | a replaced world or cache; a replaced link |
+| `provision` twice changes nothing that is there | `TestLaneWorkspaceProvisionIsIdempotent` | a replaced world or cache; a replaced link; a moved block |
 | a stale or missing snapshot is one line and exit 0, with no world | `TestLaneWorkspaceWorldStaleIsALine` | a refusal as a failure; a world half-copied |
 | `lane-port.sh` reads the managed block only; nothing elsewhere | `TestLanePortReadsTheManagedBlock`, and `just --evaluate journey_port` in a workspace prints the block's port, outside it 8891, where an unrelated recipe still runs | a `PORT=` line outside the block trusted; the default lost; the fallback outside the backtick |
 | in a workspace the world recipe's script sees the block's first port | a cell in `lane_port_test.go` | the recipe's variable dropped |
@@ -211,8 +212,8 @@ implementer's.
 
 Lot 2's handoff carries, from one real `just lane-new` that the master
 runs: the wall on this box (the target: ten seconds), the fields of
-`paseo workspace create --json`, and what `workz sync` printed, `copied`
-included.
+`paseo workspace create --json`, one entry of `paseo workspace ls --json
+--background`, and what `workz sync` printed, `copied` included.
 
 ## 7. The landing inside the flow
 
@@ -250,8 +251,13 @@ included.
    (8670) and the owner's pool (3000 to 5449). The evidence pairs' bands
    start at 9130 (9130 to 9149, 9180 to 9199) and the viewer-cookie
    world is 9221 and 9222, so 17 blocks fit; `provision` fails on a
-   block that ends above 9129 and names `just lane-release`. The
-   allocator ignores listeners (measured), so `wait-own-server.sh` stays
+   block that ends above 9129 and names `just lane-release`. A second
+   `sync` keeps a workspace's block (workz's `setup_isolation` reuses
+   the registry's entry for the branch), so the release frees the
+   landed workspaces' blocks and the workspace that took the high block
+   is archived, released and made anew: `lane-provision` alone moves no
+   block. The allocator ignores listeners (measured), so
+   `wait-own-server.sh` stays
    the guard of every serve and `JOURNEY_PORT` still overrides.
 2. **A reap kills a lane's server.** `reap`, `done` without
    `--no-reap` and `doctor --fix` reach any listener in a block

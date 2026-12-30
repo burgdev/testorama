@@ -77,7 +77,8 @@ Zone: `scripts/lane-workspace.sh`, the justfile's `lane-*` recipes,
 - [ ] 2.1 `scripts/lane-workspace.sh provision`, red first
       (`TestLaneWorkspaceProvisionIsIdempotent`,
       `TestLaneWorkspaceWorldStaleIsALine`, with a fake `workz` that
-      writes a managed block and logs its argv). Mutants: a `sync`
+      writes a managed block, logs its argv and answers the same block
+      the second time, as the real one does). Mutants: a `sync`
       without `--isolated`; one without `--no-install`; a replaced
       world; the stale refusal made a failure. Also
       `TestLaneWorkspaceProvisionFailureIsNamed` (a fake `workz` that
@@ -91,10 +92,12 @@ Zone: `scripts/lane-workspace.sh`, the justfile's `lane-*` recipes,
       workspace's `git status --short` prints nothing. Mutants: a check
       moved after the create; a field missing from `_work/lane.json`;
       the link elsewhere. `TestLaneWorkspaceNewRefusesFirst` gains the
-      existing branch and worktree; `TestLaneWorkspaceNewProvisions`
+      existing branch and worktree, and a fake `paseo` that exits 1,
+      where `provision` is not called; `TestLaneWorkspaceNewProvisions`
       gains a fake `paseo` that answers with `<change>-1`, and the
       line's base commit. Mutants: the branch check dropped; the
-      read-back dropped; the commit not named.
+      read-back dropped; the commit not named; the create's exit code
+      swallowed.
 - [ ] 2.3 `scripts/lane-workspace.sh release` and `show`
       (`TestLaneWorkspaceReleaseNeverReaps`: a listener of the cell's
       own alive afterwards; the registry read after `done`). Mutants:
@@ -127,8 +130,10 @@ Zone: `scripts/lane-workspace.sh`, the justfile's `lane-*` recipes,
 - [ ] 2.8 The handoff shows the measured wall of the real `just
       lane-new`, and of `paseo workspace create` inside it.
 - [ ] 2.9 The handoff shows the exact fields of the `--json` answer of
-      `paseo workspace create`, and of the workspace list that
-      `provision` reads the id from.
+      `paseo workspace create`. `provision` reads the id from `paseo
+      workspace ls --json --background` (the list omits background
+      workspaces without the flag): an entry's `cwd` names the path and
+      its `workspaceId` the id, and the handoff shows one entry.
 - [ ] 2.10 The handoff names what `workz sync` printed, its `copied`
       list included: whether the owner's checkout holds env files that
       it copies.
