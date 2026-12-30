@@ -63,6 +63,56 @@ type CaseRevisionItem struct {
 	CreatedAt int64  `json:"createdAt"`
 }
 
+// CaseVersionLabelView is the project's effective-settings read's answer
+// for the version label (openspec effective-version-label, F1): exactly
+// two members, always present. Value is the parsed key, "" for off, or
+// null where the instance row that applies parses to a key and is
+// flagged secret; Source is the plane that answered.
+type CaseVersionLabelView struct {
+	Value  *string `json:"value"`
+	Source string  `json:"source"` // project | global | default
+}
+
+// The three source words of CaseVersionLabelView: the project's own row,
+// the instance's row (the plane the web's Settings page calls global),
+// or neither (off).
+const (
+	caseVersionLabelSourceProject = "project"
+	caseVersionLabelSourceGlobal  = "global"
+	caseVersionLabelSourceDefault = "default"
+)
+
+// caseVersionLabel is the resolver's whole answer: the key in force, the
+// plane that answered and, for the instance's row, whether it is flagged
+// secret. The revision's tag and the project's effective read both take
+// it from ONE walk (S1), so the read can never state a label the server
+// does not apply.
+type caseVersionLabel struct {
+	Key    model.CaseVersionKey
+	Source string
+	Secret bool
+}
+
+// view renders the resolver's answer for the wire (F1's table): the
+// parsed key, "" for off on either plane, null where the instance row
+// that applies parses to a key and is flagged secret (S4: the flag means
+// write-only, for every reader alike; the parse comes first, so a
+// flagged text that is no key is off), "" and default where no row stands.
+func (c caseVersionLabel) view() CaseVersionLabelView {
+	v := CaseVersionLabelView{Source: c.Source}
+	switch {
+	case c.Key.Off():
+		off := ""
+		v.Value = &off
+	case c.Secret:
+		// null: it applies, its text is not stated
+	default:
+		s := c.Key.String()
+		v.Value = &s
+	}
+	return v
+}
+
 // CaseDescription reads the case's description block.
 func (s *Service) CaseDescription(ctx context.Context, org, project, caseID string) (*CaseDescriptionView, *ingest.APIError) {
 	if aerr := s.caseVisible(ctx, org, project, caseID); aerr != nil {
@@ -300,10 +350,11 @@ func (s *Service) appendCaseRevisionTx(ctx context.Context, tx *sql.Tx, org, pro
 // (property:). "" when unset or the source carries no value — an
 // untagged revision is a legal state, never an error.
 func (s *Service) captureRevisionTagTx(ctx context.Context, tx *sql.Tx, project, caseID string) (string, error) {
-	vk, err := s.caseVersionLabelTx(ctx, tx, project)
-	if err != nil || vk.Off() {
+	label, err := s.caseVersionLabelTx(ctx, tx, project)
+	if err != nil || label.Key.Off() {
 		return "", err
 	}
+	vk := label.Key
 	switch vk.Scope {
 	case model.CaseVersionLabelQualifierLabel:
 		var val string
@@ -340,47 +391,83 @@ func (s *Service) captureRevisionTagTx(ctx context.Context, tx *sql.Tx, project,
 	return "", nil
 }
 
-// caseVersionLabelTx resolves cases.version_label (project >
-// global > off) — the plane law the spec states.
-func (s *Service) caseVersionLabelTx(ctx context.Context, tx *sql.Tx, project string) (model.CaseVersionKey, error) {
+// caseVersionLabelTx resolves cases.version_label (project > global >
+// off) — the plane law the spec states — and names the plane that
+// answered and, for the instance's row, its secret flag. It asks the two
+// planes that tag revisions and NO other (S2: a user, space or org row of
+// the name never answers). A stored value that is no valid key is off on
+// either plane, a flagged row alike (S3, S5): the project plane's writers
+// refuse the shape, so only a hand-edited row holds one, and the read
+// must not turn it into a 500 for every client of the project.
+func (s *Service) caseVersionLabelTx(ctx context.Context, tx *sql.Tx, project string) (caseVersionLabel, error) {
 	var raw []byte
 	err := tx.QueryRowContext(ctx, s.db.Rebind(
 		`SELECT value FROM project_settings WHERE project_id = ? AND key = ?`),
 		project, model.CaseVersionLabelKey).Scan(&raw)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		// Global plane: the settings row (never secret). The writer
-		// stores a PLAIN string ("label:epic"); some writers wrap in
-		// JSON quotes — accept BOTH: JSON-string first, then the raw
-		// trimmed value (review fix 6: the JSON-only decode failed on
-		// every plain-stored row and the setting never took effect).
+		// Global plane: the settings row. The writer stores a PLAIN string
+		// ("label:epic"); some writers wrap in JSON quotes — accept BOTH:
+		// JSON-string first, then the raw trimmed value (review fix 6: the
+		// JSON-only decode failed on every plain-stored row and the setting
+		// never took effect). The flag is read beside the value: a flagged
+		// row still tags the revisions and is stated to no reader (S4).
 		var graw string
+		var secret int
 		gerr := tx.QueryRowContext(ctx, s.db.Rebind(
-			`SELECT value FROM settings WHERE name = ?`), model.CaseVersionLabelKey).Scan(&graw)
+			`SELECT value, secret FROM settings WHERE name = ?`), model.CaseVersionLabelKey).Scan(&graw, &secret)
 		if errors.Is(gerr, sql.ErrNoRows) {
-			return model.CaseVersionKey{}, nil
+			return caseVersionLabel{Source: caseVersionLabelSourceDefault}, nil
 		}
 		if gerr != nil {
-			return model.CaseVersionKey{}, gerr
+			return caseVersionLabel{}, gerr
 		}
 		var gs string
 		if jerr := json.Unmarshal([]byte(graw), &gs); jerr != nil {
 			gs = strings.TrimSpace(graw)
 		}
+		label := caseVersionLabel{Source: caseVersionLabelSourceGlobal, Secret: secret != 0}
 		vk, perr := model.ParseCaseVersionKey(gs)
 		if perr != nil {
-			return model.CaseVersionKey{}, nil // corrupt global row: off, never fatal
+			return label, nil // corrupt global row: off, never fatal
 		}
-		return vk, nil
+		label.Key = vk
+		return label, nil
 	case err != nil:
-		return model.CaseVersionKey{}, err
+		return caseVersionLabel{}, err
 	default:
+		label := caseVersionLabel{Source: caseVersionLabelSourceProject}
 		var ps string
 		if jerr := json.Unmarshal(raw, &ps); jerr != nil {
-			return model.CaseVersionKey{}, nil // corrupt project row: off, never fatal
+			return label, nil // corrupt project row: off, never fatal
 		}
-		return model.ParseCaseVersionKey(ps)
+		vk, perr := model.ParseCaseVersionKey(ps)
+		if perr != nil {
+			return label, nil // a project text that is no key: off (S5)
+		}
+		label.Key = vk
+		return label, nil
 	}
+}
+
+// CaseVersionLabel states the label in force for a project and the plane
+// that answered: the resolver's own answer (S1), for the project's
+// effective-settings read. The caller checks the project first (S6: the
+// list's 404 stands and nothing of the label is read for an unknown
+// project), so the read asks no project table; the name is the constant
+// (P4), never anything of the request. A database fault is the caller's
+// opaque 500 — never a default. The two planes are read in one snapshot.
+func (s *Service) CaseVersionLabel(ctx context.Context, project string) (CaseVersionLabelView, *ingest.APIError) {
+	tx, err := s.db.Read.BeginTx(ctx, nil)
+	if err != nil {
+		return CaseVersionLabelView{}, s.internalQ(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	label, err := s.caseVersionLabelTx(ctx, tx, project)
+	if err != nil {
+		return CaseVersionLabelView{}, s.internalQ(err)
+	}
+	return label.view(), nil
 }
 
 // emitCaseDescEventTx writes the SSE outbox row (manual edits only —

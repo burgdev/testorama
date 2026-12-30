@@ -289,12 +289,24 @@ func (s *Server) handleFilterGroupDelete(w http.ResponseWriter, r *http.Request)
 // --- effective settings --------------------------------------------------------------
 
 func (s *Server) handleEffectiveSettings(w http.ResponseWriter, r *http.Request) {
-	entries, aerr := s.q.EffectiveSettings(r.Context(), s.org(r), settingsActor(r), r.PathValue("project"))
+	project := r.PathValue("project")
+	entries, aerr := s.q.EffectiveSettings(r.Context(), s.org(r), settingsActor(r), project)
 	if aerr != nil {
 		s.writeErr(w, aerr)
 		return
 	}
-	writeJSONRaw(w, http.StatusOK, map[string]any{"data": entries})
+	// The version label rides BESIDE the list (openspec
+	// effective-version-label, F1 and S6): the one instance setting a
+	// project reader sees, as the parsed key and its source word alone.
+	// Read after the list, so an unknown project keeps its 404 and
+	// nothing of the label is read for it; a database fault here is the
+	// opaque 500, never a default.
+	label, aerr := s.q.CaseVersionLabel(r.Context(), project)
+	if aerr != nil {
+		s.writeErr(w, aerr)
+		return
+	}
+	writeJSONRaw(w, http.StatusOK, map[string]any{"data": entries, "caseVersionLabel": label})
 }
 
 // --- group_by options -----------------------------------------------------------------

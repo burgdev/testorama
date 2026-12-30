@@ -6,20 +6,31 @@ unapplied, until lot 2 lands. The implementer never commits. `dev lint` once, at
 
 ## 1. Lot 1: the server
 
-- [ ] 1.1 Cells C1 to C5 in `casedesc_test.go`, red at the base.
-- [ ] 1.2 The resolver gives the plane and the secret flag; both callers use it (S1, S3 to S5).
-- [ ] 1.3 Cells C6 to C8, and what C3 and C4 say of the body, in `it_settings_test.go`, red at the
+Lot note (2026-12-30, the implementer): tasks 1.1 to 1.9 done in the lot 1 lane
+on `main` `45b6920d` merged over the approved spec `ff7a066c` (the merge clean;
+`api/openapi-v1.json` recut with `dev openapi` over the late-answers recut). The
+cells C1 to C5 are `TestCaseVersionLabel*` in `casedesc_test.go` (red at the
+base by build: the read did not exist); C6, C7, C3's, C4's and C5's word of
+the body, C8 and C9 are `TestEffectiveSettings*` in `it_settings_test.go` (red
+at the base by assertion). Twelve mutants, each red and restored by sum. C8
+reaches the handler's own project check through the instance admin's ask
+for an unknown project: the middleware's no-leak 404 answers a scoped reader
+before the handler runs.
+
+- [x] 1.1 Cells C1 to C5 in `casedesc_test.go`, red at the base.
+- [x] 1.2 The resolver gives the plane and the secret flag; both callers use it (S1, S3 to S5).
+- [x] 1.3 Cells C6 to C8, and what C3 and C4 say of the body, in `it_settings_test.go`, red at the
       base.
-- [ ] 1.4 The handler writes `caseVersionLabel` beside `data`, after the project check (F1, S6).
-- [ ] 1.5 The API reference: the field (`global` named as the instance's row, F4), the list's
+- [x] 1.4 The handler writes `caseVersionLabel` beside `data`, after the project check (F1, S6).
+- [x] 1.5 The API reference: the field (`global` named as the instance's row, F4), the list's
       source words, the route's description (F5); the two committed copies recut together (C9).
-- [ ] 1.6 The guide's ladder sentence (`org` is the list's fourth tier; the instance's rows
+- [x] 1.6 The guide's ladder sentence (`org` is the list's fourth tier; the instance's rows
       stand outside the list) and its paragraph on the effective read: the field, its three
       sources, the `null`.
-- [ ] 1.7 Every mutant of C1 to C9 red, the source restored by its sum.
-- [ ] 1.8 The focused families: the case description, settings, route-matrix and API reference
+- [x] 1.7 Every mutant of C1 to C9 red, the source restored by its sum.
+- [x] 1.8 The focused families: the case description, settings, route-matrix and API reference
       tests; `internal/auth` and `internal/query/settings.go` unchanged in the diff.
-- [ ] 1.9 The gates: `dev build`, `dev check`, `openspec validate --strict`, typos, vocabulary,
+- [x] 1.9 The gates: `dev build`, `dev check`, `openspec validate --strict`, typos, vocabulary,
       lint.
 
 ## 2. Lot 2: the web
