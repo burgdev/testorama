@@ -616,6 +616,7 @@ function openDefectsLabel(n: number): string {
                 <p
                   v-if="casesLoading"
                   class="census-note"
+                  aria-busy="true"
                 >
                   Loading the case census…
                 </p>
@@ -963,6 +964,7 @@ function openDefectsLabel(n: number): string {
             <p
               v-if="casesLoading"
               class="census-note"
+              aria-busy="true"
             >
               Loading the case census…
             </p>

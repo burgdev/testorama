@@ -505,6 +505,7 @@ const templateHint = computed(() => {
     <p
       v-if="loading && !rows.length"
       class="state"
+      aria-busy="true"
     >
       Loading source rules…
     </p>
@@ -763,6 +764,7 @@ const templateHint = computed(() => {
       <p
         v-if="autoLoading"
         class="state"
+        aria-busy="true"
       >
         Loading the setting…
       </p>

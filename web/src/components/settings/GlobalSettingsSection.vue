@@ -150,6 +150,7 @@ function removeCopy(s: GlobalSettingEntry): string {
     <p
       v-if="loading"
       class="state"
+      aria-busy="true"
     >
       Loading settings…
     </p>

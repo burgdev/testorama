@@ -451,6 +451,7 @@ const timeSummary = computed(() => {
             <p
               v-if="varLoading[v.key]"
               class="var-state"
+              aria-busy="true"
             >
               Loading values…
             </p>

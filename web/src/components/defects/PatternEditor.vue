@@ -1104,6 +1104,7 @@ async function clearOverride() {
       <p
         v-if="rowsLoading"
         class="pat-hint"
+        aria-busy="true"
       >
         Loading recent failure text…
       </p>
@@ -1207,6 +1208,7 @@ async function clearOverride() {
       <span
         v-if="checking"
         class="pat-hint"
+        aria-busy="true"
       >Compiling with the save's engine…</span>
       <p
         v-if="serverError"

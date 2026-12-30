@@ -292,6 +292,7 @@ async function onDrop(i: number) {
     <p
       v-if="loading && !kinds.length"
       class="state"
+      aria-busy="true"
     >
       Loading label kinds…
     </p>
