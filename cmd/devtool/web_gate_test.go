@@ -323,14 +323,36 @@ var webCommand = regexp.MustCompile(`pnpm (run )?(build|check)\b|\bvue-tsc\b|\bv
 // webGated matches a line whose web command is run by the gate itself.
 var webGated = regexp.MustCompile(`compile-slot\.sh"? --web (bash -c "$|pnpm (run )?(build|check)\b)`)
 
+// webReads: the exact forms by which a line READS the installed type
+// checker, naming it and running nothing. Each is taken out of the line
+// before webCommand reads it; the rest of the line is read as any other,
+// so a run beside a form is still a site. An allowlist of FORMS, never of
+// lines or of files, and it stays this short: a new read joins it by its
+// exact form, with its reason (openspec
+// fix-small-2026-12-30-lane-workspace-web-gate-pin).
+var webReads = []string{
+	// scripts/web-types-seed.sh, seed_key: the installed version of
+	// vue-tsc is the seed's key; that substitution alone runs no check.
+	`"$(version vue-tsc)"`,
+	// scripts/lane-workspace.sh, holds_type_check: the loop head names the
+	// two packages the type seed keys on; its body reads each package.json
+	// for the version.
+	`for pkg in typescript vue-tsc; do`,
+	// scripts/lane-workspace.sh, shared_install: its refusal names what the
+	// shared install must hold; a message runs nothing.
+	`(typescript and vue-tsc under it)`,
+}
+
 // TestEveryWebBuildAndCheckGoesThroughTheGate is P14: every recipe or
 // script line that builds or checks the web app, read from both
 // justfiles, scripts/ and web/tests/journey/, goes through --web; a
 // script that builds in another clone calls its OWN tree's slot script
 // (that clone's may predate --web and refuse it). The train's check is
-// the one that reads no cache: its line carries --force. THE NAMED
+// the one that reads no cache: its line carries --force. A line that only
+// READS the installed type checker (webReads) is no site. THE NAMED
 // MUTANTS: one call site back on the plain slot; one back on the clone's
-// script; --force dropped from the train's check.
+// script; --force dropped from the train's check; a read's form dropped
+// from webReads; a run beside a read's form.
 func TestEveryWebBuildAndCheckGoesThroughTheGate(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..")
@@ -407,9 +429,12 @@ func TestEveryWebBuildAndCheckGoesThroughTheGate(t *testing.T) {
 				}
 				continue
 			}
-			// The seed script READS the installed version of vue-tsc (its
-			// key): that substitution alone runs no check.
-			code := strings.ReplaceAll(line, `"$(version vue-tsc)"`, "")
+			// A line that READS the installed type checker (webReads) is no
+			// site: each read's form is taken out before the match.
+			code := line
+			for _, read := range webReads {
+				code = strings.ReplaceAll(code, read, "")
+			}
 			if !webCommand.MatchString(code) || strings.Contains(line, "cd docs-site") || strings.HasPrefix(trimmed, "echo ") {
 				continue
 			}
