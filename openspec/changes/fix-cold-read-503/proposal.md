@@ -1,6 +1,6 @@
 # Proposal: fix-cold-read-503
 
-<change type="fix" scope="lot 1: internal/server (the error writer, the manual delete's look, the OpenAPI text), the docs' troubleshooting row, the web's pins; lot 2: the comment file's and the run file's reads">A request that needs the cold storage while it is away answers a 503 of its own, `storage-cold-unavailable`, which says so in plain words. Today it answers the opaque 500 and writes one ERROR line per read; two routes answer "pruned or missing" instead. Nothing is flagged and nothing is changed, as today. A slow cold S3 keeps its 503 `storage-slow`. No client code changes.</change>
+<change type="fix" scope="lot 1: internal/server (the error writer, the manual delete's two looks, the OpenAPI text), the docs' troubleshooting row, the web's pins; lot 2: the comment file's and the run file's reads">A request that needs the cold storage while it is away answers a 503 of its own, `storage-cold-unavailable`, which says so in plain words. Today it answers the opaque 500 and writes one ERROR line per read; two routes answer "pruned or missing" instead. Nothing is flagged and nothing is changed, as today. A slow cold S3 keeps its 503 `storage-slow`. No client code changes.</change>
 
 ## Why
 
@@ -29,16 +29,16 @@ once the disk is back.
 
 - **Lot 1, the answer.** The one error writer gives
   `storage.ErrColdUnavailable` its own 503. The per-read ERROR line becomes one
-  line a minute. The manual delete gives the same answer when the cold root
-  refuses its look. The API reference and the troubleshooting row name it.
+  line a minute, and a caller who leaves is not logged as an outage. The manual
+  delete gives the same answer when the cold root refuses the look at its marker
+  or its listing. The API reference and the troubleshooting row name it.
 - **Lot 2, the two routes that never reach the writer.** The comment file's
   read and the run file's read answer by cause, by the law the report's
   attachment read has had since `fix-attachment-read-failure-distinction`.
 
 Lot 2 goes beyond the brief's words ("it answers the opaque 500 today"). It is
-here because ruling 12 speaks of "an old file", and these are old files. Its
-letter is a requirement of its own, so the master can strike the lot without
-touching lot 1.
+here because ruling 12 speaks of "an old file", and these are old files. The
+spec review kept it (round 1). Its letter is a requirement of its own.
 
 ## Impact
 

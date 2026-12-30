@@ -41,7 +41,13 @@ healthy pair. So nothing is lost today either: only the answer is wrong.
   (`storage.IsVerdict`). `ErrColdUnavailable` is neither, so it falls to the
   default: the opaque 500, a correlation id, one ERROR line.
 - `openAttachment` and `serveFileBytes` hand every error that is not a miss to
-  that writer, so they need no change.
+  that writer, so they need no change. `openAttachment` stops at a request
+  that ended; `serveFileBytes` and `handleStorageDelete` do not, so there a
+  caller who leaves reaches the writer (R2).
+- `handleStorageDelete` asks the cold root twice: `coldPacksReachable` looks at
+  the marker, only for a run with a cold pack, and then the root is listed, for
+  every run. It hands either failure to the writer bare (R6). The probe measured
+  a run with a cold pack; the listing's failure is read from the code.
 - `handleCommentAttachment` and `(*ingest.Service).RunArtifactBody` answer their
   own 404 on **any** error of the open, so the writer never sees it. These are
   the like items that `fix-attachment-read-failure-distinction` returned to the
@@ -56,7 +62,11 @@ later one gets the answer for free. No route tests for the cold root itself.
 **R2. The order is: an `APIError`, the storage's verdicts, the cold root, the
 500.** The verdicts come first because a slow cold S3 carries both kinds
 (section 2) and must keep 503 `storage-slow` with its `Retry-After`: waiting
-does cure it.
+does cure it. A cause that is the caller's own ended request
+(`context.Canceled`, `context.DeadlineExceeded`) is not the cold root's answer:
+the case does not take it, it keeps today's default, and it does not use the
+minute of R5. The storage never shows its own timeout as a context error, so
+nothing else is let through.
 
 **R3. The envelope.**
 
@@ -90,15 +100,20 @@ that reads 40 old files writes 40 lines today. But the boot and the nightly swee
 the condition only at their own time, so a disk that drops out at noon would be
 silent until the night. The writer therefore logs at ERROR, at most once a
 minute per process, with the wrapped cause. ERROR because the boot's and the
-sweep's lines for the same condition are ERROR. The precedent for the minute is
-the ingest's `slowWarnState`. The answer carries no correlation id: there is
-nothing to look up that this line does not say.
+sweep's lines for the same condition are ERROR. A caller who left is not this
+condition (R2). The precedent for the minute is the ingest's `slowWarnState`.
+The answer carries no correlation id: there is nothing to look up that this line
+does not say.
 
 **R6. The manual delete gives one answer for one condition.**
 `coldPacksReachable` returns `ErrColdUnavailable` for an unset root and an
-absent marker, but the bare error when the marker's look fails. It wraps that
-error in `ErrColdUnavailable`, as `absent` does, so a refusing root answers the
-503 and a slow one stays `storage-slow`. It still deletes nothing.
+absent marker, but the bare error when the marker's look fails;
+`handleStorageDelete` hands on the bare error when the cold root's listing
+fails. Both wrap that error in `ErrColdUnavailable`, as `absent` does, so a
+refusing root answers the 503 for a run with or without a cold pack, and a slow
+one stays `storage-slow`. A failed listing of the hot root keeps its own answer.
+Both roots are listed before anything is deleted, so nothing is deleted. A run
+without a cold pack on an unset or unmounted root is deleted as today.
 
 **R7. A miss stays a miss.** With the cold root there and its marker standing,
 an object absent from both roots is still the 404 placeholder and is still
@@ -152,13 +167,14 @@ is back.
 |---|---|---|
 | S1, the reads | with the root away, the report mount, the API stream and `/files`, a pack member and a blob each, answer R3's envelope exactly: no `Retry-After`, `no-store`, no `ETag`; the ledger is unchanged | M1 the writer's case removed (500). M2 `absent` answering `ErrNotFound` for an unavailable root (404 and a flag) |
 | S2, slow | a cold root answering `*storage.SlowError` keeps 503 `storage-slow` with `Retry-After` on S1's roads and on the manual delete | M3 the cold case placed before the verdicts |
-| S3, the manual delete | with the root away, a run with a cold pack answers R3's envelope and no object leaves either root | M4 the wrap of R6 removed (500 when refusing) |
+| S3, the manual delete | with the root away, a run with a cold pack answers R3's envelope; with the marker standing and only the cold listing refused, a run with a cold pack and a run without one answer it too; no object leaves either root | M4 the wrap of the marker's look removed (500 when refusing). M4b the wrap of the cold listing removed (500) |
 | S4, the log | three reads inside a minute write one ERROR line that carries the cause; a read after the minute writes one more | M5 a line per read. M6 no line. M7 one line for the life of the process |
 | S5, no leak | the body holds neither the cold root's path nor the storage's own error text | M8 the cause appended to the message |
-| S6, what is not cold | an object in neither root with the marker standing answers the placeholder 404 and is flagged; an error of the hot root answers the 500 with a correlation id | M9 the writer's default turned into the 503. M10 `ErrNotFound` classified as cold |
+| S6, what is not cold | an object in neither root with the marker standing answers the placeholder 404 and is flagged; an error of the hot root answers the 500 with a correlation id | M9 the writer's default turned into the 503. M10 `absent` answering `ErrColdUnavailable` while the marker stands |
+| S7, the caller left | a `/files` read and a manual delete whose request ends during the look at a healthy cold root write no cold storage line, and a real outage right after writes its line | M19 the exclusion removed |
 | A1, the reference | the attachment stream's description names `storage-cold-unavailable` beside the placeholder and `storage-slow` | M11 the sentence dropped |
 | W1, the app's line (unit) | the chip's line is exact under the 503's envelope, and Retry asks again and shows the file | M12 the line made a literal. M13 Retry hidden for a 503 |
-| W2, the app's line (journey) | on the composed report, with the 503 staged: the line on arrival, exact, as an alert, and Retry visible; the answer withdrawn, Retry shows the file | M12, M13 |
+| W2, the app's line (journey) | on the composed report, with the 503 staged: the line on arrival, exact, as an alert, and Retry visible; the answer withdrawn, Retry shows the file; the cell stages this 503 itself, whatever TOR_JOURNEY_ATTACHMENT_ANSWER says | M12, M13 |
 
 `TestColdUnavailableIT` accepts any status but 200 and 404 today. S1 replaces
 that assertion; its boot-line half stays.
@@ -170,9 +186,9 @@ that assertion; its boot-line half stays.
 | L1, away | a run file (pack member and blob) and a comment's file answer R3's envelope; the ledger is unchanged | M14 either route's fold restored (404) |
 | L2, slow | both answer 503 `storage-slow` with `Retry-After` | M14. M15 the run file's error passed through `internalErr` (429) |
 | L3, gone or corrupt | both keep their own 404, byte-identical to today's | M16 the placeholder arm removed |
-| L4, the caller left | nothing is written and nothing is logged at WARN or ERROR | M17 the departure sent to the writer |
+| L4, the caller left | the request ends during the open: nothing is written and nothing is logged at WARN or ERROR | M17 the departure sent to the writer |
 | A2, the reference | both routes' descriptions name their 404 and the two 503s | M18 either sentence dropped |
-| W3, the run file's row | under the 503 the row shows the line and Retry; under its 404 it shows the 404's words and no Retry | M13 |
+| W3, the run file's row | under the 503 the row shows the line and Retry; under its 404 it shows the 404's words and no Retry | M12, M13. M20 Retry offered for a 404 |
 
 ### The evidence pair (A18, the cheap form, one per lot)
 
@@ -184,25 +200,30 @@ build: the before is the base's recorded answer, the after is the tip's.
   `TOR_JOURNEY_ATTACHMENT_ANSWER`, one for the base's 500 and one for the 503.
 - Lot 2: the run file's row (W3), the 404 before and the 503 after.
 
+Each lot also shoots the API reference entries it changes, before and after;
+lot 1 adds the troubleshooting row.
+
 ## 6. The lots and their zones
 
-The brief allows one lot if it fits ten files. Both parts together are twelve or
-thirteen, so there are two.
+The brief allows one lot if it fits ten files. Both parts together are thirteen
+or fourteen, so there are two.
 
 **Lot 1, ten files**: `internal/server/server.go` (`writeErr`, the envelope, the
-minute), `internal/server/handlers.go` (`coldPacksReachable`),
-`internal/server/it_cold_test.go`, `internal/server/openapi.go`,
+minute), `internal/server/handlers.go` (`handleStorageDelete`,
+`coldPacksReachable`), `internal/server/it_cold_test.go`,
+`internal/server/openapi.go`,
 `internal/server/openapi_test.go`, `api/openapi-v1.json` and
 `docs-site/static/openapi-specs/2026-11-09.json` (both generated),
 `docs-site/docs/self-hosting/troubleshooting.md`,
 `web/tests/attachmentReadCopy.spec.ts`,
 `web/tests/journey/attachmentReadFailure.e2e.ts`.
 
-**Lot 2, eight files**, after lot 1 lands: `internal/server/routes_comments.go`
+**Lot 2, nine files**, after lot 1 lands: `internal/server/routes_comments.go`
 (`handleCommentAttachment`), `internal/ingest/globals.go` (`RunArtifactBody`),
+`internal/server/routes_artifacts.go` (`handleRunArtifactBody`),
 `internal/server/it_cold_test.go`, `internal/server/openapi.go`,
 `internal/server/openapi_test.go`, the two generated files, and the journey
-cell. If the changed signature needs `routes_artifacts.go`, that is the ninth.
+cell.
 
 Read, never edited but for a mutant that is restored: `internal/blobstore`,
 `internal/storage`, `web/src`. Neither change in flight
@@ -221,3 +242,6 @@ Read, never edited but for a mutant that is restored: `internal/blobstore`,
    14 days older than its result).
 4. **The docs' cold storage page** says such reads "answer an error". That stays
    true, so it is not in the zone; naming the 503 there is a micro.
+5. **The space icon's read answers 404 "no such icon" for every failure**, a
+   slow storage included, against the `ingest` letter. The tier never moves an
+   icon, so it is not in lot 2.

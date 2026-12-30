@@ -6,13 +6,14 @@
 The server's one error writer SHALL answer 503 `storage-cold-unavailable`, never
 the opaque 500, on every route whose request ends in
 `storage.ErrColdUnavailable`: an object the cold root would have to answer for
-while that root is unset, has no marker, or refuses the request. The
-message SHALL say that the cold storage is not available right now and that the
-request was not served; the guidance SHALL say to try again once it is back and
-whom to tell. The answer SHALL carry no `Retry-After`, no correlation id and
-nothing of the cause: no path, no bucket and none of the storage's own text. It
-SHALL NOT claim that the file is safe, because an object that is in neither root
-gets the same answer while the cold root is away.
+while that root is unset, has no marker, or refuses the request. A request that
+its caller ended is not this condition. The message SHALL say that the cold
+storage is not available right now and that the request was not served; the
+guidance SHALL say to try again once it is back and whom to tell. The answer
+SHALL carry no `Retry-After`, no correlation id and nothing of the cause: no
+path, no bucket and none of the storage's own text. It SHALL NOT claim that the
+file is safe, because an object that is in neither root gets the same answer
+while the cold root is away.
 
 The request SHALL flag nothing and change no row, and the object SHALL be served
 again once the root is back. A cold root that is slow (`storage.ErrSlow` after
@@ -21,11 +22,13 @@ the retries) SHALL keep the answer of a slow storage, 503 `storage-slow` with
 stands is a miss as before, and an error of the hot root keeps its own answer.
 
 The server SHALL log the condition at ERROR with its cause when a request meets
-it, at most once a minute, beside the lines of the boot and of the sweep.
+it, at most once a minute, beside the lines of the boot and of the sweep. A
+request that its caller ended SHALL NOT be logged as this condition.
 
 The manual delete of a run with a cold pack SHALL give the same answer while the
-cold root is away, also when the look at the marker is refused, and SHALL delete
-nothing.
+cold root is away, and the manual delete of any run SHALL give it when a
+configured cold root refuses the look at the marker or the listing. It SHALL
+then delete nothing.
 
 #### Scenario: A cold file while the cold root is away
 - **WHEN** an attachment or a file whose object is cold is read, as a blob or as
@@ -49,7 +52,8 @@ nothing.
 
 #### Scenario: The manual delete during an outage
 - **WHEN** the storage of a run with a cold pack is deleted by hand while the
-  cold root is unset, unmounted or refusing
+  cold root is unset, unmounted or refusing, or that of any run while the cold
+  root refuses its listing
 - **THEN** the answer is 503 `storage-cold-unavailable` and no object leaves
   either root
 
@@ -58,9 +62,9 @@ The read of a run file's stored bytes and of a comment's file SHALL answer by
 the cause of its failure. An object the storage does not have, and a frame the
 decoder rejects at the open, SHALL keep the route's own 404
 (`run-artifact-unavailable`, `comment-attachment-unavailable`), byte-identical
-to the standing one. A request that ended before the store answered SHALL write
-nothing and log nothing at WARN or ERROR. Every other failure SHALL answer
-through the server's one error writer as a read: 503 `storage-cold-unavailable`
+to the standing one. An open of the object that fails because the request ended
+SHALL write nothing and log nothing at WARN or ERROR. Every other failure SHALL
+answer through the server's one error writer as a read: 503 `storage-cold-unavailable`
 for a cold root that is away, 503 `storage-slow` with `Retry-After` for a slow
 storage (never the 429 of a write), the opaque 500 for the rest. The API
 reference SHALL name these answers on both routes.
