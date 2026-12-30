@@ -496,8 +496,9 @@ jobs:
       # count, so a count is chosen by its deal, not by division: seven is
       # the first that leaves touch-floors.e2e.ts alone on a shard (about
       # 35 minutes of cells; CI run 52692233454). Read the deal with
-      # `playwright test --list --shard=i/N` before changing the count; the
-      # port above takes one digit.
+      # `playwright test --list --shard=i/N` before changing the count, and
+      # when that file grows (about 34 more cells put it on shard 5 with 16
+      # others); the port above takes one digit.
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7]
     steps:

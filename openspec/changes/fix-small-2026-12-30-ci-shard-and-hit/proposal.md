@@ -18,6 +18,6 @@ CI run 52692233454, two jobs.
    nothing past the paint; the CSS comment that said "never tor-hit" says so.
 2. The `journeys` matrix is seven shards (was four) and the shard step's
    `timeout-minutes` is 60 (was 45). `ci-release` is MODIFIED for the count;
-   the `justfile` comment and the test-strategy table follow.
+   the `justfile` comment, the test-strategy table and `DEVELOPMENT.md`'s CI row follow.
 
 No behaviour and no pixel changes, so no UI review is owed (A18).

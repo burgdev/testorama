@@ -5,7 +5,7 @@
   cells timed by the landing's local whole-file run (CI/local 0.92 on 430).
 - Six: the slowest shard holds `touch-floors` and five files, 42.7 min.
   Seven: `touch-floors` alone, 35.0 min; the other six 4.7 to 16.4 min.
-  Eight is worse again (about 45): the deal is not monotonic.
+  Eight is worse again (about 44): the deal is not monotonic.
 - The step adds about 1.2 min of build and seed before the first cell.
 - **Next limit.** 35 min is one file's floor at any count. Further growth
   needs that file split, or cell-level sharding; neither is in this change.
