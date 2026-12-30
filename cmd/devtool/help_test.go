@@ -27,9 +27,10 @@ func TestRegistryComplete(t *testing.T) {
 		}
 	}
 	// The phase-1 surface from the proposal table, plus the four wrappers
-	// (openspec add-compile-slot, R-C3) and the spelling count gate
-	// (fix-micro-2026-12-05-tools, R1).
-	for _, want := range []string{"setup", "check", "test", "build", "web", "docs",
+	// (openspec add-compile-slot, R-C3), the spelling count gate
+	// (fix-micro-2026-12-05-tools, R1) and the lane workspaces (openspec
+	// lane-workspaces-workz, lot 2).
+	for _, want := range []string{"setup", "lane", "check", "test", "build", "web", "docs",
 		"demo", "examples", "report", "shots", "openapi", "release", "help",
 		"lint", "sqlc", "visual", "audit-sheets", "typos"} {
 		if !seen[want] {
@@ -37,8 +38,8 @@ func TestRegistryComplete(t *testing.T) {
 		}
 	}
 	// The wrappers' groups (R-C3): lint, visual and audit-sheets under
-	// verify, sqlc under generate.
-	for name, group := range map[string]string{"lint": "verify", "visual": "verify", "audit-sheets": "verify", "typos": "verify", "sqlc": "generate"} {
+	// verify, sqlc under generate; the lane workspaces beside setup.
+	for name, group := range map[string]string{"lint": "verify", "visual": "verify", "audit-sheets": "verify", "typos": "verify", "sqlc": "generate", "lane": "setup"} {
 		c, ok := lookup(name)
 		if !ok || c.Group != group {
 			t.Errorf("command %q: group = %q, want %q", name, c.Group, group)
