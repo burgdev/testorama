@@ -217,12 +217,15 @@ retry word, the handbook's row).
 
 ## 7. The web pins and the evidence pair (no `web/src` change)
 
-- [ ] 7.1 W1 (vitest): the chip's line by kind, a 503 `storage-slow` and
+- [x] 7.1 W1 (vitest): the chip's line by kind, a 503 `storage-slow` and
   the placeholder thrown as `ApiError`s: "Failed to load attachment: "
   over each message; a literal reds. A new file
   (`web/tests/attachmentReadCopy.spec.ts`) or a leg of
   `web/tests/attachmentHtmlRender.spec.ts`.
-- [ ] 7.2 W2 (journey, `web/tests/journey/attachmentReadFailure.e2e.ts`):
+  EVIDENCE (ticked 2026-12-30, fix-micro-2026-12-30-docs):
+  `web/tests/attachmentReadCopy.spec.ts`; `7-1-w1-green.log` (2 passed),
+  `mutants/W1.red`; the review's section 8.
+- [x] 7.2 W2 (journey, `web/tests/journey/attachmentReadFailure.e2e.ts`):
   the arrival INSIDE the condition on the composed report: an
   attachment's read staged to a routed answer the cell chooses by
   `TOR_JOURNEY_ATTACHMENT_ANSWER` (`slow`: the 503's bytes C2 records;
@@ -235,7 +238,10 @@ retry word, the handbook's row).
   fixture (no seed change: `journey-charts#1` or `journey-html#2`'s
   attachment). The lane runs this one cell alone (`dev web journey --
   attachmentReadFailure`); the battery is the quiet window's.
-- [ ] 7.3 THE PAIR (a), A18's cheap form: the lane's capture script
+  EVIDENCE: `web/tests/journey/attachmentReadFailure.e2e.ts`; the review's
+  section 6 (`journey-slow.run1.log` and `journey-placeholder.run1.log`,
+  2 passed each).
+- [x] 7.3 THE PAIR (a), A18's cheap form: the lane's capture script
   drives W2's cell on both builds and takes the chip's shot at arrival:
   the BEFORE at the base `cd7bd285` with
   `TOR_JOURNEY_ATTACHMENT_ANSWER=placeholder` (the base's own answer to
@@ -249,37 +255,62 @@ retry word, the handbook's row).
   in the background with their pids recorded, their standard streams
   closed, and stopped at the stop (exe-checked). EVIDENCE:
   `pair/a-before-<sha>.png`, `pair/a-after-<sha>.png`, `pair/a.log`.
-- [ ] 7.4 THE PAIR (a), the mount: ONLY where task 1.2 found the guard on
+  EVIDENCE: the lane's `pair/a.log` (before `b4d9ada2`, the merged base,
+  not `cd7bd285`; after `02eeb92e`, a stale tree) and, at the tip
+  `1c176e83`, the review's section 6: the chip's shot under both answers
+  (sha256 `012bce78…` slow, `842f83cf…` placeholder), one build, the
+  `web/src` diff being empty.
+- [x] 7.4 THE PAIR (a), the mount: ONLY where task 1.2 found the guard on
   the base: the Awesome mount's notice shot at arrival under the same
   routed 503 (its FAILED copy) and under the placeholder (its refused
   copy: the before), the same recipe; else "not owed: the guard is not on
   the base; it rides the queued fold", by name in the handoff.
-- [ ] 7.5 THE PAIR (b), the API reference: the docs site built at the
+  EVIDENCE: owed (`01-base-guard-grep.md`: the guard is on the base); the
+  lane's `pair/mount-before-92d5c96981b4.png` and
+  `pair/mount-after-40aed5ed30f2.png` (the stale tree of 7.3); at the tip
+  the mount's notice under both answers
+  (`review-read-failure-logs/journey-shots-*`, sha256 `02d71ebe…` slow,
+  `27244bfc…` placeholder).
+- [x] 7.5 THE PAIR (b), the API reference: the docs site built at the
   base and at the tip (`./devtool docs build`, the recipe's own steps; no
   install through the symlinked `web/node_modules`), the attachment
   stream operation's page shot (the description block) by ONE docs
   recipe: `./devtool docs mobile-check -- --pages <the operation's
   page> --widths 1280 --shots <dir> --themes light` (the release-pins
   micro's recipe), the commits and the sha256s in `pair/b.log`.
-- [ ] 7.6 The handoff names the web surfaces (the composed report's
+  EVIDENCE: the review's section 7: both sides built and shot, before
+  `b4d9ada2`, after `1c176e83` (the after byte-identical to the lane's).
+- [x] 7.6 The handoff names the web surfaces (the composed report's
   attachment chip; the Awesome mount's notice where owed; the API
   reference page) so the master's committed-tree check reads them:
   `bash scripts/token-lint.sh` and the LAW specs by file
   (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
   `reportTypeFloor.spec.ts`) are the landing's, never skipped because
   `web/src` is empty.
+  EVIDENCE: the lane died before a handoff; the surfaces are named in the
+  review's sections 6 and 7; CI's `web` job green on `f1873dd8` (run
+  51582862391).
 
 ## 8. The gates and the handoff
 
-- [ ] 8.1 The focused cells, GREEN, through the devtool: C1 to C5
+- [x] 8.1 The focused cells, GREEN, through the devtool: C1 to C5
   (`./devtool test '<Focus>' ./internal/server`), C6 and the reports
   package's attachment cells (`./internal/server` and
   `./internal/reports`), `internal/importfmt`'s round trip, the OpenAPI
   pins; W1 (`./devtool web vitest -- <the spec file>`); W2 alone
   (`./devtool web journey -- attachmentReadFailure`). The full log of
   each under the logs.
-- [ ] 8.2 `./devtool lint` ONCE, at the very end.
-- [ ] 8.3 THE HANDOFF: per task, what landed with evidence (test tails,
+  EVIDENCE: the review's sections 2, 6 and 8 (`c1-c5-cells.run1.log`,
+  `reports-families.run1.log`, `importfmt-roundtrip.run1.log`, the two
+  journey logs, `w1-vitest.run1.log`); the OpenAPI pins in the lane's
+  `5-3-openapi-pins-green.log`.
+- [x] 8.2 `./devtool lint` ONCE, at the very end.
+  EVIDENCE: the lane died before its lint and `./devtool lint` was not run
+  by it. In its place: the review's section 3 (`golangci-lint` on the three
+  touched packages, 0 issues with F1, folded as `1868255d`), the gofmt fold
+  `0a1abb8f`, and CI's `ci checks` job (lint) green on `f1873dd8` (run
+  51582862391).
+- [x] 8.3 THE HANDOFF: per task, what landed with evidence (test tails,
   the sha256 pairs, the logs' names); the files-touched list COMPLETE
   (the master's pathspec: the synthesizer and its tests, the route, the
   new cell files, the OpenAPI source, the artifact and its dated docs
@@ -290,3 +321,8 @@ retry word, the handbook's row).
   pair's logs; the like items NOT touched, by name; the grep of
   `web/tests/journey/` for any cell naming the old grammar (none is
   expected: no name moved).
+  EVIDENCE: no handoff document was written (the lane died). In its place:
+  `_work/briefs/code-review-fix-attachment-read-failure-distinction.prereview-glm53.md`
+  and the landing's ledger entry (`openspec/FOLLOWUPS.md`, the beat of
+  13:14, Dec 24: the archive commit `f1873dd8`, after the merge
+  `81484612`, which touched no ledger).

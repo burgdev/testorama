@@ -57,9 +57,13 @@ testorama-design.
    where the train's check clone has that layout, it is one check, not
    two). THE LANDING ASKS "what does the reader
    see differently?" BEFORE "does a pixel move?" (the owner's ruling
-   of 2026-12-20, "Screen decides.": A18). A PUSH WAITS WHILE ANY
-   BATTERY ON `main` RUNS: the count is a condition of the push, not
-   a line above it.
+   of 2026-12-20, "Screen decides.": A18). A LANDING MAY PUSH OVER A
+   RUNNING BATTERY (the owner's speed ruling of 2026-12-24: the newer
+   push cancels the older run and only the last tree's battery counts;
+   the demo and a release cut read the EXACT commit's green run; after
+   three landings without a completed green battery on `main` the next
+   push waits for one, the cure of a red battery excepted). THE
+   LEDGER-ONLY PUSH still waits while a battery runs.
 6. **Catchup — the master's own verification** (the table):
    server-affecting (Go/migrations) → the full battery on a git
    archive/clone of HEAD; web-only → the web gates (vue-tsc, vitest,
@@ -160,8 +164,8 @@ The cut's order, read before every cut (the handbook's: `DEVELOPMENT.md`,
   never inferred from two failures in the same minute; a per-minute
   rate (429 code 1302) is met with fewer lanes at once, a pause, and
   a reopen.
-- **THE GUARD RAILS THAT DO NOT MOVE**: pins with named mutants and
-  reviews by mutation (A9); the fail-closed gates; the vocabulary,
+- **THE GUARD RAILS THAT DO NOT MOVE**: pins with named mutants, their
+  logs read in review (A9); the fail-closed gates; the vocabulary,
   zones, validate and lint gates; the archive simulation; the
   two-round spec law for product code (A5); the ledger; implementers
   never land.

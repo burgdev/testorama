@@ -46,5 +46,8 @@ push; a private `web/node_modules` in the clone.
 - [x] 3.5 `./devtool test . ./cmd/devtool` (the workflow and justfile
   pins), at `-race`.
   EVIDENCE: `devtool-test.json`: ok, `cmd/devtool` 57.751s, exit 0.
-- [ ] 3.6 The first push run on `main` (the master's): the four shards
+- [x] 3.6 The first push run on `main` (the master's): the four shards
   and `e2e-dogfood` green, `ci` green.
+  EVIDENCE (ticked 2026-12-30, fix-micro-2026-12-30-docs): `ci.yaml` run
+  51694127123, the push of `09771c06`: `journeys (1/4)` to `(4/4)`,
+  `e2e, dogfood, viewer-cookie cells` and `ci` all success.

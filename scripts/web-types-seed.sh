@@ -158,6 +158,10 @@ apply_seed() {
     done
     # The record comes only with a clone's every cache: it never vouches for
     # one that was there.
+    # Not atomic: a stale record is removed only after the caches moved in.
+    # Killed between the two, in a clone that held a record and no caches, the
+    # new caches stand under the old record. Very narrow, and the train's
+    # forced check covers it.
     if [ -z "$had" ]; then
         rm -f "$web/$identity"
         if [ -e "$work/$identity" ]; then mv "$work/$identity" "$web/"; fi
