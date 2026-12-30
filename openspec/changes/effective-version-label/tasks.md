@@ -24,15 +24,26 @@ unapplied, until lot 2 lands. The implementer never commits. `dev lint` once, at
 
 ## 2. Lot 2: the web
 
-- [ ] 2.1 J1 in `settings-sections.e2e.ts`, red at the base; the base side of the pair shot, before
+Lot note (2026-12-30, the implementer): tasks 2.1 to 2.7 done in the lot 2 lane
+on `main` `5c9d3c89` merged over the approved spec `ff7a066c` (the merge clean;
+`main` moved on to `5eeac491` while the lane ran, touching nothing under `web/`
+or this zone). Lot 1 was not in the tree, so the journey cell and `stageLabels`
+stage the new field on the wire, as the design provides. U1 to U8 are the cells
+of `caseVersionLabelForm.spec.ts`'s last describe (U4 and U5 share the four
+unknown answers); J1 is `J1 maintainer project labels` in
+`settings-sections.e2e.ts` at 390 and 1440 in light and at 390 in dark. Nine
+mutants, each red and restored by sum. The pair, the gates and the decisions
+where the spec was silent are in the lot's handoff.
+
+- [x] 2.1 J1 in `settings-sections.e2e.ts`, red at the base; the base side of the pair shot, before
       the assertion.
-- [ ] 2.2 Cells U1 to U8 in `caseVersionLabelForm.spec.ts`, red at the base where the behaviour is
+- [x] 2.2 Cells U1 to U8 in `caseVersionLabelForm.spec.ts`, red at the base where the behaviour is
       new.
-- [ ] 2.3 The form reads the effective answer at the project scope, and the instance row only under
+- [x] 2.3 The form reads the effective answer at the project scope, and the instance row only under
       an override (W1, W2); the guard for an unknown value (W4, W5); the Global tab as it is (W6).
-- [ ] 2.4 The cells that move: the project-scope cells of the two unit files, `stageLabels`; each
+- [x] 2.4 The cells that move: the project-scope cells of the two unit files, `stageLabels`; each
       changed assertion named in the handoff.
-- [ ] 2.5 Every mutant of U1 to U8 red, the source restored by its sum.
-- [ ] 2.6 The after side of the pair, sums and axe in one manifest.
-- [ ] 2.7 The gates: `settingsShell`, the law specs, the token lint, the Labels cells of both
+- [x] 2.5 Every mutant of U1 to U8 red, the source restored by its sum.
+- [x] 2.6 The after side of the pair, sums and axe in one manifest.
+- [x] 2.7 The gates: `settingsShell`, the law specs, the token lint, the Labels cells of both
       journey files, the type check once, `openspec validate --strict`, typos, vocabulary, lint.
