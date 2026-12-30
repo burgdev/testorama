@@ -569,20 +569,6 @@ const OWED: { sel: string; owner: string; at: string[] }[] = [
     owner: 'fix-touch-floors-defect-runs',
     at: ['defect-testruns'],
   })),
-  // returned (openspec fix-touch-floors-settings, lot 5): the export card
-  // stands under Server's runtime settings
-  ...['[data-testid="settings-export"]', '[data-testid="settings-import"]'].map((sel) => ({
-    sel,
-    owner: 'fix-touch-floors-settings lot 5',
-    at: ['set-server', 'set-server-asked'],
-  })),
-  // returned (openspec fix-touch-floors-settings, lot 5): the same card on
-  // Preferences' Connection & data, drawn for a signed-in reader
-  ...['[data-testid="settings-export"]', '[data-testid="settings-import"]'].map((sel) => ({
-    sel,
-    owner: 'fix-touch-floors-settings lot 5',
-    at: ['pref-connection', 'pref-connection-asked'],
-  })),
 ]
 
 /** J3 (R2): the painted boxes read at the base (88258110). `w` is pinned on
@@ -803,6 +789,22 @@ const PINS: { view: string; sel: string; h: number; w?: number; width?: number }
   { view: 'set-virtual', sel: '.vps > .btn', h: 35 },
   { view: 'set-virtual', sel: '.card-head .btn', h: 35 },
   { view: 'set-virtual-new', sel: '.actions .btn', h: 35 },
+  // fix-touch-floors-settings, lot 5, read at bde9e1d4 (K2); .det-reload's 44 is the W cure's width
+  { view: 'set-detectors', sel: '.det-reload', w: 44, h: 24 },
+  { view: 'set-detectors', sel: '.det-pick', h: 33 },
+  { view: 'set-detectors', sel: '.det-verbs .tor-btn', h: 24 },
+  { view: 'set-detectors', sel: '.det-id', h: 18 },
+  { view: 'set-detectors-new', sel: '.det-tier', h: 33 },
+  { view: 'set-detectors-new', sel: '.det-more .csec-head', h: 34 },
+  { view: 'set-detectors-edit', sel: '.det-trail-verbs .tor-btn', h: 24 },
+  { view: 'set-detectors-problems', sel: '.det-count', h: 24 },
+  { view: 'set-detectors-problems', sel: '.det-diag', h: 41.7, width: 390 },
+  { view: 'set-detectors-problems', sel: '.det-diag', h: 22.8, width: 820 },
+  { view: 'set-detectors-problems', sel: '.dpp-locate', h: 22.8 },
+  { view: 'set-detectors-preview', sel: '.dpp-items a', h: 18 },
+  { view: 'set-general', sel: '.expimp .ghost', h: 30 },
+  { view: 'set-import-preview', sel: '.tor-dlg-foot .ghost', h: 30 },
+  { view: 'set-import-preview', sel: '.tor-dlg-foot .primary', h: 30 },
 ]
 
 // ── the reads of a view ─────────────────────────────────────────────────
@@ -2541,6 +2543,244 @@ const LOT3S_VIEWS: View[] = [
 ]
 
 VIEWS.push(...LOT3S_VIEWS)
+
+// ── fix-touch-floors-settings, lot 5: detectors, export and import ──────
+// The server here has no detector rows, so the registry, one row's trail,
+// its preview and its activation are answered here in the server's own
+// wire shape; the import's preview is answered too, so nothing is written.
+
+const DET_STAMP = WRITTEN - 3 * DAY
+const detector = (n: string, slug: string, name: string, tier: 'org' | 'space' | 'project', over: Record<string, unknown> = {}) => ({
+  id: `det_01M6VZA2NM02VB4BP69${n}`,
+  displayId: `DET-${n}`,
+  tier,
+  ownerId: tier === 'project' ? PROJECT : 'general',
+  type: `js:${tier[0]}.${slug}`,
+  slug,
+  name,
+  description: 'Keys failures by their first line',
+  configSchema: '',
+  activeGenerationId: 'dgn_a',
+  draftGenerationId: 'dgn_d',
+  activeCodeHash: '3f9a1c2b8d4e6f10aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+  engineVersion: 'goja-20261124180248',
+  createdBy: 'user:ada',
+  createdAt: DET_STAMP,
+  updatedAt: DET_STAMP,
+  ...over,
+})
+
+const LOT5_DETECTORS = [
+  detector('JS7K3Y2', 'checkout-shapes', 'Checkout failures by shape', 'project'),
+  detector('PMB1VPF', 'gateway-timeouts', 'Gateway timeouts by endpoint', 'project', { activeGenerationId: '', activeCodeHash: '' }),
+  detector('ORG4MEA', 'retry-storms', 'Retry storms', 'space', { draftGenerationId: '' }),
+]
+
+const DET_CODE = 'function key(result) {\n  const r = JSON.parse(result);\n  return String(r.status);\n}\n'
+/** two refused globals: two marks under the editor, one row each */
+const DET_BROKEN = 'function key(result) {\n  const at = Date.now();\n  return at + Math.random();\n}\n'
+
+const trailOf = (code: string) =>
+  ['retired', 'retired', 'retired', 'retired', 'active', 'draft'].map((state, i) => ({
+    id: state === 'active' ? 'dgn_a' : state === 'draft' ? 'dgn_d' : `dgn_r${i}`,
+    codeHash: `${i}a1c2b8d4e6f10`,
+    codeHashPrefix: `${i}a1c2b8`,
+    state,
+    createdBy: 'user:ada',
+    createdAt: DET_STAMP + i * 3_600_000,
+    code: state === 'draft' ? code : DET_CODE,
+    codeBytes: code.length,
+  }))
+
+const members = (g: number, n: number) =>
+  Array.from({ length: n }, (_, i) => ({ resultId: `res_01M6VZA2NM02VB4BP69G${g}M${i}ABC`, testrunId: 'run_01M6VZA2NM02VB4BP69JS7K3Y2', caseId: 'case_01M6VZA2NM02VB4BP69JS7K3Y2' }))
+
+const previewOf = (over: Record<string, unknown> = {}) => ({
+  detectorId: LOT5_DETECTORS[0]!.id,
+  displayId: LOT5_DETECTORS[0]!.displayId,
+  generationId: 'dgn_d',
+  projectId: PROJECT,
+  n: 48,
+  window: 'the last 200 failures',
+  baseline: 'active',
+  mergeCount: 12,
+  splitCount: 3,
+  mismatched: false,
+  errorCount: 0,
+  declinedCount: 0,
+  samples: Array.from({ length: 8 }, (_, g) => ({ key: `failed|AssertionError: expected ${400 + g}`, count: 6, pass: 'ordered', items: members(g, 4) })),
+  ...over,
+})
+
+interface DetectorStage {
+  code?: string
+  preview?: { status: number; body: unknown; headers?: Record<string, string> }
+}
+
+async function stageDetectors(page: Page, stage: DetectorStage = {}): Promise<void> {
+  const code = stage.code ?? DET_CODE
+  await page.route(/\/api\/v1\/projects\/[^/]+\/detectors(\/[^?]*)?(\?|$)/, (route) => {
+    const request = route.request()
+    const [, id, verb] = /\/detectors(?:\/([^/]+))?(?:\/([^/]+))?$/.exec(new URL(request.url()).pathname) ?? []
+    const row = LOT5_DETECTORS.find((d) => d.id === id)
+    if (!id && request.method() === 'GET') {
+      return route.fulfill({ json: { data: LOT5_DETECTORS, capabilities: { org: false, space: true, project: true, runtime: true } } })
+    }
+    if (row && !verb && request.method() === 'GET') return route.fulfill({ json: { data: { ...row, generations: trailOf(code) } } })
+    if (row && verb === 'preview') {
+      const p = stage.preview ?? { status: 200, body: { data: previewOf() } }
+      return route.fulfill({ status: p.status, headers: p.headers, contentType: 'application/json', body: JSON.stringify(p.body) })
+    }
+    if (row && verb === 'activate') {
+      return route.fulfill({ json: { data: { ...row, activeGenerationId: 'dgn_d', draftGenerationId: '' }, reseedProjects: 1, message: 'activated' } })
+    }
+    return route.fallback()
+  })
+}
+
+const EDITOR = '[data-testid="detector-editor"]'
+
+async function detectorSection(page: Page, stage: DetectorStage = {}): Promise<void> {
+  await openSettings(page, 'detectors', 'project', (q) => q.getByTestId(`detectors-edit-${LOT5_DETECTORS[0]!.id}`), (q) => stageDetectors(q, stage))
+}
+
+/** the editor over the first row's draft, its code drawn */
+async function detectorEditor(page: Page, verb: 'edit' | 'preview', stage: DetectorStage = {}): Promise<void> {
+  await detectorSection(page, stage)
+  await page.getByTestId(`detectors-${verb}-${LOT5_DETECTORS[0]!.id}`).click()
+  await expect(page.locator(`${EDITOR} .cm-content`)).toBeVisible()
+  await expect(page.getByTestId('detector-editor-trail-more')).toBeVisible()
+  await settle(page, 600)
+}
+
+/** the preview's answer on screen */
+async function detectorPreview(page: Page, state: string, stage: DetectorStage = {}): Promise<void> {
+  await detectorEditor(page, 'preview', stage)
+  await expect(page.locator(`[data-testid="detector-preview-panel"][data-state="${state}"]`)).toBeVisible()
+  await settle(page, 600)
+}
+
+const IMPORT_DOC = JSON.stringify({ schema_version: 1, plane: 'global' })
+const IMPORT_DIFF = {
+  plane: 'global',
+  counts: { 'settings.update': 1, 'settings.keep': 3, 'vars.add': 1 },
+  changes: [
+    { section: 'settings', key: 'retention.results.days', op: 'update', before: '90', after: '120' },
+    { section: 'vars', key: 'tracker', op: 'add', after: 'https://tracker.example.com/browse/payments-nightly' },
+  ],
+  warnings: ['mail.smtp_password is secret: the import skips it'],
+}
+/** a value of three lines in its lane (220 px at most): K4 stages it between a
+ *  value of one line and the pair's own of two */
+const LONG_URL = 'https://tracker.example.com/browse/payments-nightly/releases/2026-12-30/'
+const IMPORT_DIFF_LONG = {
+  ...IMPORT_DIFF,
+  changes: [IMPORT_DIFF.changes[0]!, { section: 'vars', key: 'jira', op: 'add', after: LONG_URL }, IMPORT_DIFF.changes[1]!],
+}
+
+/** the Global plane's import with its diff on screen: nothing is written */
+async function importPreview(page: Page, diff: unknown = IMPORT_DIFF): Promise<void> {
+  await openSettings(page, 'server', 'global', (q) => q.getByTestId('settings-export'), async (q) => {
+    await q.route(/\/api\/v1\/settings\/import(\?|$)/, (route) => route.fulfill({ json: { data: diff } }))
+  })
+  await page.getByLabel('Import Global settings file').setInputFiles({ name: 'global-settings.json', mimeType: 'application/json', buffer: Buffer.from(IMPORT_DOC) })
+  await expect(page.getByTestId('import-changes')).toBeVisible()
+  await settle(page, 600)
+}
+
+const LOT5_VIEWS: View[] = [
+  { name: 'set-detectors', open: (p) => detectorSection(p) },
+  {
+    name: 'set-detectors-asked',
+    open: async (p) => {
+      await detectorSection(p)
+      await press(p, p.getByTestId(`detectors-delete-${LOT5_DETECTORS[0]!.id}`), p.getByTestId(`detectors-delete-confirm-${LOT5_DETECTORS[0]!.id}`))
+    },
+  },
+  {
+    name: 'set-detectors-new',
+    scope: EDITOR,
+    open: async (p) => {
+      await detectorSection(p)
+      await p.getByTestId('detectors-new').click()
+      await expect(p.locator(`${EDITOR} .cm-content`)).toBeVisible()
+      // a name, so Save is live; the folded fields opened
+      await p.getByTestId('detector-editor-name').fill('Payment refusals')
+      await p.locator(`${EDITOR} .csec-head`).click()
+      await expect(p.getByTestId('detector-editor-description')).toBeVisible()
+      await settle(p, 600)
+    },
+  },
+  { name: 'set-detectors-edit', scope: EDITOR, open: (p) => detectorEditor(p, 'edit') },
+  {
+    name: 'set-detectors-version',
+    scope: EDITOR,
+    open: async (p) => {
+      await detectorEditor(p, 'edit')
+      await press(p, p.getByTestId('detector-editor-trail-view-dgn_a'), p.getByTestId('detector-editor-version-view'))
+    },
+  },
+  {
+    name: 'set-detectors-problems',
+    scope: EDITOR,
+    open: async (p) => {
+      await detectorEditor(p, 'edit', { code: DET_BROKEN })
+      await expect(p.getByTestId('detector-editor-diagnostic-1')).toBeVisible()
+      await expect(p.getByTestId('detector-preview-problems-locate')).toBeVisible()
+    },
+  },
+  { name: 'set-detectors-preview', scope: EDITOR, open: (p) => detectorPreview(p, 'ok') },
+  {
+    name: 'set-detectors-preview-failed',
+    scope: EDITOR,
+    open: async (p) => {
+      const firstError = "detector script error (script_error): TypeError: Cannot read property 'deeper' of undefined at key (detector:3:17(11))"
+      await detectorPreview(p, 'ok', { preview: { status: 200, body: { data: previewOf({ n: 8, errorCount: 8, mergeCount: 0, splitCount: 0, samples: [], firstError }) } } })
+      await expect(p.getByTestId('detector-preview-failed-locate')).toBeVisible()
+    },
+  },
+  {
+    name: 'set-detectors-preview-mismatch',
+    scope: EDITOR,
+    staged: true,
+    open: async (p) => {
+      const mismatch = { ...members(0, 1)[0], orderedKey: 'failed|timeout', shuffledKey: 'failed|refused' }
+      await detectorPreview(p, 'nondeterministic', {
+        preview: { status: 422, body: { code: 'detector_preview_nondeterministic', message: 'the two passes differ', preview: previewOf({ mismatched: true, mismatch }) } },
+      })
+    },
+  },
+  {
+    name: 'set-detectors-preview-limited',
+    scope: EDITOR,
+    staged: true,
+    open: (p) =>
+      detectorPreview(p, 'rate-limited', {
+        preview: { status: 429, headers: { 'Retry-After': '600' }, body: { code: 'detector_preview_rate_limited', message: 'too many previews' } },
+      }),
+  },
+  {
+    name: 'set-detectors-activate',
+    scope: '[data-testid="detector-activate-dialog"]',
+    open: async (p) => {
+      await detectorSection(p)
+      await press(p, p.getByTestId(`detectors-activate-${LOT5_DETECTORS[0]!.id}`), p.getByTestId('detector-activate-ask'))
+    },
+  },
+  {
+    name: 'set-detectors-activated',
+    scope: '[data-testid="detector-activate-dialog"]',
+    open: async (p) => {
+      await detectorSection(p)
+      await press(p, p.getByTestId(`detectors-activate-${LOT5_DETECTORS[0]!.id}`), p.getByTestId('detector-activate-ask'))
+      await press(p, p.getByTestId('detector-activate-ok'), p.getByTestId('detector-activate-result'))
+    },
+  },
+  { name: 'set-general', open: (p) => openSettings(p, 'general', 'project', (q) => q.getByTestId('settings-export')) },
+  { name: 'set-import-preview', scope: '[data-testid="import-preview"]', open: importPreview },
+]
+
+VIEWS.push(...LOT5_VIEWS)
 
 // ── J1 and J2 ───────────────────────────────────────────────────────────
 
@@ -4651,15 +4891,7 @@ const STILL = { document: 0, viewport: 0, main: 0, pane: 0, topic: 0 }
 /** K7's debts: a view whose sideways scroll is another lot's file. Its cell
  *  is `fixme` until the owner cures the file and takes the entry off; the
  *  list only shrinks */
-const EXPORT_CARD = {
-  owner: 'fix-touch-floors-settings lot 5',
-  file: 'web/src/components/settings/ExportImportCard.vue',
-  why: '`.what { min-width: 260px }` stands 17 px past a 264 px topic at 320 (pane 1, topic 17)',
-}
-const OWED_SIDEWAYS: Record<string, typeof EXPORT_CARD> = {
-  'pref-connection': EXPORT_CARD,
-  'pref-connection-asked': EXPORT_CARD,
-}
+const OWED_SIDEWAYS: Record<string, { owner: string; file: string; why: string }> = {}
 
 /** the views whose table is rows, and the widest width it is rows at
  *  (tokens takes the early tier too: read with its own rows the table
@@ -6342,4 +6574,779 @@ for (const { view, widths } of PAIRS ? LOT3_FIX_SHOTS : []) {
       }
     })
   }
+}
+
+// ── fix-touch-floors-settings, lot 5: the cells ─────────────────────────
+// K1 to K3 (J1, J2, J3) ride the lot's views above. Here: the import
+// preview as rows and as a table (K3, K4), the taps (K5), 320 (K7), a mouse
+// (D1) and the evidence pair.
+
+const lot5View = (name: string): View => LOT5_VIEWS.find((v) => v.name === name)!
+
+/** how far the document, the layout viewport, the main region, the topic and
+ *  an open dialog's body reach past themselves */
+const lot5Sideways = (page: Page) =>
+  page.evaluate(() => {
+    const past = (e: Element | null | undefined): number => (e ? e.scrollWidth - e.clientWidth : 0)
+    const dialog = [...document.querySelectorAll('[data-testid="tor-dialog-body"]')].pop()
+    return {
+      document: Math.max(0, document.documentElement.scrollWidth - innerWidth),
+      viewport: Math.max(0, innerWidth - Math.round(visualViewport?.width ?? innerWidth)),
+      main: past(document.getElementById('main')),
+      topic: past(document.querySelector('#main .topic-body')),
+      dialog: past(dialog),
+    }
+  })
+const LOT5_STILL = { document: 0, viewport: 0, main: 0, topic: 0, dialog: 0 }
+
+/** runs in the page: the import preview's list of changes read as rows: the
+ *  key is the name and the op stands at its right; then a line for the
+ *  section and one for before and after */
+function readImportRows(): { faults: string[]; rows: number; facts: { row: number; col: number; word: string; value: string }[] } {
+  const table = document.querySelector<HTMLElement>('[data-testid="import-changes"]')!
+  const faults: string[] = []
+  const facts: { row: number; col: number; word: string; value: string }[] = []
+  const probe = document.body.appendChild(document.createElement('span'))
+  probe.style.cssText = 'color: var(--color-text-muted); font-family: var(--tor-font-ui)'
+  const muted = getComputedStyle(probe).color
+  const sans = getComputedStyle(probe).fontFamily
+  probe.remove()
+  if (table.getAttribute('role') !== 'table') faults.push('the role table is not written')
+  for (const [sel, role] of [['thead, tbody', 'rowgroup'], ['tr', 'row'], ['th', 'columnheader'], ['td', 'cell']] as const) {
+    const bare = [...table.querySelectorAll(sel)].filter((el) => el.getAttribute('role') !== role).length
+    if (bare) faults.push(`${bare} of ${sel} without the written role ${role}`)
+  }
+  const head = table.querySelector('thead')!.getBoundingClientRect()
+  if (head.width > 1.5 || head.height > 1.5) faults.push(`the head row stands in view (${head.width}x${head.height})`)
+  const rows = [...table.querySelectorAll<HTMLElement>(':scope > tbody > tr')]
+  rows.forEach((tr, i) => {
+    const row = tr.getBoundingClientRect()
+    if (getComputedStyle(tr).borderBottomWidth !== '1px') faults.push(`row ${i}: the row draws no hairline`)
+    const [section, key, op, values] = [...tr.querySelectorAll<HTMLElement>(':scope > td')] as [HTMLElement, HTMLElement, HTMLElement, HTMLElement]
+    const name = key.getBoundingClientRect()
+    const status = op.getBoundingClientRect()
+    const mid = status.top + status.height / 2
+    if (Math.abs(name.left - row.left) > 1) faults.push(`row ${i}: the key does not start the row`)
+    if (mid < name.top - 1 || mid > name.bottom + 1 || Math.abs(status.right - row.right) > 1) faults.push(`row ${i}: the op is not at the key's right`)
+    for (const [col, td, word] of [[0, section, 'Section'], [3, values, 'Before → after']] as const) {
+      const box = td.getBoundingClientRect()
+      const before = getComputedStyle(td, '::before')
+      if (name.top > box.top) faults.push(`row ${i} ${word}: the key is not the first line`)
+      if (box.right > row.right + 0.5) faults.push(`row ${i} ${word}: the cell ends past its row`)
+      if (!before.content.startsWith(`"${word}"`)) faults.push(`row ${i} ${word}: no column word before the value (${before.content})`)
+      else if (before.color !== muted || before.fontFamily !== sans) faults.push(`row ${i} ${word}: the word wears ${before.color}`)
+      const range = document.createRange()
+      range.selectNodeContents(td)
+      const drawn = [...range.getClientRects()].filter((q) => q.width > 1 && q.height > 1)
+      if (Math.min(...drawn.map((q) => q.left)) < box.left + 95) faults.push(`row ${i} ${word}: the value does not start past the word's lane`)
+      if (Math.max(...drawn.map((q) => q.right)) > box.right + 0.5) faults.push(`row ${i} ${word}: the value ends past its cell`)
+      facts.push({ row: i, col, word, value: (td.textContent ?? '').replace(/\s+/g, ' ').trim() })
+    }
+  })
+  return { faults, rows: rows.length, facts }
+}
+
+/** runs in the page: the import preview's list of changes read as a TABLE:
+ *  each row's height, its value's lines (one line box each) and the room
+ *  under the GLYPH BOX of the value's last line to the row's bottom edge,
+ *  where the hairline is drawn (above it: positive; past it, into the next
+ *  row: negative), then the room from the row's bottom to the next row's
+ *  first line. The glyph box sits inside its line box with the leading around
+ *  it (21 px a line, 18 of glyphs), so a row that grew reads its 5 px of
+ *  padding as 7.5 */
+function readImportTable(): { head: string; rows: { h: number; lines: number; under: number; next: number | null }[] } {
+  const table = document.querySelector<HTMLElement>('[data-testid="import-changes"]')!
+  const lineBoxes = (el: Element): DOMRect[] => {
+    const out: DOMRect[] = []
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const range = document.createRange()
+      range.selectNodeContents(n)
+      out.push(...range.getClientRects())
+    }
+    return out.filter((q) => q.width > 1 && q.height > 1)
+  }
+  const round = (v: number): number => Math.round(v * 10) / 10
+  const rows = [...table.querySelectorAll<HTMLElement>(':scope > tbody > tr')]
+  const boxes = rows.map((tr) => lineBoxes(tr.querySelector('.vals')!))
+  const thead = table.querySelector('thead')!
+  return {
+    head: `${getComputedStyle(thead).display} ${thead.getBoundingClientRect().height > 10 ? 'in view' : 'out of view'}`,
+    rows: rows.map((tr, i) => {
+      const row = tr.getBoundingClientRect()
+      return {
+        h: round(row.height),
+        lines: new Set(boxes[i]!.map((q) => Math.round(q.top))).size,
+        under: round(row.bottom - Math.max(...boxes[i]!.map((q) => q.bottom))),
+        next: boxes[i + 1] ? round(Math.min(...boxes[i + 1]!.map((q) => q.top)) - row.bottom) : null,
+      }
+    }),
+  }
+}
+
+/** K7's lot 5 views: the sections and their dialogs at 320 */
+const LOT5_NARROW = LOT5_VIEWS.map((v) => v.name)
+
+for (const width of [320, 390, 820]) {
+  test.describe(`lot 5 at ${width}`, () => {
+    test.use({ viewport: { width, height: width > 640 ? 1180 : 844 }, hasTouch: true, isMobile: true })
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+    })
+
+    // K3: the list of changes is rows on a phone
+    if (width <= 640) {
+      test(`K3 set-import-preview ${width}: the changes are rows`, async ({ page, clean }) => {
+        await importPreview(page)
+        await coarse(page)
+        const read = await page.evaluate(readImportRows)
+        clean(`import preview ${width}`)
+        expect.soft(await lot5Sideways(page), 'nothing scrolls sideways').toEqual(LOT5_STILL)
+        expect(read.rows, 'the two changes').toBe(2)
+        expect.soft(read.faults, 'the rows').toEqual([])
+        const named = page.locator('[data-testid="import-changes"]')
+        await expect.soft(page.getByTestId('import-preview').getByRole('table', { includeHidden: false }).filter({ has: page.locator('tbody .op') })).toHaveCount(1, { timeout: 1_000 })
+        await expect.soft(named.getByRole('columnheader'), 'the column heads by role').toHaveCount(4, { timeout: 1_000 })
+        await expect.soft(named.getByRole('row'), 'the rows by role').toHaveCount(read.rows + 1, { timeout: 1_000 })
+        for (const fact of read.facts) {
+          const cell = named.locator(':scope > tbody > tr').nth(fact.row).locator(':scope > td').nth(fact.col)
+          // a cell's name is its value alone: the column's word comes from the head
+          await expect.soft(cell, `row ${fact.row} ${fact.word}`).toHaveAccessibleName(only(fact.value), { timeout: 500 })
+        }
+      })
+    }
+
+    // K7: no section of the lot, and no dialog of it, scrolls sideways
+    if (width === 320) {
+      for (const name of LOT5_NARROW) {
+        test(`K7 ${name} 320: nothing scrolls sideways`, async ({ page, clean }) => {
+          await lot5View(name).open(page)
+          await coarse(page)
+          expect(await lot5Sideways(page)).toEqual(LOT5_STILL)
+          if (!lot5View(name).staged) clean(`${name} 320`)
+        })
+      }
+    }
+  })
+}
+
+// K4 (lot 5's review, F1): at 820 and at 1024 with touch the changes stay a
+// table and its rows stand at 45 AT THE LEAST, growing with their lines. The
+// shared rule's 45 is a HARD height on a td laid out as a flex box (lot 2's
+// review, F1: the same mechanism): the value cell is a cell again under a
+// finger above the tier and the pair's wrapper carries the flex line (M48)
+for (const width of [820, 1024]) {
+  test.describe(`lot 5 at ${width}, the import preview`, () => {
+    test.use({ viewport: { width, height: width > 1000 ? 1400 : 1180 }, hasTouch: true, isMobile: true })
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+    })
+
+    test(`K4 set-import-preview ${width}: a table that fits stays a table, its rows grow with their lines`, async ({ page, clean }) => {
+      await importPreview(page, IMPORT_DIFF_LONG)
+      await coarse(page)
+      const read = await page.evaluate(readImportTable)
+      clean(`import preview ${width}`)
+      expect.soft(read.head, 'the head row in view').toBe('table-header-group in view')
+      expect.soft(await lot5Sideways(page), 'nothing scrolls sideways').toEqual(LOT5_STILL)
+      expect.soft(read.rows.map((r) => r.h), 'the rows: 45 at the least, grown with their lines (a line 21 and the padding 10)').toEqual([45, 74, 53])
+      expect.soft(read.rows.map((r) => r.lines), 'the values take one, three and two lines').toEqual([1, 3, 2])
+      expect.soft(read.rows.map((r) => r.under), 'the glyph box of each value\'s last line over its row\'s hairline: the padding kept (5 and the leading), the one-line row centred in its 45').toEqual([14, 7.5, 7.5])
+      expect(read.rows[1]!.next, "the three-line row's next row begins below its hairline").toBeGreaterThanOrEqual(0)
+    })
+  })
+}
+
+// K5: a real tap 1 px inside the band's edge, outside the paint, acts
+for (const size of WIDTHS) {
+  test.describe(`lot 5 at ${size.width}, the taps`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+    })
+
+    test(`K5 ${size.width}: a tap in Export's band downloads`, async ({ page, clean }) => {
+      await lot5View('set-general').open(page)
+      const download = page.waitForEvent('download', { timeout: 8_000 })
+      await tapBand(page, page.getByTestId('settings-export'))
+      expect((await download).suggestedFilename()).toBe(`${PROJECT}-settings.json`)
+      clean('the export')
+    })
+
+    test(`K5 ${size.width}: a tap in the import preview's Cancel band closes it`, async ({ page, clean }) => {
+      await importPreview(page)
+      await tapBand(page, page.getByTestId('import-cancel'))
+      await expect(page.getByTestId('import-preview')).toHaveCount(0)
+      clean('the preview closed')
+    })
+  })
+}
+
+// D1: a mouse sees no difference at 1440, and no room of the floor anywhere
+
+/** runs in the page: the section's and the dialog's controls and blocks as
+ *  boxes, the bands drawn and the room a floor rule gives */
+function readLot5Boxes(): { bands: string[]; controls: string[]; blocks: string[]; roomed: string[]; heads: string[] } {
+  const dialog = [...document.querySelectorAll<HTMLElement>('.tor-dlg')].pop()
+  const root = dialog ?? document.getElementById('main')!
+  const all = (sel: string): HTMLElement[] => [...root.querySelectorAll<HTMLElement>(sel)]
+  const size = (el: Element): string => {
+    const r = el.getBoundingClientRect()
+    return `${Math.round(r.width)}x${Math.round(r.height)}`
+  }
+  const eid = [...document.querySelectorAll('.tor-eid-btn')]
+    .filter((el) => getComputedStyle(el, '::before').top !== '' && getComputedStyle(el).position === 'relative')
+    .map((el) => `${el.classList.contains('tor-eid-chip') ? 'chip' : 'text'} ${getComputedStyle(el, '::before').top}`)
+  return {
+    bands: [...document.querySelectorAll('.tor-hit,.tor-hit-square,.tor-btn,.tor-verb,.csec-head')]
+      .filter((el) => {
+        const b = getComputedStyle(el, '::before')
+        return b.content !== 'none' && b.position === 'absolute' && b.height === '44px'
+      })
+      .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`),
+    controls: all('button, a[href], input, textarea').filter((c) => c.getBoundingClientRect().width > 1).map((c) => `${c.getAttribute('aria-label') ?? c.textContent?.trim() ?? ''} ${size(c)}`),
+    // the blocks the floor gives room to: their heights say a padding or a gap moved
+    blocks: [
+      ...all('.det, .det-row, .det-bar, .det-verbs, .det-field, .det-label-row, .det-diags, .det-trail, .det-trail-row, .det-view, .dpp, .dpp-samples, .expimp, .dac, .body, tbody tr').map(
+        (e) => `${[...e.classList][0] ?? e.tagName.toLowerCase()} ${size(e)}`,
+      ),
+      ...[...new Set(eid)],
+    ],
+    roomed: all('button, td, .det-row, .det-verbs, .det-diags, .det-label-row, .det-trail-more')
+      .filter((el) => {
+        const s = getComputedStyle(el)
+        return s.minHeight === '44px' || s.minWidth === '44px' || s.height === '45px'
+      })
+      .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`),
+    heads: all('table').map((t) => (t.querySelector('thead')!.getBoundingClientRect().height > 10 ? 'in view' : 'out of view')),
+  }
+}
+
+/** the boxes read at the base (bde9e1d4) with a mouse at 1440, every view
+ *  of the lot (TOR_TF_DUMP writes them) */
+const LOT5_BOXES_AT_1440: Record<string, { controls: string[]; blocks: string[] }> = {
+  "set-detectors": {
+    controls: [
+      "Project 76x33",
+      "Global 71x33",
+      "General 220x33",
+      "Reports 220x33",
+      "Filter groups 220x33",
+      "Labels and properties 220x33",
+      "Defect verification 220x33",
+      "Detection policy 220x33",
+      "JS detectors 220x33",
+      "Requirement sources 220x33",
+      "Milestone sources 220x33",
+      " 36x24",
+      "All 3 58x33",
+      "Space 1 79x33",
+      "Project 2 86x33",
+      "New detector 120x24",
+      "Copy js detector id DET-JS7K3Y2 107x18",
+      "Edit 46x24",
+      "Preview 68x24",
+      "Activate 70x24",
+      "Delete 61x24",
+      "Copy js detector id DET-PMB1VPF 107x18",
+      "Edit 46x24",
+      "Preview 68x24",
+      "Activate 70x24",
+      "Delete 61x24",
+      "Copy js detector id DET-ORG4MEA 107x18",
+      "Edit 46x24",
+      "Delete 61x24",
+    ],
+    blocks: [
+      "det 836x328",
+      "det-bar 836x33",
+      "det-row 836x66",
+      "det-verbs 257x24",
+      "det-row 836x66",
+      "det-verbs 257x24",
+      "det-row 836x66",
+      "det-verbs 111x24",
+      "chip -3px",
+    ],
+  },
+  "set-detectors-asked": {
+    controls: [
+      "Project 76x33",
+      "Global 71x33",
+      "General 220x33",
+      "Reports 220x33",
+      "Filter groups 220x33",
+      "Labels and properties 220x33",
+      "Defect verification 220x33",
+      "Detection policy 220x33",
+      "JS detectors 220x33",
+      "Requirement sources 220x33",
+      "Milestone sources 220x33",
+      " 36x24",
+      "All 3 58x33",
+      "Space 1 79x33",
+      "Project 2 86x33",
+      "New detector 120x24",
+      "Copy js detector id DET-JS7K3Y2 107x18",
+      "Edit 46x24",
+      "Preview 68x24",
+      "Activate 70x24",
+      "Delete detector 125x28",
+      "Cancel 69x28",
+      "Copy js detector id DET-PMB1VPF 107x18",
+      "Edit 46x24",
+      "Preview 68x24",
+      "Activate 70x24",
+      "Delete 61x24",
+      "Copy js detector id DET-ORG4MEA 107x18",
+      "Edit 46x24",
+      "Delete 61x24",
+    ],
+    blocks: [
+      "det 836x424",
+      "det-bar 836x33",
+      "det-row 836x162",
+      "det-verbs 192x24",
+      "det-row 836x66",
+      "det-verbs 257x24",
+      "det-row 836x66",
+      "det-verbs 111x24",
+      "chip -3px",
+    ],
+  },
+  "set-detectors-new": {
+    controls: [
+      "Close New detector 28x28",
+      "Org 52x33",
+      "Space 68x33",
+      "Project 76x33",
+      " 293x28",
+      " 598x28",
+      "Description and config schema 598x34",
+      " 582x56",
+      " 582x75",
+      "Save and preview 136x28",
+      "Save as draft 109x28",
+      "Activate 78x28",
+    ],
+    blocks: [
+      "det-row 598x108",
+      "det-field 293x108",
+      "det-field 293x108",
+      "det-field 598x54",
+      "det-field 582x82",
+      "det-field 582x100",
+      "det-field 598x256",
+      "det-label-row 598x24",
+      "dpp 340x61",
+      "chip -3px",
+    ],
+  },
+  "set-detectors-edit": {
+    controls: [
+      "Close Edit Checkout failures by shape 28x28",
+      "Copy js detector id DET-JS7K3Y2 293x12",
+      " 598x28",
+      "Description and config schema 598x34",
+      " 582x56",
+      " 582x75",
+      "View 50x24",
+      "View 50x24",
+      "Load into editor 114x24",
+      "View 50x24",
+      "Load into editor 114x24",
+      "View 50x24",
+      "Load into editor 114x24",
+      "Show 2 more versions 148x24",
+      "Delete 61x24",
+      "Preview 77x28",
+      "Save as draft 109x28",
+      "Activate 78x28",
+    ],
+    blocks: [
+      "det-row 598x47",
+      "det-field 293x47",
+      "det-field 293x47",
+      "det-field 598x54",
+      "det-field 582x82",
+      "det-field 582x100",
+      "det-field 598x250",
+      "det-label-row 598x24",
+      "dpp 340x61",
+      "det-trail 340x304",
+      "det-trail-row 340x62",
+      "det-trail-row 340x62",
+      "det-trail-row 340x62",
+      "det-trail-row 340x62",
+      "chip -3px",
+      "text -6px",
+    ],
+  },
+  "set-detectors-version": {
+    controls: [
+      "Close Edit Checkout failures by shape 28x28",
+      "Copy js detector id DET-JS7K3Y2 293x12",
+      " 598x28",
+      "Description and config schema 598x34",
+      " 582x56",
+      " 582x75",
+      "Back to the draft 120x24",
+      "Load into editor 114x24",
+      "View 50x24",
+      "Back to the draft 120x24",
+      "Load into editor 114x24",
+      "View 50x24",
+      "Load into editor 114x24",
+      "View 50x24",
+      "Load into editor 114x24",
+      "Show 2 more versions 148x24",
+    ],
+    blocks: [
+      "det-row 598x47",
+      "det-field 293x47",
+      "det-field 293x47",
+      "det-field 598x54",
+      "det-field 582x82",
+      "det-field 582x100",
+      "det-view 598x59",
+      "det-field 598x250",
+      "det-label-row 598x24",
+      "det-trail 340x304",
+      "det-trail-row 340x62",
+      "det-trail-row 340x62",
+      "det-trail-row 340x62",
+      "det-trail-row 340x62",
+      "chip -3px",
+      "text -6px",
+    ],
+  },
+  "set-detectors-problems": {
+    controls: [
+      "Close Edit Checkout failures by shape 28x28",
+      "Copy js detector id DET-JS7K3Y2 293x12",
+      " 598x28",
+      "Description and config schema 598x34",
+      " 582x56",
+      " 582x75",
+      "2 problems 107x24",
+      "Date is not available in a detector: the same input must always give the same key.line 2 539x23",
+      "Math.random is not available in a detector: the same input must always give the same key.line 3 590x23",
+      "Go to the problems 302x23",
+      "View 50x24",
+      "View 50x24",
+      "Load into editor 114x24",
+      "View 50x24",
+      "Load into editor 114x24",
+      "View 50x24",
+      "Load into editor 114x24",
+      "Show 2 more versions 148x24",
+      "Delete 61x24",
+      "Preview 77x28",
+      "Save as draft 109x28",
+      "Activate 78x28",
+    ],
+    blocks: [
+      "det-row 598x47",
+      "det-field 293x47",
+      "det-field 293x47",
+      "det-field 598x54",
+      "det-field 582x82",
+      "det-field 582x100",
+      "det-field 598x304",
+      "det-label-row 598x24",
+      "det-diags 598x48",
+      "dpp 340x152",
+      "det-trail 340x304",
+      "det-trail-row 340x62",
+      "det-trail-row 340x62",
+      "det-trail-row 340x62",
+      "det-trail-row 340x62",
+      "chip -3px",
+      "text -6px",
+    ],
+  },
+  "set-detectors-preview": {
+    controls: [
+      "Close Edit Checkout failures by shape 28x28",
+      "Copy js detector id DET-JS7K3Y2 293x12",
+      " 598x28",
+      "Description and config schema 598x34",
+      " 582x56",
+      " 582x75",
+      "RES-G0M0ABC 80x18",
+      "RES-G0M1ABC 80x18",
+      "RES-G0M2ABC 80x18",
+      "RES-G1M0ABC 80x18",
+      "RES-G1M1ABC 80x18",
+      "RES-G1M2ABC 80x18",
+      "RES-G2M0ABC 80x18",
+      "RES-G2M1ABC 80x18",
+      "RES-G2M2ABC 80x18",
+      "RES-G3M0ABC 80x18",
+      "RES-G3M1ABC 80x18",
+      "RES-G3M2ABC 80x18",
+      "RES-G4M0ABC 80x18",
+      "RES-G4M1ABC 80x18",
+      "RES-G4M2ABC 80x18",
+      "RES-G5M0ABC 80x18",
+      "RES-G5M1ABC 80x18",
+      "RES-G5M2ABC 80x18",
+      "Show 2 more groups 141x24",
+      "View 50x24",
+      "View 50x24",
+      "Load into editor 114x24",
+      "View 50x24",
+      "Load into editor 114x24",
+      "View 50x24",
+      "Load into editor 114x24",
+      "Show 2 more versions 148x24",
+      "Delete 61x24",
+      "Preview 77x28",
+      "Save as draft 109x28",
+      "Activate 78x28",
+    ],
+    blocks: [
+      "det-row 598x47",
+      "det-field 293x47",
+      "det-field 293x47",
+      "det-field 598x54",
+      "det-field 582x82",
+      "det-field 582x100",
+      "det-field 598x250",
+      "det-label-row 598x24",
+      "dpp 340x659",
+      "dpp-samples 340x378",
+      "det-trail 340x304",
+      "det-trail-row 340x62",
+      "det-trail-row 340x62",
+      "det-trail-row 340x62",
+      "det-trail-row 340x62",
+      "chip -3px",
+      "text -6px",
+    ],
+  },
+  "set-detectors-preview-failed": {
+    controls: [
+      "Close Edit Checkout failures by shape 28x28",
+      "Copy js detector id DET-JS7K3Y2 293x12",
+      " 598x28",
+      "Description and config schema 598x34",
+      " 582x56",
+      " 582x75",
+      "Go to line 3, column 17 302x23",
+      "View 50x24",
+      "View 50x24",
+      "Load into editor 114x24",
+      "View 50x24",
+      "Load into editor 114x24",
+      "View 50x24",
+      "Load into editor 114x24",
+      "Show 2 more versions 148x24",
+      "Delete 61x24",
+      "Preview 77x28",
+      "Save as draft 109x28",
+      "Activate 78x28",
+    ],
+    blocks: [
+      "det-row 598x47",
+      "det-field 293x47",
+      "det-field 293x47",
+      "det-field 598x54",
+      "det-field 582x82",
+      "det-field 582x100",
+      "det-field 598x250",
+      "det-label-row 598x24",
+      "dpp 340x138",
+      "det-trail 340x304",
+      "det-trail-row 340x62",
+      "det-trail-row 340x62",
+      "det-trail-row 340x62",
+      "det-trail-row 340x62",
+      "chip -3px",
+      "text -6px",
+    ],
+  },
+  "set-detectors-activate": {
+    controls: [
+      "Close Activate detector 28x28",
+      "Cancel 69x28",
+      "Activate detector 136x28",
+    ],
+    blocks: [
+      "dac 534x146",
+      "chip -3px",
+    ],
+  },
+  "set-detectors-activated": {
+    controls: [
+      "Close Activate detector 28x28",
+      "Check this project's policy 512x38",
+      "Close 62x28",
+    ],
+    blocks: [
+      "dac 534x93",
+      "chip -3px",
+    ],
+  },
+  "set-general": {
+    controls: [
+      "Project 76x33",
+      "Global 71x33",
+      "General 220x33",
+      "Reports 220x33",
+      "Filter groups 220x33",
+      "Labels and properties 220x33",
+      "Defect verification 220x33",
+      "Detection policy 220x33",
+      "JS detectors 220x33",
+      "Requirement sources 220x33",
+      "Milestone sources 220x33",
+      " 544x28",
+      "Export 88x30",
+      "Import… 102x30",
+    ],
+    blocks: [
+      "expimp 836x103",
+    ],
+  },
+  "set-import-preview": {
+    controls: [
+      "Close Import preview 28x28",
+      "Cancel 73x30",
+      "Apply 2 changes 134x30",
+    ],
+    blocks: [
+      "body 654x284",
+      "tr 654x29",
+      "tr 654x28",
+      "tr 654x33",
+      "tr 654x53",
+    ],
+  },
+}
+
+test.describe('lot 5, a mouse', () => {
+  test('D1 lot5 1440: no band is drawn and no box differs', async ({ page, clean }) => {
+    test.setTimeout(240_000)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(PREF_CLOCK)
+    for (const view of LOT5_VIEWS.filter((v) => !v.staged)) {
+      await view.open(page)
+      const read = await page.evaluate(readLot5Boxes)
+      if (DUMP) appendFileSync(DUMP, JSON.stringify({ d1: view.name, controls: read.controls, blocks: read.blocks }) + '\n')
+      expect.soft(read.bands, `${view.name}: a 44 px band under a fine pointer`).toEqual([])
+      expect.soft(read.roomed, `${view.name}: room of the floor under a fine pointer`).toEqual([])
+      expect.soft({ controls: read.controls, blocks: read.blocks }, `${view.name}: the boxes are the base's`).toEqual(LOT5_BOXES_AT_1440[view.name])
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
+    }
+    clean('D1 lot5 1440')
+  })
+
+  test('D1 lot5 820: the changes stay a table, with no band and no room of the floor', async ({ page, clean }) => {
+    test.setTimeout(240_000)
+    await page.setViewportSize({ width: 820, height: 1180 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    for (const view of LOT5_VIEWS.filter((v) => !v.staged)) {
+      await view.open(page)
+      const read = await page.evaluate(readLot5Boxes)
+      if (read.heads.length) expect.soft([...new Set(read.heads)], `${view.name}: the head row`).toEqual(['in view'])
+      expect.soft(read.bands, `${view.name}: a 44 px band under a fine pointer`).toEqual([])
+      expect.soft(read.roomed, `${view.name}: room of the floor under a fine pointer`).toEqual([])
+      await page.unrouteAll({ behavior: 'ignoreErrors' })
+    }
+    clean('D1 lot5 820')
+  })
+})
+
+// ── E: lot 5's evidence pair (under TOR_TF_PAIRS alone) ─────────────────
+
+/** shots alone, at 390 and 820 with touch: a row's verb, a tier and the
+ *  export's verb focused. No J1 cell: the screens are the lot's own */
+const LOT5_FOCUS_VIEWS: View[] = [
+  {
+    name: 'set-detectors-focus',
+    open: async (p) => {
+      await detectorSection(p)
+      await focusByKeys(p, p.getByTestId(`detectors-preview-${LOT5_DETECTORS[0]!.id}`), 'inset')
+    },
+  },
+  {
+    name: 'set-detectors-new-focus',
+    scope: EDITOR,
+    open: async (p) => {
+      await lot5View('set-detectors-new').open(p)
+      await focusByKeys(p, p.getByTestId('detector-editor-tier-project'), 'inset')
+    },
+  },
+  {
+    name: 'set-general-focus',
+    open: async (p) => {
+      await lot5View('set-general').open(p)
+      await focusByKeys(p, p.getByTestId('settings-export'), 'outline')
+    },
+  },
+]
+
+/** runs in the page: the import preview's column words and their contrast on
+ *  the dialog's own ground */
+function readImportRatios(): string[] {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 1
+  const g = canvas.getContext('2d', { willReadFrequently: true })!
+  const light = (layers: string[]): number => {
+    g.clearRect(0, 0, 1, 1)
+    for (const colour of layers) {
+      g.fillStyle = colour
+      g.fillRect(0, 0, 1, 1)
+    }
+    const [r, gr, b] = [...g.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r! + 0.7152 * gr! + 0.0722 * b!
+  }
+  const out = new Set<string>()
+  for (const td of document.querySelectorAll('[data-testid="import-changes"] td')) {
+    const word = getComputedStyle(td, '::before')
+    if (word.content === 'none') continue
+    const ground: string[] = []
+    for (let a: Element | null = td; a; a = a.parentElement) ground.unshift(getComputedStyle(a).backgroundColor)
+    const back = light(ground)
+    const fore = light([...ground, word.color])
+    out.add(`word ${word.content.split(' / ')[0]} ${word.color} ${Math.round(((Math.max(back, fore) + 0.05) / (Math.min(back, fore) + 0.05)) * 100) / 100}`)
+  }
+  return [...out]
+}
+
+/** the import preview with a value of three lines beside the pair's own of two
+ *  (lot 5's review, F1): shot at 820 and at 1024 with touch alone, the sizes
+ *  at which the changes stay a table and a row grows with its value */
+const IMPORT_LONG_VIEW: View = { name: 'set-import-preview-long', scope: '[data-testid="import-preview"]', staged: true, open: (p) => importPreview(p, IMPORT_DIFF_LONG) }
+
+for (const size of PAIRS ? [...EVIDENCE, FLAT_TABLET] : []) {
+  test.describe(`lot 5 evidence at ${size.tag}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch })
+
+    for (const theme of ['light', 'dark'] as const) {
+      const rings = size.tag === '390' || size.tag === '820' ? LOT5_FOCUS_VIEWS : []
+      // Server and Connection hold the export card too: their screens are shot
+      const views =
+        size.tag === '1024' ? [lot5View('set-import-preview'), IMPORT_LONG_VIEW] : [...LOT5_VIEWS, ...(size.tag === '820' ? [IMPORT_LONG_VIEW] : []), ...rings, prefView('pref-connection'), SETTINGS_VIEWS.find((v) => v.name === 'set-server')!]
+      for (const view of views) {
+        test(`E @pair detectors-lot5 ${view.name} ${theme} ${size.tag}`, async ({ page }) => {
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await page.clock.setFixedTime(Number(process.env.TOR_TF_CLOCK) || PREF_CLOCK)
+          await view.open(page)
+          await page.evaluate(() => document.querySelectorAll('.about dd.tor-mono, .nav-info-stamp').forEach((e) => (e.textContent = 'edge-pair')))
+          const table = await keep(page, `${view.name}-${theme}-${size.tag}`)
+          const extra = {
+            sideways: await lot5Sideways(page),
+            ratios: await page.evaluate(readImportRatios),
+            heights: await page.evaluate(() =>
+              [...document.querySelectorAll('#main .det, #main .expimp, .tor-dlg .body, .tor-dlg .det-form, .tor-dlg .dac')].map((e) => `${[...e.classList][0]} ${Math.round(e.getBoundingClientRect().height)}`),
+            ),
+            axeNodes: (await new AxeBuilder({ page }).analyze()).violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ')}`)),
+          }
+          table(await page.evaluate(readControls, { sel: CONTROLS, scope: view.scope ?? null, owed: [], pins: [] }), extra)
+        })
+      }
+    }
+  })
 }
