@@ -339,9 +339,12 @@ that fast-forward); no local branch and no worktree of the name (Paseo
 would cut `<change>-1` from the old branch; the cures are `just
 lane-provision <path>` for a live workspace and the branch's removal for a
 dead one). Then it asks Paseo for a worktree workspace on `<change>` cut
-from `<base>` (`origin/main` by default; Paseo fetches it first and takes the
-cached ref when the fetch fails), reads the branch and HEAD back (the base
-resolved after the create: another branch or commit ends non-zero, naming
+from `<base>` (`origin/main` by default; name it as a remote ref, as
+`refs/heads/<name>` or as a commit, since Paseo resolves a bare branch name
+remote-first and the read-back resolves it as git does; Paseo fetches it
+first and takes the cached ref when the fetch fails), reads the branch and
+HEAD back (the base resolved after the create: another branch or commit
+ends non-zero, naming
 the workspace and `paseo workspace archive <id>`), and provisions. When the
 Paseo CLI itself fails, nothing of the provisioning runs.
 

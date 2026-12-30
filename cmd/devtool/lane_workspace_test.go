@@ -26,20 +26,23 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
 )
 
 // fakeWorkz is the stand-in for workz 0.15.0: the two verbs the lane command
-// uses, with the real one's shapes. Blocks come from FAKE_WORKZ_BASE (8960)
-// or the one FAKE_WORKZ_BLOCK names; the registry sits where the real one
-// puts it (the XDG config dir, else ~/.config), keyed <repo>/<branch slug>,
-// and answers the same block again; the managed block is written with the
-// user's lines kept above it; `done` reaps the block's listeners unless
-// --no-reap is passed, as the real one does, but only processes whose cwd
-// lies under the box (a lane kills only its own). FAKE_WORKZ_SYNC_RC makes
-// sync refuse; FAKE_WORKZ_DONE_KEEPS makes done leave the entry.
+// uses, with the real one's shapes. Blocks come from FAKE_WORKZ_BASE (the
+// real base, 8960, unless the box names another: laneBox.env names the
+// band's last block, cellsBlock) or the one FAKE_WORKZ_BLOCK names; the
+// registry sits where the real one puts it (the XDG config dir, else
+// ~/.config), keyed <repo>/<branch slug>, and answers the same block again;
+// the managed block is written with the user's lines kept above it; `done`
+// reaps the block's listeners unless --no-reap is passed, as the real one
+// does, but only processes whose cwd lies under the box (a lane kills only
+// its own). FAKE_WORKZ_SYNC_RC makes sync refuse; FAKE_WORKZ_DONE_KEEPS
+// makes done leave the entry.
 const fakeWorkz = `#!/usr/bin/env python3
 import json, os, re, subprocess, sys
 
@@ -426,7 +429,9 @@ func (b laneBox) archive(t *testing.T, id string) {
 // env is the environment of every run: the stand-ins first on PATH, a home
 // and a TMPDIR of the box's own (workz's registry follows HOME), the shared
 // install by variable, the two seeds' private directories, the compile slot
-// off, and nothing of the lane's own shell that could steer a port.
+// off, the stand-in's blocks from the band's last block (cellsBlock: never
+// the first, a live lane's), and nothing of the lane's own shell that could
+// steer a port.
 func (b laneBox) env(extra ...string) []string {
 	env := withoutEnv(os.Environ(), "JOURNEY_PORT", "JOURNEY_DIR", "JOURNEY_SHARD_PORT", "XDG_CONFIG_HOME",
 		"TESTORAMA_SHARED_WEB_MODULES", "TESTORAMA_WEB_TYPES_SEED_DIR", "TESTORAMA_JOURNEY_WORLD_SEED_DIR",
@@ -447,7 +452,8 @@ func (b laneBox) env(extra ...string) []string {
 		"FAKE_PASEO_ROOT="+b.paseoRoot,
 		"FAKE_BOX="+b.dir,
 		"FAKE_PNPM_LOG="+b.path("pnpm.log"),
-		"FAKE_CACHE=seeded"),
+		"FAKE_CACHE=seeded",
+		"FAKE_WORKZ_BASE="+strconv.Itoa(cellsBlock)),
 		extra...)
 }
 
@@ -482,13 +488,18 @@ func (b laneBox) lines(tool string) []string {
 	return out
 }
 
-// listenerOn is a port of the first block for each cell's own listener: the
-// cells run in parallel and each holds one port at a time.
+// The cells' block: the lane band's LAST, 9120 to 9129 (FAKE_WORKZ_BASE in
+// laneBox.env, so the stand-in's blocks and the cells' own listeners sit
+// there), never its first, 8960 to 8969, which the real allocator hands to
+// the first real workspace, whose journey server sits on 8960 and whose
+// shards on 8961 upward: a listener of a cell's own there is named for a
+// lane's server, and a lane's shard fails to bind over it. No live lane
+// holds the last block while fewer than seventeen are in flight (A14: four),
+// and the design's R4 chose the band to be clear of every fixed port of the
+// repository.
 const (
-	listenerNew       = 8963
-	listenerRelease   = 8965
-	listenerRelease2  = 8966
-	listenerProvision = 8967
+	cellsBlock    = 9120
+	cellsBlockEnd = 9129
 )
 
 func (b laneBox) record(t *testing.T, ws string) laneRecord {
@@ -584,17 +595,22 @@ func statFile(t *testing.T, path string) fileState {
 	return fileState{Ino: info.Sys().(*syscall.Stat_t).Ino, ModTime: info.ModTime(), Sum: sum}
 }
 
-const laneListenerCode = `import socket, sys, time
+const laneListenerCode = `import errno, socket, sys, time
 s = socket.socket()
-s.bind(("127.0.0.1", int(sys.argv[1])))
+try:
+    s.bind(("127.0.0.1", int(sys.argv[1])))
+except OSError as e:
+    print("taken" if e.errno == errno.EADDRINUSE else "error %d" % e.errno, flush=True)
+    sys.exit(3)
 s.listen(8)
 print("ready", flush=True)
 time.sleep(600)
 `
 
-// laneListener is a listener of the cell's own on 127.0.0.1:<port>: a python3
-// process in its own process group, its cwd the box's directory (so a fake
-// reap kills only what sits under the box), ended by the test's cleanup.
+// laneListener is a listener of the cell's own on 127.0.0.1:<port>, a port
+// of the cells' block: a python3 process in its own process group, its cwd
+// the box's directory (so a fake reap kills only what sits under the box),
+// ended by the test's cleanup.
 type laneListener struct {
 	t    *testing.T
 	pid  int
@@ -602,19 +618,79 @@ type laneListener struct {
 	port int
 }
 
-func (b laneBox) listen(port int) *laneListener {
+// listenerOutput is the listener's stdout and stderr, one pipe (exec waits
+// for its copy before Wait returns, so the word is never lost to a close):
+// every line is kept for a failure's message, and the first is told on
+// word, the listener's OWN word: `ready`, or `taken` for a port another's.
+type listenerOutput struct {
+	mu      sync.Mutex
+	all     bytes.Buffer
+	partial []byte
+	told    bool
+	word    chan string
+}
+
+func (o *listenerOutput) Write(p []byte) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.all.WriteString(string(p))
+	if o.told {
+		return len(p), nil
+	}
+	o.partial = append(o.partial, p...)
+	if i := bytes.IndexByte(o.partial, '\n'); i >= 0 {
+		o.told = true
+		o.word <- strings.TrimSpace(string(o.partial[:i]))
+		o.partial = nil
+	}
+	return len(p), nil
+}
+
+func (o *listenerOutput) String() string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.all.String()
+}
+
+// listen starts a listener of the cell's own in the cells' block, taking
+// the block's ports in turn, the first to the last, until the listener's
+// OWN `ready` line says ITS socket holds one: never a dial, which any
+// holder answers, a live lane's server as readily as the cell's listener.
+// A port another's holds is passed over; the cell is skipped, each port of
+// the block named with its holder, only when every one is another's.
+func (b laneBox) listen() *laneListener {
 	t := b.t
 	t.Helper()
 	python, err := exec.LookPath("python3")
 	if err != nil {
 		t.Skipf("listener: python3 is not on PATH (%v)", err)
 	}
+	for port := cellsBlock; port <= cellsBlockEnd; port++ {
+		if l := b.listenOn(python, port); l != nil {
+			t.Logf("listener: the cell's own holds %s, in the block %d-%d", l.named(), cellsBlock, cellsBlockEnd)
+			return l
+		}
+	}
+	t.Skipf("listener: every port of the cells' block %d-%d is another's: %s",
+		cellsBlock, cellsBlockEnd, strings.Join(blockHolders(), ", "))
+	return nil
+}
+
+// listenOn starts the listener on one port of the block and waits for its
+// word, the first line it writes: `ready`, its own socket holding the port,
+// and the listener is returned; `taken`, the port another's, and nil.
+// Anything else, an end or a silence, fails the cell with the process's
+// lines. THE NAMED MUTANT: the word not read, and a dial taken for the
+// proof instead (TestLaneWorkspaceProvisionFailureIsNamed's third leg).
+func (b laneBox) listenOn(python string, port int) *laneListener {
+	t := b.t
+	t.Helper()
 	cmd := exec.Command(python, "-c", laneListenerCode, strconv.Itoa(port)) //nolint:gosec // G204: the cell's own stand-in listener, a fixed program and a port of the block
 	cmd.Dir = b.dir
 	cmd.Env = b.env()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
+	out := &listenerOutput{word: make(chan string, 1)}
+	cmd.Stdout, cmd.Stderr = out, out
 	l := &laneListener{t: t, done: make(chan struct{}), port: port}
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("listener on %d: %v", port, err)
@@ -636,24 +712,54 @@ func (b laneBox) listen(port int) *laneListener {
 		}
 		t.Errorf("listener on %d: its group %d was not reaped", port, l.pid)
 	})
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		c, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), 200*time.Millisecond)
-		if err == nil {
-			_ = c.Close()
-			if l.ended() {
-				t.Fatalf("listener on %d: its process ended (the port is another's?):\n%s", port, out.String())
-			}
+	select {
+	case w := <-out.word:
+		switch w {
+		case "ready":
 			return l
+		case "taken":
+			<-l.done
+			return nil
+		default:
+			<-l.done
+			t.Fatalf("listener on %d said %q, not ready or taken:\n%s", port, w, out)
 		}
-		if l.ended() {
-			t.Fatalf("listener on %d ended at once:\n%s", port, out.String())
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("listener on %d never answered: %v", port, err)
-		}
-		time.Sleep(20 * time.Millisecond)
+	case <-l.done:
+		t.Fatalf("listener on %d ended before its word:\n%s", port, out)
+	case <-time.After(10 * time.Second):
+		t.Fatalf("listener on %d said nothing for ten seconds:\n%s", port, out)
 	}
+	return nil
+}
+
+var holderPID = regexp.MustCompile(`\bpid=(\d+)`)
+
+// blockHolders names each port of the cells' block a listener holds and
+// who holds it, `port (pid N)` or `port (another user's)`, for the skips
+// alone: one read of ss -Htlnp, whose -p walks every process's sockets (a
+// quarter of a second a call on this box).
+func blockHolders() []string {
+	out, err := exec.Command("ss", "-Htlnp").Output()
+	if err != nil {
+		return []string{fmt.Sprintf("ss -Htlnp: %v", err)}
+	}
+	var names []string
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 4 || f[0] != "LISTEN" {
+			continue
+		}
+		port, err := strconv.Atoi(f[3][strings.LastIndexByte(f[3], ':')+1:])
+		if err != nil || port < cellsBlock || port > cellsBlockEnd {
+			continue
+		}
+		who := "another user's"
+		if m := holderPID.FindStringSubmatch(line); m != nil {
+			who = "pid " + m[1]
+		}
+		names = append(names, fmt.Sprintf("%d (%s)", port, who))
+	}
+	return names
 }
 
 func (l *laneListener) ended() bool {
@@ -683,7 +789,8 @@ func (l *laneListener) alive(why string) {
 	_ = c.Close()
 }
 
-func (l *laneListener) pidText() string { return strconv.Itoa(l.pid) }
+// named is the listener as the command's note names it: `<port> (pid <pid>)`.
+func (l *laneListener) named() string { return fmt.Sprintf("%d (pid %d)", l.port, l.pid) }
 
 // wantStatus pins a run's outcome.
 func (b laneBox) wantStatus(why string, err error, ok bool) {
@@ -716,7 +823,7 @@ func linesWith(text, part string) []string {
 func TestLaneWorkspaceNewProvisions(t *testing.T) {
 	t.Parallel()
 	b := newLaneBox(t)
-	held := b.listen(listenerNew)
+	held := b.listen()
 	stdout, stderr, err := b.run(b.env(), "new", "add-x")
 	if err != nil {
 		t.Fatalf("new add-x: %v\nstdout:\n%sstderr:\n%s", err, stdout, stderr)
@@ -730,7 +837,7 @@ func TestLaneWorkspaceNewProvisions(t *testing.T) {
 	if lines := strings.Split(strings.TrimSpace(stdout), "\n"); len(lines) != 1 {
 		t.Errorf("new printed %d line(s) on stdout, want one:\n%s", len(lines), stdout)
 	} else {
-		for _, want := range []string{id, ws, "8960-8969", b.base[:12]} {
+		for _, want := range []string{id, ws, "9120-9129", b.base[:12]} {
 			if !strings.Contains(lines[0], want) {
 				t.Errorf("the line lacks %q:\n%s", want, lines[0])
 			}
@@ -763,14 +870,14 @@ func TestLaneWorkspaceNewProvisions(t *testing.T) {
 		t.Errorf("the link reads %q and resolves to %q (%v), want the shared install %q", target, resolved, err, b.shared)
 	}
 	envLocal := b.get(filepath.Join(ws, ".env.local"))
-	for _, want := range []string{"PORT=8960\n", "PORT_END=8969\n"} {
+	for _, want := range []string{"PORT=9120\n", "PORT_END=9129\n"} {
 		if !strings.Contains(envLocal, want) {
 			t.Errorf(".env.local lacks %q:\n%s", want, envLocal)
 		}
 	}
 	// the record names everything
 	r := b.record(t, ws)
-	if r.Change != "add-x" || r.WorkspaceID != id || r.Path != ws || r.Port != 8960 || r.PortEnd != 8969 ||
+	if r.Change != "add-x" || r.WorkspaceID != id || r.Path != ws || r.Port != 9120 || r.PortEnd != 9129 ||
 		r.SharedWebModules != b.shared || !strings.HasSuffix(r.ProvisionedAt, "Z") {
 		t.Errorf("the record reads %+v", r)
 	}
@@ -783,9 +890,9 @@ func TestLaneWorkspaceNewProvisions(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	// a listener in the block: one line names it and it lives
-	if got := linesWith(stderr, "8963"); len(got) != 1 || !strings.Contains(got[0], held.pidText()) {
-		t.Errorf("the listener on 8963 (pid %d) is named in %d line(s), want one naming the pid:\n%s", held.pid, len(got), stderr)
+	// a listener in the block: one line names it, with its pid, and it lives
+	if got := linesWith(stderr, held.named()); len(got) != 1 {
+		t.Errorf("the listener on %d (pid %d) is named in %d line(s), want one line naming it with its pid:\n%s", held.port, held.pid, len(got), stderr)
 	}
 	held.alive("after new")
 
@@ -962,10 +1069,26 @@ func TestLaneWorkspaceNewRefusesFirst(t *testing.T) {
 // fails after the create ends non-zero, names the step, the workspace id,
 // its path and `just lane-provision <path>`, prints no success line and
 // leaves the workspace as it is; a block that ends above 9129 fails the same
-// way and names `just lane-release`. THE NAMED MUTANTS: the exit code
-// swallowed; the ceiling dropped; the listener not named.
+// way and names `just lane-release`; a listener of the cell's own is named
+// on the port ITS process holds, never the one the cell itself holds.
+// THE NAMED MUTANTS: the exit code swallowed; the ceiling dropped; the
+// listener not named; the listener proved by a dial.
 func TestLaneWorkspaceProvisionFailureIsNamed(t *testing.T) {
+	// the third leg's own port: the block's FIRST, held by the cell itself (a
+	// Go listener, closed by the cleanup) BEFORE t.Parallel: the serial
+	// phase runs before any parallel cell's body, and go test runs the
+	// parallel cells four at a time under the devtool (GOMAXPROCS=4), so a
+	// port bound after t.Parallel is a lottery against the other cells'
+	// listeners, whose walk starts at the block's first port
+	cell, cellErr := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(cellsBlock)))
+	heldBy := ""
+	if cellErr != nil {
+		heldBy = strings.Join(blockHolders(), ", ")
+	} else {
+		t.Cleanup(func() { _ = cell.Close() })
+	}
 	t.Parallel()
+
 	// workz refuses at the sync
 	b := newLaneBox(t)
 	stdout, stderr, err := b.run(b.env("FAKE_WORKZ_SYNC_RC=3"), "new", "add-x")
@@ -992,7 +1115,7 @@ func TestLaneWorkspaceProvisionFailureIsNamed(t *testing.T) {
 	}
 	// the workspace is left as it is: the block the stand-in wrote before
 	// refusing stands, its entry in the registry with it
-	if got := b.get(filepath.Join(ws, ".env.local")); !strings.Contains(got, "PORT=8960\n") {
+	if got := b.get(filepath.Join(ws, ".env.local")); !strings.Contains(got, "PORT=9120\n") {
 		t.Errorf(".env.local holds %q, want the block workz wrote before it refused", got)
 	}
 	if _, ok := b.allocations(t)["testorama/add_x"]; !ok {
@@ -1026,20 +1149,40 @@ func TestLaneWorkspaceProvisionFailureIsNamed(t *testing.T) {
 		t.Errorf("the registry holds %v, want the refused block's entry", b2.allocations(t))
 	}
 
-	// a listener of the cell's own in the block, at a provisioning by hand
+	// a listener of the cell's own in the block, at a provisioning by hand.
+	// The cell holds the block's FIRST port itself (the Go listener bound
+	// above, the test's own pid), so listen answers on the block's next free
+	// port, and the note names that port with the python's pid and the
+	// cell's with the test's, never the other way round. THE NAMED MUTANT, a
+	// dial for the proof: the Go listener answers it, and a python that died
+	// on its bind is taken for the holder of the cell's own port.
+	if cellErr != nil {
+		t.Skipf("the third leg: the block's first port %d was another's when the cell began (%v): %s", cellsBlock, cellErr, heldBy)
+	}
 	b3 := newLaneBox(t)
-	held := b3.listen(listenerProvision)
+	held := b3.listen()
+	if held.port == cellsBlock {
+		t.Fatalf("the listener answered on %d, the block's first port, which the cell itself holds (its Go listener): want the block's next free port. A dial is answered by any holder: the listener is proved by its own ready line", held.port)
+	}
 	if _, _, err := b3.run(b3.env(), "new", "add-x"); err != nil {
 		t.Fatal(err)
 	}
 	ws3 := b3.ws("add-x")
 	stdout, stderr, err = b3.run(b3.env(), "provision", ws3)
 	b3.wantStatus("provision by hand", err, true)
-	if got := linesWith(stderr, "8967"); len(got) != 1 || !strings.Contains(got[0], held.pidText()) {
-		t.Errorf("the listener on %d (pid %d) is named in %d line(s), want one naming the pid:\n%s", listenerProvision, held.pid, len(got), stderr)
+	own := fmt.Sprintf("%d (pid %d)", cellsBlock, os.Getpid())
+	note := linesWith(stderr, held.named())
+	if len(note) != 1 || !strings.Contains(note[0], own) {
+		t.Errorf("the listener on %d (pid %d) is named in %d line(s), want one line naming it with its pid and the cell's own %s:\n%s",
+			held.port, held.pid, len(note), own, stderr)
+	} else {
+		t.Logf("provision by hand: the note reads %s", strings.TrimSpace(note[0]))
+	}
+	if strings.Contains(stderr, fmt.Sprintf("%d (pid %d)", cellsBlock, held.pid)) {
+		t.Errorf("the cell's own port %d is named as the python's (pid %d):\n%s", cellsBlock, held.pid, stderr)
 	}
 	held.alive("after provision")
-	if lines := strings.Split(strings.TrimSpace(stdout), "\n"); len(lines) != 1 || !strings.Contains(lines[0], "8960-8969") {
+	if lines := strings.Split(strings.TrimSpace(stdout), "\n"); len(lines) != 1 || !strings.Contains(lines[0], "9120-9129") {
 		t.Errorf("provision's line lacks the block, or is not one line: %q", stdout)
 	}
 }
@@ -1191,7 +1334,7 @@ func TestLaneWorkspaceReleaseNeverReaps(t *testing.T) {
 	// entry of add-x, and done not called
 	b0 := newLaneBox(t)
 	made(b0)
-	b0.writeRegistry([2]string{"testorama/add_x", entryJSON(8960, "add_x", b0.ws("add-x"))})
+	b0.writeRegistry([2]string{"testorama/add_x", entryJSON(9120, "add_x", b0.ws("add-x"))})
 	stdout, stderr, err = b0.run(b0.env(), "release", "add-x")
 	b0.wantStatus("an entry of another branch under the key", err, false)
 	if stdout != "" || !strings.Contains(stderr, "no entry") || len(b0.lines("workz")) != 1 {
@@ -1201,7 +1344,7 @@ func TestLaneWorkspaceReleaseNeverReaps(t *testing.T) {
 	// before the archive: the path exists, on its branch; a listener of the
 	// cell's own in the block lives on
 	b1 := newLaneBox(t)
-	held := b1.listen(listenerRelease)
+	held := b1.listen()
 	ws1 := b1.ws("add-x")
 	made(b1)
 	stderr = refused(b1, "before the archive", "archive")
@@ -1240,19 +1383,19 @@ func TestLaneWorkspaceReleaseNeverReaps(t *testing.T) {
 	// repository's entries of the same branch (before and after this one in
 	// the file) stand
 	b5 := newLaneBox(t)
-	held5 := b5.listen(listenerRelease2)
+	held5 := b5.listen()
 	id = made(b5)
 	b5.archive(t, id)
 	b5.write(filepath.Join("alpha-add-x", "filler"), "", 0o600)
 	b5.write(filepath.Join("beta-add-x", "filler"), "", 0o600)
 	b5.writeRegistry(
 		[2]string{"alpha/add_x", entryJSON(9200, "add-x", b5.path("alpha-add-x"))},
-		[2]string{"testorama/add_x", entryJSON(8960, "add-x", b5.ws("add-x"))},
+		[2]string{"testorama/add_x", entryJSON(9120, "add-x", b5.ws("add-x"))},
 		[2]string{"beta/add_x", entryJSON(9300, "add-x", b5.path("beta-add-x"))},
 	)
 	stdout, _, err = b5.run(b5.env(), "release", "add-x")
 	b5.wantStatus("release after the archive", err, true)
-	if lines := strings.Split(strings.TrimSpace(stdout), "\n"); err == nil && (len(lines) != 1 || !strings.Contains(lines[0], "8960-8969") || !strings.Contains(lines[0], "add-x")) {
+	if lines := strings.Split(strings.TrimSpace(stdout), "\n"); err == nil && (len(lines) != 1 || !strings.Contains(lines[0], "9120-9129") || !strings.Contains(lines[0], "add-x")) {
 		t.Errorf("release printed %d line(s), want one naming the change and the block:\n%s", len(lines), stdout)
 	}
 	dones := b5.lines("workz")
@@ -1315,7 +1458,7 @@ func TestLaneWorkspaceReleaseNeverReaps(t *testing.T) {
 	made(b8)
 	stdout, _, err = b8.run(b8.env(), "show", "add-x")
 	b8.wantStatus("show", err, true)
-	for _, want := range []string{b8.ws("add-x"), "8960", "8969", "provisioned_at", "lane.json"} {
+	for _, want := range []string{b8.ws("add-x"), "9120", "9129", "provisioned_at", "lane.json"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("show lacks %q:\n%s", want, stdout)
 		}
