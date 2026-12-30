@@ -36,6 +36,13 @@
  * is THIS plane's whole value (it replaces the inherited one, never adds
  * to it), and nothing ticked means the default, never all (the R4
  * sentence says so under the list).
+ *
+ * UNDER A COARSE POINTER (openspec fix-touch-floors-settings, lot 2): a
+ * type's row IS the control (the standing "row that is itself the
+ * control", design R4) and stands 44 px tall, so the 20 px label's band
+ * stays inside its own row: at 820 four labels in a row read 29 and took
+ * 5 of each other's 25 points. The groups' heads are h3 under the page's
+ * h2 (axe's heading-order). Nothing moves under a fine pointer.
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
@@ -382,9 +389,9 @@ onMounted(arrive)
         :class="`dp-group-${g.id}`"
         :aria-label="groupTitle(g.id)"
       >
-        <h4 class="dp-group-title">
+        <h3 class="dp-group-title">
           {{ groupTitle(g.id) }}
-        </h4>
+        </h3>
 
         <!-- E2: the candidates read failed; the windows above still work -->
         <div
@@ -736,6 +743,15 @@ onMounted(arrive)
 }
 .dp-add {
   margin-top: var(--tor-space-2);
+}
+
+/* the floor's room (openspec fix-touch-floors-settings, lot 2): the row is
+ * the control and stands 44 under a coarse pointer; the label's own band
+ * (`tor-hit`, 44 tall on a 20 px label) then reaches no neighbour row */
+@media (pointer: coarse) {
+  .dp-row {
+    min-height: 44px;
+  }
 }
 
 /* the phone tier: the row is a two-column grid (label | id), the words

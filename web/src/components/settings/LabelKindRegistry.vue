@@ -11,6 +11,29 @@
  * refetching), DELETE resets a custom row to its built-in default and
  * confirms a draft via status=confirmed. Drafts come from ingest
  * discovery (firstSeenAt) — confirming one promotes it to the registry.
+ *
+ * BELOW 1024 THE TABLE IS ROWS (openspec fix-touch-floors-settings, R1,
+ * R2: 732 px wide at 820, its four chips wrapping in a narrow column): the
+ * table wears base.css's shared rule in its early tier (`tor-tbl-rows
+ * tor-tbl-rows-early`); the order arrows and the kind open the first line,
+ * the status stands at the name's right (on the next line, at the right,
+ * where the name's lane, 96 at least and 160 while it holds the rename
+ * field, leaves it no room), each other column takes a line
+ * with its word, and the verbs stand on a last line of their own (the
+ * "Actions" head stays a visible word above the tiers, as it was). The
+ * roles are WRITTEN here (table, rowgroup, row, columnheader, cell), and
+ * each cell says which it is (`tor-cell-name`, `tor-cell-verb`, the fact
+ * lines with their words in `data-word`, `tor-cell-verbs`). The offers
+ * wrap inside ONE wrapper (`tor-cell-chips`): a second line starts under
+ * the first chip, never under the word.
+ *
+ * UNDER A COARSE POINTER (the lot's floors): the arrows, the pencil and
+ * Reset stand 44 WIDE with their height kept (W); the kinds' name line
+ * takes the shared rule's 44; the offers and "visible" keep their 22 px
+ * boxes and wear the house's band (`tor-hit`), two lines of them 22 px
+ * apart (the shared rule's room, at every width: from 1024 the offers cell
+ * is then a real table cell, so its row grows with its lines); Reload stands
+ * 44 wide. Nothing moves under a fine pointer.
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
@@ -253,7 +276,7 @@ async function onDrop(i: number) {
         </p>
       </div>
       <button
-        class="tor-btn ghost small"
+        class="tor-btn ghost small reload"
         type="button"
         title="Reload the registry"
         aria-label="Reload the registry"
@@ -289,19 +312,20 @@ async function onDrop(i: number) {
 
     <table
       v-else
-      class="tbl"
+      class="tbl tor-tbl-rows tor-tbl-rows-early"
+      role="table"
     >
-      <thead>
-        <tr>
-          <th><span class="tor-sr">Order</span></th>
-          <th>Kind</th>
-          <th>Status</th>
-          <th>Offered as</th>
-          <th>Hidden</th>
-          <th>Actions</th>
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader"><span class="tor-sr">Order</span></th>
+          <th role="columnheader">Kind</th>
+          <th role="columnheader">Status</th>
+          <th role="columnheader">Offered as</th>
+          <th role="columnheader">Hidden</th>
+          <th role="columnheader">Actions</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         <template
           v-for="(k, i) in sorted"
           :key="k.kind"
@@ -310,19 +334,23 @@ async function onDrop(i: number) {
             :class="{ busy: busy.has(k.kind), dim: k.hidden, dragging: dragIndex === i, 'drag-over': dragOverIndex === i && dragIndex !== i }"
             draggable="true"
             data-testid="lk-row"
+            role="row"
             @dragstart="onDragStart(i, $event)"
             @dragover="onDragOver(i, $event)"
             @drop.prevent="onDrop(i)"
             @dragend="dragIndex = -1; dragOverIndex = -1"
           >
-            <td class="ord">
+            <td
+              class="ord"
+              role="cell"
+            >
               <TorIcon
                 class="grip"
                 name="grip"
                 :size="14"
               />
               <button
-                class="iconbtn"
+                class="iconbtn tor-hit"
                 type="button"
                 :disabled="i === 0"
                 aria-label="Move up"
@@ -334,7 +362,7 @@ async function onDrop(i: number) {
                 />
               </button>
               <button
-                class="iconbtn"
+                class="iconbtn tor-hit"
                 type="button"
                 :disabled="i === sorted.length - 1"
                 aria-label="Move down"
@@ -346,7 +374,10 @@ async function onDrop(i: number) {
                 />
               </button>
             </td>
-            <td class="kindcell">
+            <td
+              class="kindcell tor-cell-name"
+              role="cell"
+            >
               <template v-if="editingName === k.kind">
                 <input
                   v-model="nameDraft"
@@ -363,7 +394,7 @@ async function onDrop(i: number) {
                 <span class="kind tor-mono">{{ k.kind }}</span>
                 <button
                   v-if="k.displayName"
-                  class="displayname"
+                  class="displayname tor-hit"
                   type="button"
                   title="Rename"
                   @click="editName(k)"
@@ -372,7 +403,7 @@ async function onDrop(i: number) {
                 </button>
                 <button
                   v-else
-                  class="iconbtn rename"
+                  class="iconbtn rename tor-hit"
                   type="button"
                   title="Add a display name"
                   aria-label="Rename"
@@ -385,7 +416,10 @@ async function onDrop(i: number) {
                 </button>
               </template>
             </td>
-            <td>
+            <td
+              class="tor-cell-verb"
+              role="cell"
+            >
               <span
                 class="status"
                 :class="k.status"
@@ -397,24 +431,34 @@ async function onDrop(i: number) {
                 <template v-else>{{ k.status }}</template>
               </span>
             </td>
-            <td class="offers">
-              <button
-                v-for="f in (['useMetadata', 'useTree', 'useFacet', 'useCase'] as const)"
-                :key="f"
-                class="offer"
-                type="button"
-                :aria-pressed="k[f]"
-                :class="{ on: k[f] }"
-                :data-testid="`lk-${k.kind}-${f}`"
-                :title="f === 'useCase' ? `Case label: this kind's values promote from the case's latest result to the case's label chips` : undefined"
-                @click="toggleUsage(k, f)"
-              >
-                {{ f === 'useMetadata' ? 'metadata' : f === 'useTree' ? 'tree' : f === 'useFacet' ? 'filter facet' : 'case label' }}
-              </button>
+            <td
+              class="offers tor-cell-fact"
+              data-word="Offered as"
+              role="cell"
+            >
+              <span class="tor-cell-chips">
+                <button
+                  v-for="f in (['useMetadata', 'useTree', 'useFacet', 'useCase'] as const)"
+                  :key="f"
+                  class="offer tor-hit"
+                  type="button"
+                  :aria-pressed="k[f]"
+                  :class="{ on: k[f] }"
+                  :data-testid="`lk-${k.kind}-${f}`"
+                  :title="f === 'useCase' ? `Case label: this kind's values promote from the case's latest result to the case's label chips` : undefined"
+                  @click="toggleUsage(k, f)"
+                >
+                  {{ f === 'useMetadata' ? 'metadata' : f === 'useTree' ? 'tree' : f === 'useFacet' ? 'filter facet' : 'case label' }}
+                </button>
+              </span>
             </td>
-            <td>
+            <td
+              class="tor-cell-fact"
+              data-word="Hidden"
+              role="cell"
+            >
               <button
-                class="offer"
+                class="offer tor-hit"
                 type="button"
                 role="switch"
                 :aria-checked="k.hidden"
@@ -426,7 +470,11 @@ async function onDrop(i: number) {
                 {{ k.hidden ? 'hidden' : 'visible' }}
               </button>
             </td>
-            <td class="acts">
+            <td
+              class="acts"
+              :class="k.status !== 'default' ? 'tor-cell-verbs' : undefined"
+              role="cell"
+            >
               <button
                 v-if="k.status === 'draft' && confirmingKind !== k.kind"
                 class="tor-btn ghost small"
@@ -439,7 +487,7 @@ async function onDrop(i: number) {
               <button
                 v-if="k.status !== 'default' && confirmingKind !== k.kind"
                 :ref="setRowTrigger(k.kind)"
-                class="iconbtn"
+                class="iconbtn tor-hit"
                 type="button"
                 title="Reset to default"
                 aria-label="Reset to default"
@@ -457,8 +505,12 @@ async function onDrop(i: number) {
           <tr
             v-if="confirmingKind === k.kind"
             class="confirm-row"
+            role="row"
           >
-            <td :colspan="6">
+            <td
+              :colspan="6"
+              role="cell"
+            >
               <ConsequenceStrip
                 :label="`Reset ${k.kind} to default`"
                 :copy="resetCopy(k)"
@@ -637,7 +689,18 @@ tr.dim .displayname {
   background: var(--color-control-bg);
   color: var(--color-status-skipped-text, var(--color-text-secondary));
 }
+/* above the tiers the offers cell is the flex box it always was (an anonymous
+ * cell wraps it, and its chips' line sat by the row's baseline: a real cell
+ * would set them 1.5 px lower under a mouse at 1440; under a coarse pointer it
+ * is a real cell, see the block at the end); the wrapper is its one
+ * item. Inside the tiers the shared row rule lays the cell out (its marker
+ * out-ranks this rule) and the wrapper takes the lane */
 .offers {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tor-cell-chips {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
@@ -676,5 +739,56 @@ tr.dim .displayname {
 .confirm-row > td {
   padding: var(--tor-space-1) 0 var(--tor-space-2);
   border-bottom: 1px solid var(--color-border-subtle);
+}
+
+/* the name's lane (the shared rule's floor): 96 keeps a kind such as "layer"
+ * on one line beside its pencil, 160 holds the rename field; where the line
+ * has no room for both, the status takes the next one, at the right */
+.kindcell {
+  --tbl-name-min: 96px;
+}
+.kindcell:has(.name-input) {
+  --tbl-name-min: 160px;
+}
+.tor-cell-verb {
+  margin-left: auto;
+}
+/* in the rows the cell's own gap stands between the kind and its display
+ * name (8, as at a table), and the name's text starts at the cell's edge when
+ * it wraps: the two rules outweigh the shared row rule's `margin-left: 0` */
+@media (max-width: 1023px) {
+  .tbl.tor-tbl-rows.tor-tbl-rows-early .kind {
+    margin-right: 0;
+  }
+  .tbl.tor-tbl-rows.tor-tbl-rows-early .displayname {
+    margin-left: -5px;
+  }
+}
+
+/* the floor's widths (openspec fix-touch-floors-settings, lot 2): under a
+ * coarse pointer an icon-only verb stands 44 WIDE with its height kept
+ * (the arrows, the pencil, Reset, Reload); the room between two lines of
+ * chips is the shared rule's (base.css). The bands are
+ * `tor-hit`'s. Nothing moves under a fine pointer */
+@media (pointer: coarse) {
+  .iconbtn,
+  .reload {
+    min-width: 44px;
+    justify-content: center;
+  }
+  /* the kind's verb (the pencil, or the name itself) carries its own room:
+   * beside the kind it costs nothing (the name line is 44 anyway); wrapped
+   * under a long kind, its band would reach the offers' line below it */
+  .kindcell > button {
+    margin-block: 10px;
+  }
+}
+/* above the tiers under a coarse pointer the offers cell is a REAL cell: as a
+ * flex box it stands inside an anonymous one, where the shared row's 45 px is
+ * a hard height, and two lines of chips ran out of their row into the next */
+@media (pointer: coarse) and (min-width: 1024px) {
+  .offers {
+    display: table-cell;
+  }
 }
 </style>

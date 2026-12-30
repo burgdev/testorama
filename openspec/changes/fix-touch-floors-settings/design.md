@@ -117,6 +117,7 @@ Same box at 390 and 820 unless said.
 | `CaseVersionLabelForm`: the three kinds of key | 41 to 100 x 24 | B |
 | `ResolutionPolicyForm`: the modes | 67 to 103 x 24 | B |
 | `LabelKindRegistry`: Move up, Move down, Rename, Reset | 24x24 i | W; the name's line 44 |
+| `LabelKindRegistry`: a named kind's name (it renames) | 37 to 84 x 23 | B |
 | `LabelKindRegistry`: the offers and "visible" | 42 to 75 x 22 | B; 22 px between two lines of chips |
 | `LabelKindRegistry`: Reload | 36x24 i, hit 36x45 | W |
 | `PropertyTypeRegistry` at 820: Cancel takes 2 of 25 points of the type select | | G, 22 between the editor's lines |
@@ -206,6 +207,13 @@ its list of owed controls, its pinned boxes), at 390 and 820 with `hasTouch`.
 | K7 | At 320 no section of the lot scrolls sideways, `#main` read too | all |
 | K8 | `settings-sections.e2e.ts`: Server held to the width of every other section (1); axe finds no unnamed picker on Spaces, with the allowance deleted (3) | 1, 3 |
 | K9 | At 320 a milestone rule's verbs, their cell narrowed at runtime until they stand on two lines: each verb, and the "On" above them, answers over 44 px and keeps its 25 points | 1 |
+| K10 | At 320 and 390 a kind's offers on two lines: the fourth starts under the first, each answers over 44 px and keeps its 25 points | 2 |
+| K11 | At 390 a key's Confirm and Hide, their cell narrowed at runtime until they wrap: both answer over 44 px and keep their 25 points | 2 |
+| K12 | At 320 and 390 the rename field, on a default kind and on the draft: all of it answers the field, it is 120 wide or more, nothing of a name cell runs past it | 2 |
+| K13 | At 320 and 390 no label value type is cut, closed or in the open menu, with every kind text, the long types and a long kind | 2 |
+| K14 | With touch at 1024, 1180 and 1366: each offer is painted 22 tall inside its own row, and J1 and J2 hold on Label kinds | 2 |
+| K15 | At 320 and 390 "Offered as" stands on the first line of its chips | 2 |
+| K16 | At 320, 390 and 820 a display name stands 8 from its kind, and at the cell's edge when it wraps | 2 |
 | D1 | At 1440 with a mouse no box differs and no band is drawn, on the lot's views; at 820 with a mouse the four early tables are rows, no band is drawn and no room of the floor is added (the offers stand 6 px apart) | all |
 
 `#main` is read because the document hides it: Labels at 390 reads 391 on the document
@@ -222,7 +230,7 @@ The view with the open icon picker is read inside the picker alone.
 | M3 | Requirement sources moved to the 1023 tier | K4 |
 | M4 | a cell's word dropped | K3 |
 | M5 | the head row taken out with `display: none` | K3 (the column heads by role) |
-| M6 | the 22 px between Label kinds' lines of chips dropped | K1 (J2) |
+| M6 | the 22 px between Label kinds' lines of chips dropped | K1 (J2), K10 |
 | M7 | a table's 45 px row at 820 set to 44 | K4, the rows' height (under Chromium's collapsed hairline Delete still answers over 44) |
 | M8 | the order pair stacked again with its bands | K1 (J2) |
 | M9 | the switch's clip back in Defaults | K1, K5 |
@@ -236,7 +244,7 @@ The view with the open icon picker is read inside the picker alone.
 | M17 | a floor's room (22 px, 44 px) left in the width rule, outside `(pointer: coarse)` | D1 at 820 |
 | M18 | the band dropped from the detector editor's tier buttons | K1, Detectors |
 | M19 | the hidden chip's coarse block back above its base rule (Requirement sources), or its margin dropped (Milestone sources) | K1, three hidden entries on two lines or more |
-| M20 | the room above and under each wrapped verb dropped | K9 |
+| M20 | the room above and under each wrapped verb dropped | K9, K11 |
 | M21 | the wrapped chip's `margin-left: 0` dropped | K3 at 320 |
 | M22 | the band dropped from the failed rules list's Retry | K1, both reads failed |
 | M23 | the band dropped from the failed auto-create setting's Retry | K1, both reads failed |
@@ -245,6 +253,18 @@ The view with the open icon picker is read inside the picker alone.
 | M26 | the grouping switch's padding rule dropped (`f1-no-rule`) | J1 at 320 |
 | M27 | My sessions' times kept on one line at 320 (`f2-nowrap`) | K7 and K4 at 320 |
 | M28 | My sessions' last column keeps its trailing padding at 320 (`f2-padding`) | K7 and K4 at 320, by the topic alone |
+| M29 | the name lane's 160 under the open field dropped | K12 |
+| M30 | the name lane's 96 dropped | K3 at 320, K12 |
+| M31 | the wrapped status's `margin-left: auto` dropped | K3 at 320 |
+| M32 | the wrapper round Confidence's two parts dropped | K3 |
+| M33 | the empty fact line drawn again | K3 |
+| M34 | the label value types' select given `min-width: 0` | K13 |
+| M35 | the offers cell a flex box again from 1024 under touch | K14 |
+| M36 | the chips' room stopping at 1023 | K14 |
+| M37 | the column word's baseline beside the chips dropped | K15 |
+| M38 | the kind's `margin-right: 0` dropped | K16 |
+| M39 | the display name's -5 px dropped | K16 |
+| M40 | a long kind's `overflow-wrap` dropped | K13 |
 
 ## The tests that move
 
@@ -282,7 +302,7 @@ screen. Every file a lot owns:
 | 4 | `preferences/DefaultsSection.vue`, `ConnectionDataSection.vue`, `NotificationsSection.vue`, `MyTokens.vue`, `MySessions.vue`; `touch-floors.e2e.ts` | 6 |
 | 5 | `detectors/DetectorsSection.vue`, `DetectorEditor.vue`, `DetectorPreviewPanel.vue`, `DetectorActivateDialog.vue`; `settings/ExportImportCard.vue`, `ImportPreviewDialog.vue`; `ui/TorEntityId.vue`; `TorEntityId.spec.ts`, `touch-floors.e2e.ts` | 9 |
 
-Order: 1; then 2 and 4 side by side; then 3 and 5 side by side. A pair shares `touch-floors.e2e.ts` alone. Lots 2 and 3 own it; lots 4 and 5 only ADD to it (their views, owed entries and cells, no shared mechanic), land second, merge the newest `main` and run the whole file again. 3 waits for 2 (`InheritableSetting` draws in Reports), 5 for 4 (`ExportImportCard` draws in Connection). Lot 4 puts Export and Import on the owed list for Connection, lot 2 the id chip on Detection policy, owner lot 5. They may land as
+Order: 1; then 2 and 4 side by side; then 3 and 5 side by side. A pair shares `touch-floors.e2e.ts` alone. Lots 2 and 3 own it; lots 4 and 5 only ADD to it (their views, owed entries and cells, no shared mechanic), land second, merge the newest `main` and run the whole file again. 3 waits for 2 (`InheritableSetting` draws in Reports), 5 for 4 (`ExportImportCard` draws in Connection). Lot 4 puts Export and Import on the owed list for Connection. The id chip on Detection policy is no control (a plain span): nothing is owed there. They may land as
 one train (A15). `InheritableSetting` also draws in Reports and Defect verification, so lot 2
 moves those pages a little: their pairs are shot in lot 2.
 `TorEntityId` draws on many pages: lot 5 names each view of the cell whose chip moves by its

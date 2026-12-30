@@ -47,6 +47,11 @@
  * before this policy and outrank it. Both are additive: an older server
  * sends neither, and the note then states that the count is not reported
  * (its line is always there, so the form never shifts when the read lands).
+ *
+ * UNDER A COARSE POINTER (openspec fix-touch-floors-settings, lot 2): the
+ * help link is 20 px tall and keeps its box; it wears the house's band
+ * (`tor-hit`). The panels' heads are h3 under the page's h2 (axe's
+ * heading-order). Nothing moves under a fine pointer.
  */
 import { computed, nextTick, onMounted, ref, toRaw, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
@@ -485,7 +490,7 @@ const helpHref = docsHref('jsDetectors', POLICY_GUIDE_ANCHOR)
         :href="helpHref"
         target="_blank"
         rel="noopener noreferrer"
-        class="help"
+        class="help tor-hit"
         data-testid="detection-policy-help"
       >{{ COPY.helpLink }} <TorIcon
         name="external"
@@ -536,9 +541,9 @@ const helpHref = docsHref('jsDetectors', POLICY_GUIDE_ANCHOR)
         class="dp-panel"
         data-testid="detection-policy-invalid"
       >
-        <h4 class="dp-panel-title">
+        <h3 class="dp-panel-title">
           {{ COPY.invalidTitle }}
-        </h4>
+        </h3>
         <p class="dp-panel-intro">
           {{ COPY.invalidIntro }}
         </p>
@@ -560,9 +565,9 @@ const helpHref = docsHref('jsDetectors', POLICY_GUIDE_ANCHOR)
         class="dp-panel"
         data-testid="detection-policy-legacy"
       >
-        <h4 class="dp-panel-title">
+        <h3 class="dp-panel-title">
           {{ COPY.legacyTitle }}
-        </h4>
+        </h3>
         <p class="dp-panel-intro">
           {{ COPY.legacyIntro }}
         </p>
@@ -917,9 +922,9 @@ const helpHref = docsHref('jsDetectors', POLICY_GUIDE_ANCHOR)
           {{ line }}
         </p>
         <template v-if="rewriteDropLines.length">
-          <h4 class="dp-panel-title">
+          <h3 class="dp-panel-title">
             {{ COPY.rewriteDropsTitle }}
-          </h4>
+          </h3>
           <ul class="dp-drops">
             <li
               v-for="line in rewriteDropLines"

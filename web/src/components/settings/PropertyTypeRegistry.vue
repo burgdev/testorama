@@ -11,6 +11,22 @@
  * to mount; until then this section shows the honest degraded state
  * and still manages the label half through the routed label-kinds PUT
  * (the full-row PUT persists a type while the stored one is 'text').
+ *
+ * AT 640 AND BELOW THE PROPERTY KEYS ARE ROWS (openspec
+ * fix-touch-floors-settings, R1, R2: 472 px wide in a 390 phone): the
+ * table wears base.css's shared rule (`tor-tbl-rows`); the key opens the
+ * first line, each other column takes a line with its word, and Confirm
+ * and Hide stand on a last line of their own. The roles are WRITTEN here
+ * (table, rowgroup, row, columnheader, cell), and each cell says which it
+ * is (`tor-cell-name`, the fact lines with their words in `data-word`,
+ * `tor-cell-verbs`). A key without derived fields has no line for them.
+ * The label value types stay a table and fit at 320 and 390.
+ *
+ * UNDER A COARSE POINTER (the lot's floors): the type editor's lines stand
+ * 22 px apart, so the select's band and the verbs' bands never reach into
+ * one another's paint (at 820 Cancel took points of the type select); the
+ * verbs' room when they wrap is the shared rule's. Nothing moves under a
+ * fine pointer.
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { NSelect } from 'naive-ui'
@@ -335,27 +351,32 @@ watch(
     <!-- the property-key registry: base keys with their derived groups -->
     <table
       v-else
-      class="tbl"
+      class="tbl tor-tbl-rows"
+      role="table"
       data-testid="pt-registry"
     >
-      <thead>
-        <tr>
-          <th>Key</th>
-          <th>Type</th>
-          <th>Confidence</th>
-          <th>Derived fields</th>
-          <th><span class="tor-sr">Actions</span></th>
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader">Key</th>
+          <th role="columnheader">Type</th>
+          <th role="columnheader">Confidence</th>
+          <th role="columnheader">Derived fields</th>
+          <th role="columnheader"><span class="tor-sr">Actions</span></th>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         <template
           v-for="g in grouped"
           :key="g.base.key"
         >
           <tr
             :data-testid="`pt-row-${g.base.key}`"
+            role="row"
           >
-            <td class="keycell">
+            <td
+              class="keycell tor-cell-name"
+              role="cell"
+            >
               <span class="key tor-mono">{{ g.base.key }}</span>
               <span
                 class="statusword"
@@ -367,7 +388,11 @@ watch(
                 title="hidden from the filter and grouping pickers; the data stays queryable"
               >hidden</span>
             </td>
-            <td>
+            <td
+              class="tor-cell-fact"
+              data-word="Type"
+              role="cell"
+            >
               <span
                 class="type-badge"
                 :data-testid="`pt-type-${g.base.key}`"
@@ -377,26 +402,40 @@ watch(
                 {{ TYPE_BADGE[g.base.type]?.label ?? g.base.type }}
               </span>
             </td>
-            <td>
-              <span
-                class="confidence"
-                :data-testid="`pt-confidence-${g.base.key}`"
-              >{{ confidenceText(g.base) }}</span>
-              <span
-                v-if="enumSuggestionText(g.base)"
-                class="enum-suggest"
-              >{{ enumSuggestionText(g.base) }}</span>
-            </td>
-            <td>
-              <template v-if="g.groups.length">
+            <td
+              class="tor-cell-fact"
+              data-word="Confidence"
+              role="cell"
+            >
+              <!-- one wrapper: in the rows the fact line is a flex line, and the two parts stood side by side -->
+              <span class="confidence-parts">
                 <span
-                  v-for="gr in g.groups"
-                  :key="gr.key"
-                  class="derived"
-                  :title="`derived ${TYPE_BADGE[gr.type]?.label ?? gr.type} field (${gr.status})`"
-                >
-                  <span class="glyph">{{ TYPE_BADGE[gr.type]?.glyph ?? '?' }}</span>
-                  {{ gr.key }}
+                  class="confidence"
+                  :data-testid="`pt-confidence-${g.base.key}`"
+                >{{ confidenceText(g.base) }}</span>
+                <span
+                  v-if="enumSuggestionText(g.base)"
+                  class="enum-suggest"
+                >{{ enumSuggestionText(g.base) }}</span>
+              </span>
+            </td>
+            <td
+              class="tor-cell-fact"
+              data-word="Derived fields"
+              role="cell"
+            >
+              <template v-if="g.groups.length">
+                <!-- the shared chips' wrapper: the fields wrap under the first one, never under the word (no button: no band, no room) -->
+                <span class="tor-cell-chips">
+                  <span
+                    v-for="gr in g.groups"
+                    :key="gr.key"
+                    class="derived"
+                    :title="`derived ${TYPE_BADGE[gr.type]?.label ?? gr.type} field (${gr.status})`"
+                  >
+                    <span class="glyph">{{ TYPE_BADGE[gr.type]?.glyph ?? '?' }}</span>
+                    {{ gr.key }}
+                  </span>
                 </span>
               </template>
               <span
@@ -404,7 +443,10 @@ watch(
                 class="dimword"
               >regex set, no groups seen yet</span>
             </td>
-            <td class="acts">
+            <td
+              class="acts tor-cell-verbs"
+              role="cell"
+            >
               <button
                 v-if="editingKey !== g.base.key"
                 class="tor-btn ghost small"
@@ -441,8 +483,12 @@ watch(
           <tr
             v-if="editingKey === g.base.key"
             class="editrow"
+            role="row"
           >
-            <td colspan="5">
+            <td
+              colspan="5"
+              role="cell"
+            >
               <div
                 class="editor"
                 data-testid="pt-editor"
@@ -578,7 +624,7 @@ watch(
     </p>
     <table
       v-else
-      class="tbl"
+      class="tbl labeltypes"
       data-testid="pt-labels"
     >
       <thead>
@@ -753,16 +799,16 @@ tr.busy {
   font-size: var(--tor-text-2xs);
   color: var(--color-text-muted);
 }
+/* the label value types' kind cell: its words may break one from another
+ * (a named, hidden kind's three words stood 186 px unbreakable, and the
+ * table 425 px wide in a 390 phone); as atomic inlines they wrap only when
+ * the line is too narrow, so nothing moves where they fit */
+.labeltypes .dimword,
+.labeltypes .statusword {
+  display: inline-block;
+}
 .acts {
   text-align: right;
-}
-/* Confirm and Hide wrap onto two lines at 390 under a coarse pointer:
- * each verb's 44px band gets its own room (a band never takes a
- * neighbour's tap; openspec fix-touch-floors R4) */
-@media (pointer: coarse) {
-  .acts .tor-btn {
-    margin-block: 10px;
-  }
 }
 .editrow td {
   background: color-mix(in oklab, var(--color-bg-raised) 55%, var(--color-bg-primary));
@@ -823,5 +869,49 @@ tr.busy {
 .state .inline-retry {
   margin-left: var(--tor-space-2);
   vertical-align: middle;
+}
+
+/* THE FLOORS' ROOM, under a coarse pointer (openspec
+ * fix-touch-floors-settings, lot 2). This block stands AFTER the base rules
+ * it overrides: the `.editor` rule's `gap` shorthand would win an equal
+ * race. The type editor's lines stand 22 px apart, so no band reaches the
+ * line above or under it (at 820 Cancel took 4 of the select's 25 points).
+ * The label value types stay a table: their Hide verb's 44 px band gets its
+ * own room in the row. Above the tiers the property keys stay a table too:
+ * Confirm and Hide stand on ONE line, 4 px apart, as the row's width
+ * allows, so two stacked verbs' bands never stand one over the other (at
+ * 820 the narrow Actions column wrapped them). In the tiers Confirm and
+ * Hide are a verbs line by the shared row rule, which carries their room
+ * when they wrap (base.css). Nothing moves under a fine pointer */
+@media (pointer: coarse) {
+  .editor {
+    row-gap: 22px;
+  }
+  .labeltypes .acts .tor-btn {
+    margin-block: 10px;
+  }
+}
+@media (pointer: coarse) and (min-width: 641px) {
+  .acts {
+    white-space: nowrap;
+  }
+  .acts .tor-btn + .tor-btn {
+    margin-left: 4px;
+  }
+}
+/* the phone tier (the layout follows the width, any pointer): the label
+ * value types' select takes its cell's width, 220 at most (openspec
+ * fix-touch-floors-settings, R2: "a label value type's to its cell"), and
+ * keeps the 128 px minimum of every tier: the open menu takes the select's
+ * width, and under 128 it cuts "commit hash". So a long kind gives way first,
+ * and the table fits at 320 and 390 */
+@media (max-width: 640px) {
+  .labeltypes .n-select.type-select {
+    width: 100%;
+    max-width: 220px;
+  }
+  .labeltypes .key {
+    overflow-wrap: anywhere;
+  }
 }
 </style>

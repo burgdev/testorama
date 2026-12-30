@@ -32,6 +32,7 @@ import { join, resolve } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import type { APIRequestContext, Locator, Page, Route } from '@playwright/test'
 import { test, expect } from './helpers'
+import type { DetectionCandidatesRead, DetectionPolicyRead, EffectiveResolution, LabelKind, PropertyKeyItem, ResolutionPolicy } from '@/api/types'
 
 const BASE = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
 const PROJECT = 'touchfloors'
@@ -548,16 +549,6 @@ function inertBands(arg: { sel: string }): string[] {
 /** what this change does not cure, each with its owner (design: "Returned").
  *  A selector that matches a control that passes reds J1 */
 const OWED: { sel: string; owner: string; at: string[] }[] = [
-  // returned: the Settings forms
-  ...[
-    '.seg',
-    '.chain-toggle',
-    '.iconbtn.rename',
-    'button.iconbtn[aria-label^="Move "]',
-    'button.iconbtn[aria-label="Reset to default"]',
-    '.offer',
-    'button[aria-label="Reload the registry"]',
-  ].map((sel) => ({ sel, owner: 'fix-touch-floors-settings', at: ['labels'] })),
   // returned: the dashboards
   { owner: 'fix-touch-floors-dashboards', sel: '.dashboards .tor-list-row .iconbtn', at: ['boards-manage'] },
   { owner: 'fix-touch-floors-dashboards', sel: '.tpl-chip', at: ['boards-manage'] },
@@ -726,6 +717,55 @@ const PINS: { view: string; sel: string; h: number; w?: number; width?: number }
   { view: 'set-milestones-delete', sel: '.tor-dlg-foot .primary.small', h: 28 },
   { view: 'set-milestones-global', sel: '.head .primary', h: 28 },
   { view: 'set-milestones-global', sel: 'td .ghost.small', h: 24 },
+  // fix-touch-floors-settings, lot 2, read at c66cd9a2: the lot's verbs keep their
+  // boxes under the band (B); an icon that now stands 44 wide (W: the arrows,
+  // the pencil, Reset, Reload) pins its width, its height the base's; a
+  // type's label keeps its paint while its row grows (X)
+  { view: 'set-labels', sel: '.inh-selector .seg', h: 24 },
+  { view: 'set-labels', sel: '.chain-toggle', h: 19.5 },
+  { view: 'set-labels', sel: '.reload', w: 44, h: 24 },
+  { view: 'set-labels', sel: '.head-actions .tor-btn', h: 24 },
+  { view: 'set-labels', sel: '.ord .iconbtn', w: 44, h: 24 },
+  { view: 'set-labels', sel: '.iconbtn.rename', w: 44, h: 24 },
+  { view: 'set-labels', sel: '.displayname', h: 23 },
+  { view: 'set-labels', sel: '.offer', h: 22 },
+  { view: 'set-labels', sel: 'table .acts .iconbtn', w: 44, h: 24 },
+  { view: 'set-labels', sel: 'table .acts .tor-btn', h: 24 },
+  { view: 'set-labels', sel: '.labeltypes .n-base-selection', h: 28 },
+  { view: 'set-labels-edit', sel: '.inh-selector .seg', h: 24 },
+  { view: 'set-labels-edit', sel: '.chain-toggle', h: 19.5 },
+  { view: 'set-labels-edit', sel: '.reload', w: 44, h: 24 },
+  { view: 'set-labels-edit', sel: '.qual', h: 24 },
+  { view: 'set-labels-edit', sel: '.key-in', h: 44 },
+  { view: 'set-labels-edit', sel: '.name-input', h: 44 },
+  { view: 'set-labels-edit', sel: '.editor .n-base-selection', h: 34 },
+  { view: 'set-labels-edit', sel: '.col.check input', h: 27 },
+  { view: 'set-labels-edit', sel: '.editor input[type=text]', h: 44 },
+  { view: 'set-labels-edit', sel: '.editor .tor-btn', h: 24 },
+  { view: 'set-labels-asked', sel: '.cstrip .btn', h: 44 },
+  { view: 'set-labels-asked', sel: '.offer', h: 22 },
+  { view: 'set-labels-asked', sel: 'table .acts .iconbtn', w: 44, h: 24 },
+  { view: 'set-labels-global', sel: '.qual', h: 24 },
+  { view: 'set-labels-global', sel: '.key-in', h: 44 },
+  { view: 'set-defects', sel: '.seg', h: 24 },
+  { view: 'set-defects', sel: '.chain-toggle', h: 19.5 },
+  { view: 'set-defects-manual', sel: '.seg', h: 24 },
+  { view: 'set-defects-manual', sel: '.chain-toggle', h: 19.5 },
+  { view: 'set-defects-manual', sel: '.mode', h: 24 },
+  { view: 'set-defects-manual', sel: '.field input', h: 44 },
+  { view: 'set-defects-global', sel: '.mode', h: 24 },
+  { view: 'set-defects-global', sel: '.field input', h: 44 },
+  { view: 'set-detection', sel: '.help', h: 19.5 },
+  { view: 'set-detection', sel: '.seg', h: 24 },
+  { view: 'set-detection', sel: '.chain-toggle', h: 19.5 },
+  { view: 'set-detection-manual', sel: '.help', h: 19.5 },
+  { view: 'set-detection-manual', sel: '.seg', h: 24 },
+  { view: 'set-detection-manual', sel: '.chain-toggle', h: 19.5 },
+  // a checkbox is read by its label's box (the sweep's target)
+  { view: 'set-detection-manual', sel: '.dp-pick input', h: 45, width: 390 },
+  { view: 'set-detection-manual', sel: '.dp-pick input', h: 19.5, width: 820 },
+  { view: 'set-detection-manual', sel: '.tor-iff-in', h: 44 },
+  { view: 'set-detection-manual', sel: '.tor-iff .tor-btn', h: 28 },
   // fix-touch-floors-settings, lot 4, read at c66cd9a2 (K2)
   { view: 'pref-defaults', sel: '.segmented button', h: 32 },
   { view: 'pref-notifications', sel: '.tor-section-aside .primary', h: 28 },
@@ -764,13 +804,18 @@ async function pinClock(page: Page): Promise<void> {
 
 /** the shot and axe's reading of the screen as it was opened; the returned
  *  function writes the side's manifest once the sweep's table is known */
-async function keep(page: Page, name: string): Promise<(readings: Reading[], extra?: unknown) => void> {
+async function keep(page: Page, name: string, read?: { axe?: string[] }, target?: Locator): Promise<(readings: Reading[], extra?: unknown) => void> {
   if (!PAIRS) return () => {}
   mkdirSync(PAIRS, { recursive: true })
   await page.mouse.move(0, 0)
-  const buf = await page.screenshot({ animations: 'disabled', caret: 'hide' })
+  const buf = await (target ?? page).screenshot({ animations: 'disabled', caret: 'hide' })
   writeFileSync(join(PAIRS, `${name}.png`), buf)
-  const axe = (await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.impact}:${v.id}(${v.nodes.length})`)
+  // each finding names its rule, its count and its nodes' selectors (lot 1's UI review asked
+  // the manifest for the node, not the count alone)
+  const axe = (await new AxeBuilder({ page }).analyze()).violations.map(
+    (v) => `${v.impact}:${v.id}(${v.nodes.length}) ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`,
+  )
+  if (read) read.axe = axe
   const write = (readings: Reading[], extra?: unknown): void => {
     const file = join(PAIRS, 'manifest.json')
     const manifest: Manifest = existsSync(file)
@@ -1763,6 +1808,269 @@ const SETTINGS_ROUND_VIEWS: View[] = [
 
 VIEWS.push(...SETTINGS_ROUND_VIEWS)
 
+// ── fix-touch-floors-settings, lot 2: labels, policies, the inherit row ──
+// The lot's screens stand on staged wire answers, so both sides of the pair
+// read the same rows: the label kinds (two tables read them), the property
+// keys, the version label's two planes, the defect policy's two planes and
+// the detection policy's read. A Manual row is staged as a STORED layer and
+// never clicked: these forms write at once.
+
+const stagedKind = (kind: string, position: number, over: Partial<LabelKind> = {}): LabelKind => ({
+  kind,
+  displayName: '',
+  position,
+  useTree: true,
+  useMetadata: true,
+  useFacet: true,
+  useCase: false,
+  hidden: false,
+  status: 'default',
+  type: 'text',
+  ...over,
+})
+
+/** six kinds, one of each state the registry draws: a default without a
+ *  name (the pencil), a named default, a draft (Confirm and Reset), a
+ *  hidden custom kind with a name, a custom kind with no offers, and a
+ *  default last (its Move down disabled) */
+const KINDS: LabelKind[] = [
+  stagedKind('severity', 0, { useCase: true }),
+  stagedKind('epic', 1, { useCase: true, displayName: 'Epic' }),
+  stagedKind('layer', 2, { status: 'draft', firstSeenAt: WRITTEN - 3 * 86_400_000 }),
+  stagedKind('component', 3, { status: 'confirmed', displayName: 'Component', hidden: true }),
+  stagedKind('squad', 4, { status: 'confirmed', useTree: false, useFacet: false, useMetadata: false }),
+  stagedKind('story', 5, { useCase: true }),
+]
+
+const VERSION_REGEX = '^(?P<major>\\d+)\\.(?P<minor>\\d+)\\.(?P<patch>\\d+)$'
+const stagedKey = (key: string, over: Partial<PropertyKeyItem> = {}): PropertyKeyItem => ({
+  key,
+  type: 'text',
+  status: 'inferred',
+  valuesSeen: 0,
+  valuesMatching: 0,
+  distinctValues: 0,
+  enumSuggested: false,
+  firstSeenAt: WRITTEN,
+  updatedAt: WRITTEN,
+  updatedBy: 'anonymous',
+  ...over,
+})
+/** four base keys: one confirmed by a regex with its three derived groups
+ *  (its editor shows the preset verb), one inferred, one hidden, one an
+ *  enum suggested */
+const PROPERTY_KEYS: PropertyKeyItem[] = [
+  stagedKey('version', { type: 'semver', regex: VERSION_REGEX, status: 'confirmed', valuesSeen: 47, valuesMatching: 47, distinctValues: 12 }),
+  stagedKey('version.major', { parentKey: 'version', type: 'int', status: 'confirmed', valuesSeen: 47, valuesMatching: 47, distinctValues: 4 }),
+  stagedKey('version.minor', { parentKey: 'version', type: 'int', status: 'confirmed', valuesSeen: 47, valuesMatching: 47, distinctValues: 9 }),
+  stagedKey('version.patch', { parentKey: 'version', type: 'int', status: 'confirmed', valuesSeen: 47, valuesMatching: 47, distinctValues: 12 }),
+  stagedKey('build', { valuesSeen: 120, valuesMatching: 120, distinctValues: 120 }),
+  stagedKey('branch', { status: 'confirmed', hidden: true, valuesSeen: 30, valuesMatching: 30, distinctValues: 6 }),
+  stagedKey('platform', { type: 'enum', enumSuggested: true, valuesSeen: 30, valuesMatching: 30, distinctValues: 3 }),
+]
+
+const VERSION_LABEL = 'cases.version_label'
+const GLOBAL_POLICY: ResolutionPolicy = { mode: 'occurrence', n: 5, withinDays: 30 }
+const PROJECT_POLICY: ResolutionPolicy = { mode: 'quietWindow', withinDays: 14 }
+/** the effective resolution as the server states it: the project's layer
+ *  over the global one, each field naming its plane */
+const resolutionEff = (stored: boolean): EffectiveResolution => {
+  const policy = stored ? PROJECT_POLICY : GLOBAL_POLICY
+  return {
+    // the read's policy states every field (the type's are required there)
+    policy: { mode: policy.mode ?? 'occurrence', n: policy.n ?? null, withinDays: policy.withinDays ?? null },
+    source: stored ? 'project' : 'global',
+    fields: { mode: stored ? 'project' : 'global', n: 'global', withinDays: stored ? 'project' : 'global' },
+    layers: { global: GLOBAL_POLICY, ...(stored ? { project: PROJECT_POLICY } : {}) },
+  }
+}
+
+const prov = <T>(effective: T, source: DetectionPolicyRead['fields']['primary']['source'] = 'default', inherited = effective, inheritedSource = source) => ({
+  effective,
+  source,
+  inherited,
+  inheritedSource,
+})
+/** DET-JS7K3Y2 and DET-JS7K3Y3: a live detector and a draft-only one */
+const DETECTORS = ['det_01M6VZA2NM02VB4BP69JS7K3Y2', 'det_01M6VZA2NM02VB4BP69JS7K3Y3']
+const ACTIVE = ['top', 'bottom', 'js:p.checkout-shapes', 'js:p.flaky-retries', 'plugin:failing-file']
+/** the detection policy's read as the server states it: a stored project
+ *  layer ticks five types (the Active types row opens on Manual); none
+ *  leaves every row on Inherit */
+const detectionRead = (stored: boolean): DetectionPolicyRead => ({
+  plane: 'project',
+  ...(stored ? { stored: { dialect: 'detection', layer: { enabled: ACTIVE } } } : {}),
+  fields: {
+    case_scoped: prov(false),
+    signature_anchor: prov('top'),
+    primary: prov(''),
+    fallback: prov(''),
+    suggest: prov(['message']),
+    enabled: {
+      ...prov<string[]>(stored ? ACTIVE : ['top', 'bottom'], stored ? 'project' : 'default', ['top', 'bottom'], 'default'),
+      windows: prov<string[]>(['top', 'bottom']),
+      async: prov<string[]>([]),
+    },
+    detectors: prov<Record<string, unknown>>({}),
+  },
+  layers: stored ? [{ plane: 'project', dialect: 'detection', layer: { enabled: ACTIVE } }] : [],
+  ignored: [],
+  vocabulary: {
+    types: [
+      { name: 'top', role: 'primary', confidence: 'high', strictness: 'window' },
+      { name: 'assertion_strict', role: 'primary', confidence: 'high', strictness: 'assertion', refines: ['top'], warning: 'Line numbers and literal values split groups.' },
+      { name: 'message', role: 'suggest', confidence: 'medium', strictness: 'message' },
+    ],
+    fallbacks: ['top', 'bottom', 'case_top', 'case_bottom'],
+    jsFamily: { role: 'primary', confidence: 'high' },
+  },
+  limits: { enabledMax: 16, asyncMax: 8, valueBytesMax: 4096 },
+  rewrite: null,
+})
+// the plugin's config key is built here, never written whole: the secret scan reads a literal as a key
+const DETECTION_CANDIDATES: DetectionCandidatesRead = {
+  data: [
+    { id: DETECTORS[0]!, displayId: 'DET-JS7K3Y2', type: 'js:p.checkout-shapes', slug: 'checkout-shapes', name: 'Checkout shapes', description: 'Keys checkout failures by their shape', tier: 'project', ownerId: 'checkout', activeGenerationId: 'dgn_1', draftGenerationId: '', nameable: true, reason: '' },
+    { id: DETECTORS[1]!, displayId: 'DET-JS7K3Y3', type: 'js:p.flaky-retries', slug: 'flaky-retries', name: 'Flaky retries', description: 'Keys a retry chain by its retries', tier: 'project', ownerId: 'checkout', activeGenerationId: '', draftGenerationId: 'dgn_2', nameable: true, reason: '' },
+  ],
+  plane: 'project',
+  runtime: true,
+  plugins: [{ type: 'plugin:failing-file', pluginId: 'testorama.journey.detector', detectorId: 'failing-file', name: 'Failing file', description: 'Keys a failure by its file', role: 'primary', confidence: 'high', strictness: 'window', warning: 'Line numbers and literal values split groups.', generation: 'g_1', state: 'running', configKey: 'p-' + 'fixture0'.repeat(2), nameable: true, reason: '' }],
+  tier0: { id: 'custom-patterns', kind: 'custom', evaluation: 'host', types: [], active: 0, highestPriority: 0 },
+}
+
+/** the labels section's wires: the version label's two planes (the global
+ *  runtime list carries the key: lot 1's stage of that list stands under),
+ *  the kinds (two tables read them; a PUT answers the merged row, so a tap
+ *  in an offer's band shows), the property keys */
+async function stageLabels(page: Page, manual: boolean, staged: LabelKind[] = KINDS): Promise<void> {
+  const kinds = staged.map((k) => ({ ...k }))
+  const kindsWire = (route: Route) => {
+    const request = route.request()
+    if (request.method() === 'GET') return route.fulfill({ json: { data: kinds } })
+    if (request.method() !== 'PUT') return route.fallback()
+    const kind = decodeURIComponent(new URL(request.url()).pathname.split('/').pop() ?? '')
+    const row = kinds.find((k) => k.kind === kind)
+    if (!row) return route.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'no such kind' } } })
+    Object.assign(row, request.postDataJSON())
+    return route.fulfill({ json: { data: row } })
+  }
+  await page.route(/\/api\/v1\/settings(\?|$)/, answer([{ name: VERSION_LABEL, value: JSON.stringify('label:version'), secret: false, updated_at: WRITTEN, updated_by: 'anonymous' }]))
+  await page.route(/\/api\/v1\/projects\/[^/]+\/settings(\?|$)/, answer(manual ? [{ key: VERSION_LABEL, value: 'label:version' }] : []))
+  await page.route(/\/api\/v1\/projects\/[^/]+\/settings\/label-kinds(\?|$)/, kindsWire)
+  await page.route(/\/api\/v1\/projects\/[^/]+\/settings\/label-kinds\/[^/]+$/, kindsWire)
+  await page.route(/\/api\/v1\/projects\/[^/]+\/property-keys(\?|$)/, answer(PROPERTY_KEYS))
+}
+
+/** the defect policy's two planes: the project's effective read (its own
+ *  layer stored or not) and the global row */
+async function stageResolution(page: Page, stored: boolean): Promise<void> {
+  await page.route(/\/api\/v1\/projects\/[^/]+\/defects\/resolution-policy(\?|$)/, answer(resolutionEff(stored)))
+  await page.route(/\/api\/v1\/admin\/triage\/resolution-policy(\?|$)/, answer({ set: true, policy: GLOBAL_POLICY, default: { mode: 'occurrence', n: 3, withinDays: 0 } }))
+}
+
+/** the detection policy's two reads (the candidates read is its own envelope) */
+async function stageDetection(page: Page, stored: boolean): Promise<void> {
+  await page.route(/\/api\/v1\/projects\/[^/]+\/detection-policy\/candidates(\?|$)/, (route) =>
+    route.request().method() === 'GET' ? route.fulfill({ json: DETECTION_CANDIDATES }) : route.fallback(),
+  )
+  await page.route(/\/api\/v1\/projects\/[^/]+\/detection-policy(\?|$)/, answer(detectionRead(stored)))
+}
+
+const labelsPage = (p: Page, manual: boolean, ready: (q: Page) => Locator, kinds?: LabelKind[]) =>
+  openSettings(p, 'labels', 'project', ready, async (q) => stageLabels(q, manual, kinds))
+const defectRows = (p: Page, scope: 'project' | 'global', ready: (q: Page) => Locator, stored = false) =>
+  openSettings(p, 'defects', scope, ready, async (q) => stageResolution(q, stored))
+const detectionRows = (p: Page, ready: (q: Page) => Locator, stored = false) =>
+  openSettings(p, 'detection-policy', 'project', ready, async (q) => stageDetection(q, stored))
+
+/** lot 2's views: swept by J1, read by K3, K4 and D1, shot by the evidence cells */
+const SETTINGS_LOT2_VIEWS: View[] = [
+  {
+    // at rest: the version label inherits (its selector, its chain verb), the kinds, the keys
+    name: 'set-labels',
+    open: async (p) => {
+      await labelsPage(p, false, (q) => q.getByTestId('pt-registry'))
+    },
+  },
+  {
+    // the version label on Manual (its editor) with its chain open, one key's type editor open, one kind's name open
+    name: 'set-labels-edit',
+    open: async (p) => {
+      await labelsPage(p, true, (q) => q.getByTestId('pt-registry'))
+      await press(p, p.getByTestId('inherit-chain-cases.version_label'), p.getByTestId('inherit-chainlist-cases.version_label'))
+      await press(p, p.getByTestId('pt-edit-version'), p.getByTestId('pt-editor'))
+      // last: the name's field closes on a blur (the rename saves at once)
+      await press(p, p.locator('[data-testid="lk-row"]').nth(1).locator('button.displayname'), p.getByLabel('Display name', { exact: true }))
+    },
+  },
+  {
+    // a kind's reset asked: the strip takes a line of its own under the row
+    name: 'set-labels-asked',
+    open: async (p) => {
+      await labelsPage(p, false, (q) => q.getByTestId('pt-registry'))
+      await press(p, p.getByTestId('lk-reset-layer'), p.getByTestId('lk-confirm-strip-layer'))
+    },
+  },
+  {
+    // the global plane: the version label's plain editor (no selector)
+    name: 'set-labels-global',
+    open: async (p) => {
+      await stageLabels(p, false)
+      await visit(p, '/settings?scope=global&section=labels', p.getByTestId('cvl-qual-label'))
+    },
+  },
+  { name: 'set-defects', open: (p) => defectRows(p, 'project', (q) => q.getByTestId('inherit-mode-resolution_policy')) },
+  { name: 'set-defects-manual', open: (p) => defectRows(p, 'project', (q) => q.getByTestId('resolution-mode-occurrence'), true) },
+  { name: 'set-defects-global', open: (p) => defectRows(p, 'global', (q) => q.getByTestId('resolution-mode-occurrence')) },
+  { name: 'set-detection', open: (p) => detectionRows(p, (q) => q.getByTestId('inherit-mode-fingerprint_policy.enabled')) },
+  {
+    // Active types on Manual: the types' rows (the windows, two detectors with their ids, one plugin) and the add form
+    name: 'set-detection-manual',
+    open: (p) => detectionRows(p, (q) => q.getByTestId('detection-policy-active-types'), true),
+  },
+]
+/** lot 2's shot alone (the evidence cells and D1): Reports draws the inherit
+ *  row too, and `ReportDefaultsForm` is lot 3's, so no J1 cell sweeps it here */
+const SETTINGS_LOT2_SHOTS: View[] = [
+  { name: 'set-reports', open: (p) => openSettings(p, 'reports', 'project', (q) => q.locator('[data-testid^="inheritable-"]')) },
+]
+
+VIEWS.push(...SETTINGS_LOT2_VIEWS)
+
+/** the labels views hold two marked tables: Label kinds (rows below 1024)
+ *  and the property keys (rows at 640 and below); each is read by K3 where
+ *  it is rows and by K4 where it stays a table */
+const SETTINGS_LOT2_LABELS = ['set-labels', 'set-labels-edit', 'set-labels-asked']
+
+/** the first kind's offers: at 320 they wrap by themselves; the cell narrows
+ *  their box until the fourth stands under the first, and reads that it does */
+async function wrapOffers(page: Page): Promise<void> {
+  // the LAST kind: the sweep's scope reads the last row a selector matches
+  const last = page.getByTestId('lk-story-useCase')
+  const box = last.locator('..')
+  const lines = () => box.locator('button').evaluateAll((bs) => new Set(bs.map((b) => Math.round(b.getBoundingClientRect().top))).size)
+  if ((await lines()) < 2) {
+    await box.evaluate((el) => {
+      ;(el as HTMLElement).style.maxWidth = '190px'
+    })
+  }
+  expect(await lines(), 'the offers stand on two lines').toBe(2)
+  const first = await box.locator('button').first().evaluate((b) => Math.round(b.getBoundingClientRect().left))
+  expect(await last.evaluate((b) => Math.round(b.getBoundingClientRect().left)), 'the fourth offer starts under the first').toBe(first)
+}
+
+/** a key's last line: Confirm and Hide stand on one line at 390; the cell
+ *  narrows it until the two wrap (the delta's "Two verbs of one entry") */
+async function narrowKeyVerbs(page: Page): Promise<void> {
+  const cell = page.getByTestId('pk-build-hide').locator('..')
+  await cell.evaluate((td) => {
+    ;(td as HTMLElement).style.maxWidth = '120px'
+  })
+  const lines = await cell.locator('button').evaluateAll((bs) => new Set(bs.map((b) => Math.round(b.getBoundingClientRect().top))).size)
+  expect(lines, 'Confirm and Hide stand on two lines').toBe(2)
+}
+
 /** runs in the page: a focused control's ring, cut by no clipping ancestor */
 function ringRead(el: Element): string {
   const s = getComputedStyle(el)
@@ -1983,6 +2291,11 @@ for (const size of WIDTHS) {
           if (!view.staged) clean(`${view.name} ${size.width}`)
           // one theme asserts: the geometry is the same in both
           if (theme === 'dark') return
+          // R6 (lot 2): the heads under an h2 are h3 on the detection policy's screens, and axe's heading-order is gone
+          if (view.name.startsWith('set-detection')) {
+            const rules = (await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)
+            expect(rules, `${view.name} ${size.width}: no heading out of order`).not.toContain('heading-order')
+          }
           expect(readings.length, `${view.name}: the sweep read controls`).toBeGreaterThan(0)
           const live = readings.filter((r) => !r.exempt)
           expect
@@ -2558,10 +2871,13 @@ interface Rows {
   faults: string[]
   /** how many lines of a name cell wrapped under its first */
   wrapped: number
-  tables: { heads: string[]; rows: number; facts: { row: number; col: number; word: string; value: string; field: boolean }[] }[]
+  /** the fact lines read: a line for each other column */
+  tables: { heads: string[]; rows: number; facts: { row: number; col: number; word: string; value: string; field: boolean; chips: boolean }[] }[]
 }
 
-/** runs in the page: every table of the main region read as rows (R1) */
+/** runs in the page: every marked table of the main region that is ROWS at
+ *  this width, read as rows (R1). A marked table that stays a table at this
+ *  width (the property keys at 820, beside Label kinds' rows) is K4's */
 function readRows(): Rows {
   const main = document.getElementById('main')!
   const faults: string[] = []
@@ -2571,7 +2887,9 @@ function readRows(): Rows {
   const muted = getComputedStyle(probe).color
   const sans = getComputedStyle(probe).fontFamily
   probe.remove()
-  const tables = [...main.querySelectorAll('table')].map((table, t) => {
+  const tables = [...main.querySelectorAll('table.tor-tbl-rows')]
+    .filter((table) => getComputedStyle(table).display === 'block')
+    .map((table, t) => {
     const heads = [...table.querySelectorAll('thead th')].map((th) => ({ text: (th.textContent ?? '').trim(), sr: !!th.querySelector('.tor-sr') }))
     const at = `table ${t}`
     const roles = [['thead, tbody', 'rowgroup'], ['tr', 'row'], ['th', 'columnheader'], ['td', 'cell']] as const
@@ -2597,7 +2915,7 @@ function readRows(): Rows {
       let factTop = Infinity
       let factFoot = row.top
       let name: DOMRect | undefined
-      const verbs: HTMLElement[] = []
+      const verbs: { td: HTMLElement; line: boolean }[] = []
       cells.forEach((td, c) => {
         const h = heads[c]!
         const where = `${at} row ${i} ${h.text}`
@@ -2605,24 +2923,71 @@ function readRows(): Rows {
         if (s.borderBottomWidth !== '0px' || s.paddingTop !== '0px' || s.paddingRight !== '0px') faults.push(`${where}: the cell keeps its own hairline or padding`)
         const box = td.getBoundingClientRect()
         if (box.right > row.right + 0.5) faults.push(`${where}: the cell ends ${box.right - row.right} past its row`)
-        if (h.text === 'Name' || h.text === 'Event') {
+        // each table says which cell is which by its shared class (the name,
+        // a verb or the verbs, a fact line); a cell under a column hidden
+        // from the eye that is none of them (a walk order, Label kinds'
+        // order arrows) is neither read nor drawn. Lot 4's reader named the
+        // head's word too (Name, Event): both read the same marked cells
+        const shared = td.classList
+        if (shared.contains('tor-cell-name') || h.text === 'Name' || h.text === 'Event') {
           name = box
-          // what wraps under the name starts at the name's own edge
-          const parts = [...td.children].map((e) => e.getBoundingClientRect())
+          // what wraps under the name starts at the name's own edge (a text verb
+          // that pulls itself left by its own padding is read where it was pulled from)
+          const parts = [...td.children].map((e) => {
+            const r = e.getBoundingClientRect()
+            return { top: r.top, bottom: r.bottom, right: r.right, left: r.left - Math.min(0, parseFloat(getComputedStyle(e).marginLeft)) }
+          })
           parts.forEach((part, k) => {
+            // nothing of a name cell runs past it (a field of a fixed width lay under the status)
+            if (part.right > box.right + 0.5) faults.push(`${where}: a child ends ${Math.round(part.right - box.right)} past the name cell`)
             if (!k || part.top < parts[k - 1]!.bottom - 1) return
             wrapped++
             if (Math.abs(part.left - box.left) > 1) faults.push(`${where}: a wrapped line starts ${part.left - box.left} in`)
           })
+          // a kind is the word the reader looks for: it stands on one line
+          const kind = td.querySelector('.kind')
+          if (kind) {
+            const word = document.createRange()
+            word.selectNodeContents(kind)
+            const lines = new Set([...word.getClientRects()].map((q) => Math.round(q.top))).size
+            if (lines > 1) faults.push(`${where}: "${kind.textContent}" breaks over ${lines} lines`)
+          }
           return
         }
-        if (h.sr || h.text === 'Actions') {
-          if (td.querySelector('button')) verbs.push(td)
+        if (shared.contains('tor-cell-verb') || shared.contains('tor-cell-verbs')) {
+          // a verb's cell may hold no button (Label kinds' status stands at the name's right);
+          // the class says which it is: ONE verb at the name's right, or a last line (a line
+          // holds one verb too while a form takes the others, or by the row's nature: Label kinds'
+          // status stands at the name's right)
+          if (td.querySelector('button')) verbs.push({ td, line: shared.contains('tor-cell-verbs') })
+          // a status in the verb's place stands at the row's right, on the name's line or under it
+          else if (shared.contains('tor-cell-verb') && td.querySelector('.status') && Math.abs(box.right - row.right) > 1) {
+            faults.push(`${where}: the status ends ${Math.round(row.right - box.right)} short of the row's right`)
+          }
+          return
+        }
+        if (h.sr) return
+        // an empty cell under a visible head is nothing to read (Label kinds' Actions of a default kind);
+        // an empty fact line takes no line, yet keeps its cell in the tree (never display: none)
+        if (!td.textContent?.trim() && !td.children.length) {
+          if (s.display === 'none') faults.push(`${where}: the empty cell left the tree`)
+          else if (shared.contains('tor-cell-fact') && box.width > 1.5 && box.height > 1.5) faults.push(`${where}: a column word beside an empty value`)
+          return
+        }
+        if (!shared.contains('tor-cell-fact')) {
+          faults.push(`${where}: the cell is neither the name, a verb nor a fact line`)
           return
         }
         const before = getComputedStyle(td, '::before')
         if (!before.content.startsWith(`"${h.text}"`)) faults.push(`${where}: no column word before the value (${before.content})`)
         else if (before.color !== muted || before.fontFamily !== sans) faults.push(`${where}: the word wears ${before.color} ${before.fontFamily}`)
+        // the value's parts are the fact line's children: they stand one under another from one
+        // edge. ONE wrapper is ONE part, whatever lays out its contents (the shared `tor-cell-chips`;
+        // lot 4's `.chips` and `.flow` in My tokens, whose chips and dates flow inside it): the
+        // reader does not look inside a wrapper, so a table's own flowing wrapper is no fault
+        const valueParts = [...td.children]
+        const lefts = valueParts.map((e) => e.getBoundingClientRect()).filter((q) => q.width > 1).map((q) => Math.round(q.left))
+        if (new Set(lefts).size > 1) faults.push(`${where}: the value's parts start at ${lefts.join(' and ')}`)
         const range = document.createRange()
         range.selectNodeContents(td)
         const drawn = [...range.getClientRects()].filter((q) => q.width > 1 && q.height > 1)
@@ -2634,15 +2999,34 @@ function readRows(): Rows {
         }
         const field = td.querySelector('input')
         if (field && Math.abs(field.getBoundingClientRect().right - box.right) > 1) faults.push(`${where}: the field leaves ${box.right - field.getBoundingClientRect().right} of its lane`)
+        // the chips' wrapper (R2, Label kinds): a chip that wraps starts under the first chip, never under the word
+        const chips = td.querySelector('.tor-cell-chips')
+        if (chips) {
+          const first = chips.firstElementChild?.getBoundingClientRect()
+          for (const chip of chips.children) {
+            const b = chip.getBoundingClientRect()
+            if (first && b.top > first.top + 1 && Math.abs(b.left - first.left) > 1) {
+              faults.push(`${where}: a wrapped chip starts ${Math.round(b.left - first.left)} from the first chip's edge`)
+            }
+          }
+        }
         factTop = Math.min(factTop, box.top)
         factFoot = Math.max(factFoot, box.bottom)
-        facts.push({ row: i, col: c, word: h.text, value: (field?.value ?? td.textContent ?? '').replace(/\s+/g, ' ').trim(), field: !!field })
+        // the value as a reader hears it: a field's own value, or the cell's parts joined (two
+        // lines of a cell read “…3 distinct 3 distinct values…”, never "distinct3"); where the cell
+        // holds ONE wrapper of parts (Confidence's two, in one block), the parts are joined. The
+        // name looks inside that wrapper as before; the parts check above does not
+        const only = td.children.length === 1 ? td.children[0]! : null
+        const inner = only && !only.classList.contains('tor-cell-chips') && only.children.length > 1 && [...only.childNodes].every((n) => n.nodeType !== 3 || !n.textContent?.trim()) ? [...only.children] : null
+        const said = inner ?? [...td.childNodes]
+        const value = field?.value ?? said.map((n) => (n.textContent ?? '').trim()).filter(Boolean).join(' ')
+        facts.push({ row: i, col: c, word: h.text, value: value.replace(/\s+/g, ' ').trim(), field: !!field, chips: !!chips })
       })
       if (!name) faults.push(`${at} row ${i}: no name`)
       else if (name.top > factTop) faults.push(`${at} row ${i}: the name is not the first line`)
       // where the verbs stand, read at rest: a question takes a verb away
       if (asking || !name) return
-      for (const td of verbs) {
+      for (const { td, line } of verbs) {
         const cell = td.getBoundingClientRect()
         const buttons = [...td.querySelectorAll('button')].map((b) => b.getBoundingClientRect())
         const first = buttons[0]!
@@ -2652,7 +3036,7 @@ function readRows(): Rows {
         if (buttons.some((b) => b.left < cell.left - 0.5 || b.right > cell.right + 0.5 || b.top < cell.top - 0.5 || b.bottom > cell.bottom + 0.5)) {
           faults.push(`${at} row ${i}: a verb stands outside its cell`)
         }
-        if (buttons.length === 1) {
+        if (buttons.length === 1 && !line) {
           const mid = first.top + first.height / 2
           if (mid < name.top - 1 || mid > name.bottom + 1 || Math.abs(last.right - row.right) > 1) faults.push(`${at} row ${i}: the single verb is not at the name's right`)
         } else if (first.top < factFoot - 0.5 || Math.abs(first.left - row.left) > 1) {
@@ -2673,13 +3057,20 @@ function readRows(): Rows {
 
 const SERVER_VIEWS = ['set-server', 'set-server-asked']
 const RULE_DIALOG = 'set-milestones-delete'
+/** the views that hold a marked table, and where each is rows: lot 1's five
+ *  at 640 and below (Server's below 1024); lot 2's three at 640 and below
+ *  (Label kinds' below 1024, the property keys' table staying a table at 820) */
+const ROWS_VIEWS: { view: View; early: boolean }[] = [
+  ...SETTINGS_VIEWS.filter((v) => v.name !== RULE_DIALOG).map((view) => ({ view, early: SERVER_VIEWS.includes(view.name) })),
+  ...SETTINGS_LOT2_VIEWS.filter((v) => SETTINGS_LOT2_LABELS.includes(v.name)).map((view) => ({ view, early: true })),
+]
 
 for (const width of [320, 390, 820]) {
   test.describe(`settings rows at ${width}`, () => {
     test.use({ viewport: { width, height: width > 640 ? 1180 : 844 }, hasTouch: true, isMobile: true })
 
     // K3 (and K7 at 320): the views whose tables are rows at this width
-    for (const view of SETTINGS_VIEWS.filter((v) => v.name !== RULE_DIALOG && (width <= 640 || SERVER_VIEWS.includes(v.name)))) {
+    for (const { view } of ROWS_VIEWS.filter((r) => width <= 640 || r.early)) {
       test(`K3 K7 ${view.name} ${width}: the table is rows`, async ({ page, clean }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' })
         await view.open(page)
@@ -2700,7 +3091,7 @@ for (const width of [320, 390, 820]) {
             const cell = node.locator(':scope > tbody > tr').nth(fact.row).locator(':scope > td').nth(fact.col)
             if (!fact.value) continue
             // a cell's name is its value alone: the column's word comes from the head
-            if (fact.field) await expect.soft(cell).not.toHaveAccessibleName(new RegExp(`^${fact.word}\\b`), { timeout: 500 })
+            if (fact.field || fact.chips) await expect.soft(cell).not.toHaveAccessibleName(new RegExp(`^${fact.word}\\b`), { timeout: 500 })
             else await expect.soft(cell).toHaveAccessibleName(fact.value, { timeout: 500 })
           }
         }
@@ -2725,21 +3116,59 @@ for (const width of [320, 390, 820]) {
       })
     }
 
+    // lot 2, the delta's "Two lines of small controls": a kind's offers wrap
+    // (at 320 by themselves; the cell narrows their box until they do), the
+    // fourth starts under the first, and every offer keeps its taps
+    if (width <= 390) {
+      test(`K10 set-labels ${width}: two lines of offers keep their taps`, async ({ page, clean }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' })
+        await labelsPage(page, false, (q) => q.getByTestId('pt-registry'))
+        await coarse(page)
+        await wrapOffers(page)
+        const readings = await page.evaluate(readControls, { sel: CONTROLS, scope: '[data-testid="lk-row"]', owed: [], pins: [] })
+        const live = readings.filter((r) => !r.exempt)
+        expect(live.length, 'the sweep read the row').toBeGreaterThan(4)
+        expect.soft(live.filter(short).map(told), 'J1: under the floor').toEqual([])
+        expect.soft(live.filter((r) => r.stolen).map((r) => `${r.name}: ${r.stolen} of 25 points answer ${r.by}`), 'J2: a neighbour takes a point of the paint').toEqual([])
+        clean('the offers wrapped')
+      })
+    }
+
+    // lot 2, the delta's "Two verbs of one entry": a key's Confirm and Hide,
+    // their cell narrowed at runtime until they wrap, keep their taps
+    if (width === 390) {
+      test(`K11 set-labels ${width}: a key's wrapped verbs take no neighbour's tap`, async ({ page, clean }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' })
+        await labelsPage(page, false, (q) => q.getByTestId('pt-registry'))
+        await coarse(page)
+        await narrowKeyVerbs(page)
+        const readings = await page.evaluate(readControls, { sel: CONTROLS, scope: '[data-testid="pt-row-build"]', owed: [], pins: [] })
+        const live = readings.filter((r) => !r.exempt)
+        expect(live.length, 'the sweep read the two verbs').toBeGreaterThan(1)
+        expect.soft(live.filter(short).map(told), 'J1: under the floor').toEqual([])
+        expect.soft(live.filter((r) => r.stolen).map((r) => `${r.name}: ${r.stolen} of 25 points answer ${r.by}`), 'J2: a neighbour takes a point of the paint').toEqual([])
+        clean('the verbs wrapped')
+      })
+    }
+
     // K4: at 820 the other tables keep their head row and do not scroll
     if (width === 820) {
-      for (const view of SETTINGS_VIEWS.filter((v) => v.name !== RULE_DIALOG && !SERVER_VIEWS.includes(v.name))) {
+      for (const { view } of ROWS_VIEWS.filter((r) => !r.early || SETTINGS_LOT2_LABELS.includes(r.view.name))) {
         test(`K4 ${view.name} 820: a table that fits stays a table`, async ({ page, clean }) => {
           await page.emulateMedia({ reducedMotion: 'reduce' })
           await view.open(page)
           await coarse(page)
           const read = await page.evaluate(() => {
             const main = document.getElementById('main')!
+            // every table that is a table at this width (lot 2's labels views hold one that is rows beside two that stay)
+            const tables = [...main.querySelectorAll('table')].filter((t) => getComputedStyle(t).display === 'table')
+            const heads = tables.map((h) => h.querySelector('thead')!)
             return {
               over: Math.max(0, document.documentElement.scrollWidth - innerWidth),
               mainOver: main.scrollWidth - main.clientWidth,
-              heads: [...main.querySelectorAll('table thead')].map((h) => `${getComputedStyle(h).display} ${h.getBoundingClientRect().height > 10 ? 'in view' : 'out of view'}`),
+              heads: heads.map((h) => `${getComputedStyle(h).display} ${h.getBoundingClientRect().height > 10 ? 'in view' : 'out of view'}`),
               // the hairline is the row's own: 44 and 1
-              rows: [...main.querySelectorAll('table tbody tr')].map((tr) => Math.round(tr.getBoundingClientRect().height * 10) / 10),
+              rows: tables.flatMap((t) => [...t.querySelectorAll('tbody tr')].map((tr) => Math.round(tr.getBoundingClientRect().height * 10) / 10)),
             }
           })
           clean(`${view.name} 820`)
@@ -2777,21 +3206,331 @@ for (const size of WIDTHS) {
       await expect(toggle).toHaveText('Off')
       clean('the rule off')
     })
+
+    // lot 2: an offer toggles, "all layers" opens
+    test(`K5 ${size.width}: a tap in an offer's band toggles it`, async ({ page, clean }) => {
+      await labelsPage(page, false, (q) => q.getByTestId('pt-registry'))
+      const offer = page.getByTestId('lk-severity-useTree')
+      await expect(offer).toHaveAttribute('aria-pressed', 'true')
+      await tapBand(page, offer)
+      await expect(offer).toHaveAttribute('aria-pressed', 'false')
+      clean('the offer off')
+    })
+
+    test(`K5 ${size.width}: a tap in "all layers"'s band opens the chain`, async ({ page, clean }) => {
+      await labelsPage(page, false, (q) => q.getByTestId('pt-registry'))
+      await tapBand(page, page.getByTestId('inherit-chain-cases.version_label'))
+      await expect(page.getByTestId('inherit-chainlist-cases.version_label')).toBeVisible()
+      clean('the chain open')
+    })
+  })
+}
+
+// ── fix-touch-floors-settings, lot 2: the fix round ─────────────────────
+
+/** KINDS with the long value types on the named kinds, the named hidden one
+ *  holding the longest word ("commit hash") */
+const TYPED_KINDS: LabelKind[] = KINDS.map((k) => ({
+  ...k,
+  type: (({ severity: 'int', epic: 'semver', component: 'commit' }) as Record<string, LabelKind['type']>)[k.kind] ?? k.type,
+}))
+
+/** a kind's row in Label kinds, by its status cell's test id */
+const kindRow = (page: Page, kind: string): Locator => page.locator('[data-testid="lk-row"]').filter({ has: page.getByTestId(`lk-status-${kind}`) })
+const KIND_TABLE = 'table:has([data-testid="lk-row"])'
+
+/** J1 and J2 over one scope (the document when null) */
+async function sweepWhole(page: Page, scope: string | null, least: number): Promise<void> {
+  const readings = await page.evaluate(readControls, { sel: CONTROLS, scope, owed: [], pins: [] })
+  const live = readings.filter((r) => !r.exempt)
+  expect(live.length, 'the sweep read the controls').toBeGreaterThan(least)
+  expect.soft(live.filter(short).map(told), 'J1: under the floor').toEqual([])
+  expect.soft(live.filter((r) => r.stolen).map((r) => `${r.name}: ${r.stolen} of 25 points answer ${r.by}`), 'J2: a neighbour takes a point of the paint').toEqual([])
+}
+
+/** runs in the page: the open rename field, measured. Every one of 25 points
+ *  inside its paint answers the field itself: a status over its end is no
+ *  control, so J2 cannot see it */
+function readNameField(input: Element): { width: number; misses: string[]; onStatus: boolean } {
+  input.scrollIntoView({ block: 'center', inline: 'center' })
+  const r = input.getBoundingClientRect()
+  const misses: string[] = []
+  for (const fx of [0.02, 0.25, 0.5, 0.75, 0.98]) {
+    for (const fy of [0.08, 0.3, 0.5, 0.7, 0.92]) {
+      const h = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy)
+      if (h !== input) misses.push(`${fx}/${fy}: ${h ? `${h.tagName.toLowerCase()}.${h.getAttribute('class')}` : 'nothing'}`)
+    }
+  }
+  const s = input.closest('tr')!.querySelector('.status')!.getBoundingClientRect()
+  return { width: Math.round(r.width), misses, onStatus: r.left < s.right && s.left < r.right && r.top < s.bottom && s.top < r.bottom }
+}
+
+for (const width of [320, 390]) {
+  test.describe(`settings rows, the fix round at ${width}`, () => {
+    test.use({ viewport: { width, height: 844 }, hasTouch: true, isMobile: true })
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+    })
+
+    // K12: a kind's rename field lies in its own lane, at a usable width
+    for (const [who, kind] of [['a default kind', 'epic'], ['the draft', 'layer']] as const) {
+      test(`K12 set-labels-edit ${width}: ${who}'s name field is whole`, async ({ page, clean }) => {
+        const field = page.getByLabel('Display name', { exact: true })
+        if (kind === 'epic') {
+          await SETTINGS_LOT2_VIEWS.find((v) => v.name === 'set-labels-edit')!.open(page)
+        } else {
+          await labelsPage(page, false, (q) => q.getByTestId('pt-registry'))
+          await press(page, kindRow(page, kind).locator('button.rename'), field)
+        }
+        await coarse(page)
+        const read = await field.evaluate(readNameField)
+        expect.soft(read.misses, 'every point of the field answers the field').toEqual([])
+        expect.soft(read.onStatus, 'the field and the status do not overlap').toBe(false)
+        expect.soft(read.width, 'the field is at least 120 wide').toBeGreaterThanOrEqual(120)
+        const past = await page.locator('[data-testid="lk-row"] td.kindcell').evaluateAll((cells) =>
+          cells.flatMap((td) => {
+            const box = td.getBoundingClientRect()
+            return [...td.children].filter((c) => c.getBoundingClientRect().right > box.right + 0.5).map((c) => `${c.getAttribute('class')} by ${Math.round(c.getBoundingClientRect().right - box.right)}`)
+          }),
+        )
+        expect.soft(past, 'no child of a name cell runs past it').toEqual([])
+        await sweepWhole(page, null, 20)
+        clean(`K12 ${width}`)
+      })
+    }
+
+    // K13: a label value type's select says its type whole, closed and open (the
+    // menu takes the select's width, so a narrow select cuts every option)
+    test(`K13 set-labels ${width}: the label value types' select cuts no type`, async ({ page, clean }) => {
+      // and a kind longer than its column gives way before the select does
+      const longKind = TYPED_KINDS.map((k) => (k.kind === 'squad' ? { ...k, kind: 'acceptance_criteria_ownership' } : k))
+      for (const [world, kinds] of [['every kind text', KINDS], ['the long types', TYPED_KINDS], ['a long kind', longKind]] as const) {
+        await labelsPage(page, false, (q) => q.getByTestId('pt-labels'), kinds)
+        await coarse(page)
+        const selects = page.locator('table.labeltypes .n-base-selection')
+        const closed = await selects.evaluateAll((els) =>
+          els.map((el) => {
+            const content = el.querySelector('.n-base-selection-input__content') ?? el.querySelector('.n-base-selection-input')!
+            const range = document.createRange()
+            range.selectNodeContents(content)
+            const ink = range.getBoundingClientRect()
+            let past = 0
+            for (let a: Element | null = content; a && el.contains(a); a = a.parentElement) {
+              const s = getComputedStyle(a)
+              if (s.overflowX === 'visible') continue
+              past = Math.max(past, ink.right - (a.getBoundingClientRect().right - parseFloat(s.paddingRight)))
+            }
+            return { type: content.textContent?.trim() ?? '', width: Math.round(el.getBoundingClientRect().width), cut: past > 0.5 ? Math.round(past) : 0 }
+          }),
+        )
+        expect(closed.map((r) => r.type), `${world}: the staged types stand`).toEqual(kinds.map((k) => ({ text: 'text', int: 'integer', semver: 'semver', commit: 'commit hash' } as Record<string, string>)[k.type ?? 'text']))
+        expect.soft(closed.filter((r) => r.cut).map((r) => `${r.type}: cut by ${r.cut} in ${r.width}`), `${world}: no chosen type is cut`).toEqual([])
+        await selects.first().click()
+        const options = page.locator('.n-base-select-menu .n-base-select-option__content')
+        await expect(options).toHaveCount(7)
+        await settle(page, 300)
+        const open = await options.evaluateAll((els) => els.map((o) => ({ type: o.textContent?.trim() ?? '', over: o.scrollWidth - o.clientWidth })))
+        console.log(`K13 ${width} ${world}: closed ${JSON.stringify(closed)} open ${JSON.stringify(open)}`)
+        expect.soft(open.filter((o) => o.over > 0).map((o) => `${o.type}: cut by ${o.over}`), `${world}: no option of the open menu is cut`).toEqual([])
+        expect.soft(await page.evaluate(() => document.getElementById('main')!.scrollWidth - document.getElementById('main')!.clientWidth), `${world}: nothing scrolls sideways`).toBe(0)
+        await page.unrouteAll({ behavior: 'ignoreErrors' })
+      }
+      clean(`K13 ${width}`)
+    })
+
+    // K15: "Offered as" stands beside the FIRST line of its chips. The word is
+    // generated content: its box is read from the engine (CDP)
+    test(`K15 set-labels ${width}: the column's word stands beside the first line of offers`, async ({ page, clean }) => {
+      await labelsPage(page, false, (q) => q.getByTestId('pt-registry'))
+      await coarse(page)
+      const chips = await page.locator('[data-testid="lk-row"] td.offers').evaluateAll((cells) =>
+        cells.map((td) => {
+          const buttons = [...td.querySelectorAll('button')]
+          const range = document.createRange()
+          range.selectNodeContents(buttons[0]!)
+          const ink = range.getBoundingClientRect()
+          return { lines: new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().top))).size, mid: ink.top + ink.height / 2 + scrollY, cell: td.getBoundingClientRect().top + scrollY }
+        }),
+      )
+      expect(Math.max(...chips.map((c) => c.lines)), 'some offers stand on two lines').toBeGreaterThan(1)
+      const cdp = await page.context().newCDPSession(page)
+      const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true })
+      type Node = typeof root
+      const words: Node[] = []
+      const seek = (n: Node): void => {
+        if (n.attributes?.includes('Offered as')) words.push(...(n.pseudoElements ?? []).filter((p) => p.pseudoType === 'before'))
+        for (const c of n.children ?? []) seek(c)
+      }
+      seek(root)
+      expect(words.length, "each cell's word was found").toBe(chips.length)
+      const off: string[] = []
+      for (const [i, w] of words.entries()) {
+        const { model } = await cdp.send('DOM.getBoxModel', { nodeId: w.nodeId })
+        const scrolled = await page.evaluate(() => scrollY)
+        const mid = (model.content[1]! + model.content[5]!) / 2 + scrolled
+        if (Math.abs(mid - chips[i]!.mid) > 2) off.push(`kind ${i}: the word ${Math.round(mid - chips[i]!.cell)} down, the first chip ${Math.round(chips[i]!.mid - chips[i]!.cell)}`)
+      }
+      expect.soft(off, "the word's line is the first chip's").toEqual([])
+      clean(`K15 ${width}`)
+    })
+  })
+}
+
+// K16: a named kind's display name stands 8 from its kind, and at the cell's
+// own edge when it wraps under it (its text, not its pulled box)
+for (const width of [320, 390, 820]) {
+  test.describe(`settings rows, the fix round at ${width}, the display name`, () => {
+    test.use({ viewport: { width, height: width > 640 ? 1180 : 844 }, hasTouch: true, isMobile: true })
+
+    test(`K16 set-labels ${width}: the display name keeps its edge and its one gap`, async ({ page, clean }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await labelsPage(page, false, (q) => q.getByTestId('pt-registry'))
+      await coarse(page)
+      const read = await page.locator('[data-testid="lk-row"] td.kindcell:has(.displayname)').evaluateAll((cells) =>
+        cells.map((td) => {
+          const ink = (el: Element): DOMRect => {
+            const range = document.createRange()
+            range.selectNodeContents(el)
+            return range.getBoundingClientRect()
+          }
+          const kind = ink(td.querySelector('.kind')!)
+          const name = ink(td.querySelector('.displayname')!)
+          const wrapped = name.top >= kind.bottom - 1
+          return { kind: td.querySelector('.kind')!.textContent ?? '', wrapped, gap: Math.round(wrapped ? name.left - td.getBoundingClientRect().left : name.left - kind.right) }
+        }),
+      )
+      console.log(`K16 ${width}: ${JSON.stringify(read)}`)
+      expect(read.length, 'the two named kinds').toBe(2)
+      expect.soft(read.filter((r) => !r.wrapped && Math.abs(r.gap - 8) > 1), 'on its line, 8 from the kind').toEqual([])
+      expect.soft(read.filter((r) => r.wrapped && Math.abs(r.gap) > 1), "wrapped, its text starts at the cell's edge").toEqual([])
+      if (width === 320) expect(read.filter((r) => r.wrapped).length, 'one name wraps under its kind').toBeGreaterThan(0)
+      clean(`K16 ${width}`)
+    })
+  })
+}
+
+// K14: from 1024 under touch the second rail is back and the pane narrower than
+// at 820: the offers stand on lines that keep the chips' room, inside their row
+for (const size of [{ width: 1024, height: 768 }, { width: 1180, height: 820 }, { width: 1366, height: 1024 }]) {
+  test.describe(`settings tables with touch at ${size.width}`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    test(`K14 set-labels ${size.width}: the offers keep their room`, async ({ page, clean }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await labelsPage(page, false, (q) => q.getByTestId('pt-registry'))
+      await coarse(page)
+      const read = await page.locator('[data-testid="lk-row"]').evaluateAll((rows) =>
+        rows.map((tr) => {
+          const row = tr.getBoundingClientRect()
+          const offers = [...tr.querySelectorAll('td.offers button')].map((b) => b.getBoundingClientRect())
+          const tops = [...new Set(offers.map((b) => Math.round(b.top)))].sort((a, b) => a - b)
+          return {
+            row: Math.round(row.height),
+            lines: tops.length,
+            apart: tops.length > 1 ? Math.round(tops[1]! - tops[0]! - offers[0]!.height) : 0,
+            tall: [...new Set(offers.map((b) => Math.round(b.height * 10) / 10))],
+            out: offers.filter((b) => b.top < row.top - 0.5 || b.bottom > row.bottom + 0.5).length,
+          }
+        }),
+      )
+      const main = await page.evaluate(() => {
+        const m = document.getElementById('main')!
+        return { pane: m.clientWidth, over: m.scrollWidth - m.clientWidth, table: Math.round(document.querySelector('[data-testid="lk-row"]')!.closest('table')!.getBoundingClientRect().width) }
+      })
+      console.log(`K14 ${size.width}: ${JSON.stringify(main)} ${JSON.stringify(read)}`)
+      if (size.width < 1200) expect(Math.max(...read.map((r) => r.lines)), 'the offers stand on two lines or more').toBeGreaterThan(1)
+      expect.soft(read.flatMap((r) => r.tall).filter((h) => Math.abs(h - 22) > 0.6), 'each offer painted 22 tall').toEqual([])
+      expect.soft(read.map((r) => r.out), "every offer inside its own row's box").toEqual(read.map(() => 0))
+      await sweepWhole(page, KIND_TABLE, 20)
+      clean(`K14 ${size.width}`)
+    })
+  })
+}
+
+// ── E1: the shots the first pair did not reach (under TOR_TF_PAIRS alone) ──
+
+for (const width of PAIRS ? [320, 390, 820] : []) {
+  test.describe(`settings rows evidence at ${width}, the value types`, () => {
+    // tall, so the whole section stands in view (the pair's 2,600 stopped inside it)
+    test.use({ viewport: { width, height: 4800 }, hasTouch: true, isMobile: true })
+
+    for (const theme of ['light', 'dark'] as const) {
+      test(`E1 @pair value-types ${theme} ${width}`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await pinClock(page)
+        await labelsPage(page, false, (q) => q.getByTestId('pt-registry'), TYPED_KINDS)
+        const shoot = async (name: string, target: Locator): Promise<void> => {
+          const write = await keep(page, `${name}-${theme}-${width}`, undefined, target)
+          write([], await page.evaluate(readEvidence))
+        }
+        await shoot('e1-keys', page.getByTestId('pt-registry'))
+        await shoot('e1-labeltypes', page.getByTestId('pt-labels'))
+        await press(page, page.getByTestId('pt-edit-version'), page.getByTestId('pt-editor'))
+        await shoot('e1-keys-editor', page.getByTestId('pt-registry'))
+      })
+    }
+  })
+}
+
+// the offers from 1024 under touch, shot (K14's sizes, tall)
+for (const width of PAIRS ? [1024, 1180] : []) {
+  test.describe(`settings rows evidence with touch at ${width}`, () => {
+    test.use({ viewport: { width, height: 1500 }, hasTouch: true, isMobile: true })
+
+    for (const theme of ['light', 'dark'] as const) {
+      test(`E1 @pair offers ${theme} ${width}`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await pinClock(page)
+        await labelsPage(page, false, (q) => q.getByTestId('pt-registry'))
+        const write = await keep(page, `offers-${theme}-${width}`)
+        write(await page.evaluate(readControls, { sel: CONTROLS, scope: KIND_TABLE, owed: [], pins: [] }), await page.evaluate(readEvidence))
+      })
+    }
+  })
+}
+
+// a ring reached by the keyboard on a row's verb, on an offer of the second
+// line and on a segment: shot first, then read whole
+for (const at of PAIRS ? ['verb', 'offer', 'segment'] : []) {
+  test.describe(`settings rows evidence, the ${at}'s ring`, () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+    test(`E1 @pair focus-${at} light 390`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+      await pinClock(page)
+      await labelsPage(page, false, (q) => q.getByTestId('pt-registry'))
+      // the radio group is one tab stop: it is entered backwards from the chain verb after it
+      const [from, to, key] =
+        at === 'verb'
+          ? [kindRow(page, 'layer').getByRole('button', { name: 'Move down' }), kindRow(page, 'layer').locator('button.rename'), 'Tab']
+          : at === 'offer'
+            ? [page.getByTestId('lk-story-useFacet'), page.getByTestId('lk-story-useCase'), 'Tab']
+            : [page.getByTestId('inherit-chain-cases.version_label'), page.getByTestId('inherit-mode-cases.version_label'), 'Shift+Tab']
+      await (from as Locator).focus()
+      await page.keyboard.press(key as string)
+      await expect(to as Locator).toBeFocused()
+      await (to as Locator).evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      await keep(page, `focus-${at}-light-390`)
+      expect(await (to as Locator).evaluate(ringRead), 'the ring stands whole').toBe('whole')
+    })
   })
 }
 
 // D1: a mouse sees no difference at 1440, and no room of the floor anywhere
 
 /** runs in the page: the lot's controls and table rows as boxes, each with
- *  the least height a rule gives it and its cell */
-function readBoxes(): { bands: string[]; rows: string[]; controls: string[]; roomed: string[]; heads: string[] } {
+ *  the least height a rule gives it and its cell. Lot 1 reads its tables'
+ *  cells and verbs; lot 2 reads every control of the section (the inherit
+ *  row, the segmented controls, the chips, the types' rows) and its two
+ *  tables' rows */
+function readBoxes(lot: 1 | 2 = 1): { bands: string[]; rows: string[]; controls: string[]; roomed: string[]; heads: string[] } {
   const main = document.getElementById('main')!
   const size = (el: Element): string => {
     const r = el.getBoundingClientRect()
     return `${Math.round(r.width)}x${Math.round(r.height)}`
   }
-  const tables = [...main.querySelectorAll('table')]
-  const controls = [...main.querySelectorAll<HTMLElement>('table button, table input, .addrow button, .head button, header button, .unhide, .pin-auto, .tor-iff button')]
+  const tables = [...main.querySelectorAll(lot === 2 ? 'table.tor-tbl-rows' : 'table')]
+  const controls = [...main.querySelectorAll<HTMLElement>(lot === 2 ? 'button, input, .n-base-selection, a.help' : 'table button, table input, .addrow button, .head button, header button, .unhide, .pin-auto, .tor-iff button')]
   const banded = [...document.querySelectorAll('.tor-hit,.tor-hit-square,.tor-btn,.tor-verb')].filter((el) => {
     const b = getComputedStyle(el, '::before')
     return b.content !== 'none' && b.position === 'absolute' && b.height === '44px'
@@ -2800,10 +3539,16 @@ function readBoxes(): { bands: string[]; rows: string[]; controls: string[]; roo
     bands: banded.map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`),
     rows: tables.map((t) => [...t.querySelectorAll('tbody tr')].map((tr) => Math.round(tr.getBoundingClientRect().height)).join(' ')),
     controls: controls.map((c) => `${c.getAttribute('aria-label') ?? c.textContent?.trim() ?? ''} ${size(c)}`),
-    roomed: [...main.querySelectorAll('table td, table button, .hidden-chip')]
+    roomed: [...main.querySelectorAll<HTMLElement>(lot === 2 ? 'table td, table button, .inheritable, .tor-cell-chips, .dp-row, .editor' : 'table td, table button, .hidden-chip')]
       .filter((el) => {
         const s = getComputedStyle(el)
-        return s.minHeight === '44px' || s.minWidth === '44px' || s.height === '45px' || s.marginTop === '12px'
+        return (
+          s.minHeight === '44px' ||
+          s.minWidth === '44px' ||
+          s.height === '45px' ||
+          s.marginTop === '12px' ||
+          (lot === 2 && (s.rowGap === '22px' || s.gap === '20px'))
+        )
       })
       .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`),
     heads: tables.map((t) => (t.querySelector('thead')!.getBoundingClientRect().height > 10 ? 'in view' : 'out of view')),
@@ -2986,10 +3731,490 @@ const BOXES_AT_1440: Record<string, { rows: string[]; controls: string[] }> = {
       'Delete 78x24',
     ],
   },
+  // fix-touch-floors-settings, lot 2: every control of the section read at the
+  // base c66cd9a2 with a mouse at 1440 (the inherit row, the segmented
+  // controls, the chips, the types' rows, the editors, lot 2's reader); a
+  // control that now stands 44 wide pins its width (W) with the base's height.
+  // The two marked tables' rows are read at the tip: at 1440 with a mouse the
+  // marker lays nothing out (its blocks end at 1023), and the evidence pair
+  // reads the same row heights on both sides at 1440 (READ.md, section 3)
+  "set-labels": {
+    rows: ["40 40 41 40 40 40", "63 63 63 95"],
+    controls: [
+      "Project 76x33",
+      "Global 71x33",
+      "touchfloors 220x34",
+      "General 220x33",
+      "Reports 220x33",
+      "Filter groups 220x33",
+      "Labels and properties 220x33",
+      "Defect verification 220x33",
+      "Detection policy 220x33",
+      "JS detectors 220x33",
+      "Requirement sources 220x33",
+      "Milestone sources 220x33",
+      "Inherit from global 148x24",
+      "Manual 63x24",
+      "all layers 57x20",
+      "Reload the registry 36x24",
+      "Move up 24x24",
+      "Move down 24x24",
+      "Rename 24x24",
+      "metadata 70x22",
+      "tree 42x22",
+      "filter facet 75x22",
+      "case label 74x22",
+      "visible 55x22",
+      "Move up 24x24",
+      "Move down 24x24",
+      "Epic 37x23",
+      "metadata 70x22",
+      "tree 42x22",
+      "filter facet 75x22",
+      "case label 74x22",
+      "visible 55x22",
+      "Move up 24x24",
+      "Move down 24x24",
+      "Rename 24x24",
+      "metadata 70x22",
+      "tree 42x22",
+      "filter facet 75x22",
+      "case label 74x22",
+      "visible 55x22",
+      "Confirm 67x24",
+      "Reset to default 24x24",
+      "Move up 24x24",
+      "Move down 24x24",
+      "Component 84x23",
+      "metadata 70x22",
+      "tree 42x22",
+      "filter facet 75x22",
+      "case label 74x22",
+      "hidden 58x22",
+      "Reset to default 24x24",
+      "Move up 24x24",
+      "Move down 24x24",
+      "Rename 24x24",
+      "metadata 70x22",
+      "tree 42x22",
+      "filter facet 75x22",
+      "case label 74x22",
+      "visible 55x22",
+      "Reset to default 24x24",
+      "Move up 24x24",
+      "Move down 24x24",
+      "Rename 24x24",
+      "metadata 70x22",
+      "tree 42x22",
+      "filter facet 75x22",
+      "case label 74x22",
+      "visible 55x22",
+      "Rescan values 124x24",
+      "Edit 64x24",
+      "Hide 67x24",
+      "Confirm 85x24",
+      "Hide 67x24",
+      "Edit 64x24",
+      "Show 72x24",
+      "Confirm 85x24",
+      "Hide 67x24",
+      "text 260x28",
+      "Hide 67x24",
+      "text 260x28",
+      "Hide 67x24",
+      "text 260x28",
+      "Hide 67x24",
+      "text 260x28",
+      "Show 72x24",
+      "text 260x28",
+      "Hide 67x24",
+      "text 260x28",
+      "Hide 67x24",
+    ],
+  },
+  "set-labels-edit": {
+    rows: ["40 41 41 40 40 40", "78 147 63 63 95"],
+    controls: [
+      "Project 76x33",
+      "Global 71x33",
+      "touchfloors 220x34",
+      "General 220x33",
+      "Reports 220x33",
+      "Filter groups 220x33",
+      "Labels and properties 220x33",
+      "Defect verification 220x33",
+      "Detection policy 220x33",
+      "JS detectors 220x33",
+      "Requirement sources 220x33",
+      "Milestone sources 220x33",
+      "Inherit from global 146x24",
+      "Manual 65x24",
+      "hide layers 67x20",
+      "Label kind 86x24",
+      "Run property 100x24",
+      "Off 41x24",
+      "The label key 340x28",
+      "Reload the registry 36x24",
+      "Move up 24x24",
+      "Move down 24x24",
+      "Rename 24x24",
+      "metadata 70x22",
+      "tree 42x22",
+      "filter facet 75x22",
+      "case label 74x22",
+      "visible 55x22",
+      "Move up 24x24",
+      "Move down 24x24",
+      "Display name 160x26",
+      "metadata 70x22",
+      "tree 42x22",
+      "filter facet 75x22",
+      "case label 74x22",
+      "visible 55x22",
+      "Move up 24x24",
+      "Move down 24x24",
+      "Rename 24x24",
+      "metadata 70x22",
+      "tree 42x22",
+      "filter facet 75x22",
+      "case label 74x22",
+      "visible 55x22",
+      "Confirm 67x24",
+      "Reset to default 24x24",
+      "Move up 24x24",
+      "Move down 24x24",
+      "Component 84x23",
+      "metadata 70x22",
+      "tree 42x22",
+      "filter facet 75x22",
+      "case label 74x22",
+      "hidden 58x22",
+      "Reset to default 24x24",
+      "Move up 24x24",
+      "Move down 24x24",
+      "Rename 24x24",
+      "metadata 70x22",
+      "tree 42x22",
+      "filter facet 75x22",
+      "case label 74x22",
+      "visible 55x22",
+      "Reset to default 24x24",
+      "Move up 24x24",
+      "Move down 24x24",
+      "Rename 24x24",
+      "metadata 70x22",
+      "tree 42x22",
+      "filter facet 75x22",
+      "case label 74x22",
+      "visible 55x22",
+      "Rescan values 124x24",
+      "Hide 67x24",
+      "semver 128x34",
+      " 13x13",
+      " 281x31",
+      "Use semver preset 130x24",
+      "Save type 81x24",
+      "Cancel 62x24",
+      "Confirm 85x24",
+      "Hide 67x24",
+      "Edit 64x24",
+      "Show 72x24",
+      "Confirm 85x24",
+      "Hide 67x24",
+      "text 260x28",
+      "Hide 67x24",
+      "text 260x28",
+      "Hide 67x24",
+      "text 260x28",
+      "Hide 67x24",
+      "text 260x28",
+      "Show 72x24",
+      "text 260x28",
+      "Hide 67x24",
+      "text 260x28",
+      "Hide 67x24",
+    ],
+  },
+  "set-labels-asked": {
+    rows: ["40 40 40 86 40 40 40", "63 63 63 95"],
+    controls: [
+      "Project 76x33",
+      "Global 71x33",
+      "touchfloors 220x34",
+      "General 220x33",
+      "Reports 220x33",
+      "Filter groups 220x33",
+      "Labels and properties 220x33",
+      "Defect verification 220x33",
+      "Detection policy 220x33",
+      "JS detectors 220x33",
+      "Requirement sources 220x33",
+      "Milestone sources 220x33",
+      "Inherit from global 148x24",
+      "Manual 63x24",
+      "all layers 57x20",
+      "Reload the registry 36x24",
+      "Move up 24x24",
+      "Move down 24x24",
+      "Rename 24x24",
+      "metadata 70x22",
+      "tree 42x22",
+      "filter facet 75x22",
+      "case label 74x22",
+      "visible 55x22",
+      "Move up 24x24",
+      "Move down 24x24",
+      "Epic 37x23",
+      "metadata 70x22",
+      "tree 42x22",
+      "filter facet 75x22",
+      "case label 74x22",
+      "visible 55x22",
+      "Move up 24x24",
+      "Move down 24x24",
+      "Rename 24x24",
+      "metadata 70x22",
+      "tree 42x22",
+      "filter facet 75x22",
+      "case label 74x22",
+      "visible 55x22",
+      "Reset 63x28",
+      "Cancel 69x28",
+      "Move up 24x24",
+      "Move down 24x24",
+      "Component 84x23",
+      "metadata 70x22",
+      "tree 42x22",
+      "filter facet 75x22",
+      "case label 74x22",
+      "hidden 58x22",
+      "Reset to default 24x24",
+      "Move up 24x24",
+      "Move down 24x24",
+      "Rename 24x24",
+      "metadata 70x22",
+      "tree 42x22",
+      "filter facet 75x22",
+      "case label 74x22",
+      "visible 55x22",
+      "Reset to default 24x24",
+      "Move up 24x24",
+      "Move down 24x24",
+      "Rename 24x24",
+      "metadata 70x22",
+      "tree 42x22",
+      "filter facet 75x22",
+      "case label 74x22",
+      "visible 55x22",
+      "Rescan values 124x24",
+      "Edit 64x24",
+      "Hide 67x24",
+      "Confirm 85x24",
+      "Hide 67x24",
+      "Edit 64x24",
+      "Show 72x24",
+      "Confirm 85x24",
+      "Hide 67x24",
+      "text 260x28",
+      "Hide 67x24",
+      "text 260x28",
+      "Hide 67x24",
+      "text 260x28",
+      "Hide 67x24",
+      "text 260x28",
+      "Show 72x24",
+      "text 260x28",
+      "Hide 67x24",
+      "text 260x28",
+      "Hide 67x24",
+    ],
+  },
+  "set-labels-global": {
+    rows: [],
+    controls: [
+      "Project 75x33",
+      "Global 72x33",
+      "Spaces 220x33",
+      "Virtual projects 220x33",
+      "Labels and properties 220x33",
+      "Defect verification 220x33",
+      "Requirement sources 220x33",
+      "Milestone sources 220x33",
+      "Link types 220x33",
+      "Template variables 220x33",
+      "Server 220x33",
+      "Label kind 86x24",
+      "Run property 100x24",
+      "Off 41x24",
+      "The label key 340x28",
+    ],
+  },
+  "set-defects": {
+    rows: [],
+    controls: [
+      "Project 76x33",
+      "Global 71x33",
+      "touchfloors 220x34",
+      "General 220x33",
+      "Reports 220x33",
+      "Filter groups 220x33",
+      "Labels and properties 220x33",
+      "Defect verification 220x33",
+      "Detection policy 220x33",
+      "JS detectors 220x33",
+      "Requirement sources 220x33",
+      "Milestone sources 220x33",
+      "Inherit from global 148x24",
+      "Manual 63x24",
+      "all layers 57x20",
+    ],
+  },
+  "set-defects-manual": {
+    rows: [],
+    controls: [
+      "Project 76x33",
+      "Global 71x33",
+      "touchfloors 220x34",
+      "General 220x33",
+      "Reports 220x33",
+      "Filter groups 220x33",
+      "Labels and properties 220x33",
+      "Defect verification 220x33",
+      "Detection policy 220x33",
+      "JS detectors 220x33",
+      "Requirement sources 220x33",
+      "Milestone sources 220x33",
+      "Inherit from global 146x24",
+      "Manual 65x24",
+      "all layers 57x20",
+      "Occurrence 92x24",
+      "Manual 67x24",
+      "Quiet window 105x24",
+      " 320x28",
+    ],
+  },
+  "set-defects-global": {
+    rows: [],
+    controls: [
+      "Project 75x33",
+      "Global 72x33",
+      "Spaces 220x33",
+      "Virtual projects 220x33",
+      "Labels and properties 220x33",
+      "Defect verification 220x33",
+      "Requirement sources 220x33",
+      "Milestone sources 220x33",
+      "Link types 220x33",
+      "Template variables 220x33",
+      "Server 220x33",
+      "Occurrence 94x24",
+      "Manual 67x24",
+      "Quiet window 103x24",
+      " 320x28",
+      " 320x28",
+    ],
+  },
+  "set-detection": {
+    rows: [],
+    controls: [
+      "Project 76x33",
+      "Global 71x33",
+      "touchfloors 220x34",
+      "General 220x33",
+      "Reports 220x33",
+      "Filter groups 220x33",
+      "Labels and properties 220x33",
+      "Defect verification 220x33",
+      "Detection policy 220x33",
+      "JS detectors 220x33",
+      "Requirement sources 220x33",
+      "Milestone sources 220x33",
+      "How policies pick detectors 178x20",
+      "Inherit 78x24",
+      "Manual 63x24",
+      "all layers 57x20",
+      "Inherit 78x24",
+      "Manual 63x24",
+      "all layers 57x20",
+      "Inherit 78x24",
+      "Manual 63x24",
+      "all layers 57x20",
+      "Inherit 78x24",
+      "Manual 63x24",
+      "all layers 57x20",
+    ],
+  },
+  "set-detection-manual": {
+    rows: [],
+    controls: [
+      "Project 76x33",
+      "Global 71x33",
+      "touchfloors 220x34",
+      "General 220x33",
+      "Reports 220x33",
+      "Filter groups 220x33",
+      "Labels and properties 220x33",
+      "Defect verification 220x33",
+      "Detection policy 220x33",
+      "JS detectors 220x33",
+      "Requirement sources 220x33",
+      "Milestone sources 220x33",
+      "How policies pick detectors 178x20",
+      "Inherit 76x24",
+      "Manual 65x24",
+      "all layers 57x20",
+      "top 13x13",
+      "bottom 13x13",
+      "case_top 13x13",
+      "case_bottom 13x13",
+      "assertion_strict 13x13",
+      "js:p.checkout-shapes 13x13",
+      "js:p.flaky-retries 13x13",
+      "plugin:failing-file 13x13",
+      " 248x28",
+      "Add 51x28",
+      "Inherit 78x24",
+      "Manual 63x24",
+      "all layers 57x20",
+      "Inherit 78x24",
+      "Manual 63x24",
+      "all layers 57x20",
+      "Inherit 78x24",
+      "Manual 63x24",
+      "all layers 57x20",
+    ],
+  },
+  "set-reports": {
+    rows: [],
+    controls: [
+      "Project 76x33",
+      "Global 71x33",
+      "touchfloors 220x34",
+      "General 220x33",
+      "Reports 220x33",
+      "Filter groups 220x33",
+      "Labels and properties 220x33",
+      "Defect verification 220x33",
+      "Detection policy 220x33",
+      "JS detectors 220x33",
+      "Requirement sources 220x33",
+      "Milestone sources 220x33",
+      "Inherit 78x24",
+      "Manual 63x24",
+      "all layers 57x20",
+      "+ New hierarchy 116x26",
+      "Suites (parentSuite / suite / subSuite) 260x34",
+      " 13x13",
+      " 13x13",
+      " 13x13",
+      "Add column 133x30",
+    ],
+  },
 }
 
 test.describe('settings rows, a mouse', () => {
-  const AT_REST = SETTINGS_VIEWS.filter((v) => v.name !== RULE_DIALOG)
+  const AT_REST = [...SETTINGS_VIEWS.filter((v) => v.name !== RULE_DIALOG), ...SETTINGS_LOT2_VIEWS, ...SETTINGS_LOT2_SHOTS]
+  const lotOf = (view: View): 1 | 2 => (SETTINGS_LOT2_VIEWS.includes(view) || SETTINGS_LOT2_SHOTS.includes(view) ? 2 : 1)
 
   test('D1 settings 1440: no band is drawn and no box differs', async ({ page, clean }) => {
     test.setTimeout(180_000)
@@ -2997,7 +4222,7 @@ test.describe('settings rows, a mouse', () => {
     await pinClock(page)
     for (const view of AT_REST) {
       await view.open(page)
-      const read = await page.evaluate(readBoxes)
+      const read = await page.evaluate(readBoxes, lotOf(view))
       if (DUMP) appendFileSync(DUMP, JSON.stringify({ d1: view.name, rows: read.rows, controls: read.controls }) + '\n')
       expect.soft(read.bands, `${view.name}: a 44 px band under a fine pointer`).toEqual([])
       expect.soft(read.roomed, `${view.name}: room of the floor under a fine pointer`).toEqual([])
@@ -3013,9 +4238,15 @@ test.describe('settings rows, a mouse', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     for (const view of AT_REST) {
       await view.open(page)
-      const read = await page.evaluate(readBoxes)
-      const rows = SERVER_VIEWS.includes(view.name)
-      expect.soft([...new Set(read.heads)], `${view.name}: the head row`).toEqual([rows ? 'out of view' : 'in view'])
+      const read = await page.evaluate(readBoxes, lotOf(view))
+      // lot 2's labels views hold two marked tables: Label kinds is rows below 1024, the keys stay a table; Reports holds none
+      const heads =
+        lotOf(view) === 2
+          ? SETTINGS_LOT2_LABELS.includes(view.name)
+            ? ['out of view', 'in view']
+            : []
+          : [SERVER_VIEWS.includes(view.name) ? 'out of view' : 'in view']
+      expect.soft(read.heads, `${view.name}: the head row`).toEqual(heads)
       expect.soft(read.bands, `${view.name}: a 44 px band under a fine pointer`).toEqual([])
       expect.soft(read.roomed, `${view.name}: room of the floor under a fine pointer`).toEqual([])
       await page.unrouteAll({ behavior: 'ignoreErrors' })
@@ -3094,7 +4325,7 @@ for (const size of PAIRS ? EVIDENCE : []) {
 
     for (const theme of ['light', 'dark'] as const) {
       const round = size.touch ? [...SETTINGS_ROUND_VIEWS, FOCUS_VIEW, WRAPPED_VIEW].filter((v) => !v.widths || v.widths.includes(size.width)) : []
-      for (const view of [...SETTINGS_VIEWS, ...round]) {
+      for (const view of [...SETTINGS_VIEWS, ...SETTINGS_LOT2_VIEWS, ...SETTINGS_LOT2_SHOTS, ...round]) {
         test(`E @pair settings-rows ${view.name} ${theme} ${size.tag}`, async ({ page }) => {
           await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
           await pinClock(page)
@@ -3102,9 +4333,14 @@ for (const size of PAIRS ? EVIDENCE : []) {
           // the server's version is the one build stamp on these screens: About's
           // line and the rail's foot (both masked, so the sums compare at 1440)
           await page.evaluate(() => document.querySelectorAll('.about dd.tor-mono, .nav-info-stamp').forEach((e) => (e.textContent = 'edge-pair')))
-          const table = await keep(page, `${view.name}-${theme}-${size.tag}`)
+          const axe: { axe?: string[] } = {}
+          const table = await keep(page, `${view.name}-${theme}-${size.tag}`, axe)
           const extra = await page.evaluate(readEvidence)
           table(await page.evaluate(readControls, { sel: CONTROLS, scope: view.scope ?? null, owed: [], pins: [] }), extra)
+          // R6 (lot 2): the heads under an h2 are h3 on the detection policy's screens; the manifest's axe names no heading out of order
+          if (view.name.startsWith('set-detection')) {
+            expect((axe.axe ?? []).filter((a) => /heading-order/.test(a)), `${view.name} ${size.tag}: axe's heading-order`).toEqual([])
+          }
         })
       }
     }

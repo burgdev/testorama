@@ -615,6 +615,12 @@ section for the living FLIP / expand / reveal demos.
   the width blocks set. The marker carries the weight alone (it repeats
   itself, as `.tor-row-on` does; `:where(tbody)` adds none): a component's
   scoped `td`, `.rm`, `.acts` and `.confirm-row > td` rules would win else.
+  A cell of several chips wraps them in one wrapper (`tor-cell-chips`): a
+  second line starts under the first chip, and under a coarse pointer two
+  lines of chips that are controls stand 22 px apart, at every width
+  (base.css). A verb inside
+  the name's line that may wrap under the name carries its own room under
+  the coarse pointer (Label kinds' pencil and name).
 - **Where a box may grow** (the same change, R4): a control keeps its
   painted box, the band grows the hit. Four places in Settings take a
   44 px box because they hold a line with controls or stand in a grid
