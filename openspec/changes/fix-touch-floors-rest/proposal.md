@@ -21,8 +21,7 @@ Measured on `main` `b89e212c`, five things are wrong beyond the size:
   after one move. The grip is also invisible until a mouse hovers it.
 - The three verbs of a dashboard tile need 132 px side by side; the narrowest tile has 95.
 - The rail's collapse toggle answers over 28 by 28 on every wide page. Expanded, nothing
-  stands within a square of it; collapsed, the brand, the first crumb, the list and the page's
-  first verb each lie within 44 px of it.
+  stands within a square of it; collapsed, a centred square takes a fifth of the brand.
 
 ## What changes
 
@@ -33,7 +32,7 @@ rows of every dropdown menu stand 44 px tall.
 Returns: nothing.
 
 **2. Wide touch screens** (absorbs `fix-touch-floors-wide`, whole). From 1024 up, with a finger: the
-rail's collapse toggle (expanded, the square; collapsed, a second row in the head, R9), the heads
+rail's collapse toggle (expanded, the square; collapsed, the owner's choice, Q8), the heads
 that sort, the compare picker, the head of the defect page and of its list. The rows of the wide
 tables stand 45 px. The sweep found more than the row named: the Defects table's checkboxes and
 verbs, the Test cases' quick row, the Projects cards.
@@ -41,6 +40,8 @@ Returns to the queue: the alignment of the wide Defects table's Status column wi
 that table's 970 px in a pane of 804 at 1024; the table widget's heads, which hold no control;
 `TestRunTable`'s `groups` branch, which no view draws, to a micro; Settings, Labels and
 properties at 1024, 915 px in 804, which this sweep saw.
+Put to the owner as Q8: how the mini rail gives its toggle room, three roads in the design's R9;
+without an answer the mini toggle returns to the queue.
 
 **3. The defect's Test runs tab and three controls of the page** (absorbs
 `fix-touch-floors-defect-runs`, whole). In a pane of 767 px or less a row takes two or more lines and
@@ -54,14 +55,34 @@ condition is removed in its card, by a new verb. The grips are drawn in the filt
 where a finger can now drag them.
 Returns: nothing. Removing in two taps is a ruling (R6), put to the owner as Q1.
 
+## For the owner
+
+**Q1. Under a finger, may removing a condition take two taps?** Its card, then "Remove
+condition". Recommended: yes. The other road, a cross of 44 px in each chip, shows no condition
+at 390, only "+2".
+
+**Q8. How does the mini rail give its toggle 44 px?** The owner's words so far: "Icons move up a
+bit in mini view" (`fix-nav-round3`, answered so that nothing below the head moves when the rail
+flips); "In mini view you can then use a small offset from the line, so it is not as close to
+the logo" (2026-11-10); and the G1 sketch, the toggle on the divider.
+- **A, the trail gives room** (recommended). With a finger the toggle stands 3 px further right
+  and the breadcrumb 14 px further right. No icon of the rail moves. Measured on 32 pages at
+  three widths: 44 by 44, and nothing else loses a tap.
+- **B, a second row in the rail's head.** The toggle stands under the logo and the list 44 px
+  lower, so the icons move on every flip, against the first word; the toggle leaves the line,
+  against the other two; `web-ui-shell`'s "opening or closing the rail moves no glyph" would
+  have to change, and with it "The rail centers and holds one grid".
+- **C, not now.** The mini toggle stays 28 by 28 and returns to the queue. This is what happens
+  with no answer when lot 5 opens.
+
 ## Lots
 
 | Lot | Section | Files | May run beside |
 |---|---|---|---|
 | 1 | the boards, read | 10 | 2 |
 | 2 | the Test runs tab and the three controls | 7 | 1 |
-| 3 | the filter chips | 9 | 6 |
-| 4 | the board's editor | 6 | 5 |
+| 3 | the filter chips | 10 | 6 |
+| 4 | the board's editor, and the guide's words for lots 4 to 6 | 8 | 5 |
 | 5 | wide touch screens: the shell and the lists | 10 | 4 |
 | 6 | wide touch screens: the defects | 9 | 3 |
 
@@ -70,9 +91,9 @@ The order and the waits between lots are in the design.
 ## Impact
 
 - Specs: `design-system`, `web-ui-dashboards`, `web-ui-defects`, `web-ui-query-builder`.
-- Code: 34 components, two shared sheets, the style guide. No route, field, permission, storage
+- Code: 38 components, two shared sheets, the style guide. No route, field, permission, storage
   format or migration.
-- With a mouse nothing moves at 1440. Below that one thing does, on purpose: the Test runs tab
-  in a pane of 767 px or less.
-- Under a finger a board's filter row stands 44 instead of 32, the Test cases bar 8 taller from
-  1024 up, and the mini rail's list 44 lower.
+- With a mouse nothing moves at 1440 with the split at its default width. In a pane of 767 px or
+  less, which a laptop at 1366 has, the Test runs tab moves, on purpose.
+- Under a finger a board's filter row stands 44 instead of 32 and the Test cases bar 8 taller
+  from 1024 up. The mini rail moves only as Q8 says.

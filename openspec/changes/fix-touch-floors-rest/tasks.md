@@ -26,11 +26,12 @@ and `dev web types` once, at the end of each lot.
 - [ ] 1.2 `base.css`: the rows of every dropdown menu stand 44 under a coarse pointer (R5);
       `.n-dropdown-option` joins the sweep's `CONTROLS`, so J1 and J2 read them (K2).
 - [ ] 1.3 The strip, More, Manage, the templates, the popovers and the filter bar wear their
-      cures (the design's lot 1 table). At 390 the Filter sheet opens 2 px lower: its two
-      chips answer 44.
+      cures (the design's lot 1 table). At 390 the Filter sheet gives its two chips 2 px, inside
+      the sheet or by its offset (Q9): they answer 44.
 - [ ] 1.4 `STYLEGUIDE.md`: "A11y floors" names the menu's rows and a sheet's room over its
       own trigger.
-- [ ] 1.5 The owed list loses the dashboards' entries (K3).
+- [ ] 1.5 The owed list loses the dashboards' entries and gains the conditions on the board's
+      filter sheets, owed by lot 3 (K3).
 - [ ] 1.6 M1 red in K1 (a tab's menu without the band); M2 red in K1 only through K2's new
       control; M19 red in D1.
 
@@ -38,8 +39,8 @@ and `dev web types` once, at the end of each lot.
 
 - [ ] 2.1 Staged on the wire: retries on the first rows, properties past the line's cut, a
       branch; the split strip by a real hand-off from the compare view (Q4), not by markup.
-- [ ] 2.2 K4, K5, K1, K3 and D1 red at 390, 820, 1024, 1180 and 1440 with touch, and at 820
-      and 1180 with a mouse, where the layout moves too.
+- [ ] 2.2 K4, K5, K1, K3 and D1 red at 390, 820, 1024, 1180 and 1440 with touch, and at 820,
+      1180 and 1366 with a mouse, where the layout moves too.
 - [ ] 2.3 `RunsSurface` is a container; its tool line wraps at 767 px or less (R2).
 - [ ] 2.4 `RunsRow`: the row in lines, the name whole, the band on the row's link, the caret
       44 wide, the retry count 13 px under the row's top (R3), the attempts wrapping.
@@ -67,9 +68,12 @@ and `dev web types` once, at the end of each lot.
 - [ ] 3.6 `TorFilterPicker` and `TorGroupByPicker`: the commit verb and every row banded; the
       Group by card staged at 390 (Q5).
 - [ ] 3.7 `STYLEGUIDE.md`: "A11y floors" names the card's verb and the grip's rule.
-      `filter-field.e2e.ts` re-pins its cell of three conditions at 390 and 360.
+      `filter-field.e2e.ts` re-pins its cell of three conditions at 390 and 360;
+      `torFilterBlocks.spec.ts` its cell of the grips: with a mouse as today, under a finger
+      the bar's grips leave the accessibility tree and the dialog's stay.
 - [ ] 3.8 M8 and M9 red in K6 and K7; M10 red in K8; M11 red in K1 (J2); M12 red in K9; M19
       red in D1.
+- [ ] 3.9 The owed list loses the conditions on the board's filter sheets (K3).
 
 ## 4. Lot 6: wide touch screens, the defects
 
@@ -85,12 +89,13 @@ and `dev web types` once, at the end of each lot.
       not drawn under a finger (R10); `RegistryRow`: the checkbox 44 wide, the title banded,
       Confirm and Demute banded; `OverviewTab`: the test's link a 44 px box;
       `DefectsOverview`: Show the table banded.
-- [ ] 4.6 The owed list is empty (K3).
-- [ ] 4.7 M17 and M18 red in K11 and K12; M19 red in D1.
+- [ ] 4.6 The owed list holds lot 5's entries alone (K3).
+- [ ] 4.7 M17 and M18 red in K12; M19 red in D1.
 
 ## 5. Lot 4: the board's editor
 
-- [ ] 5.1 K10, K1 and D1 red at 820 and 1024 with touch.
+- [ ] 5.1 K10, K1 and D1 red at 820 and 1024 with touch; the collapse toggle at 1024 stands on the
+      owed list, owed by lot 5 (K3).
 - [ ] 5.2 `DashboardGridEditor`: under a finger a tile's bar shows one icon verb, 44 by 44,
       "Actions for" and the widget's title; its menu holds Configure, Duplicate and Remove,
       which keep their test ids; both forms are in the markup and the pointer picks one (R4).
@@ -98,21 +103,28 @@ and `dev web types` once, at the end of each lot.
 - [ ] 5.3 `DashboardBuilder`, `WidgetPalette`, `DashboardSettingsPanel`, `WidgetConfigPanel`:
       the design's lot 4 table.
 - [ ] 5.4 M13 and M14 red in K10 and K1; M19 red in D1.
+- [ ] 5.5 `STYLEGUIDE.md` and `styleguide/TorListRow.md` take the guide's words for lots 4, 5
+      and 6: a tile's one verb under a finger; a link exempt by its row only where that row
+      stands 44 or more; the table row's 45 and the sorting head's 46; the rail's toggle in the
+      house square.
 
 ## 6. Lot 5: wide touch screens, the shell and the lists
 
 - [ ] 6.1 K1, K2, K5, K11 and D1 red at 1024, 1180 and 1440 with touch, every wide page read
       with the rail expanded and collapsed.
-- [ ] 6.2 `App.vue`: the toggle wears the square; under a coarse pointer, from 1024 up, the
-      mini head gains a row for it (R9, Q8: if the owner refuses the row, the mini toggle
-      returns to the queue and K1 reads it expanded alone).
+- [ ] 6.2 `App.vue`: the expanded toggle wears the square (R9). The mini form only on the owner's
+      word (Q8): before the lot opens the chosen road's text joins the design-system delta
+      (B with a MODIFIED `web-ui-shell`); with no word, C: the mini toggle stays 28 and stands
+      on the owed list with the queue's change as its owner.
 - [ ] 6.3 `TestRunTable`: the heads that sort banded, the head 46; `TorListRow` as a table
       row 45 under a finger; the link exempt only where its row is 44 or more (K2).
 - [ ] 6.4 `DashboardView`, `CasesView` (the room from 1024 up), `CaseOverview`,
       `MilestonesTable`, `ResultsTreeSidebar`, `CompareFilterBar`: the design's lot 5 table.
       `TorListRow` draws on many pages: the handoff names each view whose rows moved.
 - [ ] 6.5 K11 on Defects (its rows stand 45 only now) green.
-- [ ] 6.6 M15 red in K1 (J2) at 1024 with the rail collapsed; M16 red in K11; M19 red in D1.
+- [ ] 6.6 M15 red in K1 at 1024 with the rail expanded, and on road A or B in K1 (J2) with it
+      collapsed; M16 red in K11; M19 red in D1.
+- [ ] 6.7 The owed list is empty (K3), but for the mini toggle if Q8 returns it.
 
 ## 7. The gates of each lot
 

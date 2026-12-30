@@ -27,7 +27,7 @@ pseudo-element's computed size:
 | Preferences, every section (`components/preferences/**`) | every live control, at rest, with its forms, questions and dialogs open, at 390 and 820 |
 | The defect's Test runs tab (`components/defects/runs/**`) and three controls of its page (`DefectHeader.vue`, `tabs/SignatureTab.vue`, `tabs/MuteOverview.vue`) | the grouping switch, Expand all and Collapse all, Retry, Clear filter, the carets, the run's id, the properties' verb, the row's link, the retry count, each attempt; the split strip's cross, the confidence link, the driving defect's link (openspec fix-touch-floors-rest) |
 | The filter bar's conditions (`filter/TorFilter.vue`, `TorFilterLane.vue`, `TorFilterValueStep.vue`, `TorFilterPicker.vue`, `TorGroupByPicker.vue`) | under a finger: a condition's name, each of its values, the connectors, "+N", a named filter, the card's verbs and rows, the picker's commit verb, the grips where they are drawn (openspec fix-touch-floors-rest) |
-| The wide tier, 1024 and up with touch on (`App.vue`, `TestRunTable.vue`, `ui/TorListRow.vue`, `defects/compare/DefectComparePicker.vue`, `defects/RegistryLane.vue`, `defects/RegistryRow.vue`, `styles/detail-chrome.css`) | the rail's collapse toggle, expanded and collapsed; the heads that sort; every row of the wide tables; the compare picker's cross, dots and verbs; the defect head's verbs and links; the list's heads and select-all; the right bar's icons (openspec fix-touch-floors-rest) |
+| The wide tier, 1024 and up with touch on (`App.vue`, `TestRunTable.vue`, `ui/TorListRow.vue`, `defects/compare/DefectComparePicker.vue`, `defects/RegistryLane.vue`, `defects/RegistryRow.vue`, `styles/detail-chrome.css`) | the rail's collapse toggle, the rail expanded; the heads that sort; every row of the wide tables; the compare picker's cross, dots and verbs; the defect head's verbs and links; the list's heads and select-all; the right bar's icons (openspec fix-touch-floors-rest) |
 
 An icon-only trigger among them (no visible text) SHALL also stand
 44 px wide; a text control SHALL keep its own width. The traceback
@@ -230,17 +230,18 @@ keyboard focus indicators stay intact on every device.
   defect's Test runs tab and its page, and the filter bar on each list that carries it
   render at 390 and at 820 with touch on
 - **THEN** every listed control's hit area spans at least 44 px tall (44 wide where it is
-  icon-only) and no point of any control's paint answers another control; on the tip 205 of
-  the boards' controls, 255 of the runs tab's and 179 of the conditions' were short, and
-  67 of the conditions' lost points to their neighbours
+  icon-only) and no point of any control's paint answers another control; on the tip 205
+  readings of the boards' controls, 255 of the runs tab's and 179 of the conditions' were
+  short, and 67 of the conditions' lost points to their neighbours
 
 #### Scenario: The wide tier under a finger, both states of the rail
 
 - **WHEN** every wide page renders at 1024, 1180 and 1440 with touch on, the rail expanded
   and collapsed by its preference
-- **THEN** the collapse toggle answers 44 by 44 in both states, and no point of the
-  brand's, the root crumb's, the list's or the page's first verb answers to it; on the
-  tip the toggle answered 28 by 28, and 889 controls of the wide pages were short
+- **THEN** every listed control meets the floor in both states, the collapse toggle answers
+  44 by 44 with the rail expanded, and no point of the brand's, the root crumb's, the list's
+  or the page's first verb answers to it in either; on the tip the toggle answered 28 by 28,
+  and 889 readings of the wide pages' controls were short
 
 ### Requirement: Every control answers a finger over 44 px
 
@@ -252,10 +253,10 @@ SHALL NOT change: the hit area grows, not the control; a row that is itself the 
 and an icon that stands 44 px wide among neighbours are the two exceptions, and in Settings
 four places where controls stand in a grid or in a row of small fields: the icon picker's
 icons, a report tab's chip, Link types' order pair, and its open or closed label and remove verb;
-and under openspec fix-touch-floors-rest a tile's bar in the board's editor and the mini rail's
-head, which stand taller under a finger, the wide tables' rows and heads (45 and 46 under a
-finger), and the Test runs tab's rows and heads in a pane of 767 px or less, with a mouse as
-with a finger. In Settings and Preferences a text field MAY give or take width where its line is laid out anew, and a switch's segment MAY widen, or below 360 give up side padding, to keep its label on one line. Three things are exempt: a
+and under openspec fix-touch-floors-rest a tile's bar in the board's editor, which stands taller
+under a finger, the wide tables' rows and heads (45 and 46 under a finger), a project card's trend
+link and the test's link in a defect's Latest failure (44 tall), and the Test runs tab's rows and
+heads in a pane of 767 px or less, with a mouse as with a finger. In Settings and Preferences a text field MAY give or take width where its line is laid out anew, and a switch's segment MAY widen, or below 360 give up side padding, to keep its label on one line. Three things are exempt: a
 disabled control, a link inside a sentence, and a link whose whole row opens the same
 page and stands 44 px tall or more. A row that is itself the control SHALL stand at least 44 px tall by its own box,
 its stretched link's share included where the row wears a hairline.
@@ -319,6 +320,116 @@ the list only shrinks.
   no other control holds; and a link whose row opens the same page is exempt only while
   that row stands 44 px tall or more
 
+### Requirement: TorPaneHeader
+
+`ui/TorPaneHeader.vue` SHALL render a pane's title as a `TorPaneHeader`
+at `--tor-text-md`/600 by default on both levels: level 1 renders the
+page h1, level 2 an h2 of the same size, never larger. It SHALL take a
+`size` prop (`'md'` the default, `'xl'`): at level 1 `'xl'` SHALL read
+the List master's own page-title rule (`TorPageHeader.vue`:
+`--tor-text-xl`/600/`--tor-tracking-tight`, one line with an ellipsis);
+level 2 SHALL ignore it (never larger than level 1), and every host
+that passes none SHALL keep `md` (the report's parity-pinned 15, Cases'
+15 until its own change, the compare views). An empty `title` SHALL
+render no title element; the count line and the top row SHALL render as
+they do (a host whose tab is the title: the registry in the report's
+Defects tab) (openspec unify-defects-runs-look). It SHALL take props
+`title`, `level`, `count`, `back` (`{ label, to }`, a `RouterLink`
+reading "‹ label") and `live` (the one `TorLiveDot`), a slot `nav` and
+a slot `actions` holding at most one `TorToolbarMore`. From 1024 up at
+level 1 it SHALL render TWO rows, the master's form: the top row (`back`
+and `nav` at the left, a spacer, the `TorLiveDot` and `actions` at the
+right) and the title row beneath (the h1 with its count); an empty
+`nav` SHALL render nothing, so a pane with no back link and no verb
+leads with nothing. At level 2 it SHALL render the one title row.
+Cases' Group by control is the `TorGroupLevels` primitive, so it SHALL
+leave the pane head for the `TorFilterBar`'s `quick` slot at every tier
+(reading "Group by: None" flat, "Group by: Package" in the package
+tree; openspec unify-defects-runs-look, Q2, RULED by the owner's word of 2026-12-07),
+and its "Show hidden" toggle SHALL stay on the top row in `actions`
+(at the wide tiers beside the live dot; the one item of the top row's
+`TorToolbarMore` at the compact tier). Defects' top row SHALL carry its
+live dot, its refresh verb, zen, the keyboard help (not drawn under a coarse pointer, where `?` still opens it) and the one
+`TorToolbarMore`, and SHALL lead with its Overview and Select verbs in
+`nav` (openspec unify-defects-runs-anatomy; the report's Defects tab's
+top row leads with its Select verb alone, openspec
+unify-defects-runs-look); the h1 with its count
+stays on the title row, at `size="xl"` (openspec unify-defects-runs-look,
+Q1 (a), RULED by the owner's word of 2026-12-07). Below 1024 a level-1 header SHALL
+render ONE wrapping row instead (openspec unify-defects-runs-anatomy,
+Q3, PENDING THE OWNER'S WORD): the h1 first, then the top row's parts at
+its right in their order (`back`, `nav`, the live dot, `actions`); a
+part that does not fit wraps under the title right-aligned, as
+`TorPageHeader`'s actions do; the count line renders under that row and
+spans its width; the separate top row renders from 1024 up only. Level
+2 is unchanged, and the report, Cases, Defects and the three compare
+views move together through this one rule. The Settings family's topic
+headings SHALL use level 2 (an h2 above the `TorSection` sub-sections).
+The header SHALL take `meta` (the rows' text and task 2.B read count
+and meta) and its `level` SHALL be required (a pane header has no
+natural level); at level 2 a set live dot SHALL sit in the title row,
+one row staying one (ruled at the first landing).
+
+#### Scenario: The two rows across the Workspaces
+
+- **WHEN** the report, Cases and Defects render their level-1 headers
+  side by side after their lanes
+
+- **THEN** each h1 sits at the same y under a top row holding the live
+  dot and the controls; Cases' Group by control reads in its
+  `TorFilterBar`'s `quick` slot and its "Show hidden" toggle on the top
+  row; Defects' top row leads with its Overview and Select verbs and its
+  count sits with the h1
+
+#### Scenario: The size is the host's
+
+- **WHEN** Defects passes `size="xl"` and a level-2 header passes it too
+
+- **THEN** Defects' h1 computes `--tor-text-xl`/600 with the tight
+  tracking on one line, the level-2 h2 still computes `--tor-text-md`,
+  and a host passing no size renders as before
+
+#### Scenario: An empty title
+
+- **WHEN** a host passes `title=""` with a count
+
+- **THEN** no h1 or h2 renders, the top row and the count line do, and
+  the header's accessible tree holds no empty heading
+
+#### Scenario: The back slot
+
+- **WHEN** a compare mode renders its header with `back="{ label: 'Run
+  report', to: … }"`
+
+- **THEN** a link reading "‹ Run report" leads the header, and
+  activating it lands on the run's report
+
+#### Scenario: Level 2 is never larger
+
+- **WHEN** a split renders a level-1 and a level-2 `TorPaneHeader`
+
+- **THEN** both titles compute the same font size and weight unless
+  level 1 passes `size="xl"` (then level 2 keeps the default and is the
+  smaller), the level-2 element is an `h2`, and the level-2 header
+  holds no `TorLiveDot` unless `live` is set
+
+#### Scenario: A Settings topic
+
+- **WHEN** Preferences renders its Appearance topic after lane F
+
+- **THEN** the topic's heading is a level-2 `TorPaneHeader` (an h2 at
+  md/600) above its `TorSection` row groups
+
+#### Scenario: One row below 1024
+
+- **WHEN** Defects, Cases, the report and the three compare views render
+  their level-1 headers at 390
+
+- **THEN** each header is one wrapping row: the h1 with the top row's
+  verbs and controls at its right (wrapping under the title when they
+  do not fit) and the count line under it spanning the row; no separate
+  icon-only row renders above the title
+
 ## ADDED Requirements
 
 ### Requirement: A dropdown menu's rows stand 44 under a finger
@@ -365,21 +476,15 @@ exempt. With a fine pointer every row and head SHALL keep today's height.
 ### Requirement: The rail's collapse toggle under a finger
 
 From 1024 up, under `@media (pointer: coarse)`, the rail's collapse toggle SHALL answer
-over 44 by 44 in both states of the rail, and no point of another control SHALL answer to
-it. Expanded, its paint of 28 SHALL keep its place on the divider and wear the house square
-(`tor-hit-square`). Collapsed by its preference, where the brand's own square, the root
-crumb, the list and the page's first verb each lie within 44 px of the paint, the mini
-head SHALL gain a row under the coarse pointer alone: the toggle's paint stands under the
-brand, centred in the rail, and the list and what follows it stand 44 px lower; the tail,
-pinned to the foot, SHALL NOT move. Below 1024 the toggle stays hidden, as today. With a
-fine pointer the rail, expanded and collapsed, SHALL be as today, byte-identical.
+over 44 by 44 while the rail is expanded, and no point of another control SHALL answer to it:
+its paint of 28 SHALL keep its place on the divider and wear the house square
+(`tor-hit-square`). Below 1024 the toggle stays hidden, as today. With a fine pointer the
+rail, expanded and collapsed, SHALL be as today, byte-identical.
 
-#### Scenario: The toggle, expanded and collapsed
+#### Scenario: The toggle of the expanded rail
 
-- **WHEN** any wide page renders at 1024, 1180 and 1440 with touch on, then again after the
-  toggle collapses the rail
-- **THEN** the toggle answers 44 by 44 in both states, a tap 1 px inside the edge of its
-  target collapses the rail and, in the mini rail, expands it, and all 25 points of the
-  brand, the root crumb and the first item of the list answer to their own controls; on the
-  tip the toggle answered 28 by 28, and a centred square in the mini rail takes 5 of the
-  brand's 25 points; with a mouse the mini rail's head is as today and the G1 cell holds
+- **WHEN** any wide page renders at 1024, 1180 and 1440 with touch on, the rail expanded
+- **THEN** the toggle answers 44 by 44, a tap 1 px inside the edge of its target collapses the
+  rail, and all 25 points of the brand, the root crumb and the first item of the list answer to
+  their own controls; on the tip the toggle answered 28 by 28; with a mouse the rail is as
+  today and the G1 cell holds

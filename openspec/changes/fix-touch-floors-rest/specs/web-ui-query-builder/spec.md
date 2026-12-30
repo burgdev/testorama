@@ -47,6 +47,19 @@ what lies under the bar SHALL NOT move.
   stand between the lines, the field does not scroll, and the list under it is
   where it was; with the 20 px dropped a value answers 24 tall and reds the cell
 
+### Requirement: The one-height token law
+
+Every inline item in the filter bar SHALL render at exactly the token
+height (24px) and the bar at the control height (32px) at rest; a focused or
+block field with conditions follows "Focus does not grow the filter
+field" under a coarse pointer, enforced by a
+component test across both themes and the composed-report scope.
+
+#### Scenario: The and/or connector
+
+- **WHEN** an and/or connector renders beside field and value chips
+- **THEN** its height equals every other token (no line-box drift,
+  app font, no italic)
 
 ## ADDED Requirements
 

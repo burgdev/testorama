@@ -18,8 +18,9 @@ requirement says.
 
 #### Scenario: The tab in a narrow pane
 
-- **WHEN** the defect's Test runs tab renders in a pane of 326 px (390), 394 (1024) or 550
-  (1180), grouped by run and by test name, with retries and properties on the wire
+- **WHEN** the defect's Test runs tab renders in a pane of 326 px (390), 394 (1024), 550
+  (1180) or 732 (1366, with a mouse), grouped by run and by test name, with retries and
+  properties on the wire
 - **THEN** no test name and no run title is cut, no line of the tab is wider than its pane,
   the head is not sticky, and with a mouse the layout is the same; on the tip the test's
   name had 0 px on two rows of three at 390 and at 1024, the tool line was 571 px wide in
@@ -36,8 +37,8 @@ requirement says.
 - **WHEN** the defect page renders at 390 and 820 with touch on after a real hand-off from
   the compare view, a suggestion with a confidence, and a mute driven by a defect
 - **THEN** the split strip's cross answers 44 wide with 22 px between its lines, the
-  confidence link 44 tall over its two lines, and the driving defect's link 44 tall; on the
-  tip they answered 16 by 16, 22 and 20 tall
+  confidence link 44 tall, on one line or two, and the driving defect's link 44 tall; on the
+  tip they answered 16 by 16, 22 (at 820) and 20 tall
 
 ### Requirement: The wide defect pages answer a finger
 

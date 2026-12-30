@@ -1,3 +1,23 @@
+## MODIFIED Requirements
+
+### Requirement: Edit mode is visible
+The dashboard builder SHALL paint the snap lattice behind the widgets in
+edit mode (lane and line tokens, neutral or accent, fading in over
+200ms, always ≥6 spare rows below the last widget), every widget SHALL
+carry an always-on edit bar (grip + title + Configure / Duplicate /
+Remove; the bar is the drag handle); under a coarse pointer the three
+verbs stand behind one, per "A tile in the editor shows one verb under a
+finger", resize grips SHALL be visible
+(corner grip plus right/bottom edge strips), and the drag/resize
+placeholder SHALL read as a drop target carrying a live size badge in
+grid units.
+
+#### Scenario: The grid reads as a snap target
+- **WHEN** edit mode opens
+- **THEN** the lattice, per-widget chrome, and resize grips are visible
+  without hover, the drop target is styled with the target tokens, and a
+  size badge tracks the gesture in grid units (e.g. 8 × 5)
+
 ## ADDED Requirements
 
 ### Requirement: Every control of a board answers a finger over 44 px
@@ -56,4 +76,4 @@ With a fine pointer the three verbs SHALL stand as today, 24 by 24 and 2 px apar
 
 - **WHEN** the editor renders at 1440 and 820 with a fine pointer
 - **THEN** the three verbs Configure, Duplicate and Remove are drawn as today, the one verb
-  is not in the tree, and no box differs from the tip
+  is in the markup and not in the accessibility tree, and no box differs from the tip

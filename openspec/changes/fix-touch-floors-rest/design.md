@@ -39,10 +39,10 @@ the band (`tor-hit`), **S** the square, **W** 44 wide by its box with the band, 
 then B, **X** a 44 px box, for a row that is itself the control. A clipping box lets a band
 through. The layout follows the width, the floor the pointer.
 
-**R2. The Test runs tab follows its pane.** The tab lies in a sheet at 390 and in a split pane
-at 1024, so the window's width says nothing: the pane is 326 px wide at 390, 756 at 820, 394 at
-1024, 550 at 1180, 784 at 1440. `RunsSurface` becomes a container, and its layout changes where
-the pane is 767 px or less, with a mouse as with a finger:
+**R2. The Test runs tab follows its pane.** The tab lies in a sheet at 390 and in a split pane at
+1024, so the window's width says nothing: the pane is 326 px wide at 390, 756 at 820, 394 at 1024,
+550 at 1180, 650 at 1280, 732 at 1366, 784 at 1440. `RunsSurface` becomes a container, and its
+layout changes where the pane is 767 px or less, with a mouse as with a finger:
 - the tool line wraps: the grouping switch, then the two verbs, the summary at the right;
 - a row: compare, caret, status, then the test's name, whole, on as many lines as it needs;
   under it, inside the same link, the message, "changed" and the match chip; at the right the
@@ -86,7 +86,8 @@ carry no role, so neither the floor's selector nor the sweep saw them. One coars
 
 Why not a 44 px cross: measured, the bar at rest then shows at 390 no condition and "+2" where
 it shows one today, and at 820 one where it shows two. **The cost: removing takes two
-taps instead of one.** Moving a condition is left to the dialog.
+taps instead of one.** Moving a condition is left to the dialog. A keyboard on a tablet moves a
+condition in the dialog too.
 
 **R7. The edited field gets its room.** Its lines stand 20 px apart, and a field with conditions
 stands 46 at one line, 7 of it above the resting field and 7 below, so the first line does not
@@ -104,18 +105,26 @@ the row's top; in a 45 px row this shows, so under a coarse pointer it is a plai
 paint of 28 straddles the divider. A centred 44 square (`tor-hit-square`, no rule of its own)
 takes no point from any control on the 32 wide pages at 1024, 1180 and 1440. It reaches 21 px
 over the topbar's left end, where the first control, the root crumb, has its box 4 px further.
-The mini rail (the `nav_collapsed` pref) has no free box: the paint steps off the line, the
-brand's own square ends 3 px right of the paint's edge, the root crumb's box begins 3 px inside
-a centred square, and the list and the page's first verb lie under it. Four boxes around the
-paint were read on the 32 pages: a centred square takes 5 of the brand's 25 points, a band
-reaching left (the first idea) 10, one below takes from the brand, the list and the defect's
-Overview, one stepped right and down takes from a control on 21 pages. So under a coarse
-pointer, from 1024 up, the mini head gains a row: the toggle's paint stands under the brand,
-centred in the rail, its square from the brand's square to the list, and the list and what
-follows it stand 44 lower. The tail is pinned to the foot and does not move. With a mouse the
-mini rail is as today.
-Rejected: leaving the mini toggle at 28 (the only way back to the expanded rail on a tablet),
-and moving the trail. The owner's eye: Q8.
+In the mini rail (the `nav_collapsed` pref) the paint steps off the line and a centred square
+takes 5 of the brand's 25 points; a band reaching left takes 10, a box below takes from the
+brand, the list and the defect's Overview, one right and down from a control on 21 pages.
+Three roads, the owner's to choose (Q8). **A, the trail gives room**: under a coarse pointer
+from 1024 up the mini toggle's paint steps 3 px further right, its box hangs from x 50 to 94
+and y 4 to 48, and the topbar's left padding grows 14 px in the mini rail; no glyph of the rail
+moves. **B, a second row in the head**: the paint under the brand, the list 44 lower; it moves
+the list on every flip, against `web-ui-shell`'s "opening or closing the rail moves no glyph"
+and the owner's "Icons move up a bit in mini view", and needs that requirement MODIFIED. **C,
+returned**: the mini toggle stays 28 and goes to the queue with these numbers. Lot 5 builds the
+expanded square in every case, and the mini form only on the owner's word; with no word when
+lot 5 opens, C.
+
+A IS MEASURED AND HOLDS (`specfix/toggle8.log`, `specfix/fix2.log`: injected, a coarse pointer,
+the 32 pages at 1024, 1180 and 1440, 96 reads): the paint x 50 to 78, y 16 to 44; the target
+x 50 to 94, y 4 to 48, whole, 44 by 44; a tap 1 px inside each of its four edges expands the
+rail. The brand's square ends at 50 and the root crumb begins at 94 (80 today). Of 5268
+readings of the pages' controls two differ from the mini rail of today: the toggle, 28 by 28 to
+44 by 44, and the brand, 41 to 44 wide. No control loses a point; the topbar stays 48 tall and
+does not overflow; the rail's nine glyphs stand where the mini rail has them today.
 
 **R10. The list's keyboard help is not drawn under a finger.** The head of the Defects list
 is 340 px wide at 1024 and its verbs already touch the live dot. Two icons 44 wide do not fit
@@ -137,7 +146,7 @@ screen answers `fine` and keeps today's forms. The change adds no `any-pointer` 
 | the templates | 85 to 127 x 26 | B, 18 px between lines |
 | the delete question's Delete, Keep | 61x24, 52x24 | B |
 | `DashboardNewPopover`: Cancel, Create | 30 tall | B, 7 px round the line |
-| `DashboardFilterBar`: Filter, Time range, Reset, a variable | 58 to 104 x 28; at 390 Filter answers 42 and Time range 28: the open sheet takes 2 px | B, 18 px between lines; the sheet 2 px lower at 390 |
+| `DashboardFilterBar`: Filter, Time range, Reset, a variable | 58 to 104 x 28; at 390 Filter answers 42 and Time range 28: the open sheet takes 2 px | B, 18 px between lines; at 390 the 2 px come from the sheet (Q9) |
 | Apply; a time preset | 62x28; 289x30 | B; X |
 | `BoardBareHeader`: its icons | 26x26 i | W |
 | `DashboardRuntime`: Show all widgets | 121x26 | B |
@@ -160,7 +169,7 @@ screen answers `fine` and keeps today's forms. The change adds no `any-pointer` 
 | the retry count | 38x18 | B, R3 |
 | an attempt | 341 to 714 x 28, cut at 390 (341 in 284) | X, wraps |
 | `SignatureTab`: the split strip's cross | 16x16 i | W, 22 px between lines |
-| `DefectHeader`: the confidence link | 539x22, two lines | B, 11 px over and under |
+| `DefectHeader`: the confidence link | 539x22 at 820; at 390 two lines, 358x45, already whole | B, 11 px over and under |
 | `MuteOverview`: the driving defect's link | 265x20 | B |
 
 ### Lot 3, the filter chips (390 and 820)
@@ -198,7 +207,7 @@ screen answers `fine` and keeps today's forms. The change adds no `any-pointer` 
 
 | Control | Box today | Cure and target |
 |---|---|---|
-| `App`: the collapse toggle, on every page | 28x28 i, hit 28; expanded and mini alike | S, 44x44 (R9); in mini the head gains a row |
+| `App`: the collapse toggle, on every page | 28x28 i, hit 28; expanded and mini alike | expanded: S, 44x44 (R9); mini: the road the owner picks (Q8), else returned |
 | `TestRunTable`: the heads that sort | 43 to 78 x 20 | B, the head 46 (36.5) |
 | `TorListRow` as a table row: Test runs, Projects, Storage, Defects | 34 to 52 tall | 45 at least |
 | `DashboardView`: the two view icons; a card's trend link | 34x26 i; 250 to 338 x 32 | W, no clip; X |
@@ -231,22 +240,28 @@ screen answers `fine` and keeps today's forms. The change adds no `any-pointer` 
 | the same at 820: a run's head; a row | 61 to 115; 45 to 45 to 50, by test name 75 to 96 |
 | the same at 1024: tool line; a run's head; a row | 32 to 76; 83 to 137; 45 to 48 to 68 |
 | the same at 1440 with a finger: a run's head | 61 to 89, rows as before |
+| the same with a mouse at 1280 and 1366, and at 1440 with the divider dragged 17 px (pane 650, 732, 764): a run's head; a row; the head | 61 to 87; 37 to 37 to 48; no longer sticky |
+| the same by test name: a head; a row | 37 to 69; 37 to 67 to 96; at 1366 the name 61 to 123 wide and cut, now whole |
 | the test's name at 390, 1024, and 820 | 0 to 38, 0 to 106, 191 to 254 wide and cut; now whole |
 | a board, any width: its filter row, and all under it | 32 to 44; 12 lower (the page 1697 to 1709 at 390) |
 | the Test cases bar from 1024 up, and its first row | 156 to 164; 8 lower |
-| the mini rail under a finger: its list | 44 lower; 17 px left to the tail at 1024 by 768 (61 today) |
+| the mini rail under a finger, on road A alone (Q8) | the toggle 3 px and the topbar's trail 14 px further right; the rail's glyphs do not move |
+| the same, on road B alone | its list 44 lower; 17 px left to the tail at 1024 by 768 (61 today) |
+| a project's card from 1024 up | 12 taller (159 to 171 at 1440) |
+| the right bar of the defect page, the report and Test cases | 40 to 46 |
+| Latest failure's test link | 18 to 39 tall, to 44 |
 | Manage | as before |
 | the editor's bar at 820 and 1024; a tile's bar | 86 to 92; 32 to 44, the preview 12 shorter |
 | the edited filter at 390 with three conditions | 88, scrolling, to 134 |
 | Test runs' table at 1024 and up: the head; a row | 36.5 to 46; 34 to 45 |
 | the Defects table: the head; a row | 35 to 46; 34 to 37 to 45 |
 
-What a phone loses: one tap when a condition is removed (R6), the crosses in the bar, and a
-sticky run head. By test name a row grows to four times its height at 390, for four lines that
-could not be read before. At 1440 with a finger, by test name, a run's title loses 16 to 26 px
-to the two wider icons.
-At 390 a condition still shows at rest as it does today; at 820 the Test cases bar shows two for one.
-Nothing scrolls sideways that did not before: read at 320, 360, 390, 744, 820 and from 1024 up.
+What a phone loses: one tap when a condition is removed (R6), the crosses in the bar, and a sticky
+run head; a laptop at 1280 or 1366 loses the sticky head too. By test name a row grows to four
+times its height at 390, for four lines that could not be read before. At 1440 with a finger, by
+test name, a run's title loses 16 to 26 px to the two wider icons. At 390 a condition still shows
+at rest as it does today; at 820 the Test cases bar shows two for one. Nothing scrolls sideways
+that did not before: read at 320, 360, 390, 744, 820 and from 1024 up.
 
 ## Acceptance
 
@@ -254,18 +269,18 @@ Cells in `touch-floors.e2e.ts`, each seen red first. J1, J2, J3 and D1 are that 
 
 | | Pins | Lot |
 |---|---|---|
-| K1 | J1 (the floor) and J2 (25 points) on every view of the lot, at rest and with its menus, cards and questions open: lots 1 to 3 at 390 and 820, lot 4 at 820 and 1024, lots 5 and 6 at 1024, 1180 and 1440 with touch, the rail expanded and collapsed | all |
+| K1 | J1 (the floor) and J2 (25 points) on every view of the lot, at rest and with its menus, cards and questions open: lots 1 to 3 at 390 and 820, lot 4 at 820 and 1024, lots 5 and 6 at 1024, 1180 and 1440 with touch, the rail expanded and collapsed (the mini toggle itself only on the owner's road, Q8; on C it stands on the owed list) | all |
 | K2 | The measure itself: a dropdown's row is a control; a row wholly covered by its own controls is left to them; a card's link is walked from a point no other control holds; a link is exempt by its row only where a tap on the row opens the same page and the row is 44 or more | 1, 2, 5 |
-| K3 | The owed list: lots 1 and 2 delete their entries; at lot 6 it is empty | all |
-| K4 | With the pane at 767 or less (390, 820, 1024, 1180) no test name and no run title in a row is cut, no line of the tab is wider than its pane, the head is not sticky; at 1440 the row is on one line and the head sticks | 2 |
-| K5 | A tap 1 px inside the band's edge, outside the paint: the caret opens its own row; the retry count its own; "+N" the properties; the toggle collapses the rail and, in the mini rail, expands it; a table's checkbox selects | 2, 5, 6 |
+| K3 | The owed list: lots 1 and 2 delete the standing entries. What a later lot still owes on a view a lot reads goes on the list by class, with that lot's name: the conditions on the board's filter sheets (lot 1, owed by 3), the collapse toggle and the compare bar's chips at 1180 (lot 6, owed by 5), the collapse toggle (lot 4, owed by 5). Each lot deletes its own; at lot 5 the list is empty, but for the mini toggle if Q8 returns it | all |
+| K4 | With the pane at 767 or less (390, 820, 1024, 1180, and 1366 with a mouse) no test name and no run title in a row is cut, no line of the tab is wider than its pane, the head is not sticky; at 1440 the row is on one line and the head sticks | 2 |
+| K5 | A tap 1 px inside the band's edge, outside the paint: the caret opens its own row; the retry count its own; "+N" the properties; the expanded toggle collapses the rail and, where the owner's road is built (Q8), the mini one expands it; a table's checkbox selects | 2, 5, 6 |
 | K6 | At 390 and 820 under touch no cross and no grip is drawn in the bar; the card's Remove condition takes the condition out of the address and the list reads again; focus lands on the filter's input; with a mouse the crosses are drawn and the card shows no such verb | 3 |
 | K7 | At 390 the bar at rest shows one condition and "+1" for the cell's two; no condition is a red | 3 |
 | K8 | In the dialog at 390 a finger drags the first condition's grip behind the second: the order in the address changes | 3 |
 | K9 | The empty field reads 32 at rest and focused; with three conditions at 390 the field is 134 or less, does not scroll, its first line stands where it stood, and the list under it has not moved | 3 |
 | K10 | At 820 and 1024 under touch each tile's bar shows one verb with its title in the name; the menu's three rows do what the three verbs do; a drag that starts on the bar beside the verb moves the tile; with a mouse the three verbs are there and the one is not | 4 |
-| K11 | With touch at 1024 every row of the wide tables on Test runs, Projects, Storage and Defects is 45 or more, and in Defects the Status words stand level with the title | 5, 6 |
-| K12 | With touch at 1024 the Defects head's verbs do not lie over each other or the live dot; `?` opens the help | 6 |
+| K11 | With touch at 1024 every row of the wide tables on Test runs, Projects, Storage and Defects is 45 or more | 5 |
+| K12 | With touch at 1024 the Defects head's verbs do not lie over each other or the live dot; `?` opens the help; in the table the Status words stand level with the title | 6 |
 | D1 | At 1440 with a mouse no box differs and no band is drawn, on the lot's views | all |
 
 ### Mutants, each red in its cell
@@ -286,9 +301,9 @@ Cells in `touch-floors.e2e.ts`, each seen red first. J1, J2, J3 and D1 are that 
 | M12 | the empty field given the room of a full one | K9 |
 | M13 | the three tile verbs drawn beside the one | K10 |
 | M14 | the top resize handle back over the verb | K1 at 820 |
-| M15 | the mini head's row dropped, the square centred on today's paint | K1 (J2) at 1024, the rail collapsed: the brand loses 5 of 25 |
+| M15 | the expanded toggle's square dropped; on road A or B also: the mini form dropped for the square centred on today's paint | K1 at 1024, the rail expanded: 28 by 28; K1 (J2), the rail collapsed: the brand loses 5 of 25 |
 | M16 | the table row's 45 dropped | K11 |
-| M17 | the Status cell a flex box again under a finger | K11 |
+| M17 | the Status cell a flex box again under a finger | K12 |
 | M18 | the keyboard help drawn under a finger | K12 |
 | M19 | a rule of the lot moved out of `(pointer: coarse)` | D1 |
 
@@ -296,6 +311,9 @@ Cells in `touch-floors.e2e.ts`, each seen red first. J1, J2, J3 and D1 are that 
 
 - `filter-field.e2e.ts`: its cell of three conditions at 390 and 360 holds 88 at most under touch;
   lot 3 re-pins it. Its 32 px readings are of an empty field and hold.
+- `torFilterBlocks.spec.ts` holds the grips in the accessibility tree by opacity alone; lot 3
+  re-pins it: under a fine pointer as today, under a coarse one the bar's grips leave the tree and
+  the dialog's stay.
 - `dashboardKeyboardUndo.spec.ts` and `product-follow-ups-batch-3.e2e.ts` press the tile's Configure
   by its test id, with a mouse: the verb keeps the id, and they hold.
 - `nav.e2e.ts`'s G1 cell reads the toggle's centre on the divider with a mouse, where nothing
@@ -307,14 +325,14 @@ A lot that must re-pin another file counts it and tells the master.
 
 ## Evidence (A18, the full form)
 
-One recipe, the `@pair` cells: shot before the assertions, light and dark, at the lot's widths
-and at 1440 with a mouse; lot 2 also at 820 and 1180 with a mouse, where its layout moves.
+One recipe, the `@pair` cells: shot before the assertions, light and dark, at the lot's widths and
+at 1440 with a mouse; lot 2 also at 820, 1180 and 1366 with a mouse, where its layout moves.
 Before: built at the lot's base on `main`. After: the tip. Each side's log names its commit and
-every shot's sha256. Lots 5 and 6 shoot the rail expanded and collapsed. With the shots: the floors' readings (box, hit, lost points), axe, and which
-shots are equal by their sums. THE UI REVIEW is the full form in each lot; it opens every shot
-that differs. Beyond the floors it judges: a board's strip (lot 1), the rows and heads of the runs
-tab as one list (lot 2), a group's block and the card (lot 3), the tile's bar and its menu (lot 4),
-the tables' new pitch (lots 5 and 6).
+every shot's sha256. Lots 5 and 6 shoot the rail expanded and collapsed. With the shots: the
+floors' readings (box, hit, lost points), axe, and which shots are equal by their sums. THE UI
+REVIEW is the full form in each lot; it opens every shot that differs. Beyond the floors it judges:
+a board's strip (lot 1), the rows and heads of the runs tab as one list (lot 2), a group's block
+and the card (lot 3), the tile's bar and its menu (lot 4), the tables' new pitch (lots 5 and 6).
 
 ## Colours and fonts
 
@@ -328,8 +346,8 @@ Not the small class. Under `web/src` unless said; the count is of files outside 
 |---|---|---|
 | 1 | `styles/base.css`; `components/dashboards/`: `DashboardTabs.vue`, `DashboardNewPopover.vue`, `DashboardFilterBar.vue`, `BoardBareHeader.vue`, `DashboardRuntime.vue`; `views/`: `DashboardsManage.vue`, `DashboardBoardView.vue`; `web/STYLEGUIDE.md`; `touch-floors.e2e.ts` | 10 |
 | 2 | `components/defects/runs/`: `RunsSurface.vue`, `RunsRow.vue`, `RunsGroupHeader.vue`; `components/defects/`: `DefectHeader.vue`, `tabs/SignatureTab.vue`, `tabs/MuteOverview.vue`; `touch-floors.e2e.ts` | 7 |
-| 3 | `components/filter/`: `TorFilter.vue`, `TorFilterLane.vue`, `TorFilterValueStep.vue`, `TorFilterPicker.vue`, `TorGroupByPicker.vue`; `web/STYLEGUIDE.md`; `torFilter.spec.ts`; `filter-field.e2e.ts`, `touch-floors.e2e.ts` | 9 |
-| 4 | `components/dashboards/`: `DashboardBuilder.vue`, `DashboardGridEditor.vue`, `WidgetPalette.vue`, `DashboardSettingsPanel.vue`, `WidgetConfigPanel.vue`; `touch-floors.e2e.ts` | 6 |
+| 3 | `components/filter/`: `TorFilter.vue`, `TorFilterLane.vue`, `TorFilterValueStep.vue`, `TorFilterPicker.vue`, `TorGroupByPicker.vue`; `web/STYLEGUIDE.md`; `torFilter.spec.ts`, `torFilterBlocks.spec.ts`; `filter-field.e2e.ts`, `touch-floors.e2e.ts` | 10 |
+| 4 | `components/dashboards/`: `DashboardBuilder.vue`, `DashboardGridEditor.vue`, `WidgetPalette.vue`, `DashboardSettingsPanel.vue`, `WidgetConfigPanel.vue`; `web/STYLEGUIDE.md`, `web/styleguide/TorListRow.md`; `touch-floors.e2e.ts` | 8 |
 | 5 | `App.vue`; `components/`: `TestRunTable.vue`, `ui/TorListRow.vue`, `case/CaseOverview.vue`, `milestones/MilestonesTable.vue`, `report/ResultsTreeSidebar.vue`, `defects/compare/CompareFilterBar.vue`; `views/`: `CasesView.vue`, `DashboardView.vue`; `touch-floors.e2e.ts` | 10 |
 | 6 | `styles/detail-chrome.css`; `components/defects/`: `DefectHeader.vue`, `RegistryLane.vue`, `RegistryRow.vue`, `overview/DefectsOverview.vue`, `compare/DefectComparePicker.vue`, `tabs/OverviewTab.vue`; `DefectView.vue` there if its own right bar needs the height; `touch-floors.e2e.ts` | 9 |
 
@@ -341,7 +359,8 @@ K11 on Defects is lot 5's, and K12 and the Status cell lot 6's.
 K1 with the rail collapsed is lot 5's (`App.vue`), read on every wide page; lot 6 reads its own
 views there too, the rename pencil among them.
 `detail-chrome.css` also draws the report's and the Test cases' right bar: lot 6 shoots both.
-`TorListRow` draws on many pages: lot 5 names each view whose rows move.
+`TorListRow` draws on many pages: lot 5 names each view whose rows move. Lot 4 writes the guide's
+words for lots 4, 5 and 6: lot 5 is full.
 
 ## Returned
 
@@ -354,10 +373,11 @@ views there too, the rename pencil among them.
 
 ## Unsure of
 
-- **Q1. Two taps to remove a condition** (R6). The other road is a 44 px cross and a bar that shows
-  "+2" on a phone. This is the ruling most worth the owner's eye.
-- **Q2. The run's head at 820** grows from 61 to 115 px, since the branch and the properties take a line
-  each. On one line together it would be about 32 less, but they are two slots of the row.
+- **Q1. Two taps to remove a condition** (R6), the OWNER'S. Recommended: yes. The other road is a
+  44 px cross and a bar that shows "+2" on a phone. This is the ruling most worth the owner's eye.
+- **Q2. The run's head at 820** grows from 61 to 115 px, since the branch and the properties take a
+  line each. On one line together it would be about 32 less, but they are two slots of the row. Lot
+  2's UI review rules it.
 - **Q3. K8's drop is not proven.** The prototype showed the finger's moves arriving, not a condition
   landing. If the drop fails on touch for a second reason, lot 3 stops and says so.
 - **Q4. The split strip** was read by its markup set into the tab, not by a real hand-off from the
@@ -367,8 +387,9 @@ views there too, the rename pencil among them.
 - **Q6. The prototype is CSS**, not the components, and the tile's menu, Remove condition and the
   unticked road to an empty condition were not built. A lot begins by reading its own views.
 - **Q7. Not measured:** the dark theme (no colour moves), a real finger, WebKit.
-- **Q8. The mini rail's second row** (R9). A paint that moves under a finger is a look the owner
-  has sketched (G1). The other road is to return the mini toggle to the queue with these numbers,
-  and leave it at 28 until its own change.
-- **Q9. The Filter sheet at 390** opens 2 px lower (lot 1). The prototype shows the need, not the
-  form: the lot may find the 2 px inside the sheet instead.
+- **Q8. The mini rail's toggle**, the OWNER'S: road A, B or C (R9). Recommended: A, whose reading
+  holds; it goes further the way of the owner's "small offset from the line, so it is not as
+  close to the logo". B undoes two of the owner's words and the G1 sketch, and it needs "The rail
+  centers and holds one grid" MODIFIED too.
+- **Q9. The Filter sheet at 390**: RULED by the review, lot 1 picks the form: it takes the 2 px
+  inside the sheet or by its offset, and K1 reads 44 either way.
