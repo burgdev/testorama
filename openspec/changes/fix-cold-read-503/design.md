@@ -121,8 +121,10 @@ flagged. An error of the hot root is still the opaque 500.
 
 **R8. No client code changes.** The attachment view (`AttachmentChip`) shows
 "Failed to load attachment: " over the server's message, and offers Retry for
-every status but 404. So the reader sees the line below and a Retry that works
-once the disk is back:
+every status but 404 (the chip's `retryable`, handed to the preview as a prop);
+its line stands in two templates, the inline preview's (`AttachmentPreview`,
+the one the cells W1 and W2 read) and the chip's own for a download. So the
+reader sees the line below and a Retry that works once the disk is back:
 
 > Failed to load attachment: the cold storage that holds older files is not
 > available right now; the request was not served
