@@ -603,6 +603,7 @@ const splitPhrase = computed(
               <p
                 v-if="claimsLoading && !claims.length"
                 class="knote"
+                aria-busy="true"
               >
                 Loading claims…
               </p>

@@ -275,6 +275,7 @@ function removeCopy(s: ReqSourceRow): string {
     <p
       v-if="loading"
       class="state"
+      aria-busy="true"
     >
       Loading sources…
     </p>

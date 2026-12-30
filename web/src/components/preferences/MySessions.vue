@@ -110,6 +110,7 @@ async function revoke(s: SessionInfo) {
     <p
       v-if="loading"
       class="state"
+      aria-busy="true"
     >
       Loading sessions…
     </p>

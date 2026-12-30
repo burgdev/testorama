@@ -332,6 +332,7 @@ onMounted(() => {
     <p
       v-if="loading && !spaces.length"
       class="muted"
+      aria-busy="true"
     >
       Loading spaces…
     </p>
