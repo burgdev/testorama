@@ -41,10 +41,10 @@ Two facts shape the format:
 | `source` | `value` | Meaning |
 |---|---|---|
 | `project` | `label:<kind>`, `property:<key>` | the project's own key |
-| `project` | `""` | the project turned the label off |
+| `project` | `""` | the project turned the label off, or stores a text that is no key (S5) |
 | `global` | `label:<kind>`, `property:<key>` | the instance's key, inherited |
-| `global` | `""` | an instance row stands and means off (empty, or no valid key) |
-| `global` | `null` | an instance row stands and is flagged secret: it applies, its text is not stated |
+| `global` | `""` | an instance row stands and means off (empty, or no valid key), flagged or not |
+| `global` | `null` | an instance row stands, parses to a key and is flagged secret: it applies, its text is not stated |
 | `default` | `""` | no row on either plane: off |
 
 The field is always present, with exactly these two members.
@@ -60,12 +60,16 @@ every effective setting reads two places. The reference says so.
 (`cases.version_label`) and of its heading ("Case version label").
 
 **F4. The word is `global`,** as the settings shell and the row's own text say it. The instance
-plane has no other name on this surface.
+plane has no other name on this surface. The reference's description of the field says which
+plane it is: the instance's row, the plane the detection policy's read names `instance` and the
+web already maps to `global`.
 
 **F5. The reference is put right where it describes this response.** The schema says a list
 entry's source is "user | project | global | default", and the route's description names the same
 four planes. The server answers `space` and `org` and never `global`. Both texts are corrected in
 this change, because the new field's `global` would otherwise read as the list's. Words only.
+The requirement's own ladder sentence and its resolution scenario, and the guide's ladder
+sentence, say `global` for that tier as well and are corrected in the same breath.
 
 ## The server
 
@@ -79,17 +83,25 @@ answer for it while the revisions ignore both.
 
 **S3. The value is the parsed key, never the stored text.** The read states
 `CaseVersionKey.String()` or `""`. An instance row that does not parse reads as off, as the
-resolver treats it, and its text is not sent.
+resolver treats it, and its text is not sent. The parse is the gate: the grammar admits a
+label kind's shape or a property key of 1 to 128 characters, and what it admits is disclosed.
+A credential under this name is a writer's misuse of a documented setting; that the instance
+plane's writers check no shape is the queue's line (Q5a), not this change's.
 
 **S4. A secret row is not stated.** `null` with `global`, for every reader, the instance admin
-included: the flag means write-only. The tag is still captured, as today.
+included: the flag means write-only. The tag is still captured, as today. The parse
+comes first: a flagged row whose text is no key is off and answers `""`, its text
+nowhere. The pair states one bit beyond the value, that the row is flagged; it names no
+other row (question 4: accepted).
 
 **S5. A corrupt project value reads as off.** Today a project row that is not a JSON string is off,
 while a string that is no valid key makes `caseVersionLabelTx` fail, and the edit with it. Both
 writers of the project plane check the shape (`validateSettingValue`, on the write and on the
 import), so only a hand-edited database holds one. With the shared resolver that error would turn a
 200 of the effective read into a 500 for all its clients. It becomes off, the law the function
-states for its other corrupt rows.
+states for its other corrupt rows. The failure protected no reader: both writers of the
+project plane refuse the shape, so only a hand-edited database holds one, and until it was
+mended by hand every manual edit of the project's testcases failed with it.
 
 **S6. Order in the handler.** `EffectiveSettings` first: its 404 for an unknown project stands, and
 nothing of the label is read for it. A database fault while reading the label is the opaque 500,
@@ -115,7 +127,11 @@ project.
 
 **P2. What is disclosed, at most.** One key name an instance admin chose, in the grammar
 `label:<kind>` or `property:<key>` (128 characters at most), and one of three words. The same
-readers can already see its effect: the tag on each manual revision of their testcases.
+readers can already see its effect: the tag on each manual revision of their testcases. One
+row serves every org (`settings` is keyed by name alone): a viewer in any org reads the same
+key, as the instance applies one label to every project; nothing of the reader's org reaches
+the query (P4). In single-admin mode with anonymous reads on, the anonymous viewer reads it
+with the rest of the project's content (P1); it is withheld from no one who reads the project.
 
 **P3. Never more.** Not another instance setting, not its writer or time, not the raw text, not
 that a secret row holds something other than a label, and not the instance's value behind a
@@ -143,6 +159,7 @@ sends a request that must be refused.
 | `""`, `global` | Inherit from global | off · revisions untagged from global |
 | `""`, `default` | Inherit | the built-in default |
 | `property:v`, `project` | Manual | property:v from this project |
+| `""`, `project` | Manual (Off checked) | off · revisions untagged from this project |
 | `null`, `global` | Inherit from global | not visible to this role from global |
 
 **W4. Manual starts from the known value** and writes it at once, for every reader who may write:
@@ -152,8 +169,11 @@ then written until a value is picked.
 
 **W5. A failed effective read** shows the phrase in the global layer ("not visible to this role"
 for a 403, else "could not be read") and speaks the toast a failed project read speaks today. A
-re-read that fails after a write keeps what stood. A read that fails for a newly chosen project
-clears the former project's values.
+re-read that fails after a write keeps what stood. A read is keyed to its ask (the standing
+rule of `fix-late-answers-and-order`): its project and a sequence each newer ask raises; an
+answer or a failure lands only while both are still the form's, so a former project's late
+answer or failure moves nothing, and a failure for a newly chosen project clears the former
+project's values.
 
 **W6. The Global tab does not change:** the instance read, its phrase and the message on Off.
 
@@ -170,9 +190,9 @@ Each cell is written first and seen red. C: Go; U: unit cells of the form; J: jo
 | C1 | The resolver's answer for every line of F1's table, an instance row stored plain and stored JSON-quoted alike; and in each case a revision written next carries the tag that answer implies | the project's `""` taken as no row; the read given its own walk that skips the JSON-quoted form |
 | C2 | A user preference and a space row named `cases.version_label` move nothing | the key added to `overlappingKeys` and read from the list |
 | C3 | An instance row holding a marker text that is no key answers `""`, `global`; the marker is nowhere in the body | the stored text sent when the parse fails |
-| C4 | A secret row answers `null`, `global` to a viewer and to the instance admin; its key is nowhere in either body; the revision is still tagged | the flag not read |
+| C4 | A secret row answers `null`, `global` to a viewer and to the instance admin, its key nowhere in either body, the revision tagged; the same row with a text that is no key answers `""`, `global`, the text nowhere, the revision untagged | the flag not read; a flagged text that is no key answered `null` |
 | C5 | A project string that is no key answers `""`, `project`; the read is 200 and an edit succeeds | the parse error returned |
-| C6 | A `read:*` key is refused `GET /settings` and reads the label with its source; the object has two members; with other instance rows stored, none of their names or values is in the body | a third member added; the instance rows sent whole |
+| C6 | A `read:*` key is refused `GET /settings` and reads the label with its source; the object has two members, the project inheriting and the project storing `label:mine` over an instance `label:theirs` alike, and in the second case `label:theirs` is nowhere in the body; with other instance rows stored, none of their names or values is in the body | a third member added, under an override or at all; the instance rows sent whole |
 | C7 | `data` holds the same six entries in the same order as before, with the label set on both planes | the label appended to `data` |
 | C8 | The service role is refused; a reader without the project gets the 404 of an unknown project, with no `caseVersionLabel` in it | the label resolved and written before the project is checked |
 | C9 | The API reference declares the field, `value` nullable, and the list's five source words; the two committed copies equal the generated one | the field left out of the schema (the golden cell) |
@@ -182,6 +202,8 @@ Each cell is written first and seen red. C: Go; U: unit cells of the form; J: jo
 | U4 | `null`, `global`: "not visible to this role", and Manual writes nothing | `null` taken as `""` |
 | U5 | The effective read answering 403, 500, or 200 without the field: the phrase, no write on Manual, the toast for the two failures | a missing answer taken as `default` |
 | U6 | The project's own value: Manual is chosen, the preview names this project; the chain's global row holds the instance's value for a reader who may read it and the phrase for one who may not; Inherit deletes the row and the preview then names the global value | the instance read dropped at the project scope |
+| U7 | `""`, `project`: Manual, Off checked, "off · revisions untagged from this project", and no write on load | the project's empty value read as unset (Inherit chosen, the inherited preview shown) |
+| U8 | The switch from a project storing `property:old` to one storing no value, the first read answering, then failing, after the second's: the second's answer stands and each late event moves nothing; away and back: only the last ask's answer lands | an answer or failure applied without the key; the key on the project alone |
 | J1 | Settings, Labels and properties, as a maintainer: "label:version from global" at 390 and 1440, no axe finding | red at the base, which reads "not visible to this role" |
 
 The cells that exist: the Global tab's cells and the autosave cells of `caseVersionLabelForm`
@@ -212,7 +234,7 @@ Not in the zone: `internal/auth` (P1), `internal/query/settings.go` (S2), `Inher
 **Reviews.** Lot 1: the code review with the security look (opus); no pixel moves, since no web
 code calls the read. Lot 2: the code review, and the UI review in the cheap form (A18): no markup,
 style or control changes, the server's data moves the line. Its pair is J1, before and after, at
-390 and 1440, light.
+390 and 1440, light and dark: one text moves, and the second theme is one shot a side.
 
 ## For the security look
 

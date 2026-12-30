@@ -11,9 +11,11 @@ unapplied, until lot 2 lands. The implementer never commits. `dev lint` once, at
 - [ ] 1.3 Cells C6 to C8, and what C3 and C4 say of the body, in `it_settings_test.go`, red at the
       base.
 - [ ] 1.4 The handler writes `caseVersionLabel` beside `data`, after the project check (F1, S6).
-- [ ] 1.5 The API reference: the field, the list's source words, the route's description (F5); the
-      two committed copies recut together (C9).
-- [ ] 1.6 The guide's paragraph on the effective read: the field, its three sources, the `null`.
+- [ ] 1.5 The API reference: the field (`global` named as the instance's row, F4), the list's
+      source words, the route's description (F5); the two committed copies recut together (C9).
+- [ ] 1.6 The guide's ladder sentence (`org` is the list's fourth tier; the instance's rows
+      stand outside the list) and its paragraph on the effective read: the field, its three
+      sources, the `null`.
 - [ ] 1.7 Every mutant of C1 to C9 red, the source restored by its sum.
 - [ ] 1.8 The focused families: the case description, settings, route-matrix and API reference
       tests; `internal/auth` and `internal/query/settings.go` unchanged in the diff.
@@ -24,13 +26,13 @@ unapplied, until lot 2 lands. The implementer never commits. `dev lint` once, at
 
 - [ ] 2.1 J1 in `settings-sections.e2e.ts`, red at the base; the base side of the pair shot, before
       the assertion.
-- [ ] 2.2 Cells U1 to U6 in `caseVersionLabelForm.spec.ts`, red at the base where the behaviour is
+- [ ] 2.2 Cells U1 to U8 in `caseVersionLabelForm.spec.ts`, red at the base where the behaviour is
       new.
 - [ ] 2.3 The form reads the effective answer at the project scope, and the instance row only under
       an override (W1, W2); the guard for an unknown value (W4, W5); the Global tab as it is (W6).
 - [ ] 2.4 The cells that move: the project-scope cells of the two unit files, `stageLabels`; each
       changed assertion named in the handoff.
-- [ ] 2.5 Every mutant of U1 to U6 red, the source restored by its sum.
+- [ ] 2.5 Every mutant of U1 to U8 red, the source restored by its sum.
 - [ ] 2.6 The after side of the pair, sums and axe in one manifest.
 - [ ] 2.7 The gates: `settingsShell`, the law specs, the token lint, the Labels cells of both
       journey files, the type check once, `openspec validate --strict`, typos, vocabulary, lint.

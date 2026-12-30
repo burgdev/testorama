@@ -8,13 +8,15 @@ source. It SHALL NOT disclose:
 
 - another instance setting, by name or by value;
 - the row's writer or its time;
-- the stored text where it is no valid key: the read answers off;
+- the stored text where it is no valid key, a flagged row alike: the read answers off;
 - the value of a row flagged secret, to any reader: the read answers `null`;
 - the instance's value where the project stores its own.
 
-The instance's settings read SHALL stay refused to every project role, and the
-effective read SHALL gain no route, scope or role. Another instance setting
-SHALL join a project's read only by a change to this requirement.
+The instance's settings read SHALL stay refused to every project role, by that role
+alone, and the effective read SHALL gain no route, scope or role. Another instance
+setting SHALL join a project's read only by an amendment of this requirement that
+names the setting, the members it discloses and the flag that hides its value, and
+that amendment SHALL be reviewed with the security look.
 
 #### Scenario: A viewer reads the label and nothing else
 - **WHEN** the instance stores the label and other settings, and a `read:*` key
@@ -29,10 +31,16 @@ SHALL join a project's read only by a change to this requirement.
   body; with the stored text sent the pin fails
 
 #### Scenario: A secret row
-- **WHEN** the instance row holds a valid key and is flagged secret
-- **THEN** a viewer and an instance admin both read `null` from `global`, the key
-  is nowhere in either body, and manual revisions are still tagged; with the flag
-  not read the pin fails
+- **WHEN** the instance row is flagged secret, holding a valid key or a text that is no key
+- **THEN** a viewer and an instance admin alike read `null` from `global` in the
+  first case and `""` in the second; the text is nowhere in either body, and a
+  manual revision is tagged in the first case and untagged in the second; with
+  the flag not read, or a flagged text that is no key answered `null`, the pin fails
+
+#### Scenario: The instance's value behind an override
+- **WHEN** the project stores `label:mine` and the instance row holds `label:theirs`
+- **THEN** the field carries `label:mine` from `project`, and `label:theirs` is
+  nowhere in the body; with an inherited member added under an override the pin fails
 
 #### Scenario: No access to the project
 - **WHEN** a reader without the project, or the service role, calls the read

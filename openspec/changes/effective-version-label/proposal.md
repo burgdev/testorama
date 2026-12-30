@@ -28,6 +28,8 @@ value with its source, and it does not carry `cases.version_label`.
   from. No other instance setting, no writer, no time.
 - **The web.** At the project scope the form reads that field: "label:version from global", and
   Manual starts from it, for a maintainer as for an instance admin.
+- **The form's reads are keyed to their ask** (round 1's item, the standing rule of
+  `fix-late-answers-and-order`): a former project's late answer moves nothing.
 
 ## Not in this change
 

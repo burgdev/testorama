@@ -8,8 +8,9 @@ project (a per-project KV plus the surfaces the requirements change
 started: extraction config, metrics settings, label registry, filter
 groups, project vars) and user (per-principal preferences server-side)
 — and every effective-settings read SHALL resolve overlapping keys in
-the order user > project > space > global > built-in default, stating
-each value's source. The seam SHALL treat the planes as a LIST
+the order user > project > space > org > built-in default, stating
+each value's source as `user`, `project`, `space`, `org` or `default` (the
+instance's rows stand outside the list). The seam SHALL treat the planes as a LIST
 (extensible by design). The space plane SHALL fill only member
 projects; an ungrouped project resolves user > project > global >
 built-in. The space KV surface SHALL be admin-bundled (`spaces:read` /
@@ -25,13 +26,13 @@ resolver that tags the manual revisions (the project's `cases.version_label`,
 else the instance's, else off), so a user, space or org row of that name never
 answers. `source` SHALL be `project`, `global` or `default`; `value` SHALL be
 the parsed key (`label:<kind>` or `property:<key>`), `""` for off, or `null`
-where the instance row that applies is flagged secret. A stored value that is
-no valid key SHALL read as off, on either plane. The label SHALL NOT join
+where the instance row that applies parses to a key and is flagged secret. A stored value that is
+no valid key SHALL read as off, on either plane, a flagged row alike. The label SHALL NOT join
 `data`, whose entries, order and shape stay as they are.
 
 #### Scenario: Resolution order
-- **WHEN** a principal carries a theme pref, the project sets density, the project's space sets `default_project`, and a global `ui.theme` settings row exists
-- **THEN** the effective read answers theme from `user`, density from `project`, `default_project` from `space`, and a theme-less principal answers `global` — never silently merged
+- **WHEN** a principal carries a theme pref, the project sets density, the project's space sets `default_project`, and the principal's org stores a `ui.theme` row
+- **THEN** the effective read answers theme from `user`, density from `project`, `default_project` from `space`, and a theme-less principal answers `org` — never silently merged
 
 #### Scenario: Ungrouped skips the space plane
 - **WHEN** a project belongs to no space and the same key exists on the global plane
@@ -75,7 +76,10 @@ The form SHALL treat an unanswered value as unknown, never as unset: a `null`
 value or a 403 reads "not visible to this role"; any other failure, or an
 answer without the field, reads "could not be read". At the project scope the
 global layer SHALL state that phrase, so the inherited preview never reads "the
-built-in default". While the value is unknown and the scope edited is not known
+built-in default". A read SHALL be keyed to its ask, its project and a sequence
+each newer ask raises: an answer or a failure SHALL land only while both are still
+the form's, and a failure for a newly chosen project SHALL clear the former
+project's values. While the value is unknown and the scope edited is not known
 to store one:
 
 - no radio of the key qualifier SHALL be checked until the reader picks one;
@@ -130,6 +134,17 @@ whatever the reader's role.
   global row holds the instance's value for an instance admin and "not visible
   to this role" for a maintainer; Inherit deletes the project's row and the
   preview then names the inherited value
+
+#### Scenario: The project's own Off
+- **WHEN** the effective read answers `""` from `project`
+- **THEN** Manual is chosen, Off is checked, the preview reads "off · revisions untagged"
+  from this project, and no write is sent; with the empty value read as unset the pin fails
+
+#### Scenario: A late answer after a project switch
+- **WHEN** the reader moves from a project storing `property:old` to one storing no
+  value, and the first project's read answers, or fails, after the second's
+- **THEN** the second project's answer stands, Inherit over the inherited value, and the
+  late answer or failure moves nothing; with the late answer applied the pin fails
 
 #### Scenario: The global tab, refused
 - **WHEN** the global read answers 403 at the global scope
