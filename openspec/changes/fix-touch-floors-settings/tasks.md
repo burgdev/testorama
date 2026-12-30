@@ -36,11 +36,11 @@ stays open, its deltas unapplied, until lot 5 lands. The implementer never commi
 
 ## 3. Lot 3: reports, links, spaces
 
-- [ ] 3.1 K1, K7 and K8 red; `SPACES_PICKER` deleted.
-- [ ] 3.2 `ReportDefaultsForm`, `MetricsSettingsForm`, `FilterGroupsEditor`.
-- [ ] 3.3 `LinkTypesEditor`: the order pair side by side, the picker's grid.
-- [ ] 3.4 Spaces and Virtual projects; the three pickers named by their bucket (R6).
-- [ ] 3.5 M8, M13, M14.
+- [x] 3.1 K1, K7 and K8 red; `SPACES_PICKER` deleted.
+- [x] 3.2 `ReportDefaultsForm`, `MetricsSettingsForm`, `FilterGroupsEditor`.
+- [x] 3.3 `LinkTypesEditor`: the order pair side by side, the picker's grid.
+- [x] 3.4 Spaces and Virtual projects; the three pickers named by their bucket (R6).
+- [x] 3.5 M8, M13, M14.
 
 ## 4. Lot 4: Preferences
 
@@ -65,7 +65,7 @@ stays open, its deltas unapplied, until lot 5 lands. The implementer never commi
       `touchFloors`; the unit specs that mount the lot's components.
 - [x] 6.2 The lot's cells of `touch-floors.e2e.ts`, and `settings-sections.e2e.ts` whole.
 - [x] 6.3 The after side of the evidence; what is equal by its sum is named.
-- [ ] 6.4 The code review and the full UI review on the same commit.
+- [ ] 6.4 The code review and the full UI review on the same commit (lot 3's handoff is in; the reviews are owed).
 - [ ] 6.5 At the last lot: the deltas applied, the change archived.
 
 ## Evidence of lot 1 (the lane's logs, under `~/.tmp-ci/tf-settings-impl-lot1-logs/`)
@@ -146,3 +146,43 @@ and the source restored to its sha256 (`mutants/<m>/<m>.result`).
   `final-lot4.log` (38, 2 `fixme` owed to lot 5: K7 on Connection & data at 320); `mutant-f1-tier`, `f1-all-segments`,
   `f1-no-rule`, `f2-nowrap` and `f2-padding`, each red and restored by its sum; `gate-touch-floors.log` (355, 2
   skipped), `gate-types.log`, `gate-lint.log`; the shots in `_work/shots/fix-touch-floors-settings/lot4/fixround/`.
+
+## Evidence of lot 3 (the lane's logs, under `~/.tmp-ci/tf-settings-impl-lot3-logs/`)
+
+The first lane (Sonnet) built the base binary (`testorama-base`, `bde9e1d4`), seeded the fresh world, staged the lot's
+views on the wire (no list of the lot's reaches a server: every write is answered) and wrote its cells; the continuation
+(GLM-5.4, A19) wrote the cure, the mutants and the pair, and ran every gate. Each log is named; a mutant's log names its
+edit (`mutants/<m>/<m>.diff`, the before copy beside it) and the source restored to its sha256 (`mutants/<m>/<m>.result`).
+
+- 3.1: red at the base `base-cells.log` (60 cells, 43 red: K1 on every view at 390 and 820, J3 on the W verbs, K5, K7 on
+  Reports and the open picker at 320; D1 green, as it holds what must not change) and `base-k8.log` (axe's `label` on the
+  Spaces pickers, with the allowance deleted); green at the tip `tip6-cells.log` (60). The OWED list carries the inherit
+  row on Reports (`.seg`, `.chain-toggle`) for lot 2 until it lands.
+- 3.2: the tab chips take the 44 box (R4), their verbs and a hierarchy's delete stand 44 wide, the add verbs the band; the
+  Metrics remove stands 44 wide, Add column the band; at 320 the Use select gives way to 168 (R2) and a hierarchy's head
+  wraps where its name would fall under 130; the group's name and Add wear the band, the row's lines stand 24 apart.
+- 3.3: the order pair side by side, 44 by 28 each; the icon trigger 44 wide; the open/closed label and the remove verb
+  the 44 box; the picker's icons 44 squares, five in a row at the compact tier and ten above, the picker never past its
+  row (`min(127px, calc(100% - 476px))`, `left: 0` at the compact tier); the error's dismiss the house square.
+- 3.4: the five verbs of Spaces and the five of Virtual projects the band; the member rows and the cards' lines 20 apart;
+  the three pickers named on the wrapper and on the field (`input-props`: Naive's wrapper name never reaches the filter
+  input), each by its own words and its project or space. `SpaceIconEditor.vue` needed nothing: its verbs are `.tor-btn`s
+  and whole at the base (the design's "hit 36" did not reproduce at `bde9e1d4`: 45).
+- 3.5: `mutants/m8/mutant-m8.log` (J1 and J2 red on `set-links` and `set-links-refused` at 390 and 820: the upper arrow
+  answers 29 and loses 5 of 25 points), `mutants/m14/mutant-m14.log` (D1 red at 1440 and 820: the link views' boxes),
+  `mutants/m13/mutant-m13.log` (K8 red at 390 and 1440: five `label` nodes), each restored by its sum; the same three
+  edits on the tree before the last folds under `mutants/round1-*` and `mutants/round2-*`.
+- 6.1: `gate-land-check.log` (openapi, gofmt, tidy-pin, api-fixture, openspec, vocabulary, design law, token lint, typos:
+  9 ok, 0 red, 2 not owed), `gate-vitest-2.log` (17 files by name, 478 passed, 1 skipped; `gate-vitest.log`, the first run,
+  red on two source pins of `filterGroupsEditor.spec.ts` that read the row's 12 px line gap, re-pinned at its 24 px token:
+  the one file outside the zone's nine, counted), `gate-vitest-related.log` (76 files, 1401).
+- 6.2: `gate-touch-floors-whole.log` (417 cells on a fresh world at port 8974: 415 passed, 2 skipped, lot 4's two owed to
+  lot 5), `gate-settings-sections-whole.log` (79, 20 pair-only skipped), `gate-control-look-whole.log` (50, 82 pair-only
+  skipped), `gate-loading-states-settings.log` (4), `gate-visual.log` (`coarseFloor`, `a11y`: 14).
+- 6.3: `_work/shots/fix-touch-floors-settings/lot3/` (untracked): `before/` at `bde9e1d4` (the base binary `d56731ba`),
+  `after/` at the tip (the bundle `af18ccf0`), `READ.md` by `readpair.py`: 188 shots a side, light and dark at 320, 390,
+  820, 820 with a mouse and 1440, and the two focus views at 390 and 820, one database and one clock; at 1440 16 equal by
+  their sums, the other 20 within 21 px on the rail's foot; at 820 with a mouse 28 equal, the other 8 within 47 px; axe's
+  `label` findings stand on 60 before shots and no after shot (the pickers, R6).
+- The gates: `gate-bundle.log`, `gate-build.log`, `gate-openspec.log`, `gate-file-line.log` (none), `gate-types.log`
+  (green, full check), `gate-lint.log`.

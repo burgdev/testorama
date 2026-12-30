@@ -18,6 +18,12 @@
  * the last saved value standing; the write lands on the commit that
  * makes the list valid. A write is silent on success; a refusal shows
  * its error and the rows keep the user's text.
+ *
+ * THE COARSE FLOOR (openspec fix-touch-floors-settings, lot 3): under a
+ * finger Remove column stands 44 wide with its height kept (W) and Add
+ * column wears the house's band (`tor-hit`); the table stays a table (it
+ * fits at 390). At the compact tier the Use select gives way first, down to
+ * 168 px at 320, so the table fits a 320 screen (K7, R2).
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { NSelect } from 'naive-ui'
@@ -212,7 +218,7 @@ function setClass(r: { key: string; class: 'identity' | 'breakdown' }, v: string
                 { label: 'Breakdown: a note per point', value: 'breakdown' },
               ]"
               size="small"
-              style="width: 220px"
+              class="use-sel"
               :consistent-menu-width="false"
               :aria-label="`Use of column ${i + 1}`"
               :data-testid="`metric-dim-class-${i}`"
@@ -221,7 +227,7 @@ function setClass(r: { key: string; class: 'identity' | 'breakdown' }, v: string
           </td>
           <td class="rm">
             <button
-              class="iconbtn"
+              class="iconbtn tor-hit"
               type="button"
               aria-label="Remove column"
               @click="removeRow(i)"
@@ -238,7 +244,7 @@ function setClass(r: { key: string; class: 'identity' | 'breakdown' }, v: string
 
     <div class="actions">
       <button
-        class="ghost"
+        class="ghost tor-hit"
         type="button"
         data-testid="mx-add-dim"
         @click="addRow"
@@ -357,6 +363,11 @@ td {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
+/* the Use column's select: the desktop width (an inline style until the
+ * compact tier narrowed it: fix-touch-floors-settings, lot 3) */
+.use-sel {
+  width: 220px;
+}
 /* the Add dim door's row (the Save that ended it is gone) */
 .actions {
   display: flex;
@@ -395,5 +406,23 @@ td {
 }
 .state.bad {
   color: var(--color-intent-danger-text);
+}
+/* THE COARSE FLOOR (openspec fix-touch-floors-settings, lot 3): W, 44 wide
+ * by its own box, the height kept; the band is tor-hit's (base.css). The
+ * floor follows the pointer, so this stands under (pointer: coarse) alone */
+@media (pointer: coarse) {
+  .iconbtn {
+    min-width: 44px;
+  }
+}
+/* THE COMPACT TIER (R2: at 320 the table stood 314 px wide in 296, and the
+ * Column input was already at its least width): the Use select gives way
+ * first, its longest option notwithstanding, from 220 at 372 down to 168 at
+ * 320 (its least usable width, the design's own number); the Column takes
+ * what the table has left. No breakpoint: the clamp follows the viewport */
+@media (max-width: 640px) {
+  .use-sel {
+    max-width: clamp(168px, calc(100vw - 152px), 220px);
+  }
 }
 </style>

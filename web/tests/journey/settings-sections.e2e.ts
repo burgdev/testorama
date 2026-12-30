@@ -133,12 +133,6 @@ const WIDTHS = [
 /** dark is the pair's: the gate reads light */
 const SCHEMES = SHOTS ? (['light', 'dark'] as const) : (['light'] as const)
 
-/** axe's one finding that stands at the base and is not this change's: the
- *  Spaces page's project pickers carry no label while there is no space to
- *  pick (`SpacesSection.vue`, outside this change). Only that rule on only
- *  those disabled selects is let through; the manifest records them */
-const SPACES_PICKER = /^label: div\[aria-labelledby="bucket-lbl-[^"]+"\] > \.n-base-selection\.n-base-selection--disabled /
-
 /** old addresses and the section each settles on, all at Global (N3, R6):
  *  `tab=admin` names Global whatever `scope` says, and at the Space scope opens
  *  Spaces whatever its section says. A `shot` cell stages the Space scope */
@@ -163,18 +157,9 @@ for (const scheme of SCHEMES) {
           await page.goto(address(cell.scope, cell.section))
           await settled(page)
           const found = await evidence(page, `${cell.scope}-${cell.section}-${width}-${scheme}`)
-          // the anchored allowance is BOUNDED and SHRINK-ONLY, the a11y gate's
-          // own rule for its known list: on Spaces it lets the pickers'
-          // findings and nothing else, and it still fires; on every other page
-          // nothing matches it; once the finding is fixed the cell says to
-          // delete it
-          const letThrough = found.filter((f) => SPACES_PICKER.test(f))
-          if (SHOTS && cell.section === 'spaces') {
-            expect(letThrough.length, 'the Spaces finding still fires: delete SPACES_PICKER once it is fixed').toBeGreaterThan(0)
-            expect(letThrough.length, 'nothing else is let through on Spaces').toBe(found.length)
-          }
-          if (SHOTS && cell.section !== 'spaces') expect(letThrough, "the allowance is the Spaces page's alone").toEqual([])
-          expect.soft(found.filter((f) => !SPACES_PICKER.test(f)), 'axe').toEqual([])
+          // every picker is named (openspec fix-touch-floors-settings, R6 and
+          // K8): the Spaces page's allowance went with its cause
+          expect.soft(found, 'axe').toEqual([])
           if (SHOTS && width === 390 && cell.section === 'server') {
             // both sides of the pair by one recipe: at the base of
             // fix-touch-floors-settings the table's width zooms the phone out
@@ -246,7 +231,7 @@ for (const scheme of SCHEMES) {
           // shot before asserting: a wrong screen leaves its picture
           if (arrival.shot) {
             const found = await evidence(page, `${arrival.shot}-${width}-${scheme}`)
-            expect.soft(found.filter((f) => !SPACES_PICKER.test(f)), 'axe').toEqual([])
+            expect.soft(found, 'axe').toEqual([])
           }
 
           const reached = GLOBAL_CELLS.find((c) => c.section === arrival.section)!
@@ -527,7 +512,7 @@ for (const scheme of SCHEMES) {
           await page.goto(address(cell.scope, cell.section))
           await settled(page)
           const found = await evidence(page, `strip-${cell.scope}-${cell.section}-${width}-${scheme}`, true, await readRatios(page, '.settings-nav', '[aria-current="page"]', '.nav-item'))
-          expect.soft(found.filter((f) => !SPACES_PICKER.test(f)), 'axe').toEqual([])
+          expect.soft(found, 'axe').toEqual([])
           await expect(nav(page).locator('[aria-current="page"]'), 'its entry is current').toHaveText(labelOf(cell.section))
           const strip = await readStrip(page, '.settings-nav', '[aria-current="page"]', '.nav-item')
           console.log(`J4 J5 ${cell.scope} ${cell.section} @${width} ${scheme}: ${JSON.stringify(strip)}`)
@@ -552,7 +537,7 @@ for (const scheme of SCHEMES) {
           await page.goto(address(cell.scope, cell.section))
           await settled(page)
           const found = await evidence(page, `strip-${cell.scope}-${cell.section}-${width}-${scheme}-motion`, true, await readRatios(page, '.settings-nav', '[aria-current="page"]', '.nav-item'))
-          expect.soft(found.filter((f) => !SPACES_PICKER.test(f)), 'axe').toEqual([])
+          expect.soft(found, 'axe').toEqual([])
           const strip = await readStrip(page, '.settings-nav', '[aria-current="page"]', '.nav-item')
           expectStrip(strip, cell.edge, `J4 motion ${cell.scope} ${cell.section}`)
           clean(`J4 motion ${cell.scope} ${cell.section}`)

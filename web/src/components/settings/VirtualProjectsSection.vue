@@ -21,6 +21,12 @@
  * virtual-projects CRUD; members must be REAL projects (virtual-of-
  * virtual refuses server-side); a predicate must parse as testRun RSQL;
  * rows carry their stamped space binding.
+ *
+ * THE COARSE FLOOR (openspec fix-touch-floors-settings, lot 3): under a
+ * finger New, Edit, Delete, Cancel and Save wear the house's band
+ * (`tor-hit`); their lines stand far enough apart already (the cards' and
+ * the editor's 12 px against a 4.5 px reach). A mouse draws the base's
+ * boxes at every width.
  */
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { NSelect } from 'naive-ui'
@@ -271,7 +277,7 @@ onMounted(() => {
 
     <button
       v-if="!editingId"
-      class="btn primary"
+      class="btn primary tor-hit"
       type="button"
       data-testid="vp-new"
       :disabled="!projectsReady"
@@ -362,7 +368,7 @@ onMounted(() => {
       </p>
       <div class="actions">
         <button
-          class="btn ghost vp-quiet"
+          class="btn ghost vp-quiet tor-hit"
           type="button"
           :disabled="saving"
           data-testid="vp-form-cancel"
@@ -371,7 +377,7 @@ onMounted(() => {
           Cancel
         </button>
         <button
-          class="btn primary"
+          class="btn primary tor-hit"
           type="submit"
           :disabled="saving"
           data-testid="vp-form-save"
@@ -426,7 +432,7 @@ onMounted(() => {
         <span class="count">{{ vp.members.length }} member{{ vp.members.length === 1 ? '' : 's' }}</span>
         <span class="spacer" />
         <button
-          class="btn ghost vp-quiet"
+          class="btn ghost vp-quiet tor-hit"
           type="button"
           :data-testid="`vp-edit-${vp.id}`"
           :disabled="editingId !== '' || !projectsReady"
@@ -438,7 +444,7 @@ onMounted(() => {
         <button
           v-if="confirmingId !== vp.id"
           :ref="setRowTrigger(vp.id)"
-          class="btn danger"
+          class="btn danger tor-hit"
           type="button"
           :data-testid="`vp-delete-${vp.id}`"
           :disabled="actingId === vp.id"

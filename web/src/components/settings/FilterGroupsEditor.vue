@@ -356,7 +356,7 @@ async function commitRename(g: FilterGroup) {
         </template>
         <button
           v-else
-          class="gname"
+          class="gname tor-hit"
           type="button"
           title="Rename"
           @click="startRename(g)"
@@ -495,7 +495,7 @@ async function commitRename(g: FilterGroup) {
         @keydown.enter="onCreateEnter"
       >
       <button
-        class="ghost"
+        class="ghost tor-hit"
         type="button"
         :disabled="creating || !newName.trim()"
         data-testid="fg-create"
@@ -783,7 +783,11 @@ li[draggable='true']:active {
 @media (pointer: coarse) {
   .grow {
     min-height: 44px;
-    row-gap: 12px;
+    /* 24 since fix-touch-floors-settings (lot 3): the group's name wears
+     * the band (tor-hit, reaching 10.5 past its 23 px paint) and a wrapped
+     * chips line's removes reach 12 above theirs; two bands meet only at
+     * 22.5 or more, so the lines stand a step apart */
+    row-gap: var(--tor-space-6);
   }
   /* THE ROW VERBS' BOX FLOOR (fix-narrow-tier-overflow, item 1): each verb
    * takes the 44 box by its own box, the `.ung-row` precedent (never

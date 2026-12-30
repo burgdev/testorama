@@ -14,6 +14,12 @@
  * in — the smallest possible server change is none. If a future list
  * payload ever carries members, the detail fetch skips itself
  * (members !== undefined wins).
+ *
+ * THE COARSE FLOOR (openspec fix-touch-floors-settings, lot 3): under a
+ * finger the section's verbs (Create space, Rename, Delete, Save, Cancel)
+ * wear the house's band (`tor-hit`); the member rows and the cards' lines
+ * stand 20 apart, so the member verbs' bands (44 around a 24 px verb) never
+ * eat one another. A mouse draws the base's boxes at every width.
  */
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { NSelect } from 'naive-ui'
@@ -232,6 +238,22 @@ function projectName(id: string, payloadName?: string): string {
   return payloadName || projects.items.find((p) => p.id === id)?.name || id
 }
 
+/** THE PICKERS' NAMES (openspec fix-touch-floors-settings, R6): each picker
+ *  is named by its own words and its project, on the field that takes focus
+ *  (the filter input; Naive's wrapper name never reaches it, so the name
+ *  rides input-props: the compare view's precedent), enabled or disabled.
+ *  One title for every picker (the bucket's "Assign to") names none of
+ *  them; the drawn words stay as they were. */
+function moveWords(s: SpaceRecord, m: { project_id: string; name: string }): string {
+  return `Moves ${projectName(m.project_id, m.name)} out of ${s.name} into:`
+}
+function assignWords(s: SpaceRecord): string {
+  return `Assign a project: ${s.name}`
+}
+function bucketWords(project: string): string {
+  return `Assign to: ${project}`
+}
+
 /** projects without a space: the General bucket's membership */
 const ungrouped = computed(() =>
   projects.items.filter((p) => !p.spaceId && !p.id.startsWith('vp_')),
@@ -297,7 +319,7 @@ onMounted(() => {
         :disabled="creating"
       >
       <button
-        class="btn"
+        class="btn tor-hit"
         type="submit"
         :disabled="creating || !newName.trim()"
         data-testid="space-create"
@@ -345,7 +367,7 @@ onMounted(() => {
             @keydown.esc="onRenameEsc"
           >
           <button
-            class="btn"
+            class="btn tor-hit"
             type="button"
             data-testid="space-rename-save"
             @click="rename(s)"
@@ -353,7 +375,7 @@ onMounted(() => {
             Save
           </button>
           <button
-            class="btn ghost"
+            class="btn ghost tor-hit"
             type="button"
             @click="renamingId = null"
           >
@@ -367,7 +389,7 @@ onMounted(() => {
           <span class="count">{{ s.project_count ?? 0 }} project{{ (s.project_count ?? 0) === 1 ? '' : 's' }}</span>
           <span class="spacer" />
           <button
-            class="btn ghost"
+            class="btn ghost tor-hit"
             type="button"
             data-testid="space-rename"
             @click="startRename(s)"
@@ -377,7 +399,7 @@ onMounted(() => {
           <button
             v-if="confirmingId !== s.id"
             :ref="setRowTrigger(s.id)"
-            class="btn danger"
+            class="btn danger tor-hit"
             type="button"
             :data-testid="`space-delete-${s.id}`"
             :disabled="actingId === s.id"
@@ -471,6 +493,7 @@ onMounted(() => {
               size="small"
               style="width: 240px"
               :aria-labelledby="`move-lbl-${s.id}-${m.project_id}`"
+              :input-props="{ 'aria-label': moveWords(s, m) }"
               :data-testid="`space-move-select-${m.project_id}`"
               filterable
               @update:value="(v: string | null) => { if (v) { movingKey = ''; void assign(v, m.project_id, { id: s.id, name: s.name }) } }"
@@ -505,10 +528,7 @@ onMounted(() => {
       </p>
 
       <div class="row">
-        <span
-          :id="`assign-lbl-${s.id}`"
-          class="muted"
-        >Assign a project:</span>
+        <span class="muted">Assign a project:</span>
         <NSelect
           :value="null"
           :options="ungroupedOptions"
@@ -516,7 +536,8 @@ onMounted(() => {
           :placeholder="ungroupedOptions.length ? 'Pick a project…' : 'Every project is grouped'"
           size="small"
           style="width: 240px"
-          :aria-labelledby="`assign-lbl-${s.id}`"
+          :aria-label="assignWords(s)"
+          :input-props="{ 'aria-label': assignWords(s) }"
           :data-testid="`space-assign-select-${s.id}`"
           filterable
           @update:value="(v: string | null) => v && assign(s.id, v)"
@@ -550,10 +571,7 @@ onMounted(() => {
             :title="p.id"
           >{{ p.name || p.id }}</span>
           <span class="spacer" />
-          <span
-            :id="`bucket-lbl-${p.id}`"
-            class="muted"
-          >Assign to:</span>
+          <span class="muted">Assign to:</span>
           <NSelect
             :value="null"
             :options="spaceOptions"
@@ -561,7 +579,8 @@ onMounted(() => {
             :placeholder="spaceOptions.length ? 'Pick a space…' : 'No space yet'"
             size="small"
             style="width: 200px"
-            :aria-labelledby="`bucket-lbl-${p.id}`"
+            :aria-label="bucketWords(p.name || p.id)"
+            :input-props="{ 'aria-label': bucketWords(p.name || p.id) }"
             :data-testid="`ungrouped-assign-select-${p.id}`"
             filterable
             @update:value="(v: string | null) => v && assign(v, p.id)"
@@ -725,6 +744,21 @@ export default { name: 'SpacesSection' }
 @media (min-width: 1024px) {
   .bucket-hint {
     display: inline;
+  }
+}
+/* THE COARSE FLOOR (openspec fix-touch-floors-settings, lot 3; the file's
+ * head). The floor follows the pointer, the layout the width: every rule
+ * stands under (pointer: coarse) alone. A 24 px verb's band reaches 10 past
+ * its paint, so two lines that hold one stand 20 apart (R3) */
+@media (pointer: coarse) {
+  .card {
+    row-gap: var(--tor-space-5);
+  }
+  .members {
+    gap: var(--tor-space-5);
+  }
+  .member {
+    row-gap: var(--tor-space-5);
   }
 }
 @media (max-width: 640px) {
