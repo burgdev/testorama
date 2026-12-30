@@ -29,6 +29,13 @@
  * (tor.defects.runsGroupBy), the vs pairing and the pager are
  * RunsTab's laws, carried unchanged (see RunsRow/RunsGroupHeader for
  * the row and band anatomy).
+ *
+ * THE TAB FOLLOWS ITS PANE (openspec fix-touch-floors-rest, R2): the
+ * tab lies in a sheet on a phone and in a split pane on a tablet or a
+ * laptop, so the window's width says nothing. `.runs` is the container
+ * `runs-pane`; at 767px or less the tool line wraps here, and a row and
+ * a run's head take their lines (RunsRow, RunsGroupHeader), with a
+ * mouse as with a finger.
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
@@ -1082,7 +1089,7 @@ const emptyCopy = computed(() => {
     >
       Test runs did not load: {{ error }}
       <button
-        class="r-retry"
+        class="r-retry tor-hit"
         type="button"
         @click="load(true)"
       >
@@ -1120,7 +1127,7 @@ const emptyCopy = computed(() => {
               <button
                 type="button"
                 role="radio"
-                class="r-seg-btn tor-ring-inset"
+                class="r-seg-btn tor-ring-inset tor-hit"
                 :class="{ on: groupBy === 'runs' }"
                 :aria-checked="groupBy === 'runs'"
                 :tabindex="groupBy === 'runs' ? 0 : -1"
@@ -1133,7 +1140,7 @@ const emptyCopy = computed(() => {
               <button
                 type="button"
                 role="radio"
-                class="r-seg-btn tor-ring-inset"
+                class="r-seg-btn tor-ring-inset tor-hit"
                 :class="{ on: groupBy === 'tests' }"
                 :aria-checked="groupBy === 'tests'"
                 :tabindex="groupBy === 'tests' ? 0 : -1"
@@ -1149,7 +1156,7 @@ const emptyCopy = computed(() => {
                collapse every visible group; disabled when there is
                nothing left to do (an honest quiet state) -->
           <button
-            class="r-quiet"
+            class="r-quiet tor-hit"
             type="button"
             data-testid="runs-expand-all"
             :disabled="allExpanded"
@@ -1159,7 +1166,7 @@ const emptyCopy = computed(() => {
             Expand all
           </button>
           <button
-            class="r-quiet"
+            class="r-quiet tor-hit"
             type="button"
             data-testid="runs-collapse-all"
             :disabled="noneExpanded"
@@ -1191,7 +1198,7 @@ const emptyCopy = computed(() => {
       >
         No rows match the current filter.
         <button
-          class="r-retry"
+          class="r-retry tor-hit"
           type="button"
           data-testid="runs-filter-clear"
           @click="resetFilter"
@@ -1285,6 +1292,7 @@ const emptyCopy = computed(() => {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  container: runs-pane / inline-size;
 }
 .r-note {
   margin: 0;
@@ -1410,5 +1418,44 @@ const emptyCopy = computed(() => {
 }
 .r-more {
   margin: var(--tor-space-2) 0 0;
+}
+/* a narrow pane: the grouping switch, then the two verbs, the summary at
+ * the right, on as many lines as they need */
+@container runs-pane (max-width: 767px) {
+  .r-tools-line {
+    flex-wrap: wrap;
+    row-gap: var(--tor-space-2);
+  }
+  .r-fill {
+    display: none;
+  }
+  .r-summary {
+    margin-left: auto;
+  }
+}
+/* THE FLOOR (openspec fix-touch-floors-rest): the verbs wear the band,
+ * so their lines stand apart by its reach: 20px between the tool lines,
+ * 18 over the filter field, 10 round the line of Retry and Clear filter.
+ * The switch lets its segments' bands through: its end segments carry
+ * the corners the clip drew */
+@media (pointer: coarse) {
+  .r-seg {
+    overflow: visible;
+  }
+  .r-seg-btn:first-child {
+    border-radius: var(--tor-radius-control) 0 0 var(--tor-radius-control);
+  }
+  .r-seg-btn:last-child {
+    border-radius: 0 var(--tor-radius-control) var(--tor-radius-control) 0;
+  }
+  .r-tools {
+    gap: 18px;
+  }
+  .r-tools-line {
+    row-gap: 20px;
+  }
+  .r-note:has(.r-retry) {
+    padding-block: 10px;
+  }
 }
 </style>

@@ -22,6 +22,15 @@
  * 5.2: the popover reads the overlay surface (bg-overlay +
  * shadow-overlay + radius 8), takes focus on open, and returns it to
  * its trigger on close.
+ *
+ * IN A NARROW PANE (openspec fix-touch-floors-rest, R2, the container
+ * `runs-pane` at 767px or less) the head takes lines: the caret, the id,
+ * the title, the count and the time; then the branch; then the
+ * properties. Under By test name the name takes the first line whole and
+ * the count stands under it. The head is not sticky there: at 320 it
+ * stood 181px tall over its own rows. UNDER A FINGER the first line is
+ * 45px, the caret 44 wide, the id a 44px box, the properties' verb
+ * banded with 13px over and under.
  */
 import { computed, ref } from 'vue'
 import { PreactIsland } from '@/lib/preactIsland'
@@ -96,7 +105,7 @@ const headLines = computed<readonly (readonly TorListRowSlot[])[]>(() =>
        contract) and joins the band's single stop at tabindex -1 -->
   <TorListRow
     class="r-head tor-ring-inset"
-    :class="{ open: expanded }"
+    :class="{ open: expanded, 'r-head-case': group.kind !== 'run' }"
     as="li"
     :lines="headLines"
     role="treeitem"
@@ -227,7 +236,7 @@ const headLines = computed<readonly (readonly TorListRowSlot[])[]>(() =>
             <button
               v-bind="tp"
               type="button"
-              class="r-props-more"
+              class="r-props-more tor-hit"
               tabindex="-1"
               :data-testid="`runs-props-more-${group.key}`"
               :title="`Show every property of run ${group.key}`"
@@ -445,6 +454,110 @@ const headLines = computed<readonly (readonly TorListRowSlot[])[]>(() =>
 .r-props-more:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+/* ══ a narrow pane: the head in lines (openspec fix-touch-floors-rest) */
+@container runs-pane (max-width: 767px) {
+  .tor-list-row.r-head {
+    position: relative;
+  }
+  .r-head :deep(.tor-list-row-line) {
+    flex-wrap: wrap;
+  }
+  /* the id and the title share the first line while both fit; a title
+   * with no room takes the next one, under the id: the padding is the
+   * id's offset, and the caret hangs back over it */
+  .r-head :deep(.tor-list-row-title) {
+    flex: 1 1 0;
+    /* never narrower than the caret and the id: at 320 the count takes
+     * the next line instead */
+    min-width: min-content;
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 0 var(--tor-space-2);
+    padding-left: 26px;
+    white-space: normal;
+  }
+  .r-gtoggle {
+    min-height: 36px;
+    margin-left: calc(-26px - var(--tor-space-2));
+  }
+  .r-run {
+    flex: none;
+    min-height: 36px;
+    white-space: nowrap;
+  }
+  .r-head :deep(.tor-list-row-counts) {
+    margin-left: auto;
+  }
+  /* after the count: the branch's own line, under the id */
+  .r-head :deep(.tor-list-row-meta) {
+    order: 1;
+    flex: 1 1 100%;
+    padding-left: 26px;
+  }
+  .r-title,
+  .r-case-name {
+    align-self: center;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .r-title {
+    flex: 1 1 8em;
+  }
+  .r-case-name {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .r-head-case :deep(.tor-list-row-title) {
+    flex-basis: 100%;
+  }
+  .r-head-case :deep(.tor-list-row-counts) {
+    flex: 1 1 100%;
+    padding: 0 0 8px 26px;
+  }
+  .r-head-case .r-when {
+    margin-left: auto;
+  }
+}
+/* ══ the floor: the pointer's, at any width */
+@media (pointer: coarse) {
+  .r-head :deep(.tor-list-row-title) {
+    min-height: 45px;
+  }
+  /* 44 wide, the gap after it given up so the id stays near */
+  .r-gtoggle {
+    width: 44px;
+    margin-right: calc(var(--tor-space-2) * -1);
+  }
+  .r-propline {
+    padding-block: 0;
+  }
+  .r-props-more {
+    margin-block: 13px;
+  }
+}
+@container runs-pane (max-width: 767px) {
+  @media (pointer: coarse) {
+    /* 1px over the floor: at 390 the id answered 43 in two states */
+    .r-run,
+    .r-gtoggle {
+      min-height: 45px;
+    }
+    .r-head :deep(.tor-list-row-title) {
+      padding-left: 36px;
+    }
+    .r-gtoggle {
+      margin-left: calc(-36px - var(--tor-space-2));
+    }
+    /* under the label, past the wider caret */
+    .r-head :deep(.tor-list-row-meta) {
+      padding-left: 36px;
+    }
+    .r-head-case :deep(.tor-list-row-counts),
+    .r-propline {
+      padding-left: 36px;
+    }
+  }
 }
 </style>
 <!-- the popover styles are GLOBAL (opus 5.2): the popover renders as a
