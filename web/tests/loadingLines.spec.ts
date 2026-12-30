@@ -188,7 +188,7 @@ const draws = (el: Node, by: string): boolean =>
   (el.children ?? []).some((c) => c.type === INTERPOLATION && (c.content as { content: string }).content.trim() === by) ||
   !!el.props?.some((p) => p.type === DIRECTIVE && p.name === 'bind' && p.exp?.content.trim() === by)
 
-/** the lines this change swept, each as its file draws it */
+/** the lines fix-loading-states swept, each as its file draws it */
 const SWEPT: Array<[string, string]> = [
   ['components/defects/DefectCasesSection.vue', 'Loading cases…'],
   ['components/defects/IssueComposer.vue', 'Loading the sections…'],
