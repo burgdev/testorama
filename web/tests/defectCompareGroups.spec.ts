@@ -1080,6 +1080,102 @@ describe('Set as base walks anew (fix-late-answers-and-order, item 7)', () => {
     w.unmount()
   })
 
+  it('a base picked from a later page: the new walk has not loaded its row, the pair still stands', async () => {
+    const later: CaseRunRow = {
+      rid: 'cr-late', testrunId: runId('EEEEEEE'), runTitle: 'Python demo suite #9', at: now - H,
+      status: 'broken', match: true, body: 'message',
+    }
+    const laterGroup: CaseRunGroup = { caseId: 'case-2', caseName: 'test_issue_2', matches: 1, runs: [later] }
+    const asked: Record<string, string>[] = []
+    const w = await open((params) => {
+      asked.push({ ...params })
+      if (params.base === 'cr-late') {
+        return params.cursor
+          ? new Promise<CaseRunsEnvelope>(() => {})
+          : Promise.resolve(envelope([sketchGroup()], { base: { rid: 'cr-late', resolved: 'explicit' }, links: nextPage }))
+      }
+      return Promise.resolve(params.cursor
+        ? envelope([laterGroup])
+        : envelope([sketchGroup()], { links: nextPage, base: { rid: 'cr-base', resolved: 'oldest' } }))
+    })
+    // the server has no document under an empty run
+    const healthy = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string, o?: unknown) =>
+      path.includes('/testruns//') ? Promise.reject(new Error('404 not found')) : healthy(path, o),
+    )
+    w.findComponent(CaseRunGroups).vm.$emit('more')
+    await settle()
+    expect(w.find('[data-testid="crg-run-cr-late"]').exists(), 'page 2 is in').toBe(true)
+
+    await w.find('[data-testid="cmp-base-trigger"]').trigger('click')
+    const before = apiMock.mock.calls.length
+    option('cmp-base-cr-late').click()
+    await settle()
+    expect(asked.filter((p) => p.base === 'cr-late' && !p.cursor).length, 'the new walk answered').toBe(1)
+    expect(w.find('[data-testid="crg-run-cr-late"]').exists(), 'its page 1 lacks the base').toBe(false)
+    const paths = apiMock.mock.calls.slice(before).map((c) => String(c[0])).filter((p) => p.endsWith('/document'))
+    expect(paths, 'the base document is asked under its own run')
+      .toContain(`/api/v1/projects/p1/testruns/${runId('EEEEEEE')}/results/cr-late/document`)
+    expect(paths.filter((p) => p.includes('/testruns//')), 'never under no run').toEqual([])
+    expect(w.find('[data-testid="cmp-pair-error"]').exists()).toBe(false)
+    expect(value(w)).toBe('RUN-EEEEEEE')
+    expect(w.find('[data-testid="pair-header"] .ph-statuses [title^="Base:"]').attributes('title')).toBe('Base: broken')
+    expect(w.find('.cmv-pairline-chip.muted').text(), 'the base test is named').toBe('test_issue_2')
+    w.unmount()
+  })
+
+  it('the auto-walk budget is each walk’s own: a new base walks as far as the first', async () => {
+    let page = 0
+    const asked: Record<string, string>[] = []
+    const w = await open((params) => {
+      asked.push({ ...params })
+      page = params.cursor ? page + 1 : 0
+      const rid = page ? `cr-p${page}` : 'cr-base'
+      const env = envelope(
+        [{ caseId: `case-p${page}`, caseName: `test_page_${page}`, matches: 1, runs: [{ ...sketchRuns()[3]!, rid }] }],
+        { links: nextPage, base: params.base ? { rid: params.base, resolved: 'explicit' } : { rid: 'cr-base', resolved: 'oldest' } },
+      )
+      env.delta = { ...env.delta, matches: 100 }
+      return Promise.resolve(env)
+    })
+    const cursors = () => asked.filter((p) => p.cursor).length
+    expect(cursors(), 'the first walk spends its budget').toBe(12)
+
+    await w.find('[data-testid="cmp-base-trigger"]').trigger('click')
+    option('cmp-base-cr-p1').click()
+    await settle()
+    expect(asked.filter((p) => p.base === 'cr-p1' && !p.cursor).length, 'the new walk').toBe(1)
+    expect(cursors(), 'and the new walk has its own').toBe(24)
+    w.unmount()
+  })
+
+  it('Swap takes only an occurrence as the new base', async () => {
+    const hint = 'Only an occurrence of the defect can be the base'
+    const swapOver = async (rid: string) => {
+      route.query = { defect: 'd1' }
+      route.hash = `#${rid}`
+      routerPush.mockClear()
+      const w = await open(() => Promise.resolve(envelope([sketchGroup()], { base: { rid: 'cr-base', resolved: 'oldest' } })))
+      await w.find('[data-testid="crg-chip-matches"]').trigger('click') // Only matches off
+      expect(w.find('[data-testid="pair-header"]').exists(), 'the pair stands').toBe(true)
+      return { w, swap: w.find('[data-testid="cmp-swap"]') }
+    }
+
+    const passed = await swapOver('cr-pass')
+    expect(passed.swap.attributes('disabled'), 'a run that is no occurrence').toBeDefined()
+    expect(passed.swap.attributes('title')).toBe(hint)
+    await passed.swap.trigger('click')
+    expect(routerPush).not.toHaveBeenCalled()
+    passed.w.unmount()
+
+    const match = await swapOver('cr-fail2')
+    expect(match.swap.attributes('disabled'), 'an occurrence').toBeUndefined()
+    expect(match.swap.attributes('title')).toBe('Swap base and target')
+    await match.swap.trigger('click')
+    expect(routerPush).toHaveBeenCalledWith({ query: { defect: 'd1', base: 'cr-fail2' }, hash: '#cr-base' })
+    match.w.unmount()
+  })
+
   it('a named base whose row the walk has not loaded: the trigger never says "oldest"', async () => {
     route.query = { defect: 'd1', base: 'cr-elsewhere' }
     const w = await open(() => Promise.resolve(envelope([sketchGroup()], { base: { rid: 'cr-elsewhere', resolved: 'explicit' }, links: nextPage })))

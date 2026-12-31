@@ -116,6 +116,10 @@ a picker row whose latest attempt is no occurrence now reach the error state.
       held then answered; mutant: the base out of the keys
 - [x] 5.3 `compare-base.e2e.ts` (new): the defect compare with the new walk held; the
       arrival shot before the assertions; axe
+- [x] 5.4 The fix round (code review D1 to D3, UI review F1 and F2): the rows earlier
+      walks read stand in for a base on a later page; the auto-walk budget is per walk;
+      Swap takes only an occurrence; cells and mutants for each, `compare-base.e2e.ts`
+      J3 and J4
 
 ## 6. Every lot's handoff
 

@@ -396,6 +396,11 @@ let walkSeq = 0
 let moreSeq = 0
 /** the walk that stands: its project, defect and pinned base */
 let walkKey = ''
+/** every row a walk of this view has read: a new walk starts at page 1, so a
+ *  base picked from a later page is not on it */
+const readRows = new Map<string, { row: CaseRunRow; caseName: string }>()
+/** the pages this walk asked by itself (the bounded auto-walk, below) */
+let autoWalks = 0
 
 function resetWalk() {
   moreSeq++ // a page still out is the former walk's
@@ -408,6 +413,7 @@ function resetWalk() {
   pinnedBase.value = ''
   loadingMore.value = false
   moreError.value = ''
+  autoWalks = 0
 }
 
 async function fetchCaseRuns(cursor = ''): Promise<CaseRunsEnvelope> {
@@ -428,6 +434,7 @@ function landWalk(env: CaseRunsEnvelope, append: boolean) {
     loadingMore.value = false
   }
   groups.value = append ? groups.value.concat(env.data ?? []) : (env.data ?? [])
+  for (const g of env.data ?? []) for (const row of g.runs) readRows.set(row.rid, { row, caseName: g.caseName })
   delta.value = env.delta
   total.value = env.page?.total ?? groups.value.length
   resolvedBase.value = env.base?.rid ?? ''
@@ -500,6 +507,9 @@ const rowByRid = computed(() => {
   for (const r of allRows.value) m.set(r.rid, r)
   return m
 })
+/** a side of the pair: a loaded row, else the one an earlier walk read */
+const rowOf = (rid: string) => rowByRid.value.get(rid) ?? readRows.get(rid)?.row
+const caseNameAt = (rid: string) => caseNameOf(groups.value, rid) || (readRows.get(rid)?.caseName ?? '')
 
 // --- mode activation ---------------------------------------------------------------------
 
@@ -620,9 +630,9 @@ function setBase(rid: string) {
 
 /** swap trades base and target everywhere (M1) */
 function swap() {
+  if (!canSwap.value) return
   const b = baseRid.value
   const t = targetRid.value
-  if (!b || !t || b === t) return
   void router.push({ query: { ...route.query, base: t }, hash: `#${encodeURIComponent(b)}` })
 }
 
@@ -634,7 +644,14 @@ const railAnswered = computed(() =>
   : !!delta.value || !defectParam.value,
 )
 
-const canSwap = computed(() => !!baseRid.value && !!targetRid.value && baseRid.value !== targetRid.value)
+/** defect mode: the server takes only an occurrence as a base, so a target
+ *  that is none cannot swap into it */
+const swapNoMatch = computed(
+  () => mode.value === 'defect' && !!targetRid.value && !rowByRid.value.get(targetRid.value)?.match,
+)
+const canSwap = computed(
+  () => !!baseRid.value && !!targetRid.value && baseRid.value !== targetRid.value && !swapNoMatch.value,
+)
 
 // --- S1 filters -----------------------------------------------------------------------------
 
@@ -734,7 +751,6 @@ function onDefectChip(key: string) {
  * is not derivable from the delta, so the walk target is the wider
  * bound: all matches (when Only matches is on) or all rows (a status
  * chip is on). The text filter never triggers a walk. */
-let autoWalks = 0
 const MAX_AUTO_WALKS = 12
 const rowsTotal = computed(() => {
   const d = delta.value
@@ -840,7 +856,7 @@ const docCache = new Map<string, ResultDetail>()
 let pairSeq = 0
 
 function runOf(rid: string): string {
-  return railRows.value.find((r) => r.rid === rid)?.run ?? runParam.value
+  return railRows.value.find((r) => r.rid === rid)?.run ?? readRows.get(rid)?.row.testrunId ?? runParam.value
 }
 
 async function loadPairDocs() {
@@ -886,7 +902,7 @@ watch([baseRid, targetRid], () => void loadPairDocs(), { immediate: true })
 function statusOf(rid: string): string {
   if (mode.value === 'history') return historyRows.value.find((h) => h.id === rid)?.status ?? 'unknown'
   if (mode.value === 'matrix') return variants.value.find((v) => v.rid === rid)?.status ?? 'unknown'
-  return rowByRid.value.get(rid)?.status ?? 'failed'
+  return rowOf(rid)?.status ?? 'failed'
 }
 
 function durationOf(rid: string): number {
@@ -901,7 +917,7 @@ const pair = computed<ComparePairW | null>(() => {
   const t = targetRid.value
   if (!b || !t || b === t) return null
   if (mode.value === 'defect') {
-    const meta = defectPairMeta(rowByRid.value.get(b), rowByRid.value.get(t)!)
+    const meta = defectPairMeta(rowOf(b), rowByRid.value.get(t)!)
     return {
       caseId: caseId.value,
       stableKey: '',
@@ -975,8 +991,8 @@ const pairLine = computed<PairLineChip[]>(() => {
   }
   return defectPairLine(
     defectDetail.value?.defect ?? null,
-    caseNameOf(groups.value, baseRid.value),
-    caseNameOf(groups.value, targetRid.value),
+    caseNameAt(baseRid.value),
+    caseNameAt(targetRid.value),
   )
 })
 
@@ -1014,11 +1030,11 @@ function dualRow(rid: string): ResultItem | null {
       seq: v.seq, createdAt: v.createdAt,
     }
   }
-  const row = rowByRid.value.get(rid)
+  const row = rowOf(rid)
   if (!row) return null
   return {
     id: rid, caseId: '', stableKey: '', status: row.status as ResultItem['status'],
-    name: caseNameOf(groups.value, rid), fullName: caseNameOf(groups.value, rid), duration: durationOf(rid),
+    name: caseNameAt(rid), fullName: caseNameAt(rid), duration: durationOf(rid),
     startMs: row.at, stopMs: row.at, retryOf: '', isLatest: true, flaky: false, flakyHint: false,
     seq: 0, createdAt: row.at,
   }
@@ -1286,7 +1302,7 @@ const baseLabel = computed(() => {
   }
   // an unread walk names no base
   if (!delta.value) return ''
-  const row = rowByRid.value.get(baseRid.value)
+  const row = rowOf(baseRid.value)
   if (row) return shortId('run', row.testrunId)
   // a named base on no loaded row is not the oldest one either
   return basePolicy.value === 'explicit' ? '' : 'oldest'
@@ -1449,7 +1465,7 @@ const baseMeta = computed(() => {
             <button
               type="button"
               class="cmv-swap tor-hit"
-              title="Swap base and target"
+              :title="swapNoMatch ? 'Only an occurrence of the defect can be the base' : 'Swap base and target'"
               aria-label="Swap base and target"
               :disabled="!canSwap"
               data-testid="cmp-swap"
