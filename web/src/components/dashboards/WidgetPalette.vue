@@ -165,3 +165,15 @@ function pick(type: WidgetType) {
   color: var(--color-text-muted);
 }
 </style>
+
+<style>
+/* under a finger the palette opens clear of its trigger's band (openspec
+   fix-touch-floors-rest, lot 4): the band reaches 7px past the 30px verb
+   and the engine sets the panel 6px off. 8px, not 2: it replaces the
+   engine's own margin. UNSCOPED: the panel portals to body */
+@media (pointer: coarse) {
+  .tor-pop:has(> .palette-list) {
+    margin-block: var(--tor-space-2);
+  }
+}
+</style>

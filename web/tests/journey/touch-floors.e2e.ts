@@ -2821,6 +2821,15 @@ for (const size of EDIT_SIZES) {
       clean('saved')
     })
 
+    test(`K1 ${size.width}: Add widget answers 44 with its palette open`, async ({ page, clean }) => {
+      await openEdit(page)
+      await coarse(page)
+      await act(page, page.getByTestId('add-widget'), page.getByTestId('widget-palette'))
+      const [read] = await page.evaluate(readControls, { sel: CONTROLS, scope: '[data-testid="add-widget"]', owed: [], pins: [] })
+      expect({ tall: read!.hitH >= 44, stolen: read!.stolen }, told(read!)).toEqual({ tall: true, stolen: 0 })
+      clean('the palette')
+    })
+
     test(`K1 ${size.width}: the quick filters' key stands whole, on its own line where the panel is narrow`, async ({ page, clean }) => {
       await openEdit(page, dash.filtered)
       await coarse(page)
@@ -2833,6 +2842,10 @@ for (const size of EDIT_SIZES) {
       if (size.width === 1024) {
         expect(row.key.bottom, 'the key stands over its label in the 300 px panel').toBeLessThanOrEqual(row.label.top)
         expect(row.cross.width, 'the cross stands 44 wide').toBe(44)
+        const [first, second] = await page.locator('.var-row').evaluateAll((els) => els.map((e) => ({ top: e.getBoundingClientRect().top, bottom: e.getBoundingClientRect().bottom })))
+        expect(second!.top - first!.bottom, 'two filters read as two').toBeGreaterThan(row.label.top - row.key.bottom)
+        const next = (await page.getByTestId('settings-var-key-1').boundingBox())!
+        expect(next.y - row.label.bottom, 'the next filter stands further off than the key from its label').toBeGreaterThan(row.label.top - row.key.bottom)
       }
       clean('the quick filters\' row')
     })

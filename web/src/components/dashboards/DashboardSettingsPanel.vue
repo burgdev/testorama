@@ -563,6 +563,10 @@ function doDelete() {
   .var-key-cell {
     grid-column: 1 / -1;
   }
+  /* two lines a filter: the next one stands 12 off, further than a key's own 8 */
+  .var-row + .var-row {
+    margin-top: var(--tor-space-2);
+  }
 }
 </style>
 
