@@ -66,12 +66,13 @@ An explicit tus `resultFile` names no ref: its source is the file's base
 name. A ref without a source writes no row.
 
 A second named limit: a ref whose name and source together exceed
-`attRefKeyMax` bytes (2048) writes no row either. Postgres refuses an index
-row over about 2.7 kB, and the key holds both strings where `attachments`
-holds the name alone; over the bound the link lands as at the base (its
-attachments row, its event, its ref retired), never a failed chunk, and the
-step resolves as a ref without a row does (R2's third step, else no link).
-SQLite knows no such limit: one rule, in both writers, on both engines.
+`ingest.AttRefKeyMax` bytes (2048) writes no row either. Postgres refuses
+an index row over about 2.7 kB, and the key holds both strings where
+`attachments` holds the name alone; over the bound the link lands as at the
+base (its attachments row, its event, its ref retired), never a failed
+chunk, and the step resolves as a ref without a row does (R2's third step,
+else no link). SQLite knows no such limit: one rule, in both writers, on
+both engines.
 
 Why a table and not a column: section 3, the migration's shapes. Three
 steps attach `screenshot`, the first with bytes A, the second and third
@@ -141,8 +142,10 @@ nowhere, and a part-recovered past would be a second rule to explain.
 `retireRefs`, `pruneAttRefIndex`, `foldAttRefLinks` and the tus
 completion's `linked` set key on the pair; a same-named ref whose file has
 not landed stays declared and links when it does. A tus link by explicit
-`resultFile` retires nothing it does not name, as today. The one-time
-storage_v2 backfill is untouched.
+`resultFile` writes the pair (base name, base name) and retires that pair
+alone: a declared ref of that name under another source stays declared
+too, and R2's second step resolves it to the link's row until its own file
+lands. The one-time storage_v2 backfill is untouched.
 
 The pair is the ref's as written, the identity `collectStepAttachments`
 and `declareRefsTx` already dedupe on. `RetireAttachmentRefs`, the door

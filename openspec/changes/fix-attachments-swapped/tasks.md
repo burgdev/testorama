@@ -59,8 +59,9 @@ no applied migration is edited. The journey cell takes A18's cheap form.
       `storage/spec.md`'s added requirement, by batch and by tus: two files
       under one name; one content under two sources (the blob counted
       once); a ref linked again to other bytes, new and seen before. M2
-      red, and its tus twin. The bound of R1's second limit (`attRefKeyMax`,
-      both writers): `TestAttachmentRefPastTheStorageBoundLinks` and its tus
+      red, and its tus twin. The bound of R1's second limit
+      (`ingest.AttRefKeyMax`, both writers):
+      `TestAttachmentRefPastTheStorageBoundLinks` and its tus
       twin `TestTusAttachmentRefPastTheStorageBoundLinks`, on both engines.
       M12 red.
 - [x] 2.3 Lot 2. The retirement by name and source (R6): `recordLinkedRef`,
