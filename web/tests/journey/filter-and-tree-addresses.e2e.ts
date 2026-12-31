@@ -90,7 +90,7 @@ test('Failures over an open tree asks for no suite it dropped', async ({ page, c
     })
     await page.getByTestId('quick-failures').click()
     await expect.poll(() => asked.some((a) => a.endsWith(FAILING))).toBe(true)
-    // the dropped suite's row leaves the (hidden) tree once the re-read lands
+    // the dropped suite's row leaves the tree once the re-read lands
     await expect(passing).toHaveCount(0)
     await page.waitForTimeout(500) // a stray request has no other signal
 

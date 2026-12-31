@@ -14,7 +14,7 @@
  * stays for AND-only callers.
  *
  * Grammar subset (spec 04): ops == != =gt= =ge= =lt= =le= =in= =out=,
- * values bare or quoted with '…' when containing spaces or specials.
+ * values bare or quoted (either quote is read, '…' is written).
  */
 
 export const OPS = ['==', '!=', '=gt=', '=ge=', '=lt=', '=le=', '=in=', '=out=', '~='] as const
@@ -191,8 +191,10 @@ export function walkTerms(chains: FilterToken[][], visit: (t: FilterToken, addr:
   })
 }
 
-/** Split an RSQL string on top-level `;` (respecting quotes and parens). */
-export function splitTopLevel(s: string, sep: string): string[] {
+/** Split an RSQL string on top-level `sep` (respecting quotes and parens).
+ *  Blank parts are dropped, unless `blanks` is set: the list reader keeps
+ *  them, an empty item being a value the chip cannot hold. */
+export function splitTopLevel(s: string, sep: string, blanks = false): string[] {
   const out: string[] = []
   let depth = 0
   let quote: string | null = null
@@ -213,8 +215,8 @@ export function splitTopLevel(s: string, sep: string): string[] {
     }
   }
   const tail = s.slice(start)
-  if (tail !== '' || out.length > 0) out.push(tail)
-  return out.filter((p) => p.trim() !== '')
+  if (blanks || tail !== '' || out.length > 0) out.push(tail)
+  return blanks ? out : out.filter((p) => p.trim() !== '')
 }
 
 /** Unquote a value: strips one level of matching quotes, unescapes \ ' */
@@ -251,11 +253,20 @@ function readValue(v: string): string {
 }
 
 /** Read an =in=/=out= list into the chip's comma-joined value; null when an
- *  item would not survive that join (a comma, edge spaces, empty) */
+ *  item would not survive that join (a comma, edge spaces, empty — quoted
+ *  or bare: the split keeps the blank parts for this guard to see) */
 function readList(v: string): string | null {
-  const items = splitTopLevel(unquoteList(v), ',').map(readValue)
+  const items = splitTopLevel(unquoteList(v), ',', true).map(readValue)
   if (items.some((x) => x === '' || x !== x.trim() || x.includes(','))) return null
   return items.join(',')
+}
+
+/** one whole typed `key=in=(…)` or `key=out=(…)` term: the shape of a list
+ *  the chip could not hold (`findOp` answered null, the term stayed raw).
+ *  A bar with a word grammar reads such a term as the explicit RSQL it
+ *  is, never as words (fix-filter-and-tree-addresses, R3). */
+export function isListTerm(raw: string): boolean {
+  return /^[A-Za-z0-9_.]+=(?:in|out)=\(.*\)$/s.test(raw)
 }
 
 /** Find the operator inside one predicate (longest match first); null when

@@ -91,7 +91,7 @@ import { shortId } from '@/lib/entityId'
 import { failText } from '@/lib/errorText'
 import { useErrorCopy } from '@/composables/useErrorCopy'
 import { canPinRun } from '@/lib/collab'
-import { cloneChains, fromRsqlChains, isChip, isGroup, quoteValue, splitTopLevel, toRsqlChains, tokenToRsql, unquoteValue, walkTerms, type FilterToken } from '@/lib/rsql'
+import { cloneChains, fromRsqlChains, isChip, isGroup, isListTerm, quoteValue, splitTopLevel, toRsqlChains, tokenToRsql, unquoteValue, walkTerms, type FilterToken } from '@/lib/rsql'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import { awesomeStyleUrl } from '@/lib/reportStyles'
 import { externalResultPath } from '@/lib/reportUrls'
@@ -1428,11 +1428,13 @@ const MESSAGE_TOKEN = 'message:'
  *  review: typed brackets compose when every term is a chip or a
  *  group; an operator or paren inside an ordinary name — 'foo(bar)',
  *  'testFoo()' — no longer hijacks the text onto the wire, where the
- *  server would reject it; bare words and tags still map). */
+ *  server would reject it; bare words and tags still map). A list the
+ *  chip cannot hold (fix-filter-and-tree-addresses, R3) is a raw term
+ *  that is explicit RSQL: it rides verbatim, never as words. */
 function parsesAsRsql(text: string): boolean {
   let raw = false
   walkTerms(fromRsqlChains(text), (t) => {
-    if (!raw && !isChip(t) && !isGroup(t)) raw = true
+    if (!raw && !isChip(t) && !isGroup(t) && !isListTerm(t.raw)) raw = true
   })
   return !raw
 }

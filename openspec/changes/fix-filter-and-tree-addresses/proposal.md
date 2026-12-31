@@ -29,7 +29,7 @@ either quote and `chipToRsql` quotes them again.
 - **R3.** `=in=`/`=out=` items are split quote-aware and each read by R1.
   The chip holds a list as one comma-joined string, so an item with a
   comma, with edge spaces, or empty cannot be held: that term stays a raw
-  token, written back verbatim.
+  token, written back verbatim. A bar with a word grammar (the report's `searchGrammar`, the registry's `defectsSearchGrammar`) keeps such a list term as typed too: it is explicit RSQL, never a word.
 
 `unquoteValue` is left as it is: its callers outside the parser read
 already-parsed values.
@@ -43,6 +43,15 @@ already-parsed values.
 | `rsql.spec.ts`: a list the chip cannot hold is kept verbatim | rewritten | M3: the comma, edge-space and empty guard is removed |
 | `torFilter.spec.ts`: typing `name=="x"` and Enter emits `name==x` | emits `name=='"x"'` | M1 |
 | journey `filter-and-tree-addresses`: the typed form lists the test case | zero rows | M1 |
+
+The fix round's cells (the reading review's F1 and F2; red at `cb5d6381`,
+the reviewed tip, green at the fix round's):
+
+| Cell | Red at `cb5d6381` | Mutant that reds it |
+|---|---|---|
+| `reportFilterGroups.spec.ts`: a list the chip cannot hold is committed unchanged in the report's bar | the wire carries `name~='label.tag=in=("a,b",c)'` | M6: the report's `parsesAsRsql` drops `!isListTerm(t.raw)` |
+| `defectsTitlePass.spec.ts`: the same in the registry's bar | `title~='label.tag=in=("a,b",c)'` | M7: the registry's `parsesAsRsql` drops `!isListTerm(t.raw)` |
+| `rsql.spec.ts`: the cell above gains the bare empty item, the trailing comma and the empty list | `status=in=(failed,,broken)` is the chip `failed,broken` | M8: `readList` reads its items without `blanks` |
 
 ## 2. An open tree node asks for a node the filter dropped and gets a 404
 

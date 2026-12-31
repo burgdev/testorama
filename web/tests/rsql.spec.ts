@@ -110,9 +110,18 @@ describe('quoted values read as the server reads them (fix-filter-and-tree-addre
   })
 
   it('a list the chip cannot hold is kept verbatim', () => {
-    // a comma, edge spaces, an empty item: the chip's comma-joined value
-    // would split or drop them
-    for (const filter of ['label.tag=in=("a,b",c)', "label.tag=in=(' a',c)", "label.tag=out=('',c)"]) {
+    // a comma, edge spaces, an empty item — quoted, bare or trailing — and
+    // the empty list: the chip's comma-joined value would split or drop
+    // them (fix-filter-and-tree-addresses, R3; the bare ones were dropped
+    // by the split before the guard saw them)
+    for (const filter of [
+      'label.tag=in=("a,b",c)',
+      "label.tag=in=(' a',c)",
+      'label.tag=out=(\'\',c)',
+      'status=in=(failed,,broken)',
+      'status=in=(failed,)',
+      'status=in=()',
+    ]) {
       expect(fromRsqlChains(filter), filter).toEqual([[{ raw: filter }]])
       expect(rewrite(filter), filter).toBe(filter)
     }

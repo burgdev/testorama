@@ -29,3 +29,4 @@ typed.
 
 - **WHEN** `label.tag=in=("a,b",c)` is entered
 - **THEN** the filter keeps that text unchanged
+- **AND** the same holds in the run report's bar and the defects registry's bar, which map free words to terms
