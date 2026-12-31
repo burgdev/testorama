@@ -85,6 +85,17 @@ const PINS: Pin[] = [
   { view: 'dash-focus', sel: '.focus-exit', h: 26 },
   // a phone draws no editor, so no verb
   { view: 'dash-empty', sel: '[data-testid="board-empty-edit"]', h: 21, width: 820 },
+  // fix-touch-floors-rest, lot 4, read at 2e9ca8f1 (the editor at 820 and 1024):
+  // a banded control keeps its paint; the cross stands 44 wide and keeps its height
+  { view: 'dash-edit', sel: '.editbar .ghost', h: 30 },
+  { view: 'dash-edit', sel: '.editbar .primary', h: 30 },
+  { view: 'dash-edit', sel: '.pal-trigger', h: 30 },
+  { view: 'dash-edit', sel: '[data-testid="settings-var-add"]', h: 26 },
+  { view: 'dash-edit', sel: '[data-testid="settings-set-default"]', h: 28 },
+  { view: 'dash-edit', sel: '[data-testid="settings-delete"]', h: 28 },
+  { view: 'dash-edit-filtered', sel: '.rm', h: 22 },
+  { view: 'dash-edit-delete', sel: '.confirm .ghost', h: 28 },
+  { view: 'dash-edit-delete', sel: '.confirm .primary', h: 28 },
   { view: 'compare', sel: '.crumb-run-link', h: 27, width: 820 },
   { view: 'new-project', sel: '.tor-dlg-x', w: 28, h: 28 },
   { view: 'new-project', sel: '.dialog-actions .tor-btn', h: 28 },
@@ -2502,4 +2513,461 @@ test.describe('the runs tab, a mouse at 1440', () => {
     expect.soft(read, 'a box that moved under a mouse').toEqual(RUNS_BOXES_AT_1440)
     clean('D1 runs')
   })
+})
+
+// ── fix-touch-floors-rest, lot 4: the board's editor ────────────────────
+// a board cannot be edited at 640 and below, so the editor is read at 820
+// and at 1024, where its panel stands beside the grid. Under a finger a
+// tile's bar draws ONE verb (R4), the builder's bar and the two panels
+// wear the band, and the panels' selects stand their rows 44 (Naive's
+// option rows carry no role: the sweep reads them by class, in a cell)
+
+const EDIT_SIZES = [
+  { width: 820, height: 1180 },
+  { width: 1024, height: 768 },
+] as const
+
+const openEdit = async (page: Page, id = world.board): Promise<void> => {
+  await visit(page, `${BOARDS()}/${id}/edit`, page.getByTestId('builder-grid').getByRole('group').first())
+  // the previews arrive after the grid
+  await settle(page, 600)
+}
+/** a tile selected by its keyboard road: the config panel, in either form */
+const openConfig = async (page: Page): Promise<void> => {
+  await openEdit(page, dash.filtered)
+  await page.getByTestId('grid-item-w1').press('Enter')
+  await expect(page.getByTestId('widget-config')).toBeVisible()
+  await settle(page, 600)
+}
+const SELECT_MENU = '.n-base-select-menu'
+const selectRows = (page: Page): Locator => page.locator(`${SELECT_MENU} .n-base-select-option`)
+
+const EDIT_VIEWS: View[] = [
+  { name: 'dash-edit', open: (p) => openEdit(p) },
+  // quick-filter rows with their crosses, a pinned condition, the variables
+  { name: 'dash-edit-filtered', open: (p) => openEdit(p, dash.filtered) },
+  { name: 'dash-edit-config', open: openConfig },
+  {
+    name: 'dash-edit-palette',
+    scope: layer,
+    open: async (p) => {
+      await openEdit(p)
+      await act(p, p.getByTestId('add-widget'), p.getByTestId('widget-palette'))
+    },
+  },
+  {
+    name: 'dash-edit-menu',
+    scope: MENU,
+    menu: true,
+    trigger: { sel: () => '[data-testid="builder-actions-w1"]', h: 44 },
+    open: async (p) => {
+      await openEdit(p)
+      await act(p, p.getByTestId('builder-actions-w1'), menuRows(p))
+    },
+  },
+  {
+    // the config panel's Source select, its menu open (its rows are read by
+    // class in the cell "the panels' select rows stand 44")
+    name: 'dash-edit-select',
+    scope: SELECT_MENU,
+    menu: true,
+    open: async (p) => {
+      await openConfig(p)
+      await act(p, p.getByTestId('config-source'), selectRows(p))
+    },
+  },
+  {
+    name: 'dash-edit-delete',
+    open: async (p) => {
+      await openEdit(p)
+      await act(p, p.getByTestId('settings-delete'), p.getByTestId('settings-delete-go'))
+    },
+  },
+]
+
+for (const size of EDIT_SIZES) {
+  test.describe(`touch floors at ${size.width}, the editor`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const view of EDIT_VIEWS) {
+      for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+        test(`J1 J2 @pair ${view.name} ${theme} ${size.width}`, async ({ page, clean }) => {
+          await sweepCell(page, clean, view, theme, size, PINS)
+        })
+      }
+    }
+  })
+}
+
+/** a finger drags from a point by (dx, dy) in twelve moves */
+async function fingerDrag(page: Page, from: { x: number; y: number }, dx: number, dy: number): Promise<void> {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] })
+  for (let i = 1; i <= 12; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x + (dx * i) / 12, y: from.y + (dy * i) / 12 }] })
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await cdp.detach()
+}
+
+const VERBS = ['Configure', 'Duplicate', 'Remove']
+
+/** runs in the page: per tile, the bar's height and what its verbs draw */
+function readBars(): { id: string; title: string; bar: number; drawn: string[]; box: string; right: number }[] {
+  return [...document.querySelectorAll<HTMLElement>('[data-testid^="grid-item-"]')].map((tile) => {
+    const bar = tile.querySelector<HTMLElement>('.edit-bar')!
+    const drawn = [...bar.querySelectorAll<HTMLElement>('button')].filter((b) => b.checkVisibility())
+    const r = drawn[0]?.getBoundingClientRect()
+    return {
+      id: tile.dataset.testid!.replace('grid-item-', ''),
+      title: bar.querySelector('.edit-title')?.textContent?.trim() ?? '',
+      bar: Math.round(bar.getBoundingClientRect().height),
+      drawn: drawn.map((b) => b.getAttribute('aria-label') ?? ''),
+      box: r ? `${Math.round(r.width)}x${Math.round(r.height)}` : '',
+      right: r ? Math.round(bar.getBoundingClientRect().right - r.right) : -1,
+    }
+  })
+}
+
+/** runs in the page: the builder's bar, its lines and the room between them */
+function readBarLines(): { lines: number; gaps: number[]; bar: number } {
+  const bar = document.querySelector<HTMLElement>('[data-testid="builder-editbar"]')!
+  const boxes = [...bar.querySelectorAll<HTMLElement>('button')].map((b) => b.getBoundingClientRect())
+  const tops = [...new Set(boxes.map((b) => Math.round(b.top)))].sort((a, b) => a - b)
+  const gaps = tops.slice(1).map((top, i) => top - Math.round(boxes.find((b) => Math.round(b.top) === tops[i])!.bottom))
+  return { lines: tops.length, gaps, bar: Math.round(bar.getBoundingClientRect().height) }
+}
+
+/** runs in the page: the quick filters' key and label, where they stand */
+function readQuickRow(): { key: DOMRect; label: DOMRect; multi: DOMRect; cross: DOMRect } | null {
+  const key = document.querySelector<HTMLInputElement>('[data-testid="settings-var-key-0"]')
+  const row = key?.closest<HTMLElement>('.var-row')
+  if (!key || !row) return null
+  const box = (sel: string): DOMRect => row.querySelector(sel)!.getBoundingClientRect()
+  const pick = (r: DOMRect) => ({ top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height } as DOMRect)
+  return { key: pick(box('[data-testid="settings-var-key-0"]')), label: pick(box('[data-testid="settings-var-label-0"]')), multi: pick(box('.multi')), cross: pick(box('.rm')) }
+}
+
+for (const size of EDIT_SIZES) {
+  test.describe(`the editor's tiles at ${size.width}, a finger`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+    })
+
+    test(`K10 ${size.width}: each tile's bar shows one verb with its title in the name`, async ({ page, clean }) => {
+      await openEdit(page)
+      await coarse(page)
+      const bars = await page.evaluate(readBars)
+      expect(bars.length, 'the tiles').toBeGreaterThan(3)
+      expect(bars.map((b) => ({ id: b.id, bar: b.bar, drawn: b.drawn, box: b.box, right: b.right }))).toEqual(
+        bars.map((b) => ({ id: b.id, bar: 44, drawn: [`Actions for ${b.title}`], box: '44x44', right: 6 })),
+      )
+      // the three are in the markup and not in the accessibility tree
+      for (const verb of VERBS) {
+        await expect(page.getByTestId('grid-item-w1').getByRole('button', { name: new RegExp(`^${verb} `) })).toHaveCount(0)
+        await expect(page.getByTestId('grid-item-w1').locator(`button[title="${verb}"]`)).toHaveCount(1)
+      }
+      clean('one verb')
+    })
+
+    test(`K10 ${size.width}: the menu's three rows do what the three verbs do`, async ({ page, clean }) => {
+      await openEdit(page)
+      await coarse(page)
+      const tiles = page.locator('[data-testid^="grid-item-"]')
+      const count = await tiles.count()
+      const title = (await page.getByTestId('grid-item-w2').locator('.edit-title').textContent())!.trim()
+      const row = (id: string): Locator => page.locator('.n-dropdown-option-body').and(page.getByTestId(id))
+      const open = async (): Promise<void> => {
+        await page.getByTestId('builder-actions-w2').tap()
+        await expect(menuRows(page)).toHaveText(VERBS)
+      }
+      await open()
+      // the verb's tap opens its menu and selects no tile
+      await expect(page.getByTestId('widget-config')).toHaveCount(0)
+      await row('builder-config-w2').tap()
+      await expect(page.getByTestId('config-title')).toBeVisible()
+      await expect(page.getByTestId('grid-item-w2')).toHaveAttribute('aria-current', 'true')
+      await open()
+      await row('builder-duplicate-w2').tap()
+      await expect(tiles).toHaveCount(count + 1)
+      await expect(page.locator('.edit-title').filter({ hasText: `${title} copy` })).toHaveCount(1)
+      await open()
+      await row('builder-rm-w2').tap()
+      await expect(tiles).toHaveCount(count)
+      await expect(page.getByTestId('grid-item-w2')).toHaveCount(0)
+      await expect(page.getByText(`Removed ${title}.`)).toBeVisible()
+      clean('the menu')
+    })
+
+    test(`K10 ${size.width}: a drag that starts on the bar beside the verb moves the tile`, async ({ page, clean }) => {
+      await openEdit(page)
+      await coarse(page)
+      // the lowest tile has free rows under it
+      const id = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('[data-testid^="grid-item-"]')]
+          .sort((a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom)[0]!.dataset.testid!,
+      )
+      const tile = page.getByTestId(id)
+      const before = await tile.getAttribute('aria-label')
+      await tile.locator('.edit-bar').evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      const bar = (await tile.locator('.edit-bar').boundingBox())!
+      await fingerDrag(page, { x: bar.x + 16, y: bar.y + bar.height / 2 }, 0, 156)
+      await expect(tile).not.toHaveAttribute('aria-label', before!)
+      await expect(page.getByTestId('builder-dirty')).toBeVisible()
+      clean('dragged')
+    })
+  })
+}
+
+// with a mouse the three verbs stand as before, and the one is not drawn
+for (const size of [{ width: 820, height: 1180 }, { width: 1440, height: 900 }]) {
+  test.describe(`the editor's tiles at ${size.width}, a mouse`, () => {
+    test.use({ viewport: size })
+
+    test(`K10 ${size.width}: three verbs with a mouse, and not the one`, async ({ page, clean }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await openEdit(page)
+      expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)
+      const bars = await page.evaluate(readBars)
+      expect(bars.map((b) => ({ id: b.id, bar: b.bar, verbs: b.drawn.map((n) => n.split(' ')[0]), box: b.box }))).toEqual(
+        bars.map((b) => ({ id: b.id, bar: 32, verbs: VERBS, box: '24x24' })),
+      )
+      // the one verb is in the markup and not in the accessibility tree
+      await expect(page.getByTestId('builder-actions-w1')).toBeHidden()
+      await expect(page.getByTestId('grid-item-w1').getByRole('button', { name: /^Actions for/ })).toHaveCount(0)
+      clean('a mouse')
+    })
+  })
+}
+
+for (const size of EDIT_SIZES) {
+  test.describe(`the editor at ${size.width}, a finger`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+    })
+
+    test(`K1 ${size.width}: the builder's bar keeps its verbs' paint and stands its lines 14 apart`, async ({ page, clean }) => {
+      await openEdit(page)
+      await coarse(page)
+      const read = await page.evaluate(readBarLines)
+      expect(read.lines, 'the bar wraps at this width').toBeGreaterThanOrEqual(2)
+      expect(read.gaps.every((g) => g >= 14), `the lines stand ${read.gaps.join(', ')} apart`).toBe(true)
+      for (const id of ['builder-preview', 'builder-settings', 'builder-save', 'add-widget']) {
+        expect(Math.round((await page.getByTestId(id).boundingBox())!.height), `${id} keeps its paint`).toBe(30)
+      }
+      clean('the bar')
+    })
+
+    test(`K1 ${size.width}: the panels' select rows stand 44, and a tap at a row's top edge chooses it`, async ({ page, clean }) => {
+      test.setTimeout(120_000)
+      await openEdit(page)
+      await coarse(page)
+      // the settings panel's time range
+      await act(page, page.getByTestId('settings-time'), selectRows(page))
+      const settings = await page.evaluate(readControls, { sel: '.n-base-select-option', scope: '.tor-dashset-menu', owed: [], pins: [] })
+      expect(settings.length, 'every row of the menu is read').toBe(await selectRows(page).count())
+      expect(settings.map((r) => r.hitH >= 44), settings.map(told).join(' | ')).toEqual(settings.map(() => true))
+      const row = selectRows(page).filter({ hasText: 'Last 24 hours' })
+      const box = (await row.boundingBox())!
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + 1)
+      await expect(page.getByTestId('settings-time')).toContainText('Last 24 hours')
+      // the menu closes on its choice (its rows stay in the DOM, hidden)
+      await expect(page.locator(SELECT_MENU).first()).toBeHidden()
+      // the config panel's Source: its rows stand 44 too (two of its three
+      // options are disabled for a KPI tile, so the choosing tap is the
+      // settings panel's above)
+      await page.getByTestId('grid-item-w1').press('Enter')
+      await expect(page.getByTestId('widget-config')).toBeVisible()
+      await settle(page, 400)
+      await act(page, page.getByTestId('config-source'), selectRows(page))
+      const config = await page.evaluate(readControls, { sel: '.n-base-select-option', scope: '.tor-dashcfg-menu', owed: [], pins: [] })
+      expect(config.length, 'every row of the menu is read').toBe(3)
+      expect(config.map((r) => r.hitH >= 44), config.map(told).join(' | ')).toEqual([true, true, true])
+      clean('the selects')
+    })
+
+    test(`K1 ${size.width}: a tap in the band of Dashboard settings, Add widget and Delete does what a tap at the centre does`, async ({ page, clean }) => {
+      await openConfig(page)
+      await tapBand(page, page.getByTestId('builder-settings'), 'foot')
+      await expect(page.getByTestId('widget-config')).toHaveCount(0)
+      await expect(page.getByTestId('dashboard-settings')).toBeVisible()
+      await tapBand(page, page.getByTestId('add-widget'))
+      await expect(page.getByTestId('widget-palette')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('widget-palette')).toBeHidden()
+      await tapBand(page, page.getByTestId('settings-delete'))
+      await expect(page.getByTestId('settings-delete-confirm')).toBeVisible()
+      clean('the bands')
+    })
+
+    test(`K1 ${size.width}: a tap in the band of Add quick filter and of a quick filter's cross`, async ({ page, clean }) => {
+      await openEdit(page, dash.filtered)
+      await coarse(page)
+      await tapBand(page, page.getByTestId('settings-var-rm-0'))
+      await expect(page.getByTestId('settings-var-rm-1')).toHaveCount(0)
+      await expect(page.getByTestId('settings-var-rm-0')).toBeVisible()
+      await tapBand(page, page.getByTestId('settings-var-add'))
+      await expect(page.getByTestId('settings-var-key-1')).toBeVisible()
+      clean('the quick filters')
+    })
+
+    test(`K1 ${size.width}: a tap in the band of Save saves and leaves the editor`, async ({ page, clean }) => {
+      await openEdit(page)
+      await tapBand(page, page.getByTestId('builder-save'))
+      await expect(page.getByTestId('builder-grid')).toHaveCount(0)
+      await expect(page.getByTestId('board-header')).toBeVisible()
+      clean('saved')
+    })
+
+    test(`K1 ${size.width}: the quick filters' key stands whole, on its own line where the panel is narrow`, async ({ page, clean }) => {
+      await openEdit(page, dash.filtered)
+      await coarse(page)
+      const row = (await page.evaluate(readQuickRow))!
+      expect(row.key.width, 'the key input is whole').toBeGreaterThanOrEqual(200)
+      // no control of the row lies over another's paint
+      const paints = [row.key, row.label, row.multi, row.cross]
+      for (const [i, a] of paints.entries())
+        for (const b of paints.slice(i + 1)) expect(a.left >= b.right - 0.5 || b.left >= a.right - 0.5 || a.top >= b.bottom - 0.5 || b.top >= a.bottom - 0.5, 'two controls overlap').toBe(true)
+      if (size.width === 1024) {
+        expect(row.key.bottom, 'the key stands over its label in the 300 px panel').toBeLessThanOrEqual(row.label.top)
+        expect(row.cross.width, 'the cross stands 44 wide').toBe(44)
+      }
+      clean('the quick filters\' row')
+    })
+  })
+}
+
+// D1: with a mouse no band is drawn and no box differs on the editor's views
+
+/** the editor's own lines, panels and menus beside every control: the tile's
+ *  title, grip and top handle (which stop short of the verb under a finger
+ *  alone), the select menus' rows */
+const EDIT_ROWS = '.editbar,.edit-bar,.edit-title,.grip,.panel,.ignore-row,.var-row,.confirm,.vgl-item,.fbar,.palette-list,.tor-rz-t,.n-base-select-menu,.n-base-select-option'
+
+/** the boxes read at the base (2e9ca8f1) with a mouse at 1440 (TOR_TF_DUMP
+ *  writes them) */
+const EDIT_BOXES_AT_1440: Record<string, string[]> = {
+  'dash-edit': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 129x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'dashboard-more-trigger 71x28',
+    'builder-editbar 1172x48', 'add-widget 117x30', 'builder-settings 171x30', 'builder-preview 110x30', 'ghost 73x30', 'builder-save 61x30',
+    'fbar 1172x32', 'filter-adhoc-trigger 72x28', 'board-group-by-add 153x24', 'grid-item-w1 199x196', 'edit-bar 199x32', 'grip 16x16',
+    'edit-title 83x20', 'builder-config-w1 24x24', 'builder-duplicate-w1 24x24', 'builder-rm-w1 24x24', 'tor-rz-e 187x6', 'grid-item-w2 199x196',
+    'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w2 24x24', 'builder-duplicate-w2 24x24', 'builder-rm-w2 24x24',
+    'tor-rz-e 187x6', 'grid-item-w3 199x196', 'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w3 24x24',
+    'builder-duplicate-w3 24x24', 'builder-rm-w3 24x24', 'tor-rz-e 187x6', 'grid-item-w4 199x196', 'edit-bar 199x32', 'grip 16x16',
+    'edit-title 83x20', 'builder-config-w4 24x24', 'builder-duplicate-w4 24x24', 'builder-rm-w4 24x24', 'tor-rz-e 187x6', 'grid-item-w5 832x352',
+    'edit-bar 832x32', 'grip 16x16', 'edit-title 716x20', 'builder-config-w5 24x24', 'builder-duplicate-w5 24x24', 'builder-rm-w5 24x24',
+    'tor-rz-e 820x6', 'panel 300x760', 'settings-name 266x28', 'filter-add 24x24', 'filter-input 224x24', 'settings-group-levels-add 153x24',
+    'settings-var-add 131x26', 'n-base-selection 266x28', 'n-base-selection 266x28', 'settings-set-default 152x28', 'settings-delete 85x28',
+  ],
+  'dash-edit-filtered': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 132x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'dashboard-more-trigger 71x28',
+    'builder-editbar 1172x48', 'add-widget 117x30', 'builder-settings 171x30', 'builder-preview 110x30', 'ghost 73x30', 'builder-save 61x30',
+    'fbar 1172x32', 'filter-var-verdict 106x28', 'filter-var-milestone 122x28', 'filter-adhoc-trigger 72x28', 'filter-time-trigger 104x28',
+    'board-group-by-add 153x24', 'grid-item-w1 199x196', 'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w1 24x24',
+    'builder-duplicate-w1 24x24', 'builder-rm-w1 24x24', 'tor-rz-e 187x6', 'grid-item-w2 199x196', 'edit-bar 199x32', 'grip 16x16',
+    'edit-title 83x20', 'builder-config-w2 24x24', 'builder-duplicate-w2 24x24', 'builder-rm-w2 24x24', 'tor-rz-e 187x6', 'grid-item-w3 199x196',
+    'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w3 24x24', 'builder-duplicate-w3 24x24', 'builder-rm-w3 24x24',
+    'tor-rz-e 187x6', 'grid-item-w4 199x196', 'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w4 24x24',
+    'builder-duplicate-w4 24x24', 'builder-rm-w4 24x24', 'tor-rz-e 187x6', 'grid-item-w5 832x352', 'edit-bar 832x32', 'grip 16x16',
+    'edit-title 716x20', 'builder-config-w5 24x24', 'builder-duplicate-w5 24x24', 'builder-rm-w5 24x24', 'tor-rz-e 820x6', 'panel 300x760',
+    'settings-name 266x28', 'Move verdict ≠ unstable 20x20', 'Edit condition verdict ≠ 68x24', 'Edit value unstable of verdict 51x20',
+    'Remove value unstable from verdict 20x20', 'filter-add 24x24', 'filter-input 24x24', 'filter-save 24x24', 'filter-expand 24x24',
+    'settings-group-levels-add 153x24', 'var-row 266x34', 'settings-var-key-0 18x28', 'settings-var-label-0 80x28', 'settings-var-default-0 90x28',
+    'settings-var-multi-0 13x28', 'settings-var-rm-0 22x22', 'var-row 266x480', 'settings-var-key-1 18x28', 'settings-var-label-1 80x28',
+    'settings-var-default-1 90x28', 'settings-var-multi-1 13x28', 'settings-var-rm-1 22x22', 'settings-var-add 131x26', 'n-base-selection 266x28',
+    'n-base-selection 266x28', 'settings-set-default 152x28', 'settings-delete 85x28',
+  ],
+  'dash-edit-config': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 132x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'dashboard-more-trigger 71x28',
+    'builder-editbar 1172x48', 'add-widget 117x30', 'builder-settings 171x30', 'builder-preview 110x30', 'ghost 73x30', 'builder-save 61x30',
+    'fbar 1172x32', 'filter-var-verdict 106x28', 'filter-var-milestone 122x28', 'filter-adhoc-trigger 72x28', 'filter-time-trigger 104x28',
+    'board-group-by-add 153x24', 'grid-item-w1 199x196', 'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w1 24x24',
+    'builder-duplicate-w1 24x24', 'builder-rm-w1 24x24', 'tor-rz-e 187x6', 'grid-item-w2 199x196', 'edit-bar 199x32', 'grip 16x16',
+    'edit-title 83x20', 'builder-config-w2 24x24', 'builder-duplicate-w2 24x24', 'builder-rm-w2 24x24', 'tor-rz-e 187x6', 'grid-item-w3 199x196',
+    'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w3 24x24', 'builder-duplicate-w3 24x24', 'builder-rm-w3 24x24',
+    'tor-rz-e 187x6', 'grid-item-w4 199x196', 'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w4 24x24',
+    'builder-duplicate-w4 24x24', 'builder-rm-w4 24x24', 'tor-rz-e 187x6', 'grid-item-w5 832x352', 'edit-bar 832x32', 'grip 16x16',
+    'edit-title 716x20', 'builder-config-w5 24x24', 'builder-duplicate-w5 24x24', 'builder-rm-w5 24x24', 'tor-rz-e 820x6', 'panel 300x760',
+    'config-title 266x28', 'filter-add 24x24', 'filter-input 224x24', 'n-base-selection 266x28', 'n-base-selection 266x28', 'config-limit 266x28',
+    'n-base-selection 266x28', 'n-base-selection 266x28', 'ignore-row 266x34', 'config-runlabel-date 13x28', 'n-base-selection 266x28',
+    'ignore-row 266x34', 'config-ignore-vars 13x28', 'ignore-row 266x34', 'config-ignore-adhoc 13x28', 'ignore-row 266x34',
+    'config-ignore-time 13x28',
+  ],
+  'dash-edit-palette': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 129x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'dashboard-more-trigger 71x28',
+    'builder-editbar 1172x48', 'add-widget 117x30', 'builder-settings 171x30', 'builder-preview 110x30', 'ghost 73x30', 'builder-save 61x30',
+    'fbar 1172x32', 'filter-adhoc-trigger 72x28', 'board-group-by-add 153x24', 'grid-item-w1 199x196', 'edit-bar 199x32', 'grip 16x16',
+    'edit-title 83x20', 'builder-config-w1 24x24', 'builder-duplicate-w1 24x24', 'builder-rm-w1 24x24', 'tor-rz-e 187x6', 'grid-item-w2 199x196',
+    'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w2 24x24', 'builder-duplicate-w2 24x24', 'builder-rm-w2 24x24',
+    'tor-rz-e 187x6', 'grid-item-w3 199x196', 'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w3 24x24',
+    'builder-duplicate-w3 24x24', 'builder-rm-w3 24x24', 'tor-rz-e 187x6', 'grid-item-w4 199x196', 'edit-bar 199x32', 'grip 16x16',
+    'edit-title 83x20', 'builder-config-w4 24x24', 'builder-duplicate-w4 24x24', 'builder-rm-w4 24x24', 'tor-rz-e 187x6', 'grid-item-w5 832x352',
+    'edit-bar 832x32', 'grip 16x16', 'edit-title 716x20', 'builder-config-w5 24x24', 'builder-duplicate-w5 24x24', 'builder-rm-w5 24x24',
+    'tor-rz-e 820x6', 'panel 300x760', 'settings-name 266x28', 'filter-add 24x24', 'filter-input 224x24', 'settings-group-levels-add 153x24',
+    'settings-var-add 131x26', 'n-base-selection 266x28', 'n-base-selection 266x28', 'settings-set-default 152x28', 'settings-delete 85x28',
+    'Add a widget 326x389', 'widget-palette 300x363', 'palette-verdict-trend 292x58', 'palette-counts-bar 292x58', 'palette-verdict-pie 292x58',
+    'palette-metric-line 292x58', 'palette-quality-stack 292x58', 'palette-kpi 292x58', 'gap add-widget 6',
+  ],
+  'dash-edit-select': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 132x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'dashboard-more-trigger 71x28',
+    'builder-editbar 1172x48', 'add-widget 117x30', 'builder-settings 171x30', 'builder-preview 110x30', 'ghost 73x30', 'builder-save 61x30',
+    'fbar 1172x32', 'filter-var-verdict 106x28', 'filter-var-milestone 122x28', 'filter-adhoc-trigger 72x28', 'filter-time-trigger 104x28',
+    'board-group-by-add 153x24', 'grid-item-w1 199x196', 'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w1 24x24',
+    'builder-duplicate-w1 24x24', 'builder-rm-w1 24x24', 'tor-rz-e 187x6', 'grid-item-w2 199x196', 'edit-bar 199x32', 'grip 16x16',
+    'edit-title 83x20', 'builder-config-w2 24x24', 'builder-duplicate-w2 24x24', 'builder-rm-w2 24x24', 'tor-rz-e 187x6', 'grid-item-w3 199x196',
+    'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w3 24x24', 'builder-duplicate-w3 24x24', 'builder-rm-w3 24x24',
+    'tor-rz-e 187x6', 'grid-item-w4 199x196', 'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w4 24x24',
+    'builder-duplicate-w4 24x24', 'builder-rm-w4 24x24', 'tor-rz-e 187x6', 'grid-item-w5 832x352', 'edit-bar 832x32', 'grip 16x16',
+    'edit-title 716x20', 'builder-config-w5 24x24', 'builder-duplicate-w5 24x24', 'builder-rm-w5 24x24', 'tor-rz-e 820x6', 'panel 300x760',
+    'config-title 266x28', 'filter-add 24x24', 'filter-input 224x24', 'n-base-selection 266x28', 'n-base-selection 266x28', 'config-limit 266x28',
+    'n-base-selection 266x28', 'n-base-selection 266x28', 'ignore-row 266x34', 'config-runlabel-date 13x28', 'n-base-selection 266x28',
+    'ignore-row 266x34', 'config-ignore-vars 13x28', 'ignore-row 266x34', 'config-ignore-adhoc 13x28', 'ignore-row 266x34',
+    'config-ignore-time 13x28', 'n-base-select-menu 266x110', 'n-base-select-option 266x34', 'n-base-select-option 266x34',
+    'n-base-select-option 266x34',
+  ],
+  'dash-edit-delete': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 129x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'dashboard-more-trigger 71x28',
+    'builder-editbar 1172x48', 'add-widget 117x30', 'builder-settings 171x30', 'builder-preview 110x30', 'ghost 73x30', 'builder-save 61x30',
+    'fbar 1172x32', 'filter-adhoc-trigger 72x28', 'board-group-by-add 153x24', 'grid-item-w1 199x196', 'edit-bar 199x32', 'grip 16x16',
+    'edit-title 83x20', 'builder-config-w1 24x24', 'builder-duplicate-w1 24x24', 'builder-rm-w1 24x24', 'tor-rz-e 187x6', 'grid-item-w2 199x196',
+    'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w2 24x24', 'builder-duplicate-w2 24x24', 'builder-rm-w2 24x24',
+    'tor-rz-e 187x6', 'grid-item-w3 199x196', 'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w3 24x24',
+    'builder-duplicate-w3 24x24', 'builder-rm-w3 24x24', 'tor-rz-e 187x6', 'grid-item-w4 199x196', 'edit-bar 199x32', 'grip 16x16',
+    'edit-title 83x20', 'builder-config-w4 24x24', 'builder-duplicate-w4 24x24', 'builder-rm-w4 24x24', 'tor-rz-e 187x6', 'grid-item-w5 832x352',
+    'edit-bar 832x32', 'grip 16x16', 'edit-title 716x20', 'builder-config-w5 24x24', 'builder-duplicate-w5 24x24', 'builder-rm-w5 24x24',
+    'tor-rz-e 820x6', 'panel 300x760', 'settings-name 266x28', 'filter-add 24x24', 'filter-input 224x24', 'settings-group-levels-add 153x24',
+    'settings-var-add 131x26', 'n-base-selection 266x28', 'n-base-selection 266x28', 'settings-set-default 152x28', 'settings-delete-confirm 266x89',
+    'settings-delete-cancel 56x28', 'settings-delete-go 116x28',
+  ],
+}
+
+test.describe('the editor, a mouse', () => {
+  for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+    test(`D1 @pair editor 1440${theme === 'dark' ? ' dark' : ''}: no band is drawn and no box differs`, async ({ page, clean }) => {
+      test.setTimeout(240_000)
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      await pinClock(page)
+      // the tile's one verb and its menu stand under a finger alone
+      for (const view of EDIT_VIEWS.filter((v) => v.name !== 'dash-edit-menu')) {
+        await view.open(page)
+        expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)
+        if (PAIRS) await page.evaluate(pinStamp)
+        const table = await keep(page, `d1-${view.name}-${theme}-1440`)
+        if (PAIRS) table([], await page.evaluate(readInk, CONTROLS))
+        const read = await page.evaluate(readDashBoxes, `${CONTROLS},${EDIT_ROWS}`)
+        if (DUMP && theme === 'light') appendFileSync(DUMP, JSON.stringify({ boards: view.name, boxes: read.boxes }) + '\n')
+        expect.soft(read.bands, `${view.name}: a 44 px band under a fine pointer`).toEqual([])
+        expect.soft(read.boxes, `${view.name}: the boxes are the base's`).toEqual(EDIT_BOXES_AT_1440[view.name])
+        await page.keyboard.press('Escape')
+      }
+      // the one verb is in the markup under a mouse and heard by nobody
+      await openEdit(page)
+      await expect(page.getByTestId('builder-actions-w1')).toBeHidden()
+      await expect(page.getByTestId('grid-item-w1').getByRole('button', { name: /^Actions for/ })).toHaveCount(0)
+      clean('D1 editor')
+    })
+  }
 })

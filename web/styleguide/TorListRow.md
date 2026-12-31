@@ -79,6 +79,7 @@ The two hosts' bindings, as the styleguide shows them:
 |---|---|---|
 | one line, `as="tr"` | `--tor-row-height`: 34px at the root, 32px inside `.tor-type-v1` | a List table at 1024 and up (Test runs passes 35 today: the token plus the hairline) |
 | one line, `as="li"` | `--tor-row-height` (34px) | the canonical row, the Projects cards |
+| one line, `as="tr"`, under a coarse pointer from 1024 up | a floor of 45px, the same as the `li` forms (44 for the finger and the hairline the token counts in), and a head that sorts 46: the row is the control where its stretched link is its whole (openspec fix-touch-floors-rest, R8) | the wide tables: Test runs, Projects, Storage, Defects |
 | two lines, `default` | a floor of 36px; the pitch measures 37px in the styleguide and 36.25px in a host (the lines at the table's leading, `--tor-lh-table`); with `separated` each row after the first is 1px taller (the hairline): Test runs' narrow rows read 41.7px with it (the review's measurement, 20 gaps of 41 to 42) | the List tables' narrow `as="li"` forms, all with `separated`: Test runs (`TestRunTable.vue:758`, `RunListRow.vue:118`, `TestRunGroupedList.vue:431`) and Milestones (`MilestonesTable.vue:746`). The case row wore this form in the anatomy lane's round 0 and moved to `hang` (the row below): its second line read nearer the next row's title than its own |
 | two lines, `hang` | a floor of 38px and a `--tor-space-1` inset above and below the lines: the pitch measures 43.73px at 390, 820 and 1440 (two lines at the table's leading, 17.55 and 16.19, the 2px between them, the 8px of inset), with 8px of air between two rows against the 2px inside one | the case row since the anatomy lane A2's fix round (the hand row measured 39.5 with its boxes touching; the plain two-line form measured 36.25 and read as a log, its second line nearer the next row's title than its own). The List tables' narrow rows keep `default` + `separated` |
 | two lines, `variant="tall"` | 52px; 44px at 640 and below; the defect row also passes `separated` and its HOST reads a `--tor-space-1` block inset (`.tor-list-row.reg-row`, the group row's the same: the air `hang` carries, for a recipe whose title is line 2; a second tall host moves it into the primitive) | the defect row (`RegistryRow.vue:577`, `:880`; the 44px is the owner's ask 9) |
@@ -101,9 +102,16 @@ switches.
 
 ## What it owns
 
-- **Both heights**, in the table above; a host never sets its rows'
-  height by a rule of its own (L30's CSS arm: no `--tor-row-height`
-  redeclared, no `.tor-row-on` declared, outside `ui/`).
+- **Both heights**, in the table above, and under a coarse pointer the
+  `tr` form's 45 from 1024 up; a host never sets its rows' height by a
+  rule of its own (L30's CSS arm: no `--tor-row-height` redeclared, no
+  `.tor-row-on` declared, outside `ui/`).
+- **A link is exempt by its row only while that row stands 44 or more**
+  (openspec fix-touch-floors-rest, R8): the stretched link of a row whose
+  whole opens the same page owes no floor of its own because the row is
+  the target; a row shorter than 44px tall leaves its link the floor's
+  own debt, and a link that opens another page than its row is never
+  exempt.
 - **Hover is background only, no zebra** (`--color-row-bg-hover`);
   the selected band and its hover are base.css's `.tor-row-on`.
 - **The accessible name separates its parts**: each part is its own

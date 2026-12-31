@@ -722,7 +722,10 @@ section for the living FLIP / expand / reveal demos.
   1px hairline and its stretched link starts inside it, so `TorListRow`
   stands 45 under a coarse pointer (`styleguide/TorListRow.md`); no host
   sets a row's height. A link whose whole row opens the same page owes
-  no floor of its own: the row is the target.
+  no floor of its own: the row is the target, and only while that row
+  stands 44px tall or more (openspec fix-touch-floors-rest, R8: a shorter
+  row leaves its link the floor's own debt, and a link that opens another
+  page than its row is never exempt).
 - **A dropdown's row is a control** (openspec fix-touch-floors-rest):
   under a coarse pointer every `NDropdown` row stands 44 by base.css's one
   rule (no component sizes its own), and a menu taller than half the screen
@@ -731,6 +734,39 @@ section for the living FLIP / expand / reveal demos.
   a margin of `--tor-space-2` under a coarse pointer
   (`.tor-pop:has(> .<its content>)`; it stands in place of the engine's own 6px margin, so
   the gap is 8).
+- **A tile in the editor shows one verb under a finger** (openspec
+  fix-touch-floors-rest, R4): under a coarse pointer a tile's bar in the
+  board's editor draws ONE icon verb, 44 by 44 at the bar's right end,
+  named "Actions for" and the widget's title, whose menu holds Configure,
+  Duplicate and Remove (the rows carry the verbs' test ids); the three
+  verbs stand `display: none` there, and the one stands hidden from a
+  mouse. BOTH FORMS ARE IN THE MARKUP AND THE POINTER PICKS ONE, so no
+  reader hears both and a test id stays in the DOM for the keyboard
+  specs. The bar is the drag handle, so the verb takes the BOX floor,
+  never the band (a band over the bar would take the handle's own taps);
+  the bar stands 44 instead of 32 and the tile keeps its size; the top
+  resize handle stops short of the verb (it covered 3px of it); the
+  narrow-tile law keeps its threshold, and the verb stands at the right
+  end there too. The builder's bar and the two panels' verbs wear the
+  band; a select's menu stands its rows 44 by the menu's own class
+  (Naive's option rows carry no role, so base.css's dropdown rule cannot
+  see them: the new popover's start-from select and the shell's
+  switchers are the precedent, `:menu-props` with a class and an unscoped
+  coarse rule); a checkbox's line in a panel takes the box floor, as
+  every stacked row that is a control does (above), and keeps its label's
+  `tor-hit` as every checkbox's does (on a 44 px box the band adds nothing).
+- **The guide's words for the wide tier** (the same change, lots 5 and 6;
+  R8 and R9): from 1024 up under a coarse pointer a `TorListRow` stands
+  45 as a table row and a head that sorts 46, and a link is exempt by its
+  row only where that row stands 44px tall or more
+  (`styleguide/TorListRow.md`); in Defects the row takes no tap, so its
+  title carries the band, its checkbox stands 44 wide and its Status
+  cell is a plain cell. The rail's collapse toggle wears the house
+  square (`tor-hit-square`, 44 by 44) with the rail expanded; collapsed,
+  it stands 3px further right than with a fine pointer, its target
+  reaching from x 50 to 94 and y 4 to 48, the topbar's left padding 14px
+  wider, no glyph of the rail moving, and the brand beside it answering
+  44 wide.
 - **A band near an edge hangs from one side**: what a scroll container
   reaches above its first row cannot be scrolled to. Where a centred 44
   would reach out of a scroller, into the row above or under the next

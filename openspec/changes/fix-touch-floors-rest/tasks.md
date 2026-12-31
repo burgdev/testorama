@@ -11,16 +11,25 @@ and `dev web types` once, at the end of each lot.
 
 - [ ] 0.1 The lane names its base on `main` and reads what moved there in the lot's files.
       Lot 1: base `b89e212c` (spec tip `0797b0e8`); nothing outside `openspec/` moved there.
+      Lot 4: base `2e9ca8f1` (the spec over `main` `8272a3c4`). `main` moved to `6f6984df` during the
+      lane: one new journey file (`attachmentsSameName.e2e.ts`) under `web/`, none of the lot's files.
 - [ ] 0.2 The lot's views are read once at the base by the floors' own walk (`readControls`,
       the 25 points): a short control that is not in the design's tables is named to the
       master before any code.
       Lot 1: three short controls outside the design table, cured and named to the master: a variable's
       rows, the unsaved-changes bar's verbs, the new popover's scope radios (`K-red-base*.log`).
+      Lot 4: read at `2e9ca8f1` (`dump-base-0.jsonl`): the bar's five verbs, the fifteen tile verbs, the
+      quick filter's cross, Add quick filter, Set as project default, Delete, Keep and Delete for good, the
+      checkbox lines, the rail's toggle at 1024 and lot 3's filter; outside the table, cured and named: the
+      panels' select menus' rows (34, no role) and the quick-filter row's theft at 1024.
 - [ ] 0.3 The before side of the evidence pair, light and dark, at the lot's widths, its sums
       and commit in its log.
       Lot 1: `_work/shots/fix-touch-floors-rest/lot1/manifest.json`, 118 shots a side (`pair-before.log`).
+      Lot 4: `_work/shots/fix-touch-floors-rest/lot4/{before,after}/manifest.json`, 36 shots before and
+      40 after (the 4 new are the tile's menu, which the base cannot open).
 - [ ] 0.4 The file count is taken again. More than ten stops the lot and goes to the master.
       Lot 1: 10 files outside `openspec/`.
+      Lot 4: 9 files outside `openspec/` (the eight of the zone and the shared helper).
 
 ## 1. Lot 1: the boards, read
 
@@ -119,19 +128,34 @@ The fix round (both records' F1 to F3, the UI's F2 to F7): `fix-red-tip.log` red
 
 ## 5. Lot 4: the board's editor
 
-- [ ] 5.1 K10, K1 and D1 red at 820 and 1024 with touch; the collapse toggle at 1024 stands on the
+- [x] 5.1 K10, K1 and D1 red at 820 and 1024 with touch; the collapse toggle at 1024 stands on the
       owed list, owed by lot 5 (K3).
-- [ ] 5.2 `DashboardGridEditor`: under a finger a tile's bar shows one icon verb, 44 by 44,
+      Done: `pair-before.log` and `base-all-red.log` (every lot 4 cell against the base binary: 15 red;
+      green there the drag, the mouse's three verbs, the 820 key and D1, which hold at the base); the
+      toggle owed by lot 5 at the four page views; lot 3's filter owed on the editor's views.
+- [x] 5.2 `DashboardGridEditor`: under a finger a tile's bar shows one icon verb, 44 by 44,
       "Actions for" and the widget's title; its menu holds Configure, Duplicate and Remove,
       which keep their test ids; both forms are in the markup and the pointer picks one (R4).
       The top resize handle stops short of the verb.
-- [ ] 5.3 `DashboardBuilder`, `WidgetPalette`, `DashboardSettingsPanel`, `WidgetConfigPanel`:
+      Done: `tip-all-final.log`; `K10` green at 820 and 1024 and with a mouse at 820 and 1440.
+- [x] 5.3 `DashboardBuilder`, `WidgetPalette`, `DashboardSettingsPanel`, `WidgetConfigPanel`:
       the design's lot 4 table.
-- [ ] 5.4 M13 and M14 red in K10 and K1; M19 red in D1.
-- [ ] 5.5 `STYLEGUIDE.md` and `styleguide/TorListRow.md` take the guide's words for lots 4, 5
+      Done: bands on the bar's and the panels' verbs, 14 px between the bar's lines, the cross 44 wide,
+      the checkbox lines 44 by their box (they keep `tor-hit`: the hit guarantee of
+      `auditFixCluster1.spec.ts`), the select menus' rows 44, the quick-filter row in two lines in the
+      300 px panel; `tip-all-final.log` green.
+- [x] 5.4 M13 and M14 red in K10 and K1; M19 red in D1.
+      Done: `mutants/M13.log` (the three drawn beside the one), `M14.log` (the verb answers 44x41 under the
+      handle), `M19.log` (the bar 44 with a mouse); each restored by the zone's sums. Two lane
+      mutants, L1 and L2 (a panel's select rows lose the 44, the menu's class stays): K1 reds with
+      rows painting 34.
+- [x] 5.5 `STYLEGUIDE.md` and `styleguide/TorListRow.md` take the guide's words for lots 4, 5
       and 6: a tile's one verb under a finger; a link exempt by its row only where that row
       stands 44 or more; the table row's 45 and the sorting head's 46; the rail's toggle in the
       house square.
+      Done: "A11y floors": "A tile in the editor shows one verb under a finger", "The guide's words for
+      the wide tier", the row bullet's exemption clause; `TorListRow.md`: the `tr` row under a finger,
+      the link's exemption.
 
 ## 6. Lot 5: wide touch screens, the shell and the lists
 

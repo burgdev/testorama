@@ -48,7 +48,7 @@ function pick(type: WidgetType) {
     <template #trigger="{ props }">
       <button
         v-bind="props"
-        class="pal-trigger"
+        class="pal-trigger tor-hit"
         type="button"
         data-testid="add-widget"
       >
