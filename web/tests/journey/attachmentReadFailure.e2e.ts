@@ -39,6 +39,19 @@
  * change): its proof is the mutants (the line made a literal; Retry hidden for
  * a 503).
  *
+ * W3 (fix-cold-read-503, lot 2: a run file's row in the app): the fourth test
+ * stages BOTH answers of the run file's read ITSELF, whatever the variable
+ * says, on a run of its own with one global file (created through the public
+ * API and hidden at the end): under the route's 404 (the base's recorded
+ * bytes: what the base answered with the cold storage away, and what a file
+ * that is gone still answers) the row shows the 404's words and no Retry;
+ * under the cold 503 it shows the line and Retry, and Retry shows the file.
+ * Each arrival is shot before its assertions. Green on the base too (no
+ * client code change): its proof is the mutants (the line made a literal;
+ * Retry hidden for a 503; Retry offered for a 404). The pair of lot 2 is
+ * this one cell on both builds: the before is the base's `run-file-row-gone`
+ * arrival, the after the tip's `run-file-row-cold`.
+ *
  * THE GUARD: the staged answer is a failure by the guard's law (>= 400), so the
  * cell reads the guard's live list BY NAME (fetchFailures carries the staged
  * status on the attachment's road) and retires it after the read; `clean` is
@@ -117,6 +130,19 @@ const ANSWERS = {
   },
 }
 
+/** the run file's own 404 (fix-cold-read-503, lot 2; the Go cells' record on the base, task 2.1: 182
+ * bytes, sha256 da4db821…): the base's answer to a run file with the cold storage away, and the
+ * answer of a file that is gone on both trees */
+const RUN_GONE_MESSAGE = 'the run attachment blob is pruned or missing from storage'
+const RUN_GONE: Answer = {
+  status: 404,
+  contentType: 'application/json; charset=utf-8',
+  headers: { 'cache-control': 'no-store' },
+  body: '{"status":404,"error":"run-artifact-unavailable","message":"' + RUN_GONE_MESSAGE + '","guidance":"retention may have removed the underlying object"}\n',
+  line: LINE + RUN_GONE_MESSAGE,
+  notice: 'refused',
+}
+
 /** every OTHER kind's message: a line is told apart by the server's words alone */
 const othersOf = (answer: Answer): string[] => (Object.keys(ANSWERS) as AnswerKind[]).filter((k) => ANSWERS[k] !== answer).map((k) => ANSWERS[k].line.slice(LINE.length))
 
@@ -165,10 +191,11 @@ async function stage(page: Page, hash: string, answer: Answer): Promise<void> {
   )
 }
 
-/** read the guard's live list BY NAME: the staged answer's lines, and nothing else; retire the list */
-function retire(fetchFailures: string[], hash: string, answer: Answer, where: string): void {
-  const staged = fetchFailures.filter(roadLine(hash))
-  expect(fetchFailures.filter((f) => !roadLine(hash)(f)), `${where}: nothing else failed`).toEqual([])
+/** read the guard's live list BY NAME: the staged answer's lines, and nothing else; retire the list
+ * (`road`: the report attachment's, unless the cell names another read's) */
+function retire(fetchFailures: string[], hash: string, answer: Answer, where: string, road = roadLine(hash)): void {
+  const staged = fetchFailures.filter(road)
+  expect(fetchFailures.filter((f) => !road(f)), `${where}: nothing else failed`).toEqual([])
   expect(staged.length, `${where}: the guard recorded the staged answer on the attachment's road`).toBeGreaterThan(0)
   for (const entry of staged) expect(entry, `${where}: the record names the staged status`).toMatch(new RegExp(`^${answer.status} GET `))
   fetchFailures.length = 0
@@ -315,6 +342,93 @@ test('the chip\'s line while the cold storage is away (W2): the 503 staged by th
   await page.waitForTimeout(350)
   await shot(page, 'attachment-read-chip-cold-retried-1440-light')
   expect(fetchFailures, 'the retry\'s own read answered 200: nothing else failed').toEqual([])
+})
+
+/** W3's own run (never a seeded one, whose badges other journeys count): one passing result (a
+ * resultless run synthesizes no report) and one global file, finished; the caller hides it */
+async function ownRunWithAFile(page: Page): Promise<{ run: string; file: string; text: string }> {
+  const nonce = Date.now().toString(36)
+  const now = Date.now()
+  const made = await page.request.post('/api/v1/projects/demo/testruns', { data: { external_ref: `journey-run-file-read#${nonce}`, title: 'Journey run file read' } })
+  expect(made.ok(), 'the cell creates its own testrun').toBe(true)
+  const run = ((await made.json()) as { id?: string }).id ?? ''
+  const posted = await page.request.post(`/api/v1/projects/demo/testruns/${run}/results`, {
+    data: [{ uuid: `journey-run-file-read-${nonce}`, name: 'runfile/pass', fullName: 'com.journey.runfile.RunFileTest.pass', status: 'passed', stage: 'finished', start: now, stop: now + 400 }],
+  })
+  expect(posted.ok(), 'the cell posts one passing result').toBe(true)
+  const text = `run file log ${nonce}`
+  const upload = await page.request.post(`/api/v1/projects/demo/testruns/${run}/artifacts`, {
+    multipart: { file: { name: 'ci-log.txt', mimeType: 'text/plain', buffer: Buffer.from(`${text}\n`) } },
+  })
+  expect(upload.ok(), 'the cell posts a global file').toBe(true)
+  const finished = await page.request.post(`/api/v1/projects/demo/testruns/${run}/finish`, { data: { finish_reason: 'explicit' } })
+  expect(finished.ok(), 'the cell finishes its run').toBe(true)
+  const list = ((await (await page.request.get(`/api/v1/projects/demo/testruns/${run}/artifacts`)).json()) as { data?: { artifacts?: { id: string; kind: string }[] } }).data?.artifacts ?? []
+  const file = list.find((a) => a.kind === 'attachment')?.id ?? ''
+  expect(file, 'the run lists its file').toBeTruthy()
+  return { run, file, text }
+}
+
+// W3 (openspec fix-cold-read-503, lot 2): a run file's row on the report under
+// each answer of its read, both staged by the cell ITSELF — the route's 404
+// (its words, no Retry), then the cold 503 (the line, Retry; the answer
+// withdrawn, Retry shows the file). Each arrival shot before the assertions.
+// Mutants: the line made a literal; Retry hidden for a 503 (reds the cold
+// half); Retry offered for a 404 (reds the gone half).
+test('a run file\'s row by the answer of its read (W3): the 404\'s words and no Retry; the cold 503\'s line with Retry, and Retry shows the file', async ({ page, fetchFailures }) => {
+  const own = await ownRunWithAFile(page)
+  try {
+    const onFileRoad = (url: URL): boolean => url.pathname.endsWith(`/artifacts/${own.file}`)
+    const road = (entry: string): boolean => /^\d{3} [A-Z]+ (\S+)$/.test(entry) && entry.includes(`/artifacts/${own.file}`)
+    const stageFile = async (answer: Answer): Promise<void> => {
+      console.log(`[attachmentReadFailure] W3 stages: status ${answer.status}, body ${answer.body.length} bytes, sha256 ${sha256(answer.body)}`)
+      await page.route(onFileRoad, (route) => route.fulfill({ status: answer.status, contentType: answer.contentType, headers: answer.headers, body: answer.body }))
+    }
+    const preview = page.getByTestId('run-attachment-preview')
+    const line = preview.locator('.att-text-err')
+    const retry = preview.getByTestId('att-retry')
+    /** the arrival INSIDE the condition: the line waited for, shot before any assertion */
+    const arrive = async (name: string): Promise<void> => {
+      await line.waitFor({ state: 'visible', timeout: 10_000 })
+      await expect(page.getByTestId(`run-global-row-${own.file}`), 'the row is the picked one').toHaveAttribute('aria-pressed', 'true')
+      await page.evaluate(() => document.fonts.ready)
+      await page.waitForTimeout(350)
+      await shot(page, name)
+      await textRatio(line, `W3 (${name})`)
+    }
+
+    // THE FILE GONE (and, before the cure, the cold storage away): the 404
+    await stageFile(RUN_GONE)
+    await page.goto(`/projects/demo/testruns/${own.run}/report#tab=attachments&pick=${own.file}`)
+    await appReady(page)
+    await arrive('run-file-row-gone-1440-light')
+    await expect(line, 'W3: the 404\'s words, exact').toHaveText(RUN_GONE.line)
+    await expect(line, 'W3: the failed load is an alert').toHaveAttribute('role', 'alert')
+    await expect(retry, 'W3: no Retry under the 404 (asking again cannot help)').toHaveCount(0)
+    retire(fetchFailures, own.file, RUN_GONE, 'W3 (the 404)', road)
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+
+    // THE COLD STORAGE AWAY: the 503
+    await stageFile(ANSWERS.cold)
+    await page.reload()
+    await appReady(page)
+    await arrive('run-file-row-cold-1440-light')
+    await expect(line, 'W3: the cold storage\'s line, exact').toHaveText(ANSWERS.cold.line)
+    await expect(line, 'W3: the failed load is an alert').toHaveAttribute('role', 'alert')
+    await expect(retry, 'W3: Retry is offered under the 503').toBeVisible()
+    retire(fetchFailures, own.file, ANSWERS.cold, 'W3 (the cold 503)', road)
+
+    // THE ANSWER WITHDRAWN: the storage is back; Retry asks again and the file shows
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await retry.click()
+    await expect(line, 'the line is gone once the file answered').toHaveCount(0)
+    await expect(preview, 'Retry shows the file').toContainText(own.text)
+    await page.waitForTimeout(350)
+    await shot(page, 'run-file-row-cold-retried-1440-light')
+    expect(fetchFailures, 'the retry\'s own read answered 200: nothing else failed').toEqual([])
+  } finally {
+    await page.request.post(`/api/v1/projects/demo/testruns/${own.run}/hide`, { data: { reason: 'journey run file read: hidden at the end' }, timeout: 5_000 })
+  }
 })
 
 test('the Awesome mount\'s notice under the routed answer (by TOR_JOURNEY_ATTACHMENT_ANSWER): the failed copy under the 503, the refused copy under the placeholder; no file saved', async ({ page, fetchFailures }) => {

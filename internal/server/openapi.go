@@ -241,7 +241,7 @@ func apiRoutes() []apiRoute {
 			Desc: "The run's globals section (the same block the run detail envelope carries): per-kind counts + every row's capped 4 KiB preview — global errors, global attachments, stdout/stderr captures",
 			Tags: []string{"reports"}, RespRef: "RunGlobals"},
 		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/artifacts/{id}", Summary: "Serve a run artifact",
-			Desc: "Serve one run artifact's full body: the stored capped text verbatim for stdout/stderr/error; the blob stream for attachments under the attachment serving policy (ETag = blob hash; strict inline allowlist)",
+			Desc: "Serve one run artifact's full body: the stored capped text verbatim for stdout/stderr/error; the blob stream for attachments under the attachment serving policy (ETag = blob hash; strict inline allowlist). An attachment's read answers by cause: the bytes; bytes that never landed, or an object the storage does not have (a frame its decoder rejects at the open alike): 404 run-artifact-unavailable; a storage that did not answer: 503 storage-slow with Retry-After (never a 500 for a slow storage); a file the cold storage would have to answer for while it is away (unset, unmounted or refusing): 503 storage-cold-unavailable, without Retry-After (mount the disk or restore the setting; nothing is flagged or lost)",
 			Tags: []string{"reports"}, Attachment: true},
 		// Run-pairing compare (openspec add-report-v3, specs/compare): the
 		// C3 API. This is the versioned query-plane surface — unrelated to
@@ -665,7 +665,7 @@ func apiRoutes() []apiRoute {
 			Desc: "Soft-delete a comment (author or maintainer+; stays visible as 'deleted', attachments dropped)",
 			Tags: query, NoBody: true, Status: 204},
 		{Method: "GET", Path: "/api/v1/projects/{project}/testcases/{case}/comments/{id}/attachments/{hash}", Summary: "Stream a comment attachment",
-			Desc: "Stream one comment attachment's bytes from the blob store (content-addressed, immutable)",
+			Desc: "Stream one comment attachment's bytes from the blob store (content-addressed, immutable). The read answers by cause: the bytes; an object the storage does not have (a frame its decoder rejects at the open alike): 404 comment-attachment-unavailable; a storage that did not answer: 503 storage-slow with Retry-After (never a 500 for a slow storage); a file the cold storage would have to answer for while it is away (unset, unmounted or refusing): 503 storage-cold-unavailable, without Retry-After (mount the disk or restore the setting; nothing is flagged or lost)",
 			Tags: query},
 		{Method: "GET", Path: "/api/v1/projects/{project}/testcases/{case}/members", Summary: "List case members",
 			Desc: "Case membership: the owner/reviewer/watcher rows with captured display names",

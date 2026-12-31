@@ -234,6 +234,14 @@ func (s *Server) handleRunArtifactBody(w http.ResponseWriter, r *http.Request) {
 	body, contentType, name, hash, inline, aerr := s.svc.RunArtifactBody(r.Context(),
 		s.org(r), r.PathValue("project"), r.PathValue("testRun"), r.PathValue("id"))
 	if aerr != nil {
+		// A bare error is the object's open failing (openspec
+		// fix-cold-read-503, R9): a caller who left gets nothing, every
+		// other cause is the one error writer's.
+		var own *ingest.APIError
+		if !errors.As(aerr, &own) && r.Context().Err() != nil {
+			s.log.Debug("serve run artifact: the caller left", "testRunId", r.PathValue("testRun"), "id", r.PathValue("id"), "err", aerr.Error())
+			return
+		}
 		s.writeErr(w, aerr)
 		return
 	}

@@ -27,6 +27,18 @@ package server_test
 //	S6 TestColdUnavailableS6WhatIsNotColdIT   M9 the writer's default turned into the 503; M10 absent answering ErrColdUnavailable while the marker stands
 //	S7 TestColdUnavailableS7CallerLeftIT      M19 the exclusion removed
 //
+// A RUN FILE AND A COMMENT'S FILE (lot 2; the storage letter "A run file and
+// a comment's file answer their read by cause"): the two routes answered 404
+// "pruned or missing" on ANY failed open; they answer by cause, by the law
+// the report's attachment read has had: gone or corrupt keeps the route's own
+// 404, a caller who left gets nothing, everything else is the one error
+// writer's. The cells and the mutants each reds:
+//
+//	L1 TestColdUnavailableL1FilesAwayIT       M14 either route's fold restored (the 404)
+//	L2 TestColdUnavailableL2FilesSlowIT       M14; M15 the run file's error passed through the ingest's internalErr (the 429)
+//	L3 TestColdUnavailableL3FilesGoneIT       M16 the placeholder arm removed
+//	L4 TestColdUnavailableL4FilesCallerLeftIT M17 the departure sent to the writer
+//
 // THE STAGING: each root below the pair is a hookedRoot (readFailureStore's
 // shape over the tally): a cell's hook answers the ops it names — the S3's
 // own shape of a slow verdict, a refusal of the cold listing, a park until
@@ -856,6 +868,252 @@ func TestColdUnavailableS7CallerLeftIT(t *testing.T) {
 	assertColdAnswer(t, "the real outage, /files", status, hdr, body, e.coldDir, "permission denied")
 	if lines := coldLines(logs, slog.LevelError); len(lines) != 1 {
 		t.Errorf("%d cold storage line(s) for the real outage right after the departures, want one (a departure never used the minute):\n%s", len(lines), strings.Join(lines, "\n"))
+	}
+}
+
+// --- a run file and a comment's file (openspec fix-cold-read-503, lot 2) ---
+
+// The two routes' own 404s, byte for byte as they stood before the cure
+// (recorded on the base): a file that is gone keeps them.
+const (
+	runFileGoneBody = `{"status":404,"error":"run-artifact-unavailable","message":"the run attachment blob is pruned or missing from storage","guidance":"retention may have removed the underlying object"}` + "\n"
+	commentGoneBody = `{"error":"comment-attachment-unavailable","guidance":"the comment's attachment list marks it missing (retention may have removed the object)","message":"the attachment blob is pruned or missing from storage","status":404}` + "\n"
+)
+
+// coldFile is one road of the two routes: its path, the bytes it serves, the
+// object its open asks the root for (the pack for a member) and the 404 the
+// route keeps for a file that is gone.
+type coldFile struct {
+	name, path, key, gone string
+	bytes                 []byte
+}
+
+// coldFilesFixture is a run with two run files (a pack member and a blob) and
+// a comment with a file, every object of them moved to the cold root by the
+// sweep and each road answering 200 before anything is staged.
+func (e *coldIT) coldFilesFixture(t *testing.T, ref string) []coldFile {
+	t.Helper()
+	runID, small, large := e.coldRun(t, ref)
+	smallRef, largeRef := attachmentRef(t, e.env, runID, hashHex(small)), attachmentRef(t, e.env, runID, hashHex(large))
+	packKey, _, ok := storage.PackRefParts(smallRef)
+	if !ok || storage.IsPackRef(largeRef) {
+		t.Fatalf("shapes: %s, %s", smallRef, largeRef)
+	}
+	org := "org_00000000000000000000000001"
+	for i, f := range []struct {
+		id, ref string
+		content []byte
+	}{{"art-member", smallRef, small}, {"art-blob", largeRef, large}} {
+		e.sql(t, `INSERT INTO run_artifacts (rid, id, org_id, project_id, testrun_id, kind, name, mime, size, content, hash, ref, source, created_at)
+			VALUES (?, ?, ?, 'p1', ?, 'attachment', ?, 'image/png', ?, '', ?, ?, 'api', ?)`,
+			i+1, f.id, org, runID, f.id+".png", len(f.content), hashHex(f.content), f.ref, time.Now().UnixMilli())
+	}
+	caseID := collabSeedCase(t, e.env, "p1", "r-"+ref, "Cold comment case")
+	comment := packPNG(33, 2<<10)
+	status, one := collabComment(t, e.env, "p1", caseID, "attached", map[string]any{"name": "c.png", "mime": "image/png", "data": b64(comment)})
+	if status != http.StatusCreated {
+		t.Fatalf("comment = %d: %v", status, one)
+	}
+	cmID, _ := one["data"].(map[string]any)["id"].(string)
+	art := "/api/v1/projects/p1/testruns/" + runID + "/artifacts/"
+	files := []coldFile{
+		{"a run file, a pack member", art + "art-member", packKey, runFileGoneBody, small},
+		{"a run file, a blob", art + "art-blob", largeRef, runFileGoneBody, large},
+		{"a comment's file", "/api/v1/projects/p1/testcases/" + caseID + "/comments/" + cmID + "/attachments/" + hashHex(comment),
+			storage.BlobKey(org, hashHex(comment)), commentGoneBody, comment},
+	}
+	s := e.sweep(t, 20)
+	if s.ColdErrors != 0 || s.ColdMovedPacks == 0 || s.ColdMovedBlobs < 2 {
+		t.Fatalf("summary: %+v", s)
+	}
+	for _, f := range files {
+		if ok, err := e.cold.Storage.Exists(context.Background(), f.key); err != nil || !ok {
+			t.Fatalf("%s: its object %s is not in the cold root (%v)", f.name, f.key, err)
+		}
+		if ok, err := e.hot.Storage.Exists(context.Background(), f.key); err != nil || ok {
+			t.Fatalf("%s: its object %s stayed in the hot root (%v)", f.name, f.key, err)
+		}
+		e.assertServed(t, f)
+	}
+	return files
+}
+
+// assertServed reads the road and wants 200 and the file's bytes.
+func (e *coldIT) assertServed(t *testing.T, f coldFile) {
+	t.Helper()
+	if status, _, body := getRaw(t, e.env, f.path); status != 200 || !bytes.Equal(body, f.bytes) {
+		t.Errorf("%s: %s = %d, %d bytes; want 200 and the fixture's %d bytes", f.name, f.path, status, len(body), len(f.bytes))
+	}
+}
+
+// L1 — away: with the cold root unmounted, refusing or unset, a run file (a
+// pack member and a blob) and a comment's file answer R3's envelope, never
+// the 404 that says the file was pruned; the ledger is unchanged and the same
+// bytes are served once the root is back. BEFORE the cure every leg answered
+// its route's 404. Mutant: either route's fold restored (reds on the 404).
+func TestColdUnavailableL1FilesAwayIT(t *testing.T) {
+	for _, how := range []string{"unmounted", "refusing", "unset"} {
+		t.Run(how, func(t *testing.T) {
+			e := newColdIT(t)
+			files := e.coldFilesFixture(t, "ci#l1-"+how)
+			before := e.ledger(t)
+			srv := e.env
+			if how == "unset" {
+				srv = e.unsetServer(t)
+			} else {
+				e.away(t, how)
+			}
+			for _, f := range files {
+				status, hdr, body := getRaw(t, srv, f.path)
+				assertColdAnswer(t, how+", "+f.name, status, hdr, body, e.coldDir, "permission denied")
+			}
+			if after := e.ledger(t); after != before {
+				t.Errorf("%s: the ledger moved under the outage:\nbefore:\n%safter:\n%s", how, before, after)
+			}
+			if how != "unset" {
+				if err := e.back(t, how); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, f := range files {
+				e.assertServed(t, f)
+			}
+			if after := e.ledger(t); after != before {
+				t.Errorf("%s: the ledger moved once the root was back:\nbefore:\n%safter:\n%s", how, before, after)
+			}
+		})
+	}
+}
+
+// L2 — slow: a cold root answering the storage's slow verdict keeps the
+// writer's READ answer on both routes, 503 storage-slow with Retry-After —
+// never the 404, and never the 429 of a write (the run file's error must not
+// pass through the ingest's own writer). Mutants: either fold restored (the
+// 404); the run file's error answered by internalErr (the 429).
+func TestColdUnavailableL2FilesSlowIT(t *testing.T) {
+	e := newColdIT(t)
+	files := e.coldFilesFixture(t, "ci#l2")
+	before := e.ledger(t)
+	e.cold.setHook(func(_ context.Context, op, key string) error { return slowVerdict(op, key, storage.ClassServer) })
+	for _, f := range files {
+		status, hdr, body := getRaw(t, e.env, f.path)
+		assertSlowAnswer(t, "the slow cold root, "+f.name, storage.ClassServer, status, hdr, body)
+	}
+	e.cold.setHook(nil)
+	if after := e.ledger(t); after != before {
+		t.Errorf("the ledger moved under the slow root:\nbefore:\n%safter:\n%s", before, after)
+	}
+	for _, f := range files {
+		e.assertServed(t, f)
+	}
+}
+
+// L3 — gone or corrupt: an object absent from both roots while the cold
+// root's marker stands, and a frame the decoder rejects at the open, keep
+// each route's own 404, byte-identical to the standing one. Green on the base
+// too. Mutant: the placeholder arm removed (reds on the 500).
+func TestColdUnavailableL3FilesGoneIT(t *testing.T) {
+	assertGone := func(t *testing.T, e *coldIT, how string, f coldFile) {
+		t.Helper()
+		status, hdr, body := getRaw(t, e.env, f.path)
+		t.Logf("%s, %s: the answer on the wire: status=%d headers=%v body=%q", how, f.name, status, hdr, body)
+		if status != http.StatusNotFound || string(body) != f.gone {
+			t.Errorf("%s, %s: %d %q; want the route's own 404 %q", how, f.name, status, body, f.gone)
+		}
+		if cc := hdr.Get("Cache-Control"); cc != "no-store" {
+			t.Errorf("%s, %s: Cache-Control = %q, want no-store", how, f.name, cc)
+		}
+		if ct := hdr.Get("Content-Type"); ct != "application/json; charset=utf-8" {
+			t.Errorf("%s, %s: Content-Type = %q", how, f.name, ct)
+		}
+	}
+	t.Run("gone, the marker standing", func(t *testing.T) {
+		e := newColdIT(t)
+		files := e.coldFilesFixture(t, "ci#l3-gone")
+		// Removed behind the ledger's back, through the storage API.
+		for _, f := range files {
+			if err := e.cold.Delete(context.Background(), f.key); err != nil {
+				t.Fatalf("remove %s: %v", f.key, err)
+			}
+		}
+		for _, f := range files {
+			assertGone(t, e, "gone", f)
+		}
+	})
+	t.Run("corrupt at the open", func(t *testing.T) {
+		e := newColdIT(t)
+		files := e.coldFilesFixture(t, "ci#l3-corrupt")
+		e.cold.setHook(func(_ context.Context, op, key string) error {
+			if op == "get" || op == "get range" {
+				return fmt.Errorf("storage: open %q: %w", key, storage.ErrCorrupt)
+			}
+			return nil
+		})
+		for _, f := range files {
+			assertGone(t, e, "corrupt", f)
+		}
+	})
+}
+
+// L4 — the caller left: a request that ends while the cold root is still
+// answering the open writes nothing and logs nothing at WARN or ERROR, on
+// both routes. BEFORE the cure each wrote its 404. Mutant: the departure sent
+// to the writer (reds on the 500 and on its ERROR line).
+func TestColdUnavailableL4FilesCallerLeftIT(t *testing.T) {
+	logs := &readLogCapture{}
+	e := newColdITLogged(t, logs)
+	files := e.coldFilesFixture(t, "ci#l4")
+	for _, f := range files {
+		entered := make(chan struct{})
+		var once sync.Once
+		parked := false
+		e.cold.setHook(func(ctx context.Context, op, key string) error {
+			if (op == "get" || op == "get range") && key == f.key {
+				once.Do(func() { close(entered) })
+				<-ctx.Done() // the cold root answers only once the caller is gone
+				return ctx.Err()
+			}
+			return nil
+		})
+		logs.mu.Lock()
+		logs.records = nil
+		logs.mu.Unlock()
+		ctx, cancel := context.WithCancel(context.Background())
+		req := mustRequest(t, http.MethodGet, e.ts.URL+f.path, nil).WithContext(ctx)
+		rec := &writeRecorder{hdr: http.Header{}}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			e.srv.Handler().ServeHTTP(rec, req)
+		}()
+		select {
+		case <-entered:
+			parked = true
+		case <-done:
+		}
+		cancel()
+		<-done
+		if !parked {
+			t.Fatalf("%s: the request ended before its open asked the cold root: status %d, body %q", f.name, rec.status, rec.body.String())
+		}
+		// The recorder sits outside the chain: a silent handler is finished
+		// by the compress middleware's deferred close with the transport's
+		// empty 200 (C5's own reading, it_reports_attachment_read_test.go).
+		t.Logf("%s: the departure: the chain wrote status %d, body %q", f.name, rec.status, rec.body.String())
+		if rec.status >= 400 || rec.body.Len() != 0 {
+			t.Errorf("%s: the departure was answered: status %d, body %q; want nothing written", f.name, rec.status, rec.body.String())
+		}
+		logs.mu.Lock()
+		for _, r := range logs.records {
+			if r.Level >= slog.LevelWarn {
+				t.Errorf("%s: a line at %s for a caller who left: %s", f.name, r.Level, recordText(r))
+			}
+		}
+		logs.mu.Unlock()
+	}
+	e.cold.setHook(nil)
+	for _, f := range files {
+		e.assertServed(t, f)
 	}
 }
 
