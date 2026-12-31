@@ -21,10 +21,13 @@ and pass. At the base: 13 advisories across 6 package names (0 Critical,
 - `ws@8.23.2 GHSA-8862-65x6-997w HIGH` — DoS via unaborted decompression
   after payload limit exceeded (CVSS 7.5)
 
-Time-based, nothing landed: the gate passed at 00:04 CET on `0d280b7e`;
-the two advisories were published 2026-12-31T00:19Z and 00:23Z (the
-minimatch, glob and nonrecursive ones between 00:18Z and 00:30Z), and
-`web/pnpm-lock.yaml` is untouched since. `ws` is imported by one chain
+Time-based, nothing landed: the gate passed on `0d280b7e` (the last commit
+on `main`'s first-parent line before the advisories, 2026-12-30T23:58Z);
+the two advisories were published 2026-12-31T00:19Z and 00:23Z (two
+Medium riders, GHSA-p9q2 on `minimatch` and GHSA-ph72 on `glob`, the day
+before — 2026-12-30T00:40Z, 21:25Z; the other minimatch, glob and
+nonrecursive ones between 00:18Z and 00:30Z), and `web/pnpm-lock.yaml` is
+untouched since 2026-12-28 (`aac99c96`). `ws` is imported by one chain
 only — `jsdom@27.4.0` (declares `^8.18.3`), vitest's environment — a
 development chain. The standing spec rules that such a HIGH blocks all
 the same, until the lockfile names the fixed version, by the lockfile
@@ -90,9 +93,10 @@ alone (`openspec/specs/security/spec.md`, "Mechanical dependency gates").
   `2 vulnerabilities found`, `Severity: 1 low | 1 moderate`, exit 0.
 - THE MUTANT, the cure reverted: the base lockfile — the base red (the
   cell's first half).
-- THE MUTANT, `ws` alone reverted (the two `ws` lines of the tip lockfile
-  back at 8.23.2): the gate reds naming exactly the two `ws@8.23.2` HIGH
-  lines and nothing else — the red is `ws`'s, not the Medium riders'.
+- THE MUTANT, `ws` alone reverted (`ws` back at 8.23.2 in the tip lockfile,
+  every other package at the tip): the gate reds naming exactly the two
+  `ws@8.23.2` HIGH lines and nothing else — the red is `ws`'s, not the
+  Medium riders'.
 - The lockfile's consistency: `pnpm install --frozen-lockfile` at the tip
   — `Already up to date`, exit 0, the lockfile untouched by it.
 - Not owed, run as insurance: `dev web types` (green, full check, 97.1 s)
@@ -104,10 +108,9 @@ alone (`openspec/specs/security/spec.md`, "Mechanical dependency gates").
 ## Returned
 
 - `glob@14.0.9`: GHSA-ph72-6qx5-m2gq (MODERATE, 6.3, fixed in 15.0.5) and
-  GHSA-w4g8-mp59-hhc3 (LOW, 3.7, fixed in 15.0.14). Every consumer
-  declares an older major (ajv `^7.0.0`, highlight.js `^8.1.0`, eslint
-  `^10.0.0`, fdir `^10.3.10`, typescript `^10.4.5`, js-beautify, axe-core
-  and tinyglobby `^13.0.6`) and the override `^14.0.6` decides; 14.0.9 is
+  GHSA-w4g8-mp59-hhc3 (LOW, 3.7, fixed in 15.0.14). Its one consumer in
+  the lockfile, `js-beautify@2.0.3` (via `@vue/test-utils`), declares an
+  older major (`^13.0.6`) and the override `^14.0.6` decides; 14.0.9 is
   the newest 14.x. The fix is the override moved to `^15.0.14`: a
   `package.json` range change with its own ruling and review, on
   development-only chains (js-beautify via `@vue/test-utils`). QUEUE
@@ -124,7 +127,9 @@ alone (`openspec/specs/security/spec.md`, "Mechanical dependency gates").
   outcome changes — the line is `|| true` and govulncheck is the Go
   authority — but the report-only scan scans nothing. A queue line for
   the gates' owner.
-- OBSERVED (a micro, A13): `openspec/specs/security/spec.md`, "Supply-chain
-  hardening for installs", says `minimumReleaseAge` "of at least 3 days";
-  `web/pnpm-workspace.yaml` carries the ruling "48h is good" (2880). The
-  spec line predates the ruling; a doc fold.
+- OBSERVED, already queued as F2 (`fix-micro-2026-12-15`: which number
+  moves is the owner's ruling, not a doc fold here): the standing
+  `openspec/specs/security/spec.md`, "Supply-chain hardening for installs",
+  says `minimumReleaseAge` "of at least 3 days"; `web/pnpm-workspace.yaml`
+  carries the ruling "48h is good" (2880). The spec line (2026-11-05)
+  predates the ruling (2026-11-06); this change touches neither.

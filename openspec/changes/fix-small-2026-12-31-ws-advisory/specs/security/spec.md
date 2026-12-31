@@ -32,7 +32,10 @@ which passes with Medium and Low findings alone.
   diff outside `openspec/` names `web/pnpm-lock.yaml` alone
 
 #### Scenario: `ws` alone reverted
-- **WHEN** the two `ws` lines of the cured lockfile name 8.23.2 again
+- **WHEN** `ws` alone is reverted: the cured lockfile names `ws@8.23.2`
+  again (it names `ws`'s version on three lines — the `packages:` key,
+  jsdom's dependency line, the `snapshots:` key) and every other package
+  stays at the tip
 - **THEN** the gate exits 1 naming exactly the two `ws@8.23.2` HIGH
   lines, and no other
 
