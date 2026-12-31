@@ -15,6 +15,11 @@ the former base SHALL go, a page of the former walk still out SHALL never
 land, and until the new walk answers the rail SHALL show its loading
 state and the base trigger SHALL name no base it has not read (never
 "oldest" over an explicit `?base=`).
+A base read by an earlier walk and not on the new walk's loaded pages
+SHALL still compare: its document is asked under its own test run, and its
+status, test name and test run are the ones read. In defect mode Swap SHALL
+be disabled while the target is no occurrence of the defect, and SHALL say
+why.
 
 #### Scenario: defect entry
 
@@ -33,3 +38,17 @@ state and the base trigger SHALL name no base it has not read (never
   base, the late page lands nowhere, and the new walk's rows and resolved
   base stand when it answers; the walk left unkeyed by the base reds the
   cell
+
+#### Scenario: a base picked from a later page
+
+- **WHEN** the reader loads the walk's next page, sets a row of it as base,
+  and the new walk answers without that row
+- **THEN** the pair stands, the base document is asked under the row's test
+  run and the trigger names that test run; the rows of earlier walks
+  forgotten reds the cell
+
+#### Scenario: Swap over a run that is no occurrence
+
+- **WHEN** the target is a run that does not match the defect
+- **THEN** Swap is disabled and says "Only an occurrence of the defect can be
+  the base"; the `match` clause dropped reds the cell
