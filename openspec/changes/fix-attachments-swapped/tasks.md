@@ -106,10 +106,11 @@ no applied migration is edited. The journey cell takes A18's cheap form.
       Lot 3 note (2026-12-31): nine cells in `attachment_identity_test.go`, every
       one on SQLite and Postgres; the stamp folds the run's source rows as a
       `s<count>:<max>` segment of `flags`, a run without them byte for byte as
-      before. M9's cell carries the RESULT in each of its batches: a
+      before. M9's cell carries the RESULT in every batch but the last A's: a
       replacement container's file is registry-skipped only beside its result,
-      and a container landing without the result links the registry's copy
-      (design R4's named limit), which retires the ref before the last A. The
+      and a container landing without its file links the registry's copy where
+      one is kept (design R4's named limit), which retires the ref before the
+      last A. The
       journey cell is the pair's recipe: every leg shoots first and asserts
       soft, so the base leaves all five pictures.
 

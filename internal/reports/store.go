@@ -82,9 +82,11 @@ type AttachmentRow struct {
 	// files whose link landed this row under this name: the run's
 	// attachment_sources rows for (result, name, hash), each the ref's
 	// identity as the adapter wrote it. A row keeps none when it was linked
-	// before the table (a run from before) or is a replaced file's earlier
-	// row: the resolver's third step and the Test body's second rule read
-	// that. Folded by store.results once per build, sorted by source.
+	// before the table (a run from before), when it is a replaced file's
+	// earlier row, or when its ref writes no source row (it names no source,
+	// or its name and source pass ingest.AttRefKeyMax): the resolver's third
+	// step and the Test body's second rule read that. Folded by store.results
+	// once per build, sorted by source.
 	Sources []string
 }
 

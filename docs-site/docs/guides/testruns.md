@@ -145,9 +145,10 @@ XML, CSV and TSV, HTML, Markdown, JSON, charts and image comparisons
 (`application/vnd.allure.image.diff`: expected, actual and difference)
 preview; every other kind downloads. Text past 512 KiB is a download,
 and an empty file says that it is empty. Two attachments of one name each
-open their own file; on a test run ingested before its attachment refs
-kept their files, a step's attachment of a name the run holds twice opens
-the first file of that name (a known limit).
+open their own file. On a test run uploaded before Testorama recorded
+which file each attachment names, there is a known limit: where one test
+holds a name twice, a step can open another file of that name, and the
+test's own file is not listed if a fixture has a file of the same name.
 
 Where a file has a second side, one switch turns to it: Markdown and HTML
 render and show their source, CSV and TSV are tables and show their text,
