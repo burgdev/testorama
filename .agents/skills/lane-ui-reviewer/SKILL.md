@@ -15,8 +15,9 @@ would a dev mistake this surface for its reference oracle?
 - READ THE WORKSPACE'S `_work/` FIRST: the lot's pair (manifest and
   shots), axe's output and logs are there until the change lands. Read
   its tree through `git --no-optional-locks -C <workspace>` and change
-  nothing in it. A side you doubt is built by `dev web bundle` (below),
-  never after an install.
+  nothing in it. A side you doubt is built in a clone of that side's
+  commit under `$TMPDIR`, never in the workspace, by `dev web bundle`
+  (below), never after an install.
 - Rank P0 (breaks the promise) / P1 (feels cousin) / P2 (polish);
   every finding names the component, the property, and the oracle's
   reference point.

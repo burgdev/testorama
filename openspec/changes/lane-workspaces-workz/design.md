@@ -81,7 +81,7 @@ the log is `~/.tmp-ci/master-logs/lane-new/pilot-1130.log`.
 | Fact | Reading |
 | --- | --- |
 | the wall | 6.5 s by the command's own line, about 7 s from outside (the aim: ten); the create inside it was not timed on its own |
-| the create's `--json` answer | not captured: the command prints none of it; it read an id and a path and went on |
+| the create's `--json` answer | not captured: the command prints none of it; it got the workspace's path from it (directly, or by its id through the list) and went on |
 | one entry of `paseo workspace ls --json --background` | `workspaceId`, `project`, `name`, `isolation`, `status`, `cwd`, `background` (false for this one) |
 | the record, `_work/lane.json` | `change`, `workspace_id`, `path`, `port`, `port_end`, `shared_web_modules`, `provisioned_at` |
 | the block | 8960 to 8969, with a listener already on 8961 (another lane's server): named, not signalled |

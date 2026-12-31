@@ -39,13 +39,16 @@ testorama-design.
    line names the id, the path, the ports and the base's commit: read
    the commit, since Paseo cuts from the cached ref when its fetch
    fails. A provisioning that failed is finished by `just
-   lane-provision <path>`. DISPATCH BY THE WORKSPACE ID:
+   lane-provision <path>` (a block above the ceiling excepted: `provision`
+   keeps the block, so archive, release and make the workspace anew, as
+   the failure's line says). DISPATCH BY THE WORKSPACE ID:
    `create_agent({ workspaceId, … })` or `paseo run --workspace <id>`;
    the brief names the workspace. The change's spec, implementation and
    fix rounds run in that one workspace. THE AGENT-WIDE INSTRUCTION TO
    COMMIT AND PUSH THE LANE'S BRANCH DOES NOT APPLY: the master lands.
    THE MASTER ALONE MAKES WORKSPACES, through `just lane-new`. Clones
-   stay for CI, a cold contributor and the master's own checks.
+   stay for CI, a cold contributor, the master's own checks and the before
+   side of an evidence pair.
    THE TYPE CHECK ONCE PER LANE (the owner's ruling of 2026-12-26): the
    implementer checks before the handoff and after each fix round, its
    log named in the handoff; a handoff without it is returned.

@@ -19,16 +19,18 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   mutants' records go under `_work/` (`_work/logs/` is made; git
   ignores it). Where the world is there, a lane that needs a fresh one
   runs `just journey-clean` first. A port of your block that another
-  process holds is passed over (`JOURNEY_PORT`; the shards' base is
-  `JOURNEY_SHARD_PORT`), never freed.
+  process holds is passed over, never freed, by naming another port of
+  your own block (`JOURNEY_PORT`; the shards' base is
+  `JOURNEY_SHARD_PORT`, which lifts the block's cap on N: keep the last
+  shard at or below `PORT_END`).
 - **IN A WORKSPACE YOU NEVER COMMIT, STASH, FETCH, PRUNE, DELETE A
   BRANCH, CHECK OUT A BRANCH, OR CREATE A WORKTREE**: the stash and the
   refs are the repository's. The agent-wide instruction to commit and
   push the lane's branch does not apply: the master lands. The master
   alone makes workspaces, through `just lane-new`: you never run
-  `paseo workspace create`, `workz start`, `workz reap`, `workz
-  doctor`, `workz done`, `just lane-new`, `just lane-provision` or
-  `just lane-release`.
+  `paseo workspace create` or `archive`, `workz` `start`, `sync`,
+  `run`, `reap`, `doctor` or `done`, or `lane-new`, `lane-provision` or
+  `lane-release` by `just` or `dev lane`.
 
 ## The discipline
 
@@ -207,4 +209,6 @@ failure, a role), the arrival shot taken INSIDE that condition BEFORE
 the cell asserts — the base's cell reds, so a cell that asserts first
 leaves no picture. The pair's manifest and shots stay under your
 workspace's `_work/`; the before is built in a clone of the base under
-`$TMPDIR` (a clone, never a worktree).
+`$TMPDIR` (a clone, never a worktree). The clone is outside the
+workspace, where the recipes default to 8891: its server takes a free
+port of your block, named (`JOURNEY_PORT=<port>`).
