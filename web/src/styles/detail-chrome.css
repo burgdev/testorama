@@ -215,6 +215,30 @@
   background: var(--color-bg-primary);
 }
 
+/* THE BAR UNDER A FINGER (openspec fix-touch-floors-rest, lot 6): its icons
+ * stand 44 WIDE by their box with the band over them, and the bar 46 tall
+ * (40). A 30px icon's band reaches 7px past its paint; in the 40px bar it
+ * ended 1px over the bar's box, where the topbar and the tab strip answered
+ * (31 tall on the defect page and on Test cases, whose icons wear no
+ * tor-hit; 42 on the report, whose own rule already stood them 44 wide). The
+ * sheet is consumed scoped, so one rule carries the floor to every bar it
+ * draws; the report's icons wear tor-hit and read the same band twice, to
+ * one paint. Fine pointers keep the 40px bar and the 30px icon */
+@media (pointer: coarse) {
+  .rp-rightbar {
+    min-height: 46px;
+  }
+  .rp-iconbtn {
+    position: relative;
+    min-width: 44px;
+  }
+  .rp-iconbtn::before {
+    content: '';
+    position: absolute;
+    inset: calc(50% - 22px) 0;
+  }
+}
+
 /* one status filter chip of the status counts row.
  * THE HIT WRAPPER (fix-mobile-report-regressions task 2 — the owner's
  * "the Σ chip renders ~1.8× its siblings' height"): the button is a

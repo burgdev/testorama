@@ -571,7 +571,7 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
       >
         <button
           type="button"
-          class="crumb-back"
+          class="crumb-back tor-hit"
           data-testid="crumb-defects"
           title="Back to Defects (Esc)"
           @click="emit('close')"
@@ -1176,6 +1176,15 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
   .dtitle-row {
     margin-top: 10px;
   }
+  /* openspec fix-touch-floors-rest, lot 6: 4px more between the title row
+   * and the facts line. With the rail collapsed at 1024 the facts stand on
+   * one line and the "2×" link's band (12px over its 19px paint) reached the
+   * pencil's lowest row of points. The design's 2px was measured on its own
+   * tool: the walk finds the band answering from 1px above its computed top,
+   * so 2px left the point taken and 4px clears it by 2 */
+  .dtitle-row {
+    margin-bottom: 4px;
+  }
 }
 .dtitle-input {
   width: min(46ch, 100%);
@@ -1476,6 +1485,16 @@ function onMenuFocusout(el: HTMLDetailsElement | null) {
   }
   .dhead .more-btn {
     min-width: 44px;
+  }
+  /* openspec fix-touch-floors-rest, lot 6: the Compare split's caret is an
+   * icon alone and stands 44 wide by its box, its height kept; and the
+   * action row keeps 4px more under it: the quiet "updated" line's link
+   * wears the band, which reached the last row of Change state's 44 */
+  .compare-split .compare-caret {
+    min-width: 44px;
+  }
+  .dactions {
+    margin-bottom: 4px;
   }
 }
 .menu-btn {

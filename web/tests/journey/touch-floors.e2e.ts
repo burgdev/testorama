@@ -43,6 +43,7 @@ import {
   moved,
   pinStamp,
   readInk,
+  miniRail,
   settle,
   visit,
   boom,
@@ -4236,4 +4237,586 @@ test.describe('the wide tier, a mouse at 1440', () => {
       clean('D1 wide')
     })
   }
+})
+
+
+// ── fix-touch-floors-rest, lot 6: wide touch screens, the defects ───────
+// K1 and K3 (the owed list), K5, K12 and D1 at 1024, 1180 and 1440 with
+// touch, the rail expanded and collapsed (design: "Lot 6, the defects, from
+// 1024 up", R10, K12; the delta "The wide defect pages answer a finger").
+// The floor stands on the pointer's media alone (R11): a laptop with a touch
+// screen answers `fine` and keeps today's forms, so D1 reads the same pages
+// with a mouse.
+
+/** the wide tier's sizes, the design's own */
+const WIDE_SIZES = [
+  { width: 1024, height: 768 },
+  { width: 1180, height: 820 },
+  { width: 1440, height: 900 },
+] as const
+
+/** the rail set by its own toggle. `nav_collapsed` is a DEVICE pref, so a
+ *  fresh context starts expanded and one tap writes it for the context's
+ *  life: the lot reads each of its pages with the rail expanded and collapsed
+ *  (K1), and a cell that walks both states on one page sets it each time */
+const setRail = async (page: Page, collapsed: boolean): Promise<void> => {
+  const toggle = page.getByTestId('nav-collapse-toggle')
+  await expect(toggle, 'the wide tier draws the rail toggle').toBeVisible()
+  if ((await toggle.getAttribute('aria-expanded')) === (collapsed ? 'false' : 'true')) return
+  await toggle.click()
+  await expect(toggle, collapsed ? 'the rail is collapsed' : 'the rail is expanded').toHaveAttribute('aria-expanded', collapsed ? 'false' : 'true')
+  await settle(page, 500)
+}
+
+const RUNVIEW = '/spaces/general/projects/runview'
+
+/** the Defects list beside its Overview (nothing selected) */
+const openDefectsPage = async (page: Page, mini: boolean): Promise<void> => {
+  await visit(page, `${RUNVIEW}/defects`, page.getByTestId('registry-sort'))
+  await setRail(page, mini)
+  await expect(page.getByTestId('ov-show-table'), 'nothing is selected: the Overview stands beside the list').toBeVisible()
+}
+
+/** a mute staged on the wire: the seeded worlds hold none, and the table's
+ *  mute row is the one row without a checkbox (a mute has no bulk verb), so
+ *  the one whose title's band needs the cells' room under a finger. The
+ *  feed is read once per load; the id is a staged placeholder */
+const STAGED_MUTE = 'mut_01J0000000000000000000000STG'
+async function stageMuteRow(page: Page): Promise<void> {
+  await page.route(/\/api\/v1\/projects\/runview\/mutes(\?|$)/, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: [{ id: STAGED_MUTE, projectId: 'runview', caseId: 'staged-receipt', caseName: 'stages the receipt', reason: 'the sandbox is down', createdBy: 'anonymous', createdAt: 1798704000000 - 3_600_000 }],
+        page: { limit: 10, total: 1 },
+      }),
+    }),
+  )
+}
+
+/** the list in its table form (the Overview's verb is the way in), a mute
+ *  staged among its rows */
+const openTablePage = async (page: Page, mini: boolean): Promise<void> => {
+  await stageMuteRow(page)
+  await openDefectsPage(page, mini)
+  await page.getByTestId('ov-show-table').click()
+  await expect(page.getByTestId('registry-table')).toBeVisible()
+  await expect(page.getByTestId('mute-row-demute'), 'the staged mute stands in the table').toBeVisible()
+  await settle(page)
+}
+
+/** one defect of the runview project, its list beside it: the confirmed
+ *  defect with occurrences, so its facts line carries the "2×" link the
+ *  rename pencil stands over in the mini rail */
+const openDefectPage = async (page: Page, mini: boolean, query = ''): Promise<void> => {
+  await visit(page, `${RUNVIEW_DEFECT()}${query}`, page.getByTestId('defect-title'))
+  await quietLineGone(page)
+  await setRail(page, mini)
+  await expect(page.getByTestId('registry-sort'), 'the list stands beside the detail').toBeVisible()
+}
+
+/** the compare picker, opened as a reader opens it (Shift+C) */
+const openPickerPage = async (page: Page, mini: boolean): Promise<void> => {
+  await openDefectPage(page, mini)
+  await page.keyboard.press('Shift+C')
+  await expect(page.getByTestId('defect-compare-picker')).toBeVisible()
+  await settle(page, 500)
+}
+
+/** the Change-state popover open (the lot's one menu of its own) */
+const openStatePage = async (page: Page, mini: boolean): Promise<void> => {
+  await openDefectPage(page, mini)
+  await page.getByTestId('change-state-menu').locator('summary').click()
+  await expect(page.locator('[data-testid="change-state-menu"][open]'), 'the Change-state menu is open').toHaveCount(1)
+  await settle(page, 300)
+}
+
+/** the report's right bar: lot 2's report, read whole at the wide tier */
+const openReportPage = async (page: Page, mini: boolean): Promise<void> => {
+  await openReport(page)
+  await setRail(page, mini)
+}
+
+/** Test cases with a case picked in its right pane (the bar's verbs are dead
+ *  with none): detail-chrome.css draws its right bar */
+const openCasesPage = async (page: Page, mini: boolean): Promise<void> => {
+  await visit(page, `${HOME}/testcases?case=${world.caseId}`, page.locator('.rp-rightbar .rp-iconbtn:not([disabled])').first())
+  await setRail(page, mini)
+  expect(await page.locator('.rp-rightbar .rp-iconbtn:not([disabled])').count(), 'the right bar draws its live icons').toBeGreaterThanOrEqual(3)
+}
+
+
+/** one page, both states of the rail: `-mini` is the same page with the rail collapsed */
+const bothRails = (name: string, open: (page: Page, mini: boolean) => Promise<void>, extra: Partial<Omit<View, 'name' | 'open'>> = {}): View[] => [
+  { name, open: (p) => open(p, false), ...extra },
+  { name: miniRail(name), open: (p) => open(p, true), ...extra },
+]
+
+const WIDE_VIEWS: View[] = [
+  ...bothRails('w-defects', openDefectsPage),
+  ...bothRails('w-defects-table', openTablePage),
+  ...bothRails('w-defect', openDefectPage),
+  ...bothRails('w-defect-picker', openPickerPage),
+  ...bothRails('w-defect-cases', (p, mini) => openDefectPage(p, mini, '?tab=testcases')),
+  // the Change-state popover alone: what lies under it is the page's own views
+  ...bothRails('w-defect-state', openStatePage, { scope: '[data-testid="change-state-menu"]' }),
+  ...bothRails('w-report', openReportPage),
+  // Test cases' right bar alone: the page's other controls are lots 3's and 5's
+  ...bothRails('w-testcases', openCasesPage, { scope: '.rp-rightbar' }),
+]
+
+/** J3 (R2): the painted boxes read at the base (`45b6920d`, the design's
+ *  tables): a banded control keeps its paint; one that stands 44 wide by its
+ *  box keeps its height. A text control's width is the font's */
+type Box = [sel: string, h: number, w?: number]
+const pinsOf = (view: string, boxes: Box[]): Pin[] => boxes.map(([sel, h, w]) => ({ view, sel, h, w }))
+/** the list's head, at both forms of the list */
+const LIST_BOXES: Box[] = [['.rl-iconbtn', 32], ['.rl-refresh', 32], ['.tor-pane-header-verb', 28]]
+/** the defect page's chrome, on every tab */
+const HEAD_BOXES: Box[] = [
+  ['.crumb-back', 23],
+  ['.menu-btn', 44],
+  ['.compare-caret', 44],
+  ['.compare-link', 44],
+  ['.rp-iconbtn', 30],
+  ['.dtitle-rename', 26],
+  ['.info-link', 19],
+  ...LIST_BOXES,
+  ['.more-btn', 44],
+]
+/** the Overview's provenance links: the run link is a 44px box already */
+const OVERVIEW_BOXES: Box[] = [...HEAD_BOXES, ['.ov-link.ov-mono', 44]]
+const TABLE_BOXES: Box[] = [...LIST_BOXES, ['.th-sort', 19.5], ['.dopen', 18.9], ['.verb', 24]]
+const PICKER_BOXES: Box[] = [...OVERVIEW_BOXES, ['.cpick-x', 24], ['.cpick-dot', 22], ['.cpick .btn', 28], ['.cpick-all', 21]]
+const LOT6_PINS: Pin[] = [
+  ...pinsOf('w-defects', [...LIST_BOXES, ['.ov-table', 24]]),
+  ...pinsOf(miniRail('w-defects'), [...LIST_BOXES, ['.ov-table', 24]]),
+  ...pinsOf('w-defects-table', TABLE_BOXES),
+  ...pinsOf(miniRail('w-defects-table'), TABLE_BOXES),
+  ...pinsOf('w-defect', OVERVIEW_BOXES),
+  ...pinsOf(miniRail('w-defect'), OVERVIEW_BOXES),
+  ...pinsOf('w-defect-cases', HEAD_BOXES),
+  ...pinsOf(miniRail('w-defect-cases'), HEAD_BOXES),
+  ...pinsOf('w-defect-picker', PICKER_BOXES),
+  ...pinsOf(miniRail('w-defect-picker'), PICKER_BOXES),
+  ...pinsOf('w-defect-state', [['.menu-btn', 44], ['.state-item', 52.8]]),
+  ...pinsOf(miniRail('w-defect-state'), [['.menu-btn', 44], ['.state-item', 52.8]]),
+  ...pinsOf('w-report', [['.rp-iconbtn', 30]]),
+  ...pinsOf(miniRail('w-report'), [['.rp-iconbtn', 30]]),
+  ...pinsOf('w-testcases', [['.rp-iconbtn', 30]]),
+  ...pinsOf(miniRail('w-testcases'), [['.rp-iconbtn', 30]]),
+]
+
+for (const size of WIDE_SIZES) {
+  test.describe(`touch floors at ${size.width}, a finger on the wide tier`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const view of WIDE_VIEWS) {
+      for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+        test(`K1 K3 @pair ${view.name} ${theme} ${size.width}`, async ({ page, clean }) => {
+          await sweepCell(page, clean, view, theme, size, LOT6_PINS)
+        })
+      }
+    }
+  })
+}
+
+/** runs in the page: the Defects head's top row (its verbs against each other
+ *  and the live dot), the keyboard help drawn or not, and in the table the
+ *  Status words' line against the title's */
+function readDefectsHead(): { verbs: number; overlap: string[]; help: number; rows: number; off: string[] } {
+  const box = (e: Element): DOMRect => e.getBoundingClientRect()
+  const name = (e: Element): string => `${e.tagName.toLowerCase()}.${[...e.classList].slice(0, 3).join('.')} "${(e.getAttribute('aria-label') ?? e.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 20)}"`
+  const top = document.querySelector('.tor-pane-header-top')
+  const parts = top
+    ? [
+        ...top.querySelectorAll(':scope > .tor-pane-header-nav > *, :scope > .tor-live-dot, :scope > .tor-pane-header-actions > *'),
+      ].filter((e) => e.getBoundingClientRect().width > 0)
+    : []
+  const overlap: string[] = []
+  for (const [i, a] of parts.entries()) {
+    for (const b of parts.slice(i + 1)) {
+      const x = box(a)
+      const y = box(b)
+      if (x.left < y.right - 0.5 && y.left < x.right - 0.5 && x.top < y.bottom - 0.5 && y.top < x.bottom - 0.5) overlap.push(`${name(a)} lies over ${name(b)}`)
+    }
+  }
+  const help = [...document.querySelectorAll('[data-testid="registry-help"]')].filter((e) => e.checkVisibility()).length
+  const table = document.querySelector('[data-testid="registry-table"]')
+  const rows = table?.querySelectorAll('tbody tr').length ?? 0
+  const mid = (e: Element | null): number => {
+    if (!e) return NaN
+    const r = e.getBoundingClientRect()
+    return r.top + r.height / 2
+  }
+  const off = table
+    ? [...table.querySelectorAll('tbody tr')]
+        .map((tr) => ({ tr, d: mid(tr.querySelector('.dstate-in')) - mid(tr.querySelector('.dname')) }))
+        .filter((x) => Math.abs(x.d) > 2)
+        .map((x) => `row "${(x.tr.querySelector('.dname')?.textContent ?? '').slice(0, 24)}": the Status words ${Math.round(x.d)}px off the title's line`)
+    : []
+  return { verbs: parts.length, overlap, help, rows, off }
+}
+
+/** runs in the page: the text contrast of the lot's words and the dots' tones
+ *  on their grounds, each ground composited from the page down (the pair's
+ *  manifest; the dots' colour is their ring's, a shape pairing it) */
+function readDefectContrast(): string[] {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 1
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+  const paint = (color: string): void => {
+    ctx.fillStyle = color
+    ctx.fillRect(0, 0, 1, 1)
+  }
+  const lum = (): number => {
+    const [r, g, b] = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => {
+      const c = v / 255
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+  }
+  const out = new Set<string>()
+  const words = '.th-sort, .dname, .verb, .reg .cat, .reg .tor-nums, .crumb-back, .menu-btn, .compare-link, .dtitle-main, .info-link, .ov-table, .ov-case, .ov-link.ov-mono, .ov-meta, .cpick-title, .cpick-hint, .cpick-field > span, .cpick-dot, .cpick .btn, .cpick-all, .tor-pane-header-verb, .rp-pager-pos'
+  for (const el of document.querySelectorAll<HTMLElement>(words)) {
+    if (!el.checkVisibility() || el.getBoundingClientRect().width < 1) continue
+    const chain: Element[] = []
+    for (let a: Element | null = el; a; a = a.parentElement) chain.unshift(a)
+    ctx.clearRect(0, 0, 1, 1)
+    paint('#fff')
+    for (const a of chain) paint(getComputedStyle(a).backgroundColor)
+    const ground = lum()
+    paint(getComputedStyle(el).color)
+    const ink = lum()
+    const ratio = (Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05)
+    const cls = [...el.classList].filter((c) => !/^(tone-|active$|tor-nums$|num$)/.test(c))
+    out.add(`${el.tagName.toLowerCase()}${cls.length ? '.' + cls.join('.') : ''} ${ratio.toFixed(2)}`)
+  }
+  return [...out].sort()
+}
+
+for (const size of WIDE_SIZES) {
+  test.describe(`the Defects head and table at ${size.width} with touch`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const mini of [false, true]) {
+      const tag = mini ? 'w-defects-mini' : 'w-defects'
+      test(`K12 @pair ${tag} ${size.width}: the head's verbs clear each other and the live dot, no keyboard help is drawn and ? opens it, the Status words stand level`, async ({ page, clean }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' })
+        await pinClock(page)
+        await openDefectsPage(page, mini)
+        await coarse(page)
+        const table = await keep(page, `k12-head${mini ? '-mini' : ''}-${size.width}`)
+        const head = await page.evaluate(readDefectsHead)
+        // `?` still opens the help for a reader with a keyboard (R10)
+        await page.keyboard.press('?')
+        const sheet = page.locator('[data-testid="keyboard-help"]')
+        const opened = await sheet.waitFor({ state: 'visible', timeout: 3_000 }).then(
+          () => true,
+          () => false,
+        )
+        if (opened) {
+          await page.keyboard.press('Escape')
+          await expect(sheet).toBeHidden()
+        }
+        await openTablePage(page, mini)
+        const tableShot = await keep(page, `k12-table${mini ? '-mini' : ''}-${size.width}`)
+        const read = await page.evaluate(readDefectsHead)
+        if (PAIRS) {
+          table([], { head, contrast: await page.evaluate(readDefectContrast) })
+          tableShot([], { table: read, contrast: await page.evaluate(readDefectContrast) })
+        }
+        clean(`K12 ${size.width}`)
+        expect(head.verbs, 'the head draws its verbs').toBeGreaterThan(1)
+        expect.soft(head.overlap, `K12 ${size.width}: a verb of the head lies over another or the live dot`).toEqual([])
+        expect(head.help, `K12 ${size.width}: the keyboard help is drawn under a finger`).toBe(0)
+        expect(opened, `K12 ${size.width}: ? opens the keyboard help`).toBe(true)
+        expect(read.rows, 'the table draws its rows').toBeGreaterThan(0)
+        expect.soft(read.off, `K12 ${size.width}: a Status cell off its title's line`).toEqual([])
+      })
+    }
+  })
+}
+
+/** the quiet line's own condition: it shows a change for 6 s, and while it
+ *  shows its link's band reached the last row of Change state. The page is
+ *  read INSIDE the condition, before the line is waited out elsewhere */
+test.describe('the defect page while the quiet line shows, at 1024 with touch', () => {
+  test.use({ viewport: WIDE_SIZES[0], hasTouch: true, isMobile: true })
+
+  for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+    test(`K1 @pair w-defect-line ${theme} 1024: Change state answers 44 while the updated line's link wears its band`, async ({ page, clean }) => {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      await pinClock(page)
+      await visit(page, RUNVIEW_DEFECT(), page.getByTestId('defect-title'))
+      await coarse(page)
+      const line = page.locator('.dv-updated')
+      await expect(line, 'the quiet line shows on load').toBeVisible({ timeout: 5_000 })
+      const table = await keep(page, `w-defect-line-${theme}-1024`)
+      const read = (await page.evaluate(readControls, { sel: CONTROLS, scope: '.dactions', owed: [], pins: [] })).filter((r) => r.name.startsWith('summary'))
+      if (PAIRS) table(read, { contrast: await page.evaluate(readDefectContrast) })
+      await expect(line, 'the line still shows while the row is read').toBeVisible()
+      clean('K1 line 1024')
+      if (theme === 'dark') return
+      expect(read.length, 'the action row draws Change state').toBeGreaterThan(0)
+      expect.soft(read.filter((r) => short(r)).map(told), 'K1 1024: Change state under the floor while the updated line shows').toEqual([])
+    })
+  }
+})
+
+for (const size of [WIDE_SIZES[0], WIDE_SIZES[2]]) {
+  test.describe(`the defect page's tabs at ${size.width} with touch`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const mini of [false, true]) {
+      for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+        test(`K1 @pair ${mini ? 'w-defect-mini' : 'w-defect'} tabs ${theme} ${size.width}: the strip lets its tabs answer 44, the quiet line gone`, async ({ page, clean }) => {
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await pinClock(page)
+          await openDefectPage(page, mini)
+          await coarse(page)
+          await quietLineGone(page)
+          const table = await keep(page, `k1-tabs${mini ? '-mini' : ''}-${theme}-${size.width}`)
+          const tabs = (await page.evaluate(readControls, { sel: CONTROLS, scope: '.dtabs-row', owed: [], pins: [] })).filter((r) => r.name.startsWith('button.tab'))
+          if (PAIRS) table(tabs, { contrast: await page.evaluate(readDefectContrast) })
+          clean(`K1 tabs ${size.width}`)
+          if (theme === 'dark') return
+          expect(tabs.length, 'the strip draws its tabs').toBeGreaterThan(3)
+          expect.soft(tabs.filter((r) => short(r)).map(told), `K1 ${size.width}: a tab under the floor, the quiet line gone`).toEqual([])
+        })
+      }
+    }
+  })
+}
+
+/** ten runs on the wire: the picker draws up to ten dots and the seeded
+ *  defect has three, on one line. The feed keeps its own runs as the newest
+ *  (the default pair and the vs verb read them) and is padded with older ones */
+async function stageTenRuns(page: Page): Promise<void> {
+  await page.route(/\/api\/v1\/projects\/runview\/defects\/[^/]+\/timeline(\?|$)/, async (route) => {
+    const res = await route.fetch()
+    const body = (await res.json()) as { data: { at: number }[] }
+    const oldest = Math.min(...body.data.map((t) => t.at))
+    const staged = Array.from({ length: 10 - body.data.length }, (_, i) => ({
+      testrunId: `run_01J0000000000000000000STG${i}`,
+      runTitle: `staged run ${i + 1}`,
+      branch: 'main',
+      at: oldest - (i + 1) * 3_600_000,
+      occurrences: i % 3 === 0 ? 1 : 0,
+      evidence: i % 3 === 1,
+    }))
+    await route.fulfill({ response: res, json: { ...body, data: [...body.data, ...staged] } })
+  })
+}
+
+/** runs in the page: the picker's dots, the lines they stand on and the room
+ *  between one line's boxes and the next's */
+function readDotLines(): { dots: number; lines: number; between: number[] } {
+  const boxes = [...document.querySelectorAll('.cpick-dot')].map((e) => e.getBoundingClientRect())
+  const tops = [...new Set(boxes.map((r) => Math.round(r.top)))].sort((a, b) => a - b)
+  return { dots: boxes.length, lines: tops.length, between: tops.slice(1).map((t, i) => Math.round(t - tops[i]! - boxes[0]!.height)) }
+}
+
+/** J1 and J2 over one region of the screen */
+async function expectFloors(page: Page, scope: string, tag: string): Promise<void> {
+  const readings = await page.evaluate(readControls, { sel: CONTROLS, scope, owed: [], pins: [] })
+  const live = readings.filter((r) => !r.exempt)
+  expect(live.length, `${tag}: ${scope} draws controls`).toBeGreaterThan(0)
+  expect.soft(live.filter((r) => short(r)).map(told), `J1 ${tag}: under the floor`).toEqual([])
+  expect.soft(live.filter((r) => r.stolen).map((r) => `${r.name}: ${r.stolen} of 25 points answer ${r.by}`), `J2 ${tag}: a neighbour takes a point of the paint`).toEqual([])
+}
+
+/** THE PICKER WITH TEN RUNS: 440 px of dots do not fit the 1024 pane, so they
+ *  wrap, 22 px between the lines. Below 1024 there is no way to the picker:
+ *  the defect's sheet is a modal layer, under which Shift+C yields, and it
+ *  draws no caret */
+test.describe('the compare picker with ten runs at 1024 with touch', () => {
+  test.use({ viewport: WIDE_SIZES[0], hasTouch: true, isMobile: true })
+
+  for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+    test(`K1 @pair w-defect-picker-wrap ${theme} 1024: ten dots wrap 22 px between lines, every control answers 44`, async ({ page, clean }) => {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      await pinClock(page)
+      await stageTenRuns(page)
+      await openPickerPage(page, false)
+      await coarse(page)
+      const table = await keep(page, `w-defect-picker-wrap-${theme}-1024`)
+      const lines = await page.evaluate(readDotLines)
+      const readings = await page.evaluate(readControls, { sel: CONTROLS, scope: '.cpick', owed: [], pins: [] })
+      if (PAIRS) table(readings, { lines, contrast: await page.evaluate(readDefectContrast) })
+      clean('picker wrap 1024')
+      if (theme === 'dark') return
+      expect(lines.dots, 'the picker draws ten dots').toBe(10)
+      expect.soft(lines.lines, 'K1 1024: the ten dots stand on two lines or more').toBeGreaterThanOrEqual(2)
+      expect.soft(lines.between.filter((g) => g !== 22), 'K1 1024: the room between two lines of dots is 22 px').toEqual([])
+      await expectFloors(page, '.cpick', 'picker 1024')
+    })
+  }
+})
+
+/** BELOW 1024 the lot's pointer-gated rules reach the defect's sheet too: the
+ *  sheet's head and tabs, its Provenance, and the list (which the lot's
+ *  wide-only rules do not reach) */
+for (const size of WIDTHS) {
+  test.describe(`the defect sheet at ${size.width} with touch`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+      test(`K1 @pair w-defect-sheet ${theme} ${size.width}: the sheet's tabs answer 44`, async ({ page, clean }) => {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await pinClock(page)
+        await visit(page, RUNVIEW_DEFECT(), page.getByTestId('defect-title'))
+        await quietLineGone(page)
+        await coarse(page)
+        const table = await keep(page, `w-defect-sheet-${theme}-${size.width}`)
+        const readings = await page.evaluate(readControls, { sel: CONTROLS, scope: '.dtabs-row', owed: [], pins: [] })
+        if (PAIRS) table(readings, { contrast: await page.evaluate(readDefectContrast) })
+        clean(`sheet ${size.width}`)
+        if (theme === 'dark') return
+        const tabs = readings.filter((r) => r.name.startsWith('button.tab'))
+        expect(tabs.length, 'the strip draws its tabs (three and More at 390)').toBeGreaterThan(2)
+        expect.soft(tabs.filter((r) => r.hitH < 44).map(told), `K1 ${size.width}: a tab under the floor`).toEqual([])
+      })
+
+      test(`K1 @pair w-defects-narrow ${theme} ${size.width}: the list at the narrow tier, for the eye`, async ({ page, clean }) => {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await pinClock(page)
+        await visit(page, `${RUNVIEW}/defects`, page.getByTestId('registry-sort'))
+        await coarse(page)
+        const table = await keep(page, `w-defects-narrow-${theme}-${size.width}`)
+        if (PAIRS) table([], { contrast: await page.evaluate(readDefectContrast) })
+        clean(`list ${size.width}`)
+      })
+    }
+  })
+}
+
+for (const size of [...WIDTHS, WIDE_SIZES[0]]) {
+  test.describe(`the defect's Provenance at ${size.width} with touch`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+      test(`K1 @pair w-defect-prov ${theme} ${size.width}: Provenance's links answer 44`, async ({ page, clean }) => {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await pinClock(page)
+        await visit(page, RUNVIEW_DEFECT(), page.getByTestId('defect-title'))
+        await quietLineGone(page)
+        const section = page.getByTestId('overview-provenance')
+        await expect(section.locator('.ov-case').first(), 'Provenance names its test').toBeVisible()
+        await section.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+        await settle(page, 300)
+        await coarse(page)
+        const table = await keep(page, `w-defect-prov-${theme}-${size.width}`)
+        const readings = await page.evaluate(readControls, { sel: CONTROLS, scope: '[data-testid="overview-provenance"]', owed: [], pins: [] })
+        if (PAIRS) table(readings, { contrast: await page.evaluate(readDefectContrast) })
+        clean(`provenance ${size.width}`)
+        if (theme === 'dark') return
+        await expectFloors(page, '[data-testid="overview-provenance"]', `provenance ${size.width}`)
+      })
+    }
+  })
+}
+
+test.describe('the Defects table at 1024, the taps in the bands', () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true })
+
+  test('K5 1024: a tap in the band selects a row by its checkbox, opens it by its title and sorts by a head', async ({ page, clean }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openTablePage(page, false)
+    await coarse(page)
+    const table = page.getByTestId('registry-table')
+    const input = table.locator('tbody input.checkbox').first()
+    // 1 px inside the left edge of a 44-wide target, level with the box: the
+    // label's box is the target (20 wide today, 44 under the lot), the 13px
+    // box its paint
+    const p = await input.evaluate((el) => {
+      const i = el.getBoundingClientRect()
+      return { x: Math.round(i.left + i.width / 2) - 21, y: Math.round(i.top + i.height / 2), left: i.left, right: i.right }
+    })
+    expect(p.x >= p.left && p.x <= p.right, 'the point lies outside the checkbox\'s paint').toBe(false)
+    await page.touchscreen.tap(p.x, p.y)
+    await expect(input, 'a tap 1 px inside the 44-wide target selects the row').toBeChecked()
+    const title = table.locator('tbody .dopen').nth(1)
+    await tapBand(page, title)
+    await expect(page.getByTestId('defect-title'), 'the title\'s band opens its row').toBeVisible()
+    await expect(page.locator('[data-testid="registry-table"]'), 'a selection leaves the table for the split').toHaveCount(0)
+    // back to the table; the sort head's band is the head cell's room
+    await openTablePage(page, false)
+    // the head the table sorts by now: its band flips the direction
+    const th = table.locator('th[aria-sort]').first()
+    expect(await th.count(), 'the table sorts by one of its heads').toBe(1)
+    const before = await th.getAttribute('aria-sort')
+    await tapBand(page, th.locator('button.th-sort'))
+    await expect(th).not.toHaveAttribute('aria-sort', before!)
+    clean('K5 1024')
+  })
+})
+
+/** runs in the page: the boxes of the lot's controls and lines (a text
+ *  control's width is the font's, so the height alone), and any band,
+ *  the right bar's own pseudo included */
+function readDefectBoxes(): { boxes: string[]; bands: string[] } {
+  const sel = '.rp-rightbar, .rp-iconbtn, .rl-iconbtn, .rl-refresh, .tor-pane-header-verb, .tor-pane-header-top, .ov-table, .reg thead tr, .reg tbody tr, .reg th, .reg td > label, .th-sort, .dopen, .verb, .dstate-in, .crumb-back, .dhead-toprow, .dtitle-row, .dtitle-rename, .dhead-info, .info-link, .dactions, .menu-btn, .compare-link, .compare-caret, .ov-case, .ov-link.ov-mono, .cpick, .cpick-head, .cpick-x, .cpick-dots, .cpick-dot, .cpick-verbs, .cpick-verbs .btn, .cpick-all'
+  const boxes = new Set<string>()
+  const bands = new Set<string>()
+  for (const el of document.querySelectorAll<HTMLElement>(sel)) {
+    if (!el.checkVisibility()) continue
+    const r = el.getBoundingClientRect()
+    const cls = [...el.classList].filter((c) => !/^(num|on|active)$/.test(c))[0] ?? el.tagName.toLowerCase()
+    const fixed = el.matches('.rp-iconbtn, .rl-iconbtn, .rl-refresh, .dtitle-rename, .compare-caret, .cpick-x, .cpick-dot')
+    boxes.add(`${cls} ${fixed ? `${Math.round(r.width)}x` : ''}${Math.round(r.height * 2) / 2}`)
+    const b = getComputedStyle(el, '::before')
+    if (b.content !== 'none' && b.position === 'absolute' && b.height === '44px') bands.add(cls)
+  }
+  // the lot's classes on any wearer: a band under a fine pointer is a finding
+  for (const el of document.querySelectorAll<HTMLElement>('.rp-iconbtn, .rl-iconbtn, .ov-table, .th-sort, .dopen, .verb, .crumb-back, .menu-btn, .compare-caret, .ov-case, .cpick-x, .cpick-dot, .cpick .btn, .cpick-all, .dtitle-rename, .info-link')) {
+    const b = getComputedStyle(el, '::before')
+    if (b.content !== 'none' && b.position === 'absolute' && b.height === '44px') bands.add(`${[...el.classList][0] ?? el.tagName.toLowerCase()}`)
+  }
+  return { boxes: [...boxes].sort(), bands: [...bands].sort() }
+}
+
+/** read at `45b6920d` with a mouse at 1440: a change of one is a box a mouse
+ *  sees move */
+const DEFECT_BOXES_AT_1440: Record<string, string[]> = {
+  'w-defects': ["dopen 51", "dopen 52", "ov-table 24", "rl-iconbtn 32x32", "rl-refresh 32x32", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-defects-mini': ["dopen 51", "dopen 52", "ov-table 24", "rl-iconbtn 32x32", "rl-refresh 32x32", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-defects-table': ["dopen 19", "dstate-in 12", "rl-iconbtn 32x32", "rl-refresh 32x32", "th 35", "th-sort 19.5", "tor-hit 19", "tor-list-row 34", "tor-list-row 37", "tor-pane-header-top 44", "tor-pane-header-verb 28", "tr 35", "verb 24"],
+  'w-defects-table-mini': ["dopen 19", "dstate-in 12", "rl-iconbtn 32x32", "rl-refresh 32x32", "th 35", "th-sort 19.5", "tor-hit 19", "tor-list-row 34", "tor-list-row 37", "tor-pane-header-top 44", "tor-pane-header-verb 28", "tr 35", "verb 24"],
+  'w-defect': ["btn 25x28", "btn 28", "crumb-back 23", "dactions 28", "dhead-toprow 21", "dopen 51", "dopen 52", "dtitle-rename 26x26", "dtitle-row 26", "info-link 19", "ov-link 18", "ov-link 21", "rl-iconbtn 32x32", "rl-refresh 32x32", "rp-iconbtn 30x30", "rp-rightbar 40", "tor-meta 22", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-defect-mini': ["btn 25x28", "btn 28", "crumb-back 23", "dactions 28", "dhead-toprow 21", "dopen 51", "dopen 52", "dtitle-rename 26x26", "dtitle-row 26", "info-link 19", "ov-link 18", "ov-link 21", "rl-iconbtn 32x32", "rl-refresh 32x32", "rp-iconbtn 30x30", "rp-rightbar 40", "tor-meta 22", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-defect-picker': ["btn 25x28", "btn 28", "cpick 205", "cpick-all 21", "cpick-dot 22x22", "cpick-dots 22", "cpick-head 25", "cpick-verbs 28", "cpick-x 24x24", "crumb-back 23", "dactions 28", "dhead-toprow 21", "dopen 51", "dopen 52", "dtitle-rename 26x26", "dtitle-row 26", "info-link 19", "ov-link 18", "ov-link 21", "rl-iconbtn 32x32", "rl-refresh 32x32", "rp-iconbtn 30x30", "rp-rightbar 40", "tor-meta 22", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-defect-picker-mini': ["btn 25x28", "btn 28", "cpick 205", "cpick-all 21", "cpick-dot 22x22", "cpick-dots 22", "cpick-head 25", "cpick-verbs 28", "cpick-x 24x24", "crumb-back 23", "dactions 28", "dhead-toprow 21", "dopen 51", "dopen 52", "dtitle-rename 26x26", "dtitle-row 26", "info-link 19", "ov-link 18", "ov-link 21", "rl-iconbtn 32x32", "rl-refresh 32x32", "rp-iconbtn 30x30", "rp-rightbar 40", "tor-meta 22", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-defect-cases': ["btn 25x28", "btn 28", "crumb-back 23", "dactions 28", "dhead-toprow 21", "dopen 51", "dopen 52", "dtitle-rename 26x26", "dtitle-row 26", "info-link 19", "rl-iconbtn 32x32", "rl-refresh 32x32", "rp-iconbtn 30x30", "rp-rightbar 40", "tor-meta 22", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-defect-cases-mini': ["btn 25x28", "btn 28", "crumb-back 23", "dactions 28", "dhead-toprow 21", "dopen 51", "dopen 52", "dtitle-rename 26x26", "dtitle-row 26", "info-link 19", "rl-iconbtn 32x32", "rl-refresh 32x32", "rp-iconbtn 30x30", "rp-rightbar 40", "tor-meta 22", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-report': ["rp-iconbtn 30x30", "rp-rightbar 40", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-report-mini': ["rp-iconbtn 30x30", "rp-rightbar 40", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-testcases': ["rp-iconbtn 30x30", "rp-rightbar 40", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-testcases-mini': ["rp-iconbtn 30x30", "rp-rightbar 40", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+}
+
+test.describe('the wide defect pages, a mouse at 1440', () => {
+  test('D1 @pair wide 1440: no band is drawn and no box differs', async ({ page, clean }) => {
+    test.setTimeout(300_000)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await pinClock(page)
+    const read: Record<string, string[]> = {}
+    const bands: string[] = []
+    const views = WIDE_VIEWS.filter((v) => !v.scope || v.name.startsWith('w-testcases'))
+    for (const view of views) {
+      await page.unrouteAll({ behavior: 'wait' })
+      await view.open(page)
+      expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)
+      const table = await keep(page, `d1-${view.name}-1440`)
+      const found = await page.evaluate(readDefectBoxes)
+      read[view.name] = found.boxes
+      bands.push(...found.bands.map((b) => `${view.name}: ${b}`))
+      if (PAIRS) table([], { contrast: await page.evaluate(readDefectContrast) })
+    }
+    if (DUMP) appendFileSync(DUMP, JSON.stringify({ d1wide: read }) + '\n')
+    expect.soft(bands, 'a 44 px band under a fine pointer').toEqual([])
+    expect.soft(read, 'a box that moved under a mouse').toEqual(DEFECT_BOXES_AT_1440)
+    clean('D1 wide')
+  })
 })

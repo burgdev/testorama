@@ -590,13 +590,19 @@ function inertBands(arg: { sel: string }): string[] {
 
 /** what this change does not cure, each with its owner (design: "Returned").
  *  A selector that matches a control that passes reds J1 */
+/** fix-touch-floors-rest, lot 6's wide pages (1024 and up), read whole with
+ *  the rail expanded and collapsed: the names the owed list reads (K3) */
+export const LOT6_PAGES = ['w-defects', 'w-defects-table', 'w-defect', 'w-defect-picker', 'w-defect-cases', 'w-report'] as const
+/** the same page with the rail collapsed (the `nav_collapsed` pref) */
+export const miniRail = (name: string): string => `${name}-mini`
+
 /** the wide tier's reads (openspec fix-touch-floors-rest, lot 5): a view at
  *  each width it is read at with touch from 1024 up; `rail` "mini" or
  *  "expanded" names one state of the rail alone, else both */
 const at = (views: string[], widths: number[] = [1024, 1180, 1440], rail?: 'mini' | 'expanded'): string[] =>
   views.flatMap((v) => widths.map((w) => `${rail ? `${rail} ` : ''}${v}@${w}`))
 
-const OWED: { sel: string; owner: string; at: string[]; either?: true }[] = [
+const OWED: { sel: string; owner: string; at: string[] }[] = [
   // NOT READ by the `split-strip` view (its scope is the strip), and owed by
   // the queue: with the strip open the pattern editor's "Regex helper"
   // (`.rxh-toggle`) answers 34 px tall at 390 and 42 at 820, as at b89e212c.
@@ -611,25 +617,7 @@ const OWED: { sel: string; owner: string; at: string[]; either?: true }[] = [
   // verbs, the comment editor's tool (21 wide), the History row's ×2 toggle
   // under three chips, the suggestion drawer's Save draft, the Twins tab's
   // Copy fingerprint and the wide census's chips, case names and run ids
-  { sel: '.rl-iconbtn', owner: 'fix-touch-floors-rest lot 6', at: [...at(['defects', 'defects-select', 'zen-defects', 'defects-table', 'report-defects', 'defect-overview', 'defect-testruns', 'defect-testcases', 'defect-link-case', 'defect-links', 'defect-signature', 'defect-pattern', 'defect-pattern-checked', 'defect-twins', 'suggestion-confirm', 'defect-activity', 'defect-changed', 'suggestion', 'runs-byrun', 'runs-attempts', 'runs-bytest', 'runs-props', 'runs-nomatch', 'runs-failed', 'runs-more', 'runs-suggestion', 'runs-mute', 'mute-driven'])] },
-  { sel: '.ov-table', owner: 'fix-touch-floors-rest lot 6', at: [...at(['defects', 'defects-select', 'zen-defects'])] },
-  { sel: '.rp-iconbtn', owner: 'fix-touch-floors-rest lot 6', at: [...at(['history', 'result', 'result-retries', 'result-history', 'result-trace', 'result-defects', 'history-many-defects', 'report-defects', 'defect-overview', 'defect-testruns', 'defect-testcases', 'defect-link-case', 'defect-links', 'defect-signature', 'defect-pattern', 'defect-pattern-checked', 'defect-twins', 'suggestion-confirm', 'defect-activity', 'defect-changed', 'suggestion', 'runs-byrun', 'runs-attempts', 'runs-bytest', 'runs-props', 'runs-nomatch', 'runs-failed', 'runs-more', 'runs-suggestion', 'runs-mute', 'mute-driven'])] },
-  { sel: '.crumb-back', owner: 'fix-touch-floors-rest lot 6', at: [...at(['report-defects', 'defect-overview', 'defect-testruns', 'defect-testcases', 'defect-link-case', 'defect-links', 'defect-signature', 'defect-pattern', 'defect-pattern-checked', 'defect-twins', 'suggestion-confirm', 'defect-activity', 'defect-changed', 'suggestion', 'runs-byrun', 'runs-attempts', 'runs-bytest', 'runs-props', 'runs-nomatch', 'runs-failed', 'runs-more', 'runs-suggestion', 'runs-mute', 'confidence', 'mute-driven'])] },
-  { sel: '.menu-btn', owner: 'fix-touch-floors-rest lot 6', at: [...at(['defect-changed'])] },
-  { sel: '.compare-caret', owner: 'fix-touch-floors-rest lot 6', at: [...at(['report-defects', 'defect-overview', 'defect-testruns', 'defect-testcases', 'defect-link-case', 'defect-links', 'defect-signature', 'defect-pattern', 'defect-pattern-checked', 'defect-twins', 'defect-activity', 'defect-changed', 'runs-byrun', 'runs-attempts', 'runs-bytest', 'runs-props', 'runs-nomatch', 'runs-failed', 'runs-more'])] },
-  { sel: '.ov-case', owner: 'fix-touch-floors-rest lot 6', at: [...at(['report-defects'])] },
   { sel: '.tor-copy', owner: 'fix-touch-floors-rest — the queue', at: [...at(['defect-twins'], [1440], 'expanded')] },
-  { sel: 'button.tab', owner: 'fix-touch-floors-rest lot 6', at: [...at(['defect-testruns', 'defect-twins', 'runs-byrun', 'runs-attempts', 'runs-bytest', 'runs-props', 'runs-nomatch', 'runs-failed', 'runs-more']), ...at(['defect-overview', 'defect-testcases', 'defect-link-case', 'defect-links', 'defect-signature', 'defect-pattern', 'defect-pattern-checked', 'defect-activity'], [1180, 1440]), ...at(['defect-overview', 'defect-testcases', 'defect-link-case', 'defect-links', 'defect-signature', 'defect-pattern', 'defect-pattern-checked', 'defect-activity'], [1024], 'mini')] },
-  { sel: '.dtitle-rename', owner: 'fix-touch-floors-rest lot 6', at: [...at(['defect-testruns', 'defect-twins', 'runs-byrun', 'runs-attempts', 'runs-bytest', 'runs-props', 'runs-nomatch', 'runs-failed', 'runs-more'], [1024], 'mini')] },
-  // EITHER WAY on this one view: it keeps the quiet line up (its subject), and
-  // the pencil loses its point to "0×" on some loads and keeps it on others, by
-  // a fraction of a pixel; so this entry is not checked for staleness. It goes
-  // with lot 6's 4 px between the two
-  { sel: '.dtitle-rename', owner: 'fix-touch-floors-rest lot 6', at: [...at(['defect-changed'], [1024], 'expanded')], either: true },
-  { sel: '.reg input.checkbox', owner: 'fix-touch-floors-rest lot 6', at: [...at(['defects-table'])] },
-  { sel: '.th-sort', owner: 'fix-touch-floors-rest lot 6', at: [...at(['defects-table'])] },
-  { sel: '.dopen', owner: 'fix-touch-floors-rest lot 6', at: [...at(['defects-table'])] },
-  { sel: 'button.verb', owner: 'fix-touch-floors-rest lot 6', at: [...at(['defects-table'])] },
   { sel: '[data-testid="pattern-draft-save"]', owner: 'fix-touch-floors-rest — the queue', at: [...at(['result-defects'])] },
   { sel: '.tor-pane-header-verb', owner: 'fix-touch-floors-rest — the queue', at: [...at(['compare-history', 'compare-attachments'], [1024]), ...at(['compare-history', 'compare-attachments'], [1180], 'expanded'), ...at(['compare-matrix'], [1024], 'expanded')] },
   { sel: '.row-toggle', owner: 'fix-touch-floors-rest — the queue', at: [...at(['history-many-defects'], [1024]), ...at(['history-many-defects'], [1180], 'expanded')] },
@@ -638,6 +626,7 @@ const OWED: { sel: string; owner: string; at: string[]; either?: true }[] = [
   { sel: '.census-table .tor-eid-link', owner: 'fix-touch-floors-rest — the queue', at: [...at(['milestones-census'])] },
   { sel: '.tme-tool', owner: 'fix-touch-floors-rest — the queue', at: [...at(['case-comments', 'case-comments-reply'], [1024], 'expanded')] },
 ]
+
 
 /** K7's debts: a view whose sideways scroll is another lot's file. Its cell
  *  is `fixme` until the owner cures the file and takes the entry off; the
@@ -927,7 +916,7 @@ export async function sweepCell(page: Page, clean: FetchAssert, view: View, them
   // an entry whose every match here passes (or matches nothing) is stale; a
   // control that only loses a point of its paint does not pass (J2 skips it
   // by the same entry)
-  const stale = owedHere.filter((o) => !o.either && !live.some((r) => r.owed.includes(o.sel) && (short(r) || r.stolen))).map((o) => `${o.sel} (${o.owner})`)
+  const stale = owedHere.filter((o) => !live.some((r) => r.owed.includes(o.sel) && (short(r) || r.stolen))).map((o) => `${o.sel} (${o.owner})`)
   expect.soft(stale, `J1 ${label} ${size.width}: listed as owed, but it passes`).toEqual([])
   expect
     .soft(

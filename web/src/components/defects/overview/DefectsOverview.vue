@@ -260,7 +260,7 @@ const virgin = computed(
           <button
             v-if="wide"
             type="button"
-            class="ov-table"
+            class="ov-table tor-hit"
             data-testid="ov-show-table"
             @click="emit('table')"
           >

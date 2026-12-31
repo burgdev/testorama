@@ -1393,9 +1393,14 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
             />
           </button>
           <!-- the cheat sheet's visible trigger (X11: the sheet is the
-               explainer's other home); `?` stays the keyboard path -->
+               explainer's other home); `?` stays the keyboard path. NOT UNDER
+               A FINGER from 1024 up (openspec fix-touch-floors-rest, R10):
+               the head's verbs already touch the live dot in a 340px lane,
+               two icons 44 wide do not stand beside them, and the help lists
+               keys; `?` still opens it for a reader with a keyboard, and
+               below 1024 it rides the one menu, as today -->
           <button
-            v-if="wide"
+            v-if="wide && !coarse"
             class="rl-iconbtn tor-hit"
             type="button"
             title="Keyboard shortcuts (?)"
@@ -2348,7 +2353,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
               :aria-sort="sortAria('title')"
             >
               <button
-                class="th-sort"
+                class="th-sort tor-hit"
                 type="button"
                 @click="emit('sort', 'title')"
               >
@@ -2363,7 +2368,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
               :aria-sort="sortAria('category')"
             >
               <button
-                class="th-sort"
+                class="th-sort tor-hit"
                 type="button"
                 @click="emit('sort', 'category')"
               >
@@ -2378,7 +2383,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
               :aria-sort="sortAria('age')"
             >
               <button
-                class="th-sort"
+                class="th-sort tor-hit"
                 type="button"
                 @click="emit('sort', 'age')"
               >
@@ -2394,7 +2399,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
               :aria-sort="sortAria('occurrences')"
             >
               <button
-                class="th-sort"
+                class="th-sort tor-hit"
                 type="button"
                 @click="emit('sort', 'occurrences')"
               >
@@ -2410,7 +2415,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
               :aria-sort="sortAria('cases')"
             >
               <button
-                class="th-sort"
+                class="th-sort tor-hit"
                 type="button"
                 @click="emit('sort', 'cases')"
               >
@@ -2425,7 +2430,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
               :aria-sort="sortAria('lastFound')"
             >
               <button
-                class="th-sort"
+                class="th-sort tor-hit"
                 type="button"
                 @click="emit('sort', 'lastFound')"
               >
@@ -2440,7 +2445,7 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
               :aria-sort="sortAria('updated')"
             >
               <button
-                class="th-sort"
+                class="th-sort tor-hit"
                 type="button"
                 @click="emit('sort', 'updated')"
               >
@@ -2615,6 +2620,14 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
 .rl-iconbtn:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+/* openspec fix-touch-floors-rest, lot 6: under a finger the head's icon
+ * stands 44 WIDE by its box, its 32px height kept (the shared band is as
+ * wide as its control; the refresh beside it took the square in lot 3) */
+@media (pointer: coarse) {
+  .rl-iconbtn {
+    min-width: 44px;
+  }
 }
 
 /* ── R6: the filter cluster (the rp-controls grammar) ───────────── */
@@ -3322,6 +3335,29 @@ const emptyState = computed<{ title: string; hint: string }>(() => {
 }
 .th-sort:hover {
   color: var(--color-text-primary);
+}
+/* THE TABLE UNDER A FINGER (openspec fix-touch-floors-rest, lot 6): the
+ * heads that sort wear the band and the head's ROW stands 46 (35), its cells
+ * plain cells with no block padding and their line centred, so a 19.5px
+ * control's 44px band ends inside it; the select-all's label stands 44 wide with the 13px box centred
+ * in it, in a cell without padding, and the head's 46 holds its band. The
+ * row's own cells are RegistryRow's */
+@media (pointer: coarse) {
+  /* the room is the ROW's: a cell's own height stands its line at the top */
+  .reg thead tr {
+    height: 46px;
+  }
+  .reg th {
+    padding-block: 0;
+    vertical-align: middle;
+  }
+  .reg th:has(> label.tor-hit-box) {
+    padding: 0;
+  }
+  .reg th > label.tor-hit-box {
+    justify-content: center;
+    min-width: 44px;
+  }
 }
 /* A NUMBER HEAD STANDS ON ITS CELLS' SIDE (openspec fix-tables-rest, R2):
    Count and Cases take the cells' class, and the head's control (one

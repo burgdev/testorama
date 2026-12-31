@@ -1132,6 +1132,13 @@ const mutesSummary = computed(() => {
   .ov-link.ov-mono {
     min-height: 44px;
   }
+  /* openspec fix-touch-floors-rest, lot 6: the test's link in Created from and
+   * Last found is a 44px box too, as its neighbour the run link (it wrapped
+   * to two lines and the run link's box took 3 of its points) */
+  .ov-link.ov-case {
+    display: inline-block;
+    min-height: 44px;
+  }
 }
 /* fix-touch-floors, lot 3 */
 @media (pointer: coarse) {
