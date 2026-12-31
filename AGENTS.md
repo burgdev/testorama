@@ -33,8 +33,12 @@ run at once and every finished one is archived each beat.
   requests against a committed allowlist (the devtool and just recipes,
   read-only git, file reads, writes under `$TMPDIR` and `$HOME/.tmp-ci`,
   edits inside the lane's zone) and escalates the rest; until it is
-  installed, lanes run in bypass mode (they work in clones; the
-  worktree is read-only for them by rule).
+  installed, lanes run in bypass mode (they work in the Paseo worktree
+  workspace that `just lane-new` made for the change; the master's
+  worktree is read-only for them by rule; in either, the agent-wide
+  instruction to commit and push the lane's branch does not apply: the
+  master lands; and the master alone makes workspaces, through `just
+  lane-new`).
 - **A2 Event-driven master**: the master ends its turns and wakes on a
   lane's finish; the hourly heartbeat is the fallback only.
 - **A3 No sleep while lanes run**: a `systemd-inhibit` on sleep is held
@@ -56,11 +60,14 @@ run at once and every finished one is archived each beat.
   (a comment, a doc line, a citation, a message string; no logic, no
   assertion) carries its exact patch, which the master applies at the
   landing and names in the commit, with no fix round.
-- **A9 Reviewers verify by mutation**: the lane's logged gates are
-  read; focused tests and the risky mutants run on the shared caches;
-  whole suites and the cold lint run once, at the quiet-window
-  committed-tree check. The lane's logged type check is one of the
-  gates read; a handoff without it is returned.
+- **A9 One build per lot, the reviewer reads** (the owner's ruling of
+  2026-12-28): the reviewer READS the implementer's build, pair and
+  logs, installs and builds nothing, and asks the implementer for any
+  proof that reading cannot give. The mutants are the implementer's,
+  their logs the reviewer's. Whole suites and the cold lint run once,
+  at the quiet-window committed-tree check; the lander is the
+  independent run. The lane's logged type check is one of the gates
+  read; a handoff without it is returned.
 - **A10 Code and UI reviews in parallel** on the same commit; one fix
   round answers both.
 - **A11 The compile slot**: the heavy gates (`testf`, lint, build, web

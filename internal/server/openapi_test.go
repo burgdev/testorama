@@ -140,9 +140,11 @@ func TestDeleteGroupOpenAPIDeclaresFilterCascadeAndDocsMatch(t *testing.T) {
 // "The API reference states an attachment read's answers"): the generated
 // artifact's description of the result-scoped attachment stream names the
 // read's answers by cause — the placeholder 404 report-attachment-unavailable
-// for an object the storage does not have, and 503 storage-slow with
-// Retry-After for a storage that did not answer (never a 500 for a slow
-// storage). The description left at the bytes alone reds it.
+// for an object the storage does not have, 503 storage-slow with Retry-After
+// for a storage that did not answer (never a 500 for a slow storage), and,
+// since fix-cold-read-503 (A1), the 503 storage-cold-unavailable without
+// Retry-After for a cold storage that is away. The description left at the
+// bytes alone, or without the cold root's sentence, reds it.
 func TestAttachmentStreamOpenAPIDeclaresTheReadsAnswers(t *testing.T) {
 	t.Parallel()
 	doc, err := server.OpenAPIv1()
@@ -162,9 +164,48 @@ func TestAttachmentStreamOpenAPIDeclaresTheReadsAnswers(t *testing.T) {
 		t.Fatal("GET /api/v1/projects/{project}/testruns/{testRun}/results/{result}/attachments/{hash} missing from OpenAPI")
 	}
 	desc := strings.ToLower(get.Description)
-	for _, want := range []string{"report-attachment-unavailable", "storage-slow", "retry-after", "never a 500 for a slow storage"} {
+	for _, want := range []string{"report-attachment-unavailable", "storage-slow", "retry-after", "never a 500 for a slow storage",
+		"storage-cold-unavailable", "without retry-after"} {
 		if !strings.Contains(desc, want) {
 			t.Errorf("the attachment stream's description does not name %q: %q", want, get.Description)
+		}
+	}
+}
+
+// TestFileReadsOpenAPIDeclaresTheReadsAnswers pins the storage letter "A run
+// file and a comment's file answer their read by cause" (openspec
+// fix-cold-read-503, A2): the generated artifact's description of each route
+// names the route's own 404, the 503 storage-slow with Retry-After and the
+// 503 storage-cold-unavailable without it. Either sentence dropped reds it.
+func TestFileReadsOpenAPIDeclaresTheReadsAnswers(t *testing.T) {
+	t.Parallel()
+	doc, err := server.OpenAPIv1()
+	if err != nil {
+		t.Fatalf("render openapi: %v", err)
+	}
+	var spec struct {
+		Paths map[string]map[string]struct {
+			Description string `json:"description"`
+		} `json:"paths"`
+	}
+	if err := json.Unmarshal(doc, &spec); err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []struct{ path, gone string }{
+		{"/api/v1/projects/{project}/testruns/{testRun}/artifacts/{id}", "run-artifact-unavailable"},
+		{"/api/v1/projects/{project}/testcases/{case}/comments/{id}/attachments/{hash}", "comment-attachment-unavailable"},
+	} {
+		get, ok := spec.Paths[route.path]["get"]
+		if !ok {
+			t.Errorf("GET %s missing from OpenAPI", route.path)
+			continue
+		}
+		desc := strings.ToLower(get.Description)
+		for _, want := range []string{"404 " + route.gone, "503 storage-slow with retry-after", "never a 500 for a slow storage",
+			"503 storage-cold-unavailable, without retry-after"} {
+			if !strings.Contains(desc, want) {
+				t.Errorf("GET %s: the description does not name %q: %q", route.path, want, get.Description)
+			}
 		}
 	}
 }

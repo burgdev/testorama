@@ -90,24 +90,47 @@ ONE rule, `newerAttempt`, `newestFirst` and `latestAttempt` in `web/src/lib/last
 
 ## 4. Lot 4: the switches (items 2, 6)
 
-- [ ] 4.1 `MilestonesView`: `loadSeq` and `unassignedSeq`, taken at the ask, checked
+Lot note (2026-12-31, the lot's lane; logs under `/home/tobias/.tmp-ci/lateanswers-impl-lot4-logs/`):
+Milestones keys both reads by a sequence taken at the ask; the composable reads every list key
+from the address again at a project change. `DefectsView` drops the debounced read the re-seeded
+search and filter would arm, since the switch's own read already asks under them. The pair:
+`_work/shots/fix-late-answers-and-order/lot4/{before,after}/`, 21 shots a side with their
+`manifest.json`; 9 settled equal by sum, 12 arrival shots differ.
+Fix round: `DefectsView` clears the former project's filter refusal at a switch; `ReDerivePanel` is
+keyed by project (ruled into the lot), so no dry run crosses a switch. Journey cells M3 and D3
+added; their pair: `lot4/fixround/{before,after}/` (the after holds all 33 shots, the 21 above
+unchanged by sum; 6 new arrival shots differ, 6 new settled shots equal).
+
+- [x] 4.1 `MilestonesView`: `loadSeq` and `unassignedSeq`, taken at the ask, checked
       before every write and `finally`
-- [ ] 4.2 `useDefectsRoute`: the list keys re-seed from the address when the project
+- [x] 4.2 `useDefectsRoute`: the list keys re-seed from the address when the project
       changes, before the new project is read
-- [ ] 4.3 `milestones.spec.ts` (away and back, both reads, landed and failed),
+- [x] 4.3 `milestones.spec.ts` (away and back, both reads, landed and failed),
       `defectsRoute.spec.ts` (the keys after a switch); mutants: the sequence check
       dropped, the re-seed dropped
-- [ ] 4.4 `switch-answers.e2e.ts` (new): Milestones away and back with the first answer
+- [x] 4.4 `switch-answers.e2e.ts` (new): Milestones away and back with the first answer
       let in; Defects with `?status=open&q=login` switched; the arrival shots; axe
 
 ## 5. Lot 6: the compare's base (item 7)
 
-- [ ] 5.1 `CompareModeView`: in defect mode the address's base is one of the walk
+Lot note (2026-12-31, the lot's lane; logs under `/home/tobias/.tmp-ci/lateanswers-impl-lot6-logs/`,
+on `40af822f`): the defect base is a walk key, and an unread walk names no base (the trigger's
+value and `default`, the menu's Oldest mark); Oldest still clears a named base while the walk is
+unread; a named base on no loaded row is not called "oldest". The pair: `_work/shots/fix-late-answers-and-order/lot6/{before,after}/`, 12 shots a side,
+the settled three equal by sum (the nav's build stamp masked). Not cured, reported in the handoff:
+the server refuses a `?base=` that is no matched occurrence, so Swap over a non-matching target and
+a picker row whose latest attempt is no occurrence now reach the error state.
+
+- [x] 5.1 `CompareModeView`: in defect mode the address's base is one of the walk
       watcher's keys (defect mode alone: the other modes' walks re-fire on no base change)
-- [ ] 5.2 `defectCompareGroups.spec.ts`: the held page under a new base, the new walk
+- [x] 5.2 `defectCompareGroups.spec.ts`: the held page under a new base, the new walk
       held then answered; mutant: the base out of the keys
-- [ ] 5.3 `compare-base.e2e.ts` (new): the defect compare with the new walk held; the
+- [x] 5.3 `compare-base.e2e.ts` (new): the defect compare with the new walk held; the
       arrival shot before the assertions; axe
+- [x] 5.4 The fix round (code review D1 to D3, UI review F1 and F2): the rows earlier
+      walks read stand in for a base on a later page; the auto-walk budget is per walk;
+      Swap takes only an occurrence; cells and mutants for each, `compare-base.e2e.ts`
+      J3 and J4
 
 ## 6. Every lot's handoff
 

@@ -780,7 +780,7 @@ function retainLoadedState() {
  *  SSE wake: collapsed groups reopened mid-wave, every row component
  *  remounted, scroll jumped. Now the fetched root MERGES into the
  *  loaded one (existing rows patch in place), every OPEN level
- *  refetches and merges (parallel — one round trip per wave), and the
+ *  refetches and merges (top-down, one round trip per depth), and the
  *  open set survives structurally: it lives in the treeState store and
  *  a wave only prunes entries whose groups the server dropped.
  *
@@ -846,23 +846,31 @@ async function load(opts: { keepSelection?: boolean } = {}) {
       // refill every LOADED level by MERGE (never wipe): the OPEN paths
       // (their rows are on screen) plus every loaded-COLLAPSED level
       // (its cache rides the wave too — a collapsed group can never
-      // serve stale rows, and re-expanding it is instant). Parallel — a
-      // wave of uploads settles in one round trip per level, not a
-      // waterfall; one path's failure disturbs nothing (its cached rows
-      // stay until a later wave; an absent path prunes below)
-      const targets = new Set<string>([...expanded.value, ...childrenOf.keys()])
-      await Promise.all(
-        [...targets].map(async (path) => {
-          try {
-            const r = await fetchLevel(path, TREE_PAGE)
-            if (mySeq !== seq) return
-            setLevel(path, r, TREE_PAGE)
-          } catch {
-            /* a stale path under the new filter: the retain pass drops it */
-          }
-        }),
-      )
-      if (mySeq !== seq) return
+      // serve stale rows, and re-expanding it is instant). TOP-DOWN from
+      // the fresh root (fix-filter-and-tree-addresses): a level is asked
+      // for only when its parent's answer lists it, because the server
+      // answers 404 tree-node-not-found for a node the filter left empty.
+      // One depth at a time, its paths in parallel; one path's failure
+      // disturbs nothing (its cached rows stay until a later wave; an
+      // absent path prunes below)
+      const wanted = new Set<string>([...expanded.value, ...childrenOf.keys()])
+      let listed = root.value
+      while (listed.length) {
+        const asked = listed.filter((n) => n.type === 'group' && wanted.has(n.path))
+        await Promise.all(
+          asked.map(async ({ path }) => {
+            try {
+              const r = await fetchLevel(path, TREE_PAGE)
+              if (mySeq !== seq) return
+              setLevel(path, r, TREE_PAGE)
+            } catch {
+              /* a failed level keeps what it had */
+            }
+          }),
+        )
+        if (mySeq !== seq) return
+        listed = asked.flatMap((n) => childrenOf.get(n.path) ?? [])
+      }
       relinkParents()
       retainLoadedState()
       // a live wave must not yank the reader's row: the selection kept

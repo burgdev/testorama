@@ -766,8 +766,15 @@ func (s *Service) RunGlobals(ctx context.Context, org, projectID, testRunID stri
 // content; attachment kinds stream the blob (decompress-on-get is the
 // storage layer's contract). The run resolves org-scoped (byte-identical
 // 404s); a pruned/missing blob is the attachments plane's honest 404.
+//
+// aerr is the service's own answer (an *APIError) for everything it can
+// word itself. An open of the object that failed for any other reason than a
+// miss comes back bare, as the storage said it (openspec fix-cold-read-503,
+// R9 and R10): the cold root away and a slow storage are the server's one
+// error writer's to classify, as a read — never this service's internalErr,
+// which answers a slow storage with the 429 of a write.
 func (s *Service) RunArtifactBody(ctx context.Context, org, projectID, testRunID, artifactID string) (
-	body io.ReadCloser, contentType, name, hash string, inline bool, aerr *APIError) {
+	body io.ReadCloser, contentType, name, hash string, inline bool, aerr error) {
 	if org == "" {
 		org = model.DefaultOrgID
 	}
@@ -815,10 +822,14 @@ func (s *Service) RunArtifactBody(ctx context.Context, org, projectID, testRunID
 	// blob key through Get, a pack member through the index and one
 	// ranged read — the one dispatch seam.
 	rc, gerr := blobstore.OpenRef(ctx, s.st, s.db, ref)
-	if gerr != nil {
+	switch {
+	case errors.Is(gerr, storage.ErrNotFound), errors.Is(gerr, storage.ErrCorrupt):
+		// The storage does not have it, or its decoder rejects the frame.
 		return nil, "", "", "", false, apiErr(404, "run-artifact-unavailable",
 			"the run attachment blob is pruned or missing from storage",
 			"retention may have removed the underlying object")
+	case gerr != nil:
+		return nil, "", "", "", false, fmt.Errorf("run artifact open: %w", gerr)
 	}
 	return rc, mime, name, hash2, false, nil
 }

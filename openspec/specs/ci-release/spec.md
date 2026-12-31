@@ -2958,32 +2958,47 @@ over a million.
 A landing SHALL refresh a machine-wide seed of the type check's cache,
 made by a forced, green check of a tree with no change under `web/`; a
 red check or a changed tree SHALL leave the previous seed as it was.
-Creating a clone SHALL copy the seed into it with its timestamps at the
-epoch, so the clone's first check compares contents with it. A seed
-SHALL be offered only to a clone with the same TypeScript, the same
-vue-tsc and the same path to its `node_modules`; any other clone, and a
-machine with no seed, SHALL get none, with one line saying why and no
-failure. The seed SHALL carry the record of what made its caches. A
-cache already in the clone SHALL never be replaced. The
-lanes' clones SHALL have one layout, so one seed serves them all.
+Creating a clone, or provisioning a lane workspace
+(`scripts/lane-workspace.sh provision`), SHALL copy the seed into it
+with its timestamps at the epoch, so the tree's first check compares
+contents with it. A seed SHALL be offered only to a tree with the same
+TypeScript, the same vue-tsc and the same path to its `node_modules`;
+any other tree, and a machine with no seed, SHALL get none, with one
+line saying why and no failure. The seed SHALL carry the record of
+what made its caches. A cache already in the tree SHALL never be
+replaced. The lane workspaces SHALL have one layout (a Paseo worktree
+workspace), and the seed SHALL be made in that layout: the landing
+train runs `make` in a lane workspace at the landed commit, so one
+seed serves them all. A clone of another layout gets none, as before.
 
-#### Scenario: A new clone's first check
-- **WHEN** a clone of the settled layout is seeded and its tree differs
-  from the seed's commit in a few files
+#### Scenario: A new tree's first check
+
+- **WHEN** a workspace of the lanes' layout is seeded and its tree
+  differs from the seed's commit in a few files
 - **THEN** its first check looks again at those files and what imports
   them, and a type error in one of them fails it
 
-#### Scenario: The seed is older than the clone
+#### Scenario: The seed is older than the tree
+
 - **WHEN** the seed was made some landings ago
 - **THEN** the first check is slower and its verdict is the same
 
 #### Scenario: Another layout
-- **WHEN** a clone with another path to its `node_modules` asks for the
+
+- **WHEN** a tree with another path to its `node_modules` asks for the
   seed
 - **THEN** it gets none, one line says why, the command exits 0, and
-  the clone's first check is a full one
+  its first check is a full one
+
+#### Scenario: The seed is made where the lanes run
+
+- **WHEN** the landing train makes the seed in a lane workspace at the
+  landed commit
+- **THEN** a new lane workspace's `apply` seeds its caches, and a clone
+  under the scratch root gets none
 
 #### Scenario: The landing's check is red
+
 - **WHEN** the forced check that makes the seed fails
 - **THEN** no seed is written and the previous one stays
 
@@ -3034,32 +3049,38 @@ stay reusable.
 ### Requirement: A landing's type check starts from the implementer's cache
 
 A landing's type check SHALL run on the merged tree from the caches of
-the implementer's clone, copied with their record at the epoch
-(`scripts/web-types-seed.sh apply <clone> <from>`), so that it compares
-contents and looks again only at what differs from the tested tip and
-what imports it. It SHALL be full only when those caches are refused or
-there are none. A `<from>` with no cache SHALL fall back to the seed,
-with a line saying so; a `<from>` that is no clone SHALL be an error.
-Caches SHALL never be added beside caches that another record covers. The seed's `make` SHALL stay a forced check, run
-by hand once per landing train.
+the implementer's tree (its lane workspace, or a clone), copied with
+their record at the epoch (`scripts/web-types-seed.sh apply <tree>
+<from>`), so that it compares contents and looks again only at what
+differs from the tested tip and what imports it. It SHALL be full only
+when those caches are refused or there are none. A `<from>` with no
+cache SHALL fall back to the seed, with a line saying so; a `<from>`
+that is no tree SHALL be an error. Caches SHALL never be added beside
+caches that another record covers. The seed's `make` SHALL stay a
+forced check, run once per landing train in a lane workspace at the
+landed commit.
 
 #### Scenario: The merged tree equals the tested tip
-- **WHEN** a fresh clone takes the implementer's caches and its web
-  sources equal the implementer's
+
+- **WHEN** a fresh landing workspace takes the implementer's caches
+  and its web sources equal the implementer's
 - **THEN** the check is green and its verdict line says it reused the
   cache
 
 #### Scenario: The merged tree differs
+
 - **WHEN** a file of the merged tree has a type error that the
   implementer's tree did not
 - **THEN** the check reusing the caches fails naming it
 
-#### Scenario: The implementer's clone holds no cache
+#### Scenario: The implementer's tree holds no cache
+
 - **WHEN** `<from>` holds no cache
 - **THEN** the seed is applied and a line says so
 
-#### Scenario: The clone already holds another check's caches
-- **WHEN** the clone's caches carry a record unlike the source's
+#### Scenario: The landing workspace already holds another check's caches
+
+- **WHEN** its caches carry a record unlike the source's
 - **THEN** nothing is added and one line says why
 
 ### Requirement: Each type check says what it cost
@@ -3078,4 +3099,115 @@ refused), the wall time in seconds and the checker's peak memory in GB
 #### Scenario: A full check
 - **WHEN** a check reads no cache
 - **THEN** its verdict line says `full check` and why
+
+### Requirement: A read of the installed type checker is no web build or check
+
+The web gate's pin SHALL take a READ of the installed type checker out of
+a line before it reads the line for a web build or check, and the rest of
+the line SHALL be read as any other: a run beside a read is still a site.
+The pin is `TestEveryWebBuildAndCheckGoesThroughTheGate`
+(`cmd/devtool/web_gate_test.go`). The reads SHALL be forms, each by its
+exact text with its reason, in one list (`webReads`): an allowlist of
+forms, never of lines or of files. A new read SHALL join the list by its
+exact form, with its reason; a line that runs the checker SHALL go through
+the web gate (`scripts/compile-slot.sh --web`) or not exist.
+
+#### Scenario: The lane workspace's shared-install check
+- **WHEN** the pin reads `scripts/lane-workspace.sh`, whose
+  `holds_type_check` loops over `typescript vue-tsc` to read each
+  package's installed version, and whose `shared_install` names the two
+  packages in its refusal
+- **THEN** it counts no web build or check on either line, and its sites
+  are exactly the lawful list (`want`)
+
+#### Scenario: The cure reverted
+- **WHEN** the two forms of `scripts/lane-workspace.sh` are gone from
+  `webReads`
+- **THEN** the pin fails naming the loop head and the refusal, and the
+  sites it lists hold that script twice
+
+#### Scenario: A run beside a read's form
+- **WHEN** a line of a script carries a read's form and runs the checker:
+  the loop head made a one-liner that runs `vue-tsc`, or a refusal made to
+  carry `pnpm run check`
+- **THEN** the pin fails on that line
+
+### Requirement: A pre-release section stands as its tag holds it
+
+A pre-release cut SHALL put every EARLIER pre-release section of
+`CHANGELOG.md` back as its own tag holds it — `vX.Y.Z-<pre>.N:CHANGELOG.md`,
+the header and the body byte-equal — after git-cliff re-renders the file
+and `scripts/changelog-prerelease.py fold` has kept the version's
+pre-release sections, and before `git add CHANGELOG.md`, by
+`scripts/changelog-prerelease.py restore --file CHANGELOG.md --except
+<the version being cut>` (`just release cut <level> --pre <channel>`, the
+justfile's `_release-cut`). (git-cliff renders the whole changelog from
+commits at every cut and its body template prints pull-request-matched
+commits alone, so a pre-release's hand-worded lines — its notes paragraph
+and its lines without a pull request — live in the tagged file alone;
+without the step they vanish at the next cut.) The section being cut
+SHALL be left as the render and the fold made it. A pre-release section
+whose tag the repository does not hold, or whose tagged file lacks the
+section, SHALL stop the step with a message naming the tag, before
+anything is written. The step SHALL run at a pre-release cut alone: the
+stable cut's fold drops the pre-release sections by design ("Prerelease
+flow"). The per-domain changelogs (`changelogs/*.md`) SHALL NOT be
+restored: no hand-worded line lives in them (the release note is written
+into `CHANGELOG.md`'s section alone).
+
+#### Scenario: Two earlier alphas survive the next cut byte-equal
+- **WHEN** a repository holds `v0.1.0-alpha.1` and `v0.1.0-alpha.2`, each
+  tag's `CHANGELOG.md` carrying its section with the auto note, a
+  hand-worded notes paragraph and a line without a pull request, and the
+  file as the alpha.3 cut's render leaves it (both sections re-printed
+  with their pull-request line alone, alpha.1's with no group at all)
+  runs through the recipe's two steps, `fold --keep-version 0.1.0` then
+  `restore --file CHANGELOG.md --except 0.1.0-alpha.3`
+  (`cmd/devtool/changelog_restore_test.go`)
+- **THEN** the alpha.1 and alpha.2 sections are byte-equal to their tags'
+  (header, note, notes paragraph, every line, the compare link), the
+  alpha.3 section is as the render wrote it, the preamble and the section
+  order are unchanged, the step's one line names the two sections it
+  restored, and a second run of the step changes no byte
+
+#### Scenario: A tag is missing
+- **WHEN** the step meets a pre-release section whose tag the repository
+  does not hold (`v0.1.0-alpha.2` deleted)
+- **THEN** it exits non-zero naming `v0.1.0-alpha.2` and writes nothing:
+  the file is byte-identical to what the render left
+
+#### Scenario: The cure reverted
+- **WHEN** the `restore` call is gone from the justfile's `_release-cut`
+  recipe (`TestReleaseCutRestoresEarlierPrereleaseSections`)
+- **THEN** the pin fails: the recipe's steps are not fold < restore <
+  `git add CHANGELOG.md`, the restore on the pre-release branch alone;
+  the restore moved before the fold, or after `git add`, fails it the
+  same way
+
+#### Scenario: The step reads the working tree in place of the tag
+- **WHEN** `restore` is made to take each section from the file as
+  rendered instead of `git show <tag>:CHANGELOG.md` (the step a no-op)
+- **THEN** the cell fails: both sections keep the render's line alone and
+  have lost their notes paragraphs
+
+### Requirement: The release checklist names the quiet-box run
+
+Both places a cut is read from SHALL carry, BEFORE the cut's step in
+each, the quiet-box run: the handbook's release checklist
+(`DEVELOPMENT.md`, "Cutting a release") and the lane-master skill's
+(`.agents/skills/lane-master/SKILL.md`, "The release checklist") — the
+step the journey battery owes (`openspec/specs/journey-battery`: "The
+quiet-box run SHALL be the same recipe in its strict form, run by hand on
+a quiet box before a release"): `just scale quiet-box` green on a quiet
+box, turbo off, the log named; or the owner's waiver in the ledger. Both
+SHALL be prose: no recipe, no workflow and no lane law changes with them.
+
+#### Scenario: A cut is read from the handbook or the skill
+- **WHEN** a maintainer reads `DEVELOPMENT.md`'s "Cutting a release"
+  section, or the master reads the lane-master skill's release checklist
+- **THEN** each carries the step — `just scale quiet-box`, turbo off, the
+  log named, or the owner's waiver in the ledger — before its cut step
+  (`just release cut`); the step removed from either fails the pin
+  (`cmd/devtool/release_checklist_test.go`), as does a step placed after
+  the cut's
 

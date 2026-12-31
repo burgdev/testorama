@@ -142,6 +142,28 @@ demo what="" runs="1" non_clean="":
 help:
     @just --list
 
+# The lane workspaces (openspec lane-workspaces-workz): the master alone
+# makes them, through scripts/lane-workspace.sh, the only caller of workz
+# and of the Paseo CLI in the repository. `dev lane <new | provision |
+# release | show>` reaches these four. Each is one line to the script: nothing
+# of them is evaluated as the justfile loads, so they load and run outside
+# a workspace like every other recipe.
+[group('setup')]
+lane-new change base="origin/main":
+    @bash scripts/lane-workspace.sh new "{{ change }}" "{{ base }}"
+
+[group('setup')]
+lane-provision path:
+    @bash scripts/lane-workspace.sh provision "{{ path }}"
+
+[group('setup')]
+lane-release change:
+    @bash scripts/lane-workspace.sh release "{{ change }}"
+
+[group('setup')]
+lane-show change:
+    @bash scripts/lane-workspace.sh show "{{ change }}"
+
 # (internal) release-flavor build — dispatcher: just build [dev|release]
 [group('build')]
 _build-release:
@@ -1908,12 +1930,16 @@ _demo-clean:
 #      for the new tag (labels come from the GitHub API — export
 #      GITHUB_TOKEN first), then scripts/changelog-prerelease.py applies
 #      the prerelease lifecycle: a prerelease cut keeps its section with
-#      an auto pre-release note under the header; the stable cut folds
-#      all same-version prerelease sections into it (union of entries,
-#      dedup by PR number — the long-run changelog shows stable sections
-#      only). A domain changelog with no matching PRs is not written, and
-#      an existing one that renders empty is removed — untouched domains
-#      stay out of the repo until their first PR.
+#      an auto pre-release note under the header, and puts every EARLIER
+#      prerelease section back as its own tag holds it (`restore`: the
+#      render prints pull-request-matched commits alone, so a
+#      pre-release's hand-worded lines live in the tagged file alone —
+#      the alpha.8 confirmation's D2, fix-release-notes-keep-alphas); the
+#      stable cut folds all same-version prerelease sections into it
+#      (union of entries, dedup by PR number — the long-run changelog shows
+#      stable sections only). A domain changelog with no matching PRs is not
+#      written, and an existing one that renders empty is removed —
+#      untouched domains stay out of the repo until their first PR.
 #   3. warns when BREAKING-labeled PRs are merged below the chosen level
 #      (bump rules: 0.x → breaking means MINOR; 1.0+ → MAJOR)
 #   4. commits "Release <tag>" + creates the annotated tag — and NEVER
@@ -2052,6 +2078,18 @@ _release-cut *args:
     fi
     python3 scripts/changelog-prerelease.py fold --file CHANGELOG.md \
         ${fold_args[@]+"${fold_args[@]}"}
+
+    # A pre-release cut keeps every EARLIER pre-release section as its own tag
+    # holds it (openspec fix-release-notes-keep-alphas, the alpha.8
+    # confirmation's D2): the render above prints pull-request-matched commits
+    # alone, so a pre-release's hand-worded lines live in the tagged file and
+    # would vanish here. The section being cut stays as rendered (its tag does
+    # not exist yet). The stable cut's fold drops the prerelease sections by
+    # design: no restore there. A missing tag stops the cut before the commit.
+    if [ -n "$pre" ]; then
+        python3 scripts/changelog-prerelease.py restore --file CHANGELOG.md \
+            --except "${next#v}"
+    fi
 
     # Per-domain changelogs: each config filters to its domain:X label.
     # A render with no version sections (no matching PRs ever) leaves the

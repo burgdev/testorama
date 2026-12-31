@@ -1549,7 +1549,15 @@ onBeforeUnmount(() => {
 watch(project, (p, old) => {
   if (!p || p === old) return
   liveList.clear()
+  // the former project's refusal answers a filter the new address dropped
+  filterError.value = ''
   void load()
+  // the keys re-seeded from the new address (useDefectsRoute) wake the search
+  // and filter watchers in this same flush; this load already asks under them,
+  // so their debounced read would only ask the project a second time
+  void nextTick(() => {
+    if (searchTimer) clearTimeout(searchTimer)
+  })
 })
 // project switches re-scope the SSE consumer (a different topic set)
 watch(project, (p, old) => {

@@ -66,7 +66,8 @@ first. Requirements with only manual links delete freely.
   where each claim came from.
 - The **matrix** is the traceability grid: requirements × test runs,
   cells counting each run's results for that requirement's cases.
-  `?format=csv` exports it.
+  `?format=csv` exports it; its `coverage_pct` is rounded down to one
+  decimal, so 100.0 means every linked case passed.
 - Coverage over time uses metric history: every finished run
   snapshots `requirement_coverage_pct`, one point per requirement plus
   a project aggregate.

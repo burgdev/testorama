@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/burgdev/testorama/internal/units"
 )
 
 // timeNow is the clock seam (tests pin it for deterministic ages).
@@ -405,7 +407,7 @@ func (m *Model) dashWidgetLines(w DashWidget, wd *WidgetDataResult) []string {
 			// the sub line is the run's age (the TUI-native date)
 			val := fmt.Sprintf("%d", int64(math.Round(k.Value)))
 			if k.Unit == "ratio" {
-				val = fmt.Sprintf("%.1f%%", k.Value*100)
+				val = units.RateTenth(k.Value) + "%" // rounded down, as the web's
 			}
 			sub := ""
 			if k.CreatedAt > 0 {

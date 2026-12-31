@@ -52,7 +52,7 @@ import type { RegistrySortKey } from '@/composables/useDefectsRoute'
 
 import type { SignatureDefect, SignatureSuggestion } from '@/components/defects/signature'
 import { shortId } from '@/lib/entityId'
-import { fromRsqlChains, isChip, isGroup, quoteValue, unquoteValue, walkTerms, type FilterToken } from '@/lib/rsql'
+import { fromRsqlChains, isChip, isGroup, isListTerm, quoteValue, unquoteValue, walkTerms, type FilterToken } from '@/lib/rsql'
 
 /** the four filter chips; the run view's grammar (Total = the empty set) */
 export type RegistryChip = 'open' | 'closed' | 'queue' | 'dismissed' | 'muted'
@@ -437,13 +437,15 @@ export function matchesTitleChains(text: string, chains: FilterToken[][]): boole
   return chains.some((chain) => chain.every(term))
 }
 
-/** does the text parse STRUCTURALLY as RSQL (every term a chip or a
- *  group)? An operator or a bracket inside an ordinary name (`foo(bar)`,
- *  `testFoo()`) is not a predicate and must reach the wire as a word */
+/** does the text parse STRUCTURALLY as RSQL (every term a chip, a group,
+ *  or a list term the chip cannot hold)? An operator or a bracket inside
+ *  an ordinary name (`foo(bar)`, `testFoo()`) is not a predicate and must
+ *  reach the wire as a word; such a list term is explicit RSQL
+ *  (fix-filter-and-tree-addresses, R3) and rides verbatim */
 function parsesAsRsql(text: string): boolean {
   let raw = false
   walkTerms(fromRsqlChains(text), (t) => {
-    if (!raw && !isChip(t) && !isGroup(t)) raw = true
+    if (!raw && !isChip(t) && !isGroup(t) && !isListTerm(t.raw)) raw = true
   })
   return !raw
 }

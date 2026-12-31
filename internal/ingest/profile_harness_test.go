@@ -156,7 +156,8 @@ type resultFile struct {
 // world and the state diff is exact. Attachments: every result carries a
 // text log + a CSV; every 8th an image; every 4th image reuses the BASE
 // image's bytes under its own name (the -dupfrac shape: same hash,
-// distinct names).
+// distinct names — the twin's content noop still LINKS under its own
+// source: openspec fix-attachments-swapped, design R7).
 func buildProfileFixture(o profileOpts) profileFixture {
 	rng := rand.New(rand.NewSource(20261121)) //nolint:gosec // deterministic fixture bytes are the point — not cryptography
 	f := profileFixture{}
@@ -204,33 +205,31 @@ func buildProfileFixture(o profileOpts) profileFixture {
 			Name: fmt.Sprintf("r-%06d-result.json", i), Content: mkResult(i, atts, i%3 == 0)})
 		for _, a := range atts {
 			var content []byte
-			dup := false
 			switch {
 			case strings.HasPrefix(a.Source, "log-"):
 				content = make([]byte, o.logKB*1024)
 				copy(content, detBlob[:2048])
 				copy(content[2048:], fmt.Appendf(nil, "log %06d tail\n", i))
 			case strings.HasPrefix(a.Source, "metrics-"):
-				// UNIQUE bytes per file: identical content twins noop under the
-				// run's content-dedupe (fix-upload-dedup) and never link — the
-				// deliberate dup pair below pins that law instead.
+				// UNIQUE bytes per file (the deliberate content twins are the
+				// images', below).
 				content = []byte(fmt.Sprintf("metric,value,unit\nduration,%d,ms\nfps,60,Hz\nfile,%06d,id\n", i%90, i))
 			default: // shot-
-				if i == 0 || i%32 == 8 { // i=0 ANCHORS the BASE bytes (links); every
+				if i == 0 || i%32 == 8 { // i=0 ANCHORS the BASE bytes; every
 					// 4th later image reuses them under its own name — same hash,
-					// distinct filename → a per-run content noop: NO raw copy, NO
-					// link (the dedup law, pinned by the missing expected link).
+					// distinct filename → a per-run content noop (fix-upload-
+					// dedup: no raw copy) whose ref STILL LINKS under its own
+					// source: one copy of the bytes, each ref keeps its file
+					// (openspec fix-attachments-swapped, design R7). The twin
+					// is an expected link like any other.
 					content = baseImage
-					dup = i != 0
 				} else {
 					content = image(i)
 				}
 			}
 			f.batch2 = append(f.batch2, ingest.FileInput{Name: a.Source, Content: content})
-			if !dup {
-				f.links = append(f.links, expLink{
-					resultFile: fmt.Sprintf("r-%06d-result.json", i), name: a.Name, hash: hashOf(content)})
-			}
+			f.links = append(f.links, expLink{
+				resultFile: fmt.Sprintf("r-%06d-result.json", i), name: a.Name, hash: hashOf(content)})
 		}
 	}
 	// Batch 3: fresh results referencing batch-2 files — pass 1's registry
@@ -549,33 +548,13 @@ func TestIngestProfileHarness(t *testing.T) {
 			t.Fatalf("expected link missing: %s (hash %s…)", key, lk.hash[:12])
 		}
 	}
-	// Retirement completeness WITH the dedup law's exception: every
-	// LINKED ref retires; the deliberate dup twins' declared refs stay —
-	// their bytes never linked (the bytes are on the plane under the
-	// anchor's ref; a leftover declared ref is inert by law) — exactly
-	// the fixture's 8 dup screenshots and nothing else.
+	// Retirement completeness: NO declared ref survives its link — the
+	// deliberate content twins' included (their link is a link like any
+	// other: openspec fix-attachments-swapped, design R7). At the base the
+	// twins' refs stayed declared, their bytes never linked.
 	if len(wa.declaredRefs) != 0 {
-		for i := 0; i < o.results; i += 32 {
-			dupKey := fmt.Sprintf("r-%06d-result.json|", i+8)
-			if i+8 >= o.results {
-				continue
-			}
-			found := false
-			for j, dr := range wa.declaredRefs {
-				if strings.HasPrefix(dr, dupKey) && strings.Contains(dr, `"name":"screenshot"`) {
-					found = true
-					wa.declaredRefs = append(wa.declaredRefs[:j], wa.declaredRefs[j+1:]...)
-					break
-				}
-			}
-			if !found {
-				t.Fatalf("dup twin %s screenshot ref missing from the leftover set (dedup law drifted)", dupKey)
-			}
-		}
-		if len(wa.declaredRefs) != 0 {
-			t.Fatalf("%d LINKED refs survive retirement — first: %s",
-				len(wa.declaredRefs), wa.declaredRefs[0])
-		}
+		t.Fatalf("%d declared refs survive retirement (every ref links, the content twins' too) — first: %s",
+			len(wa.declaredRefs), wa.declaredRefs[0])
 	}
 	if o.stampOn {
 		var suggestions int64

@@ -317,7 +317,7 @@ function removeCopy(s: ReqSourceRow): string {
           :key="s.id"
         >
           <tr
-            :class="{ off: !s.enabled }"
+            :class="{ off: !s.enabled, 'tor-row-off': !s.enabled }"
             role="row"
           >
             <td
@@ -443,7 +443,10 @@ th {
   padding: 4px 8px 6px 0; border-bottom: 1px solid var(--color-border-subtle);
 }
 td { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--color-border-subtle); vertical-align: top; }
-tr.off { opacity: 0.55; }
+/* a source that is off is quiet by its ink, never by opacity (openspec
+ * fix-settings-small-defects, R1): the row wears base.css's `tor-row-off`
+ * and its words take the muted ink; "Off" and Delete stay as live as in
+ * any other row */
 .name { font-weight: 500; }
 .meta { font-size: var(--tor-text-xs); color: var(--color-text-secondary); }
 .upd { white-space: nowrap; color: var(--color-text-muted); font-size: var(--tor-text-xs); }

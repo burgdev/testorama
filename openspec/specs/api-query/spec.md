@@ -1020,3 +1020,49 @@ group's pinned membership is not a statistic).
 - **WHEN** a hidden run is pinned and the maintainer's show-hidden read is taken
 - **THEN** the row answers `pinned: true` with its hidden state intact — the pin never changed the visibility, and the row carries both states independently
 
+### Requirement: A CSV's pass rate is rounded down
+
+A CSV export that prints a pass rate SHALL round it down, never to the nearest,
+so that it reads 100 only when every test or case it rates passed. The
+requirements matrix's `coverage_pct` column (the share of a requirement's cases
+that pass) SHALL keep one decimal and round that decimal down, and SHALL stay
+empty for a requirement with no cases.
+
+#### Scenario: One case short of 2,000
+- **WHEN** the matrix is exported for a requirement with 1,999 of 2,000 cases
+  passing
+- **THEN** its line's `coverage_pct` reads `99.9`; rounding to the nearest reads
+  `100.0` and reds the cell
+
+#### Scenario: Every case passes
+- **WHEN** the matrix is exported for a requirement whose cases all pass
+- **THEN** its line's `coverage_pct` reads `100.0`
+
+### Requirement: A case's history lists a run's attempts newest first
+The case-history listing (GET /projects/{p}/testcases/{c}/results) SHALL
+order a run's attempts by the attempt's own time, never by its id: when
+the order names no `seq`, the attempt's start time and its sequence (the
+run's ingest order), whichever the order named neither, SHALL follow the
+named keys in the last named key's direction, and the id SHALL decide only
+a tie that remains. When no order is named the default SHALL be
+`created:desc`: the newest testrun first and, within it, the newest attempt
+first. A caller that names `seq` SHALL keep its order. The keyset cursor's
+fingerprint SHALL name every key of the order, so a cursor minted for
+another order is refused.
+
+#### Scenario: Two attempts whose ids sort against their order
+- **WHEN** a testrun holds two attempts of a case whose result ids sort in
+  the inverse of their ingest order, and the history is read with no
+  order and with `order=created:desc`
+- **THEN** the first row is the later attempt's, for both reads; the id's
+  order deciding the tie reds the cell
+
+#### Scenario: The walk under the new keys
+- **WHEN** the history is read one row at a time through `after` cursors
+- **THEN** every row is visited once, in the order above, and a cursor
+  minted for another order is refused as such
+
+#### Scenario: A caller names the sequence
+- **WHEN** the history is read with `order=created:desc&order=seq:asc`
+- **THEN** the older attempt stands first within each testrun, as asked
+

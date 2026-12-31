@@ -28,6 +28,16 @@
  * project's Links topic), and a space without projects (N8). Lot 2's cells
  * shoot at 1440, 820 and 390, and the phone's four states a second time
  * under no motion preference (the reveal moves at once: one settled screen).
+ *
+ * THE VERSION LABEL'S LINE (openspec effective-version-label, lot 2): J1 as a
+ * maintainer, "label:version from global" at 390 and 1440, the screen the
+ * server's data moves (A18's cheap form). The journey server has no login (every
+ * reader an instance admin), so the condition is staged on the wire: the
+ * instance read answers the refusal a project role gets, the effective read the
+ * field. The shot is taken before the assertion: the base reads "not visible to
+ * this role" and leaves its picture too. The fetch guard stays whole at the
+ * tip: where the project inherits, the form never asks the instance read, so the
+ * staged refusal is never a failed fetch. The second theme is one shot a side.
  */
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -244,6 +254,98 @@ for (const scheme of SCHEMES) {
           clean(`N3 ${arrival.query}`)
         })
       }
+    })
+  }
+}
+
+/** J1 (openspec effective-version-label, lot 2): the version label's line as a
+ *  maintainer reads it at the project scope. Staged on the wire, in the server's
+ *  own shapes: the instance plane's refusal (the scope a project role lacks) and
+ *  the effective read's field. The dark theme is the pair's second shot at 390
+ *  alone: one text moves, and the gate reads light */
+const INSTANCE_READ = /\/api\/v1\/settings(\?|$)/
+const EFFECTIVE_READ = /\/api\/v1\/projects\/demo\/settings\/effective(\?|$)/
+
+/** the preview line's computed ratios (A18), read into the manifest with each
+ *  shot: the value's and the "from" word's text colour against the nearest
+ *  painted background. The data chooses no colour on this line (the tokens are
+ *  the row's); the pair reads that nothing moved */
+function lineRatios(page: Page): Promise<Record<string, unknown>> {
+  return page.evaluate(() => {
+    const lum = (c: string) => {
+      const [r, g, b] = (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number).map((v) => {
+        const s = v / 255
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0)
+    }
+    const ratio = (a: string, b: string) => {
+      const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p)
+      return +((x + 0.05) / (y + 0.05)).toFixed(2)
+    }
+    const bgOf = (el: Element): string => {
+      for (let a: Element | null = el; a; a = a.parentElement) {
+        const bg = getComputedStyle(a).backgroundColor
+        if (bg && !/rgba\([^)]*, 0\)$/.test(bg)) return bg
+      }
+      return 'rgb(255, 255, 255)'
+    }
+    const line = document.querySelector('[data-testid="inherit-eff-cases.version_label"]')
+    const value = line?.querySelector('.eff-val')
+    const from = line?.querySelector('.eff-from')
+    if (!line || !value) return { error: 'no preview line' }
+    const bg = bgOf(line)
+    const out: Record<string, unknown> = {
+      text: (line.textContent ?? '').trim(),
+      background: bg,
+      value: { color: getComputedStyle(value).color, ratio: ratio(getComputedStyle(value).color, bg) },
+    }
+    if (from) out.from = { color: getComputedStyle(from).color, ratio: ratio(getComputedStyle(from).color, bg) }
+    return out
+  })
+}
+
+for (const scheme of SCHEMES) {
+  for (const { width, device } of WIDTHS) {
+    if (scheme === 'dark' && width !== 390) continue
+    test.describe(`J1 the version label @${width} ${scheme}: a maintainer's project`, () => {
+      test.use(device)
+      test.beforeEach(async ({ page }) => {
+        await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+        if (CLOCK) await page.clock.setFixedTime(CLOCK)
+      })
+
+      test('J1 maintainer project labels: the label in force, from global', async ({ page, clean }) => {
+        await page.route(INSTANCE_READ, (route) =>
+          route.fulfill({
+            status: 403,
+            json: { status: 403, error: 'forbidden', message: 'missing scope: settings:read', guidance: 'this principal does not carry settings:read' },
+          }),
+        )
+        await page.route(EFFECTIVE_READ, (route) =>
+          route.fulfill({ json: { data: [], caseVersionLabel: { value: 'label:version', source: 'global' } } }),
+        )
+        const asked: string[] = []
+        page.on('request', (r) => {
+          if (INSTANCE_READ.test(r.url())) asked.push(r.url())
+        })
+        await page.goto(address('project', 'labels'))
+        await settled(page)
+        // shot before asserting: a wrong screen leaves its picture
+        const ratios = await lineRatios(page)
+        console.log(`J1 maintainer project labels @${width} ${scheme}: ${JSON.stringify(ratios)}`)
+        const found = await evidence(page, `maintainer-project-labels-${width}-${scheme}`, true, ratios)
+        expect.soft(found, 'axe').toEqual([])
+        const line = page.getByTestId('inherit-eff-cases.version_label')
+        await expect(line, 'the label in force').toContainText('label:version')
+        await expect(line, 'and where it comes from').toContainText('from global')
+        await expect(line).not.toContainText('not visible to this role')
+        const inherit = page.getByTestId('inherit-mode-cases.version_label')
+        await expect(inherit, 'the selector reads Inherit from global').toHaveText(/Inherit from global/)
+        await expect(inherit).toHaveAttribute('aria-checked', 'true')
+        expect(asked, 'where the project inherits, the instance read is never asked').toEqual([])
+        clean('J1 maintainer project labels')
+      })
     })
   }
 }

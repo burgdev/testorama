@@ -270,6 +270,18 @@ describe('the grammar gate: parens in an ordinary name stay a search word (revie
     w.unmount()
   })
 
+  it('a list the chip cannot hold is explicit RSQL, never a name search (fix-filter-and-tree-addresses, R3)', async () => {
+    // `findOp` leaves the term raw (an item with a comma); the grammar hook
+    // must not read that raw term as a word and ask for another address
+    // (`name~='label.tag=in=("a,b",c)'` found nothing)
+    const w = await mountReport()
+    await typeFilter(w, 'label.tag=in=("a,b",c)')
+    expect(w.find('.torf-tokens .tok.raw').exists()).toBe(true)
+    expect(w.find('.torf-tokens .tok.field').exists()).toBe(false)
+    expect(lastTreeFilter()).toBe('label.tag=in=("a,b",c)')
+    w.unmount()
+  })
+
   it('STRUCTURAL brackets still ride the wire verbatim (the authoring path)', async () => {
     const w = await mountReport()
     await typeFilter(w, '(status==failed,status==broken)')

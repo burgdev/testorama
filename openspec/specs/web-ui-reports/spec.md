@@ -270,6 +270,12 @@ and the current run's entry identified; per-attempt detail remains in
 the Retries tab. The collapsed set is the default view, and each
 run's earlier attempts SHALL be expandable in place (the attempt-count
 marker toggles them).
+The latest attempt of a run SHALL be one rule's, whatever order the rows
+arrive in: the attempt with the greatest start time, ties by the greater
+sequence (the start-time rule, the case page's strip's own). A run's
+earlier attempts SHALL stand newest first by the same rule, and the
+entry's representative SHALL feed every reader of the entry: its status,
+its chips and the client filter's match.
 
 #### Scenario: A retried case across two runs
 
@@ -284,6 +290,13 @@ marker toggles them).
 - **WHEN** the viewer clicks a run entry's attempt-count marker
 - **THEN** that run's earlier attempts expand inline under the entry
   (collapsed again by re-clicking the marker)
+
+#### Scenario: The wire answers the older attempt first
+
+- **WHEN** a run's two attempts arrive with the older first
+- **THEN** the entry's status, chips and filter match are the newer
+  attempt's, and the earlier attempt stands under the entry; the entry
+  taking the first row reds the pin
 
 ### Requirement: Per-variant matrix collapse with base highlight
 
@@ -2659,8 +2672,13 @@ attachment stays present in the next synthesis. Its kind is the
 storage's own verdict after the retries (`storage.ErrSlow`: a timeout, a
 5xx, a connection error, a dry retry bucket; on a `get` or a packed
 member's ranged read alike; a read never meets the write gate's
-refusal). Any other error (a pack of a format this build does not read,
-a client-class answer of the storage, a disk error, a failed index
+refusal). An object the cold root would have to answer for, while that
+root is unset, unmounted or refusing, SHALL answer 503
+`storage-cold-unavailable` without `Retry-After` (capability storage, "A
+request the cold root cannot serve answers its own 503") and SHALL flag
+nothing: the attachment stays present in the next synthesis. Any other
+error (a pack of a format this build does not read,
+a client-class answer or a disk error of the hot root, a failed index
 read) SHALL be the error writer's own answer, the opaque 500 with its
 correlation id, and SHALL flag nothing. A read whose request ended
 before the store answered (the caller left) SHALL write nothing and log
@@ -2749,6 +2767,14 @@ sentinels; the writer's own `storage.IsVerdict`), never a message.
   same table (its notice is the fetch guard's, where that guard has
   landed); with the chip's line replaced by a literal the cell reds
   (red)
+
+#### Scenario: The app's attachment view while the cold storage is away
+- **WHEN** a reader opens an attachment on the composed report and its read
+  answers 503 `storage-cold-unavailable`
+- **THEN** the view reads "Failed to load attachment: the cold storage that
+  holds older files is not available right now; the request was not served"
+  as an alert and offers Retry, and Retry shows the file once the storage is
+  back; with the line made a literal, or Retry hidden for a 503, the cell reds
 
 ### Requirement: The detail carries a test's fixtures where the Allure report does
 
@@ -3071,8 +3097,16 @@ The report's overview pane SHALL take the run's facts (the start time,
 the duration, the totals, the environment and the executor)
 from the same read of the test run as the left pane's head, so the two panes
 never differ: not after a switch to another run, and not while a live run
-moves. On a switch the overview SHALL never show the previous run's facts under
-the new run's address; until the new run is read it shows its loading state.
+moves. On a switch the overview, the left head and the report's other readers of the
+run (the Meta tab, the milestone control, the actions menu's Keep forever and Hide
+verbs, the live state, the external report's card, entry and links) SHALL never
+show the previous run under the new run's address; until the new run is read
+the overview shows its loading state, the left head's title is the new
+run's short id with no verdict, no lifecycle word and no live dot, the Meta tab names
+no property of the former run, and the actions menu offers no Keep forever, Hide or
+Unhide verb. A
+switch whose read fails shows the
+error state, never the former run.
 The trend SHALL be read again for the new run.
 
 The report SHALL state one time for a run, named for what it is: "started" and
@@ -3099,6 +3133,16 @@ a second time.
 - **THEN** the overview's start time, duration and totals are the passed
   run's, as is the left head; reading the run only when the overview mounts
   reds the cell
+
+#### Scenario: The new run's read is held
+- **WHEN** the report of a failed run is open and the reader switches to
+  another run whose read is held back
+- **THEN** the left head's title is `RUN-` and the new run's last 7
+  characters, no verdict, lifecycle word or live dot stands in the head, the Meta
+  tab names no property of the former run, the actions menu offers no Keep forever,
+  Hide or Unhide verb, no external report's card stands, and the overview
+  shows its loading state; a reader taking the former run
+  until the answer reds the cell
 
 #### Scenario: A live run moves
 - **WHEN** the report of a live run without results is open on its overview and
@@ -3534,6 +3578,18 @@ after its last step and before the error. An attachment the document repeats
 at the end of the body although a step already carries it, by the same id and
 the same name, SHALL be shown once, at the step.
 
+Two attachments of one name and different contents SHALL each open their own
+file: a step's attachment link SHALL name the file the step's own ref names. A
+ref whose file has not arrived SHALL carry no link, never another file of the
+same name. A fixture's attachments SHALL be left out of the Test body's rows by
+the files the fixture's own refs name: a note of the result's own under a
+fixture's name, of other contents, SHALL be a row of the Test body. A run
+ingested before its refs kept their files is a known limit: there a step's
+attachment of a name the result holds twice carries the first row of that name,
+and the Test body lists no attachment under a fixture's name.
+A second known limit: after a file is replaced under its ref, a ref of the
+same name whose own file has not arrived may open the replaced file.
+
 The Attachments tab SHALL list every attachment of the result once per place,
 in run order: Set up, Test body in step order, the result's own, Tear down.
 When the list has more than one origin it SHALL be headed by origin. Two
@@ -3590,6 +3646,31 @@ tab with its row in view.
   and one in Tear down
 - **THEN** the tab lists them in that order under the headings Set up, Test
   body, Test result and Tear down
+
+#### Scenario: Two files under one name
+- **WHEN** a result has a note of its own and a step carries a note of the same
+  name, of other contents
+- **THEN** the step's chip opens the step's file and the result's own row the
+  result's file
+
+#### Scenario: Two steps, one name
+- **WHEN** two steps each carry a note of one name, of other contents
+- **THEN** each step's chip opens its own file, and the Attachments tab lists
+  both, once each, in step order
+
+#### Scenario: A file that has not arrived
+- **WHEN** two steps each name a file under one name and only the first step's file has arrived
+- **THEN** the first step's chip opens its file and the second step carries no chip
+
+#### Scenario: A fixture's note and the result's
+- **WHEN** a fixture carries a note and the result has one of the same name, of
+  other contents
+- **THEN** the fixture's node opens the fixture's file, and the result's note is
+  a row of the Test body and opens the result's file
+
+#### Scenario: A run from before
+- **WHEN** a run's rows keep no file for their refs and a name is held twice
+- **THEN** the step carries the first row of that name: the known limit
 
 ### Requirement: Attachment previews cost nothing until opened and recover
 No attachment's bytes SHALL be requested before its row is opened, in a step
@@ -4336,4 +4417,78 @@ the run counts, three at most, and the place of "Show all" where the run counts 
   back
 - **THEN** three placeholder rows stand, and the tree under them does not move by more than
   2 px when the tests land; the one-line note reds the cell
+
+### Requirement: The report tree asks only for levels its parent lists
+
+The report tree SHALL ask for a group's level only after the fresh answer
+of that group's parent lists the group, whenever it re-reads its levels (a
+filter change, a live wave, a remount). A group the filter dropped SHALL NOT
+be requested. Where the parent's answer failed, or was cut at the level's cap, the rows a live wave still holds for that parent stand in for it.
+
+#### Scenario: A filter drops an open group
+
+- **WHEN** groups are open at two depths and a filter drops one at each
+- **THEN** no request names a dropped group, and the groups that remain
+  stay open with their rows re-read
+
+### Requirement: The report's Defects tab states what its feeds read
+The report's Defects tab SHALL state only what its two feeds (the run's
+defect rows and its open suggestions) said for the run of the address.
+The pager over an open defect or suggestion SHALL wait for both feeds:
+until both feeds have landed or failed for this run its text SHALL be
+empty with its place held, and its Previous and Next verbs SHALL take no
+action. A failed feed SHALL never read as an empty tab: with no row landed
+the tab shows the error state with Retry, which asks the feeds again; with
+rows landed they stay, and one note under the list names the failure with
+Retry. Rows read under a former search or filter SHALL NOT stay under a new
+one whose read failed. A filter the server refuses is no failed feed: its
+refusal stands in the filter bar and the tab stays up. The empty copy ("No
+defects in this test run") SHALL stand only
+when both feeds answered and the tab's rows are empty.
+
+#### Scenario: The pager waits for the queue
+- **WHEN** the run's defect rows have answered and its open suggestions
+  are still being read
+- **THEN** the pager shows no number and Next does nothing; when the
+  queue answers the pager reads the whole list ("1 / 5" for one defect
+  and four suggestions); the pager counting the half-read list reds the
+  cell
+
+#### Scenario: A feed fails with nothing landed
+- **WHEN** the run's defect rows answer 500 and its open suggestions
+  answer empty
+- **THEN** the tab shows the error state with Retry and no "No defects in
+  this test run"; Retry asks the feeds again and the rows land; the
+  failed read drawn as the empty copy reds the cell
+
+#### Scenario: A feed fails under landed rows
+- **WHEN** the run's defect rows land one row and its open suggestions
+  answer 500
+- **THEN** the row stands with one note naming the failure and a Retry, no
+  "none" sentence, and the pager reads the landed list ("1 / 1"); the note
+  left out reds the cell, and a pager held empty under the failure reds it
+
+### Requirement: The case page names a run's latest attempt by one rule
+The case page SHALL pick a run's latest attempt by the start-time rule,
+the rule its strip already uses: the attempt with the greatest start time,
+ties by the greater sequence; the wire's order SHALL never decide it. The
+header's status fallback, its title and identity fallbacks, and the defect
+line's target (the case's newest failed or broken attempt by the same
+rule, the newest testrun first) SHALL all follow it, so the header, the
+defect line and the rows cannot disagree about a run.
+
+#### Scenario: The wire answers the older attempt first
+- **WHEN** a run's two attempts both failed (the older broke, the newer
+  failed on an assertion, so their statuses differ), a defect sits on the
+  newer one, and the history arrives with the older attempt first
+- **THEN** the header's chip is the newer attempt's status, the defect
+  line names the newer attempt's defect and its testrun, and its verb
+  targets the newer attempt's result, never "No defect linked yet"; any
+  of the readers taking the wire's first row reds the pin
+
+#### Scenario: The case's own read failed
+- **WHEN** the case's read fails and the history arrives with the older
+  attempt first
+- **THEN** the title and the identity fall back to the newer attempt's
+  name; the first row taken reds the pin
 

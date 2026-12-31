@@ -5,6 +5,8 @@
 // whitespace, then an optional unit — b, kb, mb, gb, tb (case-insensitive,
 // IEC 1024 steps; kib/mib/gib/tib accepted as aliases). A bare number means
 // megabytes. "512kb" = 524288, "10" = 10485760, "2 GB" = 2147483648.
+//
+// RateTenth (rate.go) prints a pass rate for the readers outside the web.
 package units
 
 import (

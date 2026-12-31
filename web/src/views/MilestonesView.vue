@@ -96,22 +96,25 @@ const statusBreakdown = computed(() =>
  *  hidden by the toggle (its verb turns the toggle on) */
 const allArchived = computed(() => !visible.value.length && milestones.value.length > 0)
 
-/** an answer for a project the reader has since left is dropped: it says
- *  nothing about this one, whether it landed or failed */
+/** the latest ask of the list: only its answer lands. The project is no key
+ *  here: a reader who leaves and returns has asked again, and the first
+ *  visit's late answer is still the same project's */
+let loadSeq = 0
 async function load() {
   if (!project.value) return
   loading.value = true
   error.value = null
   const asked = project.value
+  const seq = ++loadSeq
   try {
     const list = await fetchMilestones(asked, { includeArchived: true })
-    if (asked !== project.value) return
+    if (seq !== loadSeq) return
     milestones.value = list
     answeredFor.value = asked
   } catch (err) {
-    if (asked === project.value) error.value = err
+    if (seq === loadSeq) error.value = err
   } finally {
-    if (asked === project.value) loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -133,15 +136,17 @@ const unassigned = ref<{ project: string; total: number } | null>(null)
 const unassignedTotal = computed(() =>
   unassigned.value?.project === project.value ? unassigned.value.total : null)
 
+/** the badge's latest ask, keyed like the list's */
+let unassignedSeq = 0
 async function refreshUnassignedTotal() {
   const asked = project.value
+  const seq = ++unassignedSeq
   try {
     const env = await fetchUnassignedRuns(asked, { limit: 1 })
-    // a late answer of a former project must not take this one's badge
-    if (asked !== project.value) return
+    if (seq !== unassignedSeq) return
     unassigned.value = { project: asked, total: env.page?.total ?? env.data.length }
   } catch {
-    if (asked === project.value) unassigned.value = null
+    if (seq === unassignedSeq) unassigned.value = null
   }
 }
 
@@ -298,7 +303,10 @@ async function commitCreate() {
     <!-- the Re-derive panel: inline in the page flow under the tabs
          (where the create form sits), never a modal, never inside the
          header's toolbar (the opus UI review's P1-1) -->
+    <!-- keyed like the lane below: a dry run is its own project's, and Apply
+         writes to the project it was run for -->
     <ReDerivePanel
+      :key="project"
       :project="project"
       :open="rederiveOpen"
       @applied="load"

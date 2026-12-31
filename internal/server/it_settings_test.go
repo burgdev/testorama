@@ -8,9 +8,17 @@
 package server_test
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/burgdev/testorama/internal/server"
 )
 
 func settingEntries(t *testing.T, body map[string]any) []map[string]any {
@@ -768,5 +776,318 @@ func TestSettingsExportImportRequirementSources(t *testing.T) {
 	}
 	if !warned {
 		t.Fatalf("both-sections doc must warn: %v", body)
+	}
+}
+
+// --- the effective read's version label (openspec effective-version-label) ------
+//
+// C6, C7, C8 and C9 live here, with C3's, C4's and C5's word of the body:
+// the project's effective-settings read carries `caseVersionLabel` beside
+// `data` — two members, always — and nothing else of the instance plane.
+// The label's key-like values are setting values, never credentials; no
+// fixture holds a token.
+
+// putInstanceSetting writes one instance row through the instance plane's
+// own writer (the admin token), the secret flag beside it.
+func putInstanceSetting(t *testing.T, e *authEnv, name, value string, secret bool) {
+	t.Helper()
+	if st, _, body := e.admin(http.MethodPut, "/api/v1/settings", jbody(map[string]any{
+		"name": name, "value": value, "secret": secret})); st != http.StatusOK {
+		t.Fatalf("put instance setting %s: %d %v", name, st, body)
+	}
+}
+
+// rawGet issues one GET and answers the status, the body's bytes and
+// their parse: the bytes prove a text is NOWHERE in the body.
+func rawGet(t *testing.T, e *authEnv, path, token string) (int, string, map[string]any) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, e.ts.URL+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := e.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	var parsed map[string]any
+	_ = json.Unmarshal(raw, &parsed)
+	return resp.StatusCode, string(raw), parsed
+}
+
+// versionLabelOf reads the effective answer's caseVersionLabel as a map,
+// failing when the field is missing.
+func versionLabelOf(t *testing.T, body map[string]any) map[string]any {
+	t.Helper()
+	m, _ := body["caseVersionLabel"].(map[string]any)
+	if m == nil {
+		t.Fatalf("no caseVersionLabel object in the effective answer: %v", body)
+	}
+	return m
+}
+
+// TestEffectiveSettingsCarriesTheVersionLabel pins C6 and C7, with C3's
+// and C5's word of the body: a read:* key is refused the instance's read
+// and reads the label with its source; the object has exactly two
+// members, the project inheriting and the project storing label:mine over
+// an instance label:theirs alike, and in the second case label:theirs is
+// nowhere in the body; with other instance rows stored, none of their
+// names or values is in the body; an instance text that is no key answers
+// "" from global with the text nowhere; a project text that is no key
+// answers 200 with "" from project; `data` holds the same six entries in
+// the same order with the label set on both planes. Mutants: a third
+// member added, under an override or at all; the instance rows sent
+// whole; the stored text sent when the parse fails; the parse error
+// returned; the label appended to `data`.
+func TestEffectiveSettingsCarriesTheVersionLabel(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, nil)
+	seedProj(t, e.dbh, "proj")
+	viewer := mintSettingsKey(t, e, `{"name":"v","scopes":["read:*"],"projects":["proj"]}`)
+	const path = "/api/v1/projects/proj/settings/effective"
+	const otherName, otherValue, marker = "markers.other_row", "marker-value-7f3a", "marker-text-no-key-9c1d"
+
+	// Other instance rows stand beside the label, one flagged: none of
+	// them may reach a project reader (P3).
+	putInstanceSetting(t, e, otherName, otherValue, false)
+	putInstanceSetting(t, e, otherName+"_too", otherValue+"_too", true)
+
+	// No row on either plane: "" and default; the field is present.
+	st, raw, body := rawGet(t, e, path, viewer)
+	if st != http.StatusOK {
+		t.Fatalf("effective without rows: %d %s", st, raw)
+	}
+	if label := versionLabelOf(t, body); len(label) != 2 || label["value"] != "" || label["source"] != "default" {
+		t.Fatalf("label with no row = %v, want exactly {value: \"\", source: default}", label)
+	}
+	// C6: a read:* key is refused the instance's read, as before.
+	if st, _, _ := e.call(http.MethodGet, "/api/v1/settings", viewer, nil, nil); st != http.StatusForbidden {
+		t.Fatalf("viewer GET /settings: %d, want 403", st)
+	}
+
+	// The project inherits: the instance's key, from global; nothing of
+	// the other rows is in the body.
+	putInstanceSetting(t, e, "cases.version_label", "label:theirs", false)
+	_, raw, body = rawGet(t, e, path, viewer)
+	if label := versionLabelOf(t, body); len(label) != 2 || label["value"] != "label:theirs" || label["source"] != "global" {
+		t.Fatalf("inherited label = %v, want exactly {value: label:theirs, source: global}", label)
+	}
+	for _, text := range []string{otherName, otherValue, "_too"} {
+		if strings.Contains(raw, text) {
+			t.Fatalf("the instance row %q reached the project reader's body: %s", text, raw)
+		}
+	}
+
+	// The project overrides: its own key from project, and the instance's
+	// value behind the override nowhere in the body (no inherited member).
+	if st, _, _ := e.admin(http.MethodPut, "/api/v1/projects/proj/settings",
+		jbody(map[string]any{"values": map[string]any{"cases.version_label": "label:mine"}})); st != http.StatusOK {
+		t.Fatalf("project label put: %d", st)
+	}
+	_, raw, body = rawGet(t, e, path, viewer)
+	if strings.Contains(raw, "label:theirs") {
+		t.Fatalf("the instance's value behind the override reached the body: %s", raw)
+	}
+	if label := versionLabelOf(t, body); len(label) != 2 || label["value"] != "label:mine" || label["source"] != "project" {
+		t.Fatalf("overriding label = %v, want exactly {value: label:mine, source: project}", label)
+	}
+	// C7: `data` holds the same six entries in the same order, with the
+	// label set on both planes, and none for the label.
+	keys := make([]string, 0, 6)
+	for _, entry := range settingEntries(t, body) {
+		keys = append(keys, entry["key"].(string))
+	}
+	want := []string{"theme", "density", "default_group_by", "table_columns", "default_project", "report_tree_group"}
+	if strings.Join(keys, ",") != strings.Join(want, ",") {
+		t.Fatalf("data keys = %v, want the six overlapping keys in their order %v", keys, want)
+	}
+
+	// C3's word: an instance row holding a text that is no key (the
+	// instance writer checks no shape) answers "" from global; the marker
+	// is nowhere in the body.
+	if _, err := e.dbh.Write.ExecContext(context.Background(),
+		`DELETE FROM project_settings WHERE project_id = 'proj' AND key = 'cases.version_label'`); err != nil {
+		t.Fatal(err)
+	}
+	putInstanceSetting(t, e, "cases.version_label", marker, false)
+	_, raw, body = rawGet(t, e, path, viewer)
+	if label := versionLabelOf(t, body); len(label) != 2 || label["value"] != "" || label["source"] != "global" {
+		t.Fatalf("label over a text that is no key = %v, want exactly {value: \"\", source: global}", label)
+	}
+	if strings.Contains(raw, marker) {
+		t.Fatalf("the stored text that is no key reached the body: %s", raw)
+	}
+
+	// C5's word: a project text that is no key (only a hand-edited row:
+	// the plane's writer refuses the shape) answers 200, "" from project.
+	if _, err := e.dbh.Write.ExecContext(context.Background(),
+		`INSERT INTO project_settings (project_id, key, value, updated_at, updated_by) VALUES ('proj', 'cases.version_label', '"not a key"', 1, 'test')`); err != nil {
+		t.Fatal(err)
+	}
+	st, raw, body = rawGet(t, e, path, viewer)
+	if st != http.StatusOK {
+		t.Fatalf("effective over a corrupt project value: %d, want 200 (%s)", st, raw)
+	}
+	if label := versionLabelOf(t, body); len(label) != 2 || label["value"] != "" || label["source"] != "project" {
+		t.Fatalf("label over a corrupt project value = %v, want exactly {value: \"\", source: project}", label)
+	}
+	if strings.Contains(raw, marker) || strings.Contains(raw, "not a key") {
+		t.Fatalf("a stored text that is no key reached the body: %s", raw)
+	}
+}
+
+// TestEffectiveSettingsVersionLabelSecretRow pins C4's word of the body: a
+// flagged instance row answers null from global to a viewer and to the
+// instance admin alike, its key nowhere in either body; the same flag over
+// a text that is no key answers "" from global, the text nowhere. Mutants:
+// the flag not read; a flagged text that is no key answered null.
+func TestEffectiveSettingsVersionLabelSecretRow(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, nil)
+	seedProj(t, e.dbh, "proj")
+	viewer := mintSettingsKey(t, e, `{"name":"v","scopes":["read:*"],"projects":["proj"]}`)
+	const path = "/api/v1/projects/proj/settings/effective"
+	const key, marker = "property:app_version", "flagged-text-no-key-5b2e"
+
+	read := func(who, token string) map[string]any {
+		t.Helper()
+		st, raw, body := rawGet(t, e, path, token)
+		if st != http.StatusOK {
+			t.Fatalf("%s: %d %s", who, st, raw)
+		}
+		label := versionLabelOf(t, body)
+		if len(label) != 2 {
+			t.Fatalf("%s: label = %v, want exactly two members", who, label)
+		}
+		if v, ok := label["value"].(string); ok && strings.Contains(v, key) || strings.Contains(raw, key) {
+			t.Fatalf("%s: the flagged row's key reached the body: %s", who, raw)
+		}
+		if label["source"] != "global" {
+			t.Fatalf("%s: label source = %v, want global", who, label["source"])
+		}
+		return label
+	}
+
+	putInstanceSetting(t, e, "cases.version_label", key, true)
+	for who, token := range map[string]string{"viewer": viewer, "instance admin": adminToken} {
+		if label := read(who, token); label["value"] != nil {
+			t.Fatalf("%s reads a flagged row as %v, want null (write-only, for every reader)", who, label["value"])
+		}
+	}
+
+	putInstanceSetting(t, e, "cases.version_label", marker, true)
+	for who, token := range map[string]string{"viewer": viewer, "instance admin": adminToken} {
+		if label := read(who, token); label["value"] != "" {
+			t.Fatalf("%s reads a flagged text that is no key as %v, want \"\" (the parse comes first)", who, label["value"])
+		}
+		if st, raw, _ := rawGet(t, e, path, token); st != http.StatusOK || strings.Contains(raw, marker) {
+			t.Fatalf("%s: the flagged text reached the body: %d %s", who, st, raw)
+		}
+	}
+}
+
+// TestEffectiveSettingsVersionLabelRefusedWithoutTheProject pins C8: the
+// service role's bundle (no read scope) is refused, and a reader without
+// the project gets the 404 of an unknown project; neither body carries the
+// label. The instance admin's ask for an unknown project reaches the
+// HANDLER (the middleware stops the other two before it): its 404 is the
+// list's own, and nothing of the label is read or written for it (S6).
+// Mutant: the label resolved and written before the project is checked.
+func TestEffectiveSettingsVersionLabelRefusedWithoutTheProject(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, nil)
+	seedProj(t, e.dbh, "proj")
+	putInstanceSetting(t, e, "cases.version_label", "label:theirs", false)
+	// The service role's scope bundle (auth.ProjectRoleScopes): no read.
+	service := mintSettingsKey(t, e, `{"name":"svc","scopes":["results:write","testruns:write","imports:write","uploads:read"],"projects":["proj"]}`)
+	outsider := mintSettingsKey(t, e, `{"name":"o","scopes":["read:*"],"projects":["other"]}`)
+
+	for name, tc := range map[string]struct {
+		token, path string
+		want        int
+	}{
+		"the service role":                       {service, "/api/v1/projects/proj/settings/effective", http.StatusForbidden},
+		"a reader without the project":           {outsider, "/api/v1/projects/proj/settings/effective", http.StatusNotFound},
+		"an unknown project, a scoped reader":    {outsider, "/api/v1/projects/nope/settings/effective", http.StatusNotFound},
+		"an unknown project, the instance admin": {adminToken, "/api/v1/projects/nope/settings/effective", http.StatusNotFound},
+	} {
+		st, raw, _ := rawGet(t, e, tc.path, tc.token)
+		if st != tc.want {
+			t.Fatalf("%s: %d %s, want %d", name, st, raw, tc.want)
+		}
+		if strings.Contains(raw, "caseVersionLabel") || strings.Contains(raw, "label:theirs") {
+			t.Fatalf("%s: the label reached a refused body: %s", name, raw)
+		}
+	}
+}
+
+// TestEffectiveSettingsReferenceDeclaresTheVersionLabel pins C9: the API
+// reference declares the field beside `data` with `value` nullable and
+// the list's five source words, the route's description names the list's
+// planes and the field, and the two committed copies equal the generated
+// one. Mutant: the field left out of the schema (the golden cell).
+func TestEffectiveSettingsReferenceDeclaresTheVersionLabel(t *testing.T) {
+	t.Parallel()
+	doc, err := server.OpenAPIv1()
+	if err != nil {
+		t.Fatalf("render openapi: %v", err)
+	}
+	var spec struct {
+		Paths map[string]map[string]struct {
+			Description string `json:"description"`
+		} `json:"paths"`
+		Components struct {
+			Schemas map[string]map[string]any `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(doc, &spec); err != nil {
+		t.Fatal(err)
+	}
+	schema, ok := spec.Components.Schemas["EffectiveSettings"]
+	if !ok {
+		t.Fatal("EffectiveSettings schema missing from the reference")
+	}
+	props, _ := schema["properties"].(map[string]any)
+	field, ok := props["caseVersionLabel"].(map[string]any)
+	if !ok {
+		t.Fatal("the reference does not declare caseVersionLabel on the effective-settings answer")
+	}
+	members, _ := field["properties"].(map[string]any)
+	value, _ := members["value"].(map[string]any)
+	source, _ := members["source"].(map[string]any)
+	if len(members) != 2 || value["type"] != "string" || value["nullable"] != true {
+		t.Fatalf("caseVersionLabel.value = %v (members %v), want a nullable string and exactly two members", value, members)
+	}
+	for _, word := range []string{"project", "global", "default"} {
+		if !strings.Contains(fmt.Sprint(source["description"]), word) {
+			t.Fatalf("caseVersionLabel.source does not name %s: %v", word, source)
+		}
+	}
+	data, _ := props["data"].(map[string]any)
+	items, _ := data["items"].(map[string]any)
+	entryProps, _ := items["properties"].(map[string]any)
+	entrySource, _ := entryProps["source"].(map[string]any)
+	if got := fmt.Sprint(entrySource["description"]); !strings.Contains(got, "user | project | space | org | default") {
+		t.Fatalf("a list entry's source = %q, want the five words user | project | space | org | default", got)
+	}
+	desc := spec.Paths["/api/v1/projects/{project}/settings/effective"]["get"].Description
+	for _, text := range []string{"user > project > space > org > built-in", "caseVersionLabel"} {
+		if !strings.Contains(desc, text) {
+			t.Fatalf("the route's description does not name %q: %q", text, desc)
+		}
+	}
+	for _, copy := range []string{filepath.Join("..", "..", "api", "openapi-v1.json"),
+		filepath.Join("..", "..", "docs-site", "static", "openapi-specs", "2026-11-09.json")} {
+		want, err := os.ReadFile(copy) //nolint:gosec // G304: the two committed copies of the reference, constant repository paths
+		if err != nil {
+			t.Fatalf("read %s: %v", copy, err)
+		}
+		if string(doc) != strings.TrimRight(string(want), "\n") {
+			t.Fatalf("%s differs from the generated reference: recut them together", copy)
+		}
 	}
 }

@@ -1267,7 +1267,8 @@ credentials and both need a backup; that a fresh upgrade has no access history y
 leave the tier; and the provider's own lifecycle rules as the alternative for S3 providers
 with storage classes, with its limits (by age, not by access, and not on Garage). The
 configuration page SHALL list both keys. The troubleshooting page SHALL carry a row for a
-cold root that is unset, unmounted or wrong.
+cold root that is unset, unmounted or wrong, and the row SHALL name the answer a reader gets,
+503 `storage-cold-unavailable`.
 
 #### Scenario: An operator adds a cold disk
 - **WHEN** a self-hoster reads the section to add a second disk
@@ -1276,7 +1277,7 @@ cold root that is unset, unmounted or wrong.
 
 #### Scenario: The cold disk is not mounted
 - **WHEN** old attachments answer errors after a reboot
-- **THEN** the troubleshooting row names the server's log line, says that nothing was lost
+- **THEN** the troubleshooting row names the answer and the server's log line, says that nothing was lost
   or flagged, and says to mount the disk or restore the setting
 
 #### Scenario: An operator leaves the tier

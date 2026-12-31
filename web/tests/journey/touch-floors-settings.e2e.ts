@@ -573,10 +573,13 @@ const DETECTION_CANDIDATES: DetectionCandidatesRead = {
   tier0: { id: 'custom-patterns', kind: 'custom', evaluation: 'host', types: [], active: 0, highestPriority: 0 },
 }
 
-/** the labels section's wires: the version label's two planes (the global
- *  runtime list carries the key: lot 1's stage of that list stands under),
- *  the kinds (two tables read them; a PUT answers the merged row, so a tap
- *  in an offer's band shows), the property keys */
+/** the labels section's wires: the version label's planes (the project's
+ *  effective read carries the label beside the list, openspec
+ *  effective-version-label: the project's own row when Manual is staged, else
+ *  the instance's, inherited; the global runtime list carries the key too: lot
+ *  1's stage of that list stands under, and the global tab reads it), the kinds
+ *  (two tables read them; a PUT answers the merged row, so a tap in an offer's
+ *  band shows), the property keys */
 async function stageLabels(page: Page, manual: boolean, staged: LabelKind[] = KINDS): Promise<void> {
   const kinds = staged.map((k) => ({ ...k }))
   const kindsWire = (route: Route) => {
@@ -590,6 +593,11 @@ async function stageLabels(page: Page, manual: boolean, staged: LabelKind[] = KI
     return route.fulfill({ json: { data: row } })
   }
   await page.route(/\/api\/v1\/settings(\?|$)/, answer([{ name: VERSION_LABEL, value: JSON.stringify('label:version'), secret: false, updated_at: WRITTEN, updated_by: 'anonymous' }]))
+  // the effective read's body is whole here (the field rides BESIDE the list: `answer` would nest it under `data`)
+  const effective = manual ? { value: 'label:version', source: 'project' } : { value: 'label:version', source: 'global' }
+  await page.route(/\/api\/v1\/projects\/[^/]+\/settings\/effective(\?|$)/, (route: Route) =>
+    route.request().method() === 'GET' ? route.fulfill({ json: { data: [], caseVersionLabel: effective } }) : route.fallback(),
+  )
   await page.route(/\/api\/v1\/projects\/[^/]+\/settings(\?|$)/, answer(manual ? [{ key: VERSION_LABEL, value: 'label:version' }] : []))
   await page.route(/\/api\/v1\/projects\/[^/]+\/settings\/label-kinds(\?|$)/, kindsWire)
   await page.route(/\/api\/v1\/projects\/[^/]+\/settings\/label-kinds\/[^/]+$/, kindsWire)
@@ -1950,7 +1958,11 @@ for (const width of [320, 390, 820]) {
 }
 
 // K14: from 1024 under touch the second rail is back and the pane narrower than
-// at 820: the offers stand on lines that keep the chips' room, inside their row
+// at 820: the offers stand on lines that keep the chips' room, inside their row.
+// At 1024 Label kinds follows its card's room (openspec
+// fix-settings-small-defects, R4): 512 px, under the table's line (664), so the
+// table is ROWS there and its four offers stand on one line inside the row;
+// 1180 (668 of room) and 1366 stay tables, their offers on two lines or more
 for (const size of [{ width: 1024, height: 768 }, { width: 1180, height: 820 }, { width: 1366, height: 1024 }]) {
   test.describe(`settings tables with touch at ${size.width}`, () => {
     test.use({ viewport: size, hasTouch: true, isMobile: true })
@@ -1975,10 +1987,16 @@ for (const size of [{ width: 1024, height: 768 }, { width: 1180, height: 820 }, 
       )
       const main = await page.evaluate(() => {
         const m = document.getElementById('main')!
-        return { pane: m.clientWidth, over: m.scrollWidth - m.clientWidth, table: Math.round(document.querySelector('[data-testid="lk-row"]')!.closest('table')!.getBoundingClientRect().width) }
+        const table = document.querySelector('[data-testid="lk-row"]')!.closest('table')!
+        return { pane: m.clientWidth, over: m.scrollWidth - m.clientWidth, table: Math.round(table.getBoundingClientRect().width), form: getComputedStyle(table).display }
       })
       console.log(`K14 ${size.width}: ${JSON.stringify(main)} ${JSON.stringify(read)}`)
-      if (size.width < 1200) expect(Math.max(...read.map((r) => r.lines)), 'the offers stand on two lines or more').toBeGreaterThan(1)
+      if (size.width === 1024) {
+        expect(main.form, 'the table is rows at 1024, under the room\'s line').toBe('block')
+        expect(read.map((r) => r.lines), 'the offers stand on one line, inside their rows').toEqual(read.map(() => 1))
+      } else if (size.width < 1200) {
+        expect(Math.max(...read.map((r) => r.lines)), 'the offers stand on two lines or more').toBeGreaterThan(1)
+      }
       expect.soft(read.flatMap((r) => r.tall).filter((h) => Math.abs(h - 22) > 0.6), 'each offer painted 22 tall').toEqual([])
       expect.soft(read.map((r) => r.out), "every offer inside its own row's box").toEqual(read.map(() => 0))
       await sweepWhole(page, KIND_TABLE, 20)

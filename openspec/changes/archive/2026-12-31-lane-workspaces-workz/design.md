@@ -73,6 +73,23 @@ in 38 files and a server someone keeps running: it returns to the queue,
 with these numbers. This is the lane's lean, pending the owner's word
 (the proposal's question); the lots do not wait for it.
 
+### 2.5 The pilot: one real `just lane-new` (2026-12-31)
+
+Run by the master from the owner's checkout, with `origin/main` as the base;
+the log is `~/.tmp-ci/master-logs/lane-new/pilot-1130.log`.
+
+| Fact | Reading |
+| --- | --- |
+| the wall | 6.5 s by the command's own line, about 7 s from outside (the aim: ten); the create inside it was not timed on its own |
+| the create's `--json` answer | not captured: the command prints none of it; it got the workspace's path from it (directly, or by its id through the list) and went on |
+| one entry of `paseo workspace ls --json --background` | `workspaceId`, `project`, `name`, `isolation`, `status`, `cwd`, `background` (false for this one) |
+| the record, `_work/lane.json` | `change`, `workspace_id`, `path`, `port`, `port_end`, `shared_web_modules`, `provisioned_at` |
+| the block | 8960 to 8969, with a listener already on 8961 (another lane's server): named, not signalled |
+| `workz sync`'s output | not captured, `copied` included; the owner's checkout holds no `.env*` file and the workspace only the `.env.local` workz wrote, so nothing was copied |
+| `.env.local`'s managed block | `PORT`, `PORT_END`, `DB_NAME`, `DATABASE_URL`, `COMPOSE_PROJECT_NAME`, `REDIS_URL` (on 8961); the repository reads `PORT` and `PORT_END` alone |
+| the type seed | none for this clone: the first check is full |
+| the journey world | applied from a snapshot of `72de22f0`: 20 testruns, 22 files |
+
 ## 3. What workz replaces, what it cannot, what is refused
 
 Replaced: the hand-picked port (a block per workspace, in a registry the

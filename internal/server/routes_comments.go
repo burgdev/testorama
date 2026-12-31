@@ -19,6 +19,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"regexp"
@@ -236,14 +237,25 @@ func (s *Server) handleCommentAttachment(w http.ResponseWriter, r *http.Request)
 	}
 	rc, err := s.store.Get(r.Context(), storage.BlobKey(reqOrg(r), hash))
 	if err != nil {
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		w.WriteHeader(http.StatusNotFound)
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"status": 404, "error": "comment-attachment-unavailable",
-			"message":  "the attachment blob is pruned or missing from storage",
-			"guidance": "the comment's attachment list marks it missing (retention may have removed the object)",
-		})
+		// The answer by cause (openspec fix-cold-read-503, R9), openAttachment's
+		// table: only an object the storage does not have, or a frame its decoder
+		// rejects, is the 404; a caller who left gets nothing; the cold root away
+		// and a slow storage are the one error writer's.
+		switch {
+		case errors.Is(err, storage.ErrNotFound), errors.Is(err, storage.ErrCorrupt):
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status": 404, "error": "comment-attachment-unavailable",
+				"message":  "the attachment blob is pruned or missing from storage",
+				"guidance": "the comment's attachment list marks it missing (retention may have removed the object)",
+			})
+		case r.Context().Err() != nil:
+			s.log.Debug("serve comment attachment: the caller left", "hash", hash, "err", err.Error())
+		default:
+			s.writeErr(w, err)
+		}
 		return
 	}
 	defer func() { _ = rc.Close() }()

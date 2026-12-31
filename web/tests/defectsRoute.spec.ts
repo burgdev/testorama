@@ -27,6 +27,7 @@ vi.mock('@/api/client', async (importOriginal) => ({ ...(await importOriginal<ob
 // real vue-router (createRouter/createMemoryHistory pass through; the
 // shell's useDefectsRoute reads the actual instance via the plugin)
 const { routes } = await import('@/router/routes')
+const { ApiError } = await import('@/api/client')
 // WARM the lazy route components up front: the first navigation awaits
 // the dynamic import (a real module transform, not a microtask)
 // fix-compare-unified: the defect compare surface is the unified shell now
@@ -291,6 +292,103 @@ async function bootHarness(at: string) {
   await flushPromises()
   return { router, w, r, replaceSpy, pushSpy }
 }
+
+// openspec fix-late-answers-and-order, item 6: the switcher pushes the
+// registry with an empty query (App.vue's switchProject) and the view keeps
+// its instance, so every list key is read from the address again
+describe('a project switch: the list keys follow the address', () => {
+  const rowReads = (project: string) =>
+    apiMock.mock.calls
+      .filter(([path, opts]) => path === `/api/v1/projects/${project}/defects` && opts?.params?.limit !== 1)
+      .map(([, opts]) => opts!.params as Record<string, unknown>)
+  const pressed = (w: Awaited<ReturnType<typeof boot>>['w']) =>
+    w.findAll('[data-testid^="status-"][aria-pressed="true"]').map((c) => c.attributes('data-testid'))
+  const toProject = async (
+    router: Awaited<ReturnType<typeof boot>>['router'],
+    project: string,
+    query: Record<string, string> = {},
+  ) => {
+    await router.push({ name: 'defects', params: { spaceId: 'general', project }, query })
+    await flushPromises()
+    await nextTick()
+    await flushPromises()
+  }
+
+  it('the registry at ?status=open&q=pay, switched: no chip pressed, the search empty, the new project read under neither key', async () => {
+    const { router, w } = await boot('/spaces/general/projects/p1/defects?status=open&q=pay')
+    expect(pressed(w)).toEqual(['status-open'])
+    expect(rowReads('p1').map((p) => p.q)).toEqual(['pay', 'pay'])
+    await toProject(router, 'p2')
+    expect(pressed(w), 'no chip stays pressed: Total alone').toEqual(['status-total'])
+    expect(rowReads('p2').length).toBeGreaterThan(0)
+    for (const params of rowReads('p2')) {
+      expect(params).not.toHaveProperty('q')
+      expect(params).not.toHaveProperty('filter')
+    }
+    expect(router.currentRoute.value.query, 'the switch writes nothing').toEqual({})
+    // past the search's debounce: the re-seeded keys ask no second read
+    await new Promise((r) => setTimeout(r, 400))
+    await flushPromises()
+    expect(rowReads('p2'), 'the open and the closed rows, once each').toHaveLength(2)
+    w.unmount()
+  })
+
+  it('every list key follows the new address, and Back reads the former address again', async () => {
+    const at =
+      '/spaces/general/projects/p1/defects?status=open&q=pay&filter=status%3D%3Dnew&cat=assert&match=override&sort=title:asc&group_by=category'
+    const { router, r, w } = await bootHarness(at)
+    const keys = () => ({
+      chips: [...r.chips.value],
+      q: r.q.value,
+      filter: r.filter.value,
+      cat: r.cat.value,
+      match: r.match.value,
+      sort: `${r.sortKey.value}:${r.sortDir.value}`,
+      groupBy: r.groupBy.value,
+    })
+    const named = {
+      chips: ['open'],
+      q: 'pay',
+      filter: 'status==new',
+      cat: 'assert',
+      match: 'override',
+      sort: 'title:asc',
+      groupBy: 'category',
+    }
+    const bare = { chips: [], q: '', filter: '', cat: '', match: '', sort: 'updated:desc', groupBy: '' }
+    expect(keys()).toEqual(named)
+    await toProject(router, 'p2')
+    expect(keys()).toEqual(bare)
+    router.back()
+    await flushPromises()
+    expect(keys(), 'the address is the truth').toEqual(named)
+    w.unmount()
+  })
+
+  it('a switch to an address that carries keys reads those', async () => {
+    const { router, r, w } = await bootHarness('/spaces/general/projects/p1/defects?status=open&q=pay')
+    await toProject(router, 'p2', { status: 'queue', q: 'timeout' })
+    expect([...r.chips.value]).toEqual(['queue'])
+    expect(r.q.value).toBe('timeout')
+    w.unmount()
+  })
+
+  it('a filter refused here says nothing after the switch, while the new project is read', async () => {
+    const answer = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string> }) => {
+      if (path.startsWith('/api/v1/projects/p2/')) return new Promise(() => {})
+      if (path.endsWith('/defects') && opts?.params?.filter)
+        return Promise.reject(new ApiError(400, 'bad_filter', 'Invalid value "nope" for field "status"'))
+      return answer(path, opts)
+    })
+    const { router, w } = await boot('/spaces/general/projects/p1/defects?filter=status%3D%3Dnope')
+    expect(w.find('[data-testid="filter-error"]').text()).toContain('nope')
+    await toProject(router, 'p2')
+    expect(rowReads('p2').length, 'the new project is being read').toBeGreaterThan(0)
+    expect(w.find('[data-testid="filter-error"]').exists()).toBe(false)
+    w.unmount()
+  })
+})
 
 describe('useDefectsRoute: the ?tab= detail-tab key (R2/D1; U1: detail-only)', () => {
   it('a deep link initializes it (v1 names migrate); setDetailTab REPLACE-writes; the default drops the key', async () => {

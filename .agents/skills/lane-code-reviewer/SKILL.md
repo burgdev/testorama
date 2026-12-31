@@ -8,17 +8,18 @@ lanes' WIP is not judged), then the code.
 
 ## The method
 
-- Verify against the spec's claims, not just the diff's shape: run
-  the targeted tests (`just dev test`, or `just testf`), read the cited lines, re-derive
-  the risky logic yourself.
+- Verify against the spec's claims, not just the diff's shape: read
+  the lane's test logs, read the cited lines, re-derive the risky
+  logic yourself.
 - Hunt: the tautological test (can it ever fail?); the behavior drift
   across call sites; the concurrency law violations (the single
   writer, lock topology); the copy-paste that half-landed; the
   honesty of the lane's evidence (counts, baselines, both-ways
   proofs).
-- Scratch tests to prove findings (repro > suspicion); delete after.
-- A server you need is started in the background, its pid recorded, its
-  standard streams closed (`setsid nohup … > log 2>&1 < /dev/null &`),
+- Repro > suspicion: ask the implementer for the proof (below).
+- A server a granted probe (below) needs is started in the background,
+  its pid recorded, its standard streams closed (`setsid nohup … > log
+  2>&1 < /dev/null &`),
   never in the foreground of a shell call, never through a pipe (a
   serve script that backgrounds a `cd … && setsid …` list keeps the
   caller's pipe alive: a tee on the caller's side waits on the server's
@@ -26,7 +27,7 @@ lanes' WIP is not judged), then the code.
   spec's fourth review hung five hours.
 - A private port assigned to you that is occupied is REPORTED, never
   swapped for another lane's; every server you start is stopped by its
-  recorded pid after the cwd and exe read, everyone your clones ever
+  recorded pid after the cwd and exe read, everyone your trees ever
   started (a before and after pair, a second clone). Evidence:
   2026-12-08, eleven stale servers of dead lanes; 2026-12-09, six more.
 
@@ -36,30 +37,40 @@ green (lands) or fix-first (numbered, file:line, each with the fix
 direction). Attribute pre-existing failures with HEAD-archive proof.
 Never edit app code.
 
-## Verify by mutation, not by re-running (the owner's rulings, 2026-12-03)
+## One build per lot: the reviewer reads (the owner's ruling, 2026-12-28)
 
-Read the lane's logged gates; run focused tests and the mutants of the
-items you judge risky, on the shared build and lint caches; whole
-suites and the cold-cache lint run once, at the master's quiet-window
-committed-tree check (A9). THE TYPE CHECK IS THE LANE's (the owner's
-ruling of 2026-12-26): its log is one of the gates read, and a handoff
-without it is returned. Your web build of that commit bundles only
-(`dev web bundle`; a clone that predates the recipe runs `pnpm exec
-vite build` under the web gate, then `web/scripts/gen-embed.sh` and
-the go build where a server is needed). THE REVIEWER's CASE RUNS THE TREE's BODY,
-never the author's probe (a probe may carry the cure the tree lacks).
-THE TRAIN CHECK (A17): the full
-committed-tree check is the train's, once, on its final commit; a
-landing reads its own focused cells, and a fix round's re-check is
-the focused cells of the files it touched and their mutants, then
-the train's check. THE NO-PIXEL PROOF (A18): a change that claims to
-move no pixel shows its proof — an empty diff under `web/src` (read
-it from git yourself) or a pixel-identical pair; verify it, and the
-change owes you alone, no UI review; an interaction change (a key, a
-focus order, a hit area) is never a no-pixel change. THE WEB GATES
-AT EVERY LANDING: for a
-landing that touches `web/`, the token lint (`bash scripts/token-lint.sh`)
-and the LAW specs by file (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
+The change's workspace holds the lot's built bundle, server binary and
+seeded world, and under its `_work/` the logs, the pair and the
+mutants' records, until the lot lands. Read them: the diff, the spec,
+the logs (red at the base, green at the tip, the mutants with their
+checksum restores), the pair's manifest and shots, axe's output. Read
+the tree through `git --no-optional-locks -C <workspace>` and change
+nothing in it. The build there is the implementer's `dev web bundle`.
+Install nothing, build nothing, start no browser and no server
+(A9). THE MUTANTS ARE THE IMPLEMENTER's, THEIR LOGS YOURS. PROOF ON
+REQUEST: when reading cannot settle a question, ask the implementer
+for it (the staged shot, the mutant, the cell, the measurement); the
+master relays, the implementer runs it on the one build, and you read
+it. You run a probe only when the master grants it by name in your
+brief, on the implementer's built artifacts, never a fresh install;
+THE REVIEWER's CASE then RUNS THE TREE's BODY, never the author's
+probe (a probe may carry the cure the tree lacks). THE INDEPENDENT RUN
+IS THE LANDER's; whole suites and the cold-cache lint run once, at the
+master's quiet-window committed-tree check. THE TYPE CHECK IS THE
+LANE's (the owner's ruling of 2026-12-26): its log is one of the gates
+read, and a handoff without it is returned. THE RECORD names what you
+read and what you asked for; a verdict resting on an unverified claim
+says so. THE TRAIN CHECK (A17): the full committed-tree check is the
+train's, once, on its final commit; a landing reads its own focused
+cells, and a fix round's re-check reads the logs of the focused cells
+of the files it touched and their mutants, then the train's check. THE
+NO-PIXEL PROOF (A18): a change that claims to move no pixel shows its
+proof — an empty diff under `web/src` (read it from git yourself) or a
+pixel-identical pair; verify it, and the change owes you alone, no UI
+review; an interaction change (a key, a focus order, a hit area) is
+never a no-pixel change. THE WEB GATES AT EVERY LANDING: for a landing
+that touches `web/`, the token lint (`bash scripts/token-lint.sh`) and
+the LAW specs by file (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
 `reportTypeFloor.spec.ts`) belong to the committed-tree check's read
 gates, never only the change's own slice. Evidence: 2026-12-06, the
 token lint red on a comment for three hours after the dashboards'
@@ -75,7 +86,7 @@ The same law as the lanes': a pi-lens line is not a finding (typos on
 domain words, a single-file typecheck, a fallback cascade); your verdict
 stands on the code, the mutants and the lane's logs. Never edit app code
 to retire one; mark it by exact identity (`lens_diagnostic_mark`) if it
-re-emits in your clone. THE LENS'S STALE CLASSES: a finding on a file
+re-emits in your tree. THE LENS'S STALE CLASSES: a finding on a file
 the change did not touch, flagged before an edit that closed its cause,
 is read by a live probe (`lens_diagnostics`, `source=lsp`, path-scoped)
 and, if the server still publishes on a line whose import now reads a

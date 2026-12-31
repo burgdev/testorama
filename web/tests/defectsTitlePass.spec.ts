@@ -149,6 +149,13 @@ describe('the grammar hook: each bare word its own title~= term', () => {
     // structurally, so the whole token maps to a title term
     expect(defectsSearchGrammar('testFoo()')).toBe("title~='testFoo()'")
   })
+
+  it('a list the chip cannot hold is explicit RSQL, never a word (fix-filter-and-tree-addresses, R3)', () => {
+    // `findOp` leaves the term raw (an item with a comma); the hook must not
+    // map it to title words (a spaced item would even split in two)
+    expect(defectsSearchGrammar('label.tag=in=("a,b",c)')).toBe('label.tag=in=("a,b",c)')
+    expect(defectsSearchGrammar('label.tag=in=("a,b c",d)')).toBe('label.tag=in=("a,b c",d)')
+  })
 })
 
 describe('titleOnlyChains: the committed chips\' fields, never the raw text', () => {

@@ -31,16 +31,32 @@ testorama-design.
    sonnet (A5, A6). Specs state behaviour, cite symbols, target 400
    lines (A4).
 3. **Implement** (zai, lane-worker): openspec-apply-change drives the
-   tasks; zone-disciplined; never commits. A LANE's CLONE HAS ONE
-   LAYOUT: `$TMPDIR/<name>` itself (never a `repo` directory under it),
-   its `web/node_modules` linked to the worktree's, and at its creation,
-   once the link is there, `bash scripts/web-types-seed.sh apply
-   $TMPDIR/<name>` (its type check starts from the last landing's).
+   tasks; zone-disciplined; never commits. A LANE WORKS IN ITS CHANGE'S
+   WORKSPACE: `just lane-new <change> [<base>]` from your own worktree
+   (`origin/main` by default) makes the Paseo worktree workspace on
+   branch `<change>`, links the shared install, copies the type check's
+   seed and the journey world in and gives it a block of ten ports. Its
+   line names the id, the path, the ports and the base's commit: read
+   the commit, since Paseo cuts from the cached ref when its fetch
+   fails. A provisioning that failed is finished by `just
+   lane-provision <path>` (a block above the ceiling excepted: `provision`
+   keeps the block, so archive, release and make the workspace anew, as
+   the failure's line says). DISPATCH BY THE WORKSPACE ID:
+   `create_agent({ workspaceId, … })` or `paseo run --workspace <id>`;
+   the brief names the workspace. The change's spec, implementation and
+   fix rounds run in that one workspace. THE AGENT-WIDE INSTRUCTION TO
+   COMMIT AND PUSH THE LANE'S BRANCH DOES NOT APPLY: the master lands.
+   THE MASTER ALONE MAKES WORKSPACES, through `just lane-new`. Clones
+   stay for CI, a cold contributor, the master's own checks and the before
+   side of an evidence pair.
    THE TYPE CHECK ONCE PER LANE (the owner's ruling of 2026-12-26): the
    implementer checks before the handoff and after each fix round, its
    log named in the handoff; a handoff without it is returned.
-   Reviewers, evidence pairs and journey rebuilds bundle only (`dev web
-   bundle`). The lander checks the merged tree from the implementer's
+   Reviewers build nothing: they read the workspace's `_work` and tree,
+   the implementer's build, pair and logs (A9); a probe the master
+   grants by name, an evidence pair or a journey rebuild bundles only
+   (`dev web bundle`). The lander checks
+   the merged tree from the implementer's
    caches (`bash scripts/web-types-seed.sh apply <landing> <lane>`, then
    `dev web types`), the train's forced check stays in the seed's make
    (step 5), and CI's web job keeps its check.
@@ -51,15 +67,28 @@ testorama-design.
    ROUND TO AN ARCHIVED AUTHOR GOES THROUGH A NEW LANE THAT RESUMES,
    OR A SEND IN THE BACKGROUND (the CLI's send blocks).
 5. **Land**: the master verifies targeted gates itself, commits by
-   STRICT PATHSPEC, pushes. EACH LANDING TRAIN REFRESHES THE TYPE
-   CHECK's SEED, once: `bash scripts/web-types-seed.sh make` in a clone
-   of the lanes' layout at the landed commit (it runs the forced check;
-   where the train's check clone has that layout, it is one check, not
-   two). THE LANDING ASKS "what does the reader
-   see differently?" BEFORE "does a pixel move?" (the owner's ruling
-   of 2026-12-20, "Screen decides.": A18). A PUSH WAITS WHILE ANY
-   BATTERY ON `main` RUNS: the count is a condition of the push, not
-   a line above it.
+   STRICT PATHSPEC in the change's workspace, on its branch, pushes.
+   THE READ BY ZONE runs there when the merged tree is the tested tip,
+   else in a landing workspace (`just lane-new <change>-landing
+   <commit>`). A workspace never installs: its build is `dev web
+   bundle`, its check `dev web types`; the battery with an install
+   stays CI's and the quiet window's. EACH LANDING TRAIN REFRESHES THE
+   TYPE CHECK's SEED, once: `bash scripts/web-types-seed.sh make` in a
+   landing workspace at the landed commit (it runs the forced check;
+   where the train's check runs there too, it is one check, not two).
+   A LANDING REMAKES THE JOURNEY WORLD's SNAPSHOT when the newest is
+   older than half the age bound (12 of 24 hours): after the landing's
+   own journeys, in that workspace, `just journey-clean`, then `just
+   journey-world-seed make` (`make` refuses a tree that holds a world,
+   and the provisioning put one there). THE LANDING ASKS "what does the
+   reader see differently?" BEFORE "does a pixel move?" (the owner's ruling
+   of 2026-12-20, "Screen decides.": A18). A LANDING MAY PUSH OVER A
+   RUNNING BATTERY (the owner's speed ruling of 2026-12-24: the newer
+   push cancels the older run and only the last tree's battery counts;
+   the demo and a release cut read the EXACT commit's green run; after
+   three landings without a completed green battery on `main` the next
+   push waits for one, the cure of a red battery excepted). THE
+   LEDGER-ONLY PUSH still waits while a battery runs.
 6. **Catchup — the master's own verification** (the table):
    server-affecting (Go/migrations) → the full battery on a git
    archive/clone of HEAD; web-only → the web gates (vue-tsc, vitest,
@@ -84,10 +113,21 @@ testorama-design.
    openspec/specs`, the change's directory removal included; the
    check: `ls openspec/changes | grep -v archive` names it no more.
    Evidence: 2026-12-06, a change stood twice on the branch for
-   fifteen minutes. THE MERGE AND THE LEDGER GO AS ONE PUSH (the
+   fifteen minutes. THEN THE WORKSPACE GOES, once the change has
+   landed, in this order: (i) copy out of `_work/` the evidence the
+   ledger or the pull request names (the archive removes `_work/` with
+   the tree, unasked); (ii) `archive_workspace(<id>)`: it refuses on an
+   uncommitted file or a running agent; read the warning and never
+   force past an uncommitted file; (iii) `just lane-release <change>`
+   for the lot's workspace, and `just lane-release <change>-landing`
+   for the landing's, archived the same way. The release frees the
+   port block and reaps nothing; it deletes a branch only when its tip
+   is in `origin/main`. THE MERGE AND THE LEDGER GO AS ONE PUSH (the
    merge commit made locally over `main` with the pull request's head
    as a parent, the archive and the ledger commit on top, pushed
-   once): one battery a landing, none cancelled.
+   once): one push a landing. A ledger-only push starts no run and
+   cancels none; a landing pushed over a running battery cancels that
+   run (Land, above).
 
 ## The release checklist
 
@@ -98,7 +138,11 @@ The cut's order, read before every cut (the handbook's: `DEVELOPMENT.md`,
    `appVersion` is the tag about to be cut, with its `v`, bumped BY HAND in
    the commit ahead of the cut (the release recipe writes nothing under
    `deploy/helm/`).
-2. Then the cut (`just release cut`), the push, and the release run watched
+2. The quiet-box run is green, before the cut: `just scale quiet-box`
+   green on a quiet box, turbo off, the log named; or the owner's waiver
+   in the ledger (the journey battery's strict form, owed by hand before
+   a release; the alpha.8 confirmation's D1 found it on no list).
+3. Then the cut (`just release cut`), the push, and the release run watched
    from its first gate: the `tag-guard` refuses a tag the chart does not
    name before any other job spends a minute (the alpha.5 cut's first run
    failed there: the chart still named alpha.3).
@@ -160,8 +204,8 @@ The cut's order, read before every cut (the handbook's: `DEVELOPMENT.md`,
   never inferred from two failures in the same minute; a per-minute
   rate (429 code 1302) is met with fewer lanes at once, a pause, and
   a reopen.
-- **THE GUARD RAILS THAT DO NOT MOVE**: pins with named mutants and
-  reviews by mutation (A9); the fail-closed gates; the vocabulary,
+- **THE GUARD RAILS THAT DO NOT MOVE**: pins with named mutants, their
+  logs read in review (A9); the fail-closed gates; the vocabulary,
   zones, validate and lint gates; the archive simulation; the
   two-round spec law for product code (A5); the ledger; implementers
   never land.
@@ -232,17 +276,21 @@ The cut's order, read before every cut (the handbook's: `DEVELOPMENT.md`,
   Evidence: 2026-12-07, the micro's item 14 (a handful became 75
   files inside a micro item). A LANE KILLS ONLY ITS OWN — and the
   master enforces it at every kill request: a lane kills only
-  processes whose `/proc/<pid>/cwd` lies under its own clone; the
-  compile slot's wait is the slot's law, never a thing to free by
-  killing; never a `pkill` by pattern outside its own clone, never a
-  pid whose working directory it has not read. Evidence: 2026-12-07,
-  a kill request denied: the pids were another lane's build. THE SERVER
+  processes whose `/proc/<pid>/cwd` lies under its own workspace (or
+  a before clone it made); the compile slot's wait is the slot's law,
+  never a thing to free by killing; never a `pkill` by pattern outside
+  its own trees, never a pid whose working directory it has not read.
+  Evidence: 2026-12-07, a kill request denied: the pids were another
+  lane's build. THE SERVER
   SWEEP, EVERY BEAT AND BEFORE EVERY PORT IS ASSIGNED: a lane that dies
   on a provider error or a usage limit does not stop its server; list
   every `testorama serve` process by its cwd OR its exe's path under
-  the lane scratch root (a dead lane's server run with the worktree as
-  its cwd hides from a cwd-only sweep), read each pid's exe and cwd,
-  stop it by that pid alone; the demo's processes untouched. Evidence:
+  a lane workspace or the lane scratch root (a dead lane's server run
+  with the master's worktree as its cwd hides from a cwd-only sweep),
+  read each pid's exe and cwd, stop it by that pid alone; the demo's
+  processes untouched. A workspace's journey and shard ports are its
+  block's, so its brief assigns none; the allocator reads no listener,
+  and a held port is passed over with `JOURNEY_PORT`. Evidence:
   2026-12-08, eleven stale servers, some a day old (the port
   collisions' root); 2026-12-09, six more before 05:09, five that the
   cwd-only sweep had hidden, one on a landing check's assigned port.
@@ -277,6 +325,6 @@ them blockers; a lens line is never a finding by itself. THE LAW:
   4.4.4. `lsp.disabledServers` switches a server off (never typos: it
   finds real misspellings). Config lives in `.pi-lens.json` (project)
   and `~/.pi-lens/config.json` (the machine: the owner's).
-- Lanes and reviewers meet the same noise in their clones; their
+- Lanes and reviewers meet the same noise in their trees; their
   skills say what to do. A lane never chases it (2026-12-04, the
   owner: "Make sure the lens stuff is in the master skill").

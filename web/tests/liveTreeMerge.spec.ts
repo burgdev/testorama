@@ -525,6 +525,54 @@ describe('live tree merge: a seeder streams batches while the tree renders', () 
     expect(expandedOf('Web')).toBe('true') // the branch the user reads survives the move
     w.unmount()
   })
+
+  // fix-filter-and-tree-addresses: the server answers 404
+  // tree-node-not-found for a node the filter left empty, so a level is
+  // asked for only once its parent's fresh answer lists it
+  const openThree = async () => {
+    const w = await mountSidebar()
+    for (const name of ['Web', 'Auth', 'Api']) {
+      await w.find(`[data-testid="tree-node-${name}"]`).trigger('click')
+      await flushPromises()
+    }
+    expect([expandedOf('Web'), expandedOf('Auth'), expandedOf('Api')]).toEqual(['true', 'true', 'true'])
+    apiMock.mockClear()
+    return w
+  }
+  const askedNodes = () =>
+    apiMock.mock.calls
+      .filter(([u]) => String(u).includes('/results/tree'))
+      .map(([, o]) => (o as { params?: { node?: string } }).params?.node ?? '')
+      .sort()
+  const applyFilter = async (w: VueWrapper) => {
+    await w.setProps({ filter: 'status==failed' } as never)
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+  }
+
+  it('a FILTER move asks for no node the filter dropped, at either depth', async () => {
+    const w = await openThree()
+    // under the filter: Api is gone, and so is Web's subgroup
+    server.groups.splice(1, 1)
+    delete server.groups[0]!.sub
+    await applyFilter(w)
+    expect(askedNodes()).toEqual(['', 'g:Web'])
+    expect(expandedOf('Web')).toBe('true')
+    expect(w.findAll('.tree-rows .trow').some((r) => r.text().includes('cart_fails'))).toBe(true)
+    w.unmount()
+  })
+
+  it('a FILTER move still re-reads a nested open level the filter keeps', async () => {
+    const w = await openThree()
+    // nothing dropped: the subgroup's rows changed under the filter
+    server.groups[0]!.sub!.results = [mkResult('w-a9', 'token_fails', 'failed', 15)]
+    await applyFilter(w)
+    expect(askedNodes()).toEqual(['', 'g:Api', 'g:Web', 'g:Web/g:Auth'])
+    expect(expandedOf('Auth')).toBe('true')
+    expect(w.findAll('.tree-rows .trow').some((r) => r.text().includes('token_fails'))).toBe(true)
+    w.unmount()
+  })
 })
 
 // ── the FULL chain: SSE frame → live store → settle → refresh (view) ──

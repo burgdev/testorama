@@ -83,6 +83,51 @@ describe('quoting', () => {
   })
 })
 
+describe('quoted values read as the server reads them (fix-filter-and-tree-addresses)', () => {
+  const rewrite = (filter: string) => toRsqlChains(fromRsqlChains(filter))
+
+  it('a double-quoted value is read and rewritten canonically', () => {
+    expect(fromRsqlChains('name=="x"')).toEqual([[{ key: 'name', op: '==', value: 'x' }]])
+    expect(rewrite('name=="x"')).toBe('name==x')
+    expect(rewrite('name!="a b"')).toBe("name!='a b'")
+    // either quote, and a backslash takes the next character (`tokenize`)
+    expect(fromRsqlChains(String.raw`name=="say \"hi\""`)).toEqual([[{ key: 'name', op: '==', value: 'say "hi"' }]])
+    expect(rewrite(String.raw`name=='a\b'`)).toBe('name==ab')
+    // the other quote inside is part of the value, and survives the round trip
+    expect(rewrite(`name=="it's"`)).toBe(String.raw`name=='it\'s'`)
+    expect(rewrite(`name=='"x"'`)).toBe(`name=='"x"'`)
+    expect(rewrite('name==""')).toBe("name==''")
+  })
+
+  it('text that is not exactly one quoted string stays the value as typed', () => {
+    expect(fromRsqlChains('name=="a"b"')).toEqual([[{ key: 'name', op: '==', value: '"a"b"' }]])
+    expect(fromRsqlChains('name=="x')).toEqual([[{ key: 'name', op: '==', value: '"x' }]])
+  })
+
+  it('quoted list items are read, not quoted twice', () => {
+    expect(rewrite(`status=in=("failed",'broken')`)).toBe('status=in=(failed,broken)')
+    expect(rewrite(`label.env=out=('a b',"c")`)).toBe("label.env=out=('a b',c)")
+  })
+
+  it('a list the chip cannot hold is kept verbatim', () => {
+    // a comma, edge spaces, an empty item — quoted, bare or trailing — and
+    // the empty list: the chip's comma-joined value would split or drop
+    // them (fix-filter-and-tree-addresses, R3; the bare ones were dropped
+    // by the split before the guard saw them)
+    for (const filter of [
+      'label.tag=in=("a,b",c)',
+      "label.tag=in=(' a',c)",
+      'label.tag=out=(\'\',c)',
+      'status=in=(failed,,broken)',
+      'status=in=(failed,)',
+      'status=in=()',
+    ]) {
+      expect(fromRsqlChains(filter), filter).toEqual([[{ raw: filter }]])
+      expect(rewrite(filter), filter).toBe(filter)
+    }
+  })
+})
+
 describe('splitTopLevel', () => {
   it('splits on top-level ; only', () => {
     expect(splitTopLevel('a==1;b==2;c==3', ';')).toEqual(['a==1', 'b==2', 'c==3'])

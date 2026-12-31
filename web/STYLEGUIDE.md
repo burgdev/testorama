@@ -531,8 +531,9 @@ key, whatever it holds. The arrows walk inside it. The walk is
 - The ellipsis character `…`, never `...`; loading reads "Loading…".
 - Errors say what happened and what to do next (`errorText`).
 - Counts use `.tor-nums` + `toLocaleString()`; times use `relTime`
-  with the absolute time in `title`; ids use `TorEntityId` /
-  `shortId`, nothing else; facts join through `TorMetaLine`.
+  (a coming moment `relTimeUntil`) with the absolute time in `title`;
+  ids use `TorEntityId` / `shortId`, nothing else; facts join through
+  `TorMetaLine`.
 - No toast for copy, ever.
 
 ## Motion
@@ -653,6 +654,60 @@ section for the living FLIP / expand / reveal demos.
   (base.css). A verb inside
   the name's line that may wrap under the name carries its own room under
   the coarse pointer (Label kinds' pencil and name).
+- **A cut table follows its own room** (openspec fix-settings-small-defects,
+  R4 to R6): from 1024 the rail comes back and the pane is narrower than
+  at 1023, so the four tables that were cut there (My notifications, My
+  tokens, Label kinds and a project's Milestone sources) take the phone's
+  rows again while the box that holds the table has less than 664 px. The
+  opt-in is the container's NAME, `tbl-room` (`container: tbl-room /
+  inline-size` on that box: a `TorSection`'s body, Label kinds' card,
+  Milestone sources' card in the project scope alone; the global table
+  fits there and names none), never a new marker. CSS cannot join a
+  window's condition with a container's, so the row layout stands a THIRD
+  time in `base.css` (`@media (min-width: 1024px)` around
+  `@container tbl-room (width < 664px)`), on the same marker, and what
+  `MyTokens` and `LabelKindRegistry` add to their own tier rules repeats
+  with it; a unit cell holds the blocks equal (`settingsTableRows.spec.ts`).
+  The early tier's block of 641 to 1023 (Label kinds' offers beside
+  "Hidden") is not repeated: these are the phone's rows, each fact on its
+  own line. The window's two lines (640, 1023) stay as they are. In My
+  tokens the three dates of the Activity column wrap BETWEEN each other,
+  with a gap, at every width (the flow is a wrapping flex box); a date
+  breaks inside itself only where its lane is narrower than the date (a
+  phone of 320).
+- **A row of Defaults follows its section's room** (the same change, R10):
+  under 524 px of section the label stands over its control, as at 640 and
+  below; from 524 the control column reaches the grouping switch's 300
+  ((524 - 24) x 3/5) and the rows stand beside their label, with a mouse as
+  under a finger. The layout follows the width, the floor the pointer: no
+  row stacks by the pointer alone.
+- **An off row is quiet by its ink, never by its opacity** (openspec
+  fix-settings-small-defects, R1 to R3): a row of a Settings or Preferences
+  table that is off, muted or hidden says so by a word ("Unmute", "Off",
+  "hidden") and by its ink, never by `opacity`. The row wears base.css's
+  marker `tor-row-off` beside the class its own table reads (`muted`,
+  `disabled`, `off`), and its name and its values (the cells `tor-cell-name`
+  and `tor-cell-fact`; its order number by Milestone sources' own `.ord`
+  rule in every row) take `--color-text-muted`: 5.19:1 or more in either
+  theme, under the pointer too. Its verbs, icons and chips keep the ink and
+  the ground they have in a
+  live row ("Unmute" is as live as "Mute"; a whole row at 0.5 read 2.47:1
+  in light). The marker carries the weight alone: it repeats itself, as the
+  rows marker does, and outranks the tables' scoped `.meta`, `.scope` and
+  `.upd` (no `!important`). Label kinds' hidden kind keeps `dim` and says
+  the same ink on its key and its display name, which carry inks of their
+  own; the display name is a button, and under the pointer it takes
+  `--color-text-secondary` on its hover fill (muted reads 4.09:1 there).
+  Kept: the opacity of a row being saved or dragged, which lasts a moment,
+  and that of a disabled control. Two chips wear the ink of their fill
+  (L21): the filter chip's remove in Filter groups and Label kinds'
+  "draft" chip take `--color-text-secondary` (they read 4.50 and 4.36 in
+  light); "draft" is told from "default" by its words and its stronger
+  border, never by a test status's colour. The confirm strip
+  (`ConsequenceStrip`, amber tone) paints an OPAQUE ground,
+  `--tor-diff-text` at 10% mixed into `--color-bg-primary`, in place of the
+  translucent wash, so its sentence, its own or a host's, reads 4.84:1
+  wherever the strip stands (4.38:1 on the page's ground before).
 - **Where a box may grow** (the same change, R4): a control keeps its
   painted box, the band grows the hit. Four places in Settings take a
   44 px box because they hold a line with controls or stand in a grid
