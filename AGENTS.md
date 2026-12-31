@@ -33,8 +33,12 @@ run at once and every finished one is archived each beat.
   requests against a committed allowlist (the devtool and just recipes,
   read-only git, file reads, writes under `$TMPDIR` and `$HOME/.tmp-ci`,
   edits inside the lane's zone) and escalates the rest; until it is
-  installed, lanes run in bypass mode (they work in clones; the
-  worktree is read-only for them by rule).
+  installed, lanes run in bypass mode (they work in the Paseo worktree
+  workspace that `just lane-new` made for the change; the master's
+  worktree is read-only for them by rule; in either, the agent-wide
+  instruction to commit and push the lane's branch does not apply: the
+  master lands; and the master alone makes workspaces, through `just
+  lane-new`).
 - **A2 Event-driven master**: the master ends its turns and wakes on a
   lane's finish; the hourly heartbeat is the fallback only.
 - **A3 No sleep while lanes run**: a `systemd-inhibit` on sleep is held

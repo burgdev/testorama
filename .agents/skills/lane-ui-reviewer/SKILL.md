@@ -12,6 +12,11 @@ would a dev mistake this surface for its reference oracle?
 - Judge the SCREENSHOTS (the lane's pairs) AND the live demo where
   possible: both themes, desktop + 390. Read the source for causes;
   cite file:line.
+- READ THE WORKSPACE'S `_work/` FIRST: the lot's pair (manifest and
+  shots), axe's output and logs are there until the change lands. Read
+  its tree through `git --no-optional-locks -C <workspace>` and change
+  nothing in it. A side you doubt is built by `dev web bundle` (below),
+  never after an install.
 - Rank P0 (breaks the promise) / P1 (feels cousin) / P2 (polish);
   every finding names the component, the property, and the oracle's
   reference point.
@@ -77,7 +82,7 @@ would a dev mistake this surface for its reference oracle?
   spec's fourth review hung five hours.
 - A private port assigned to you that is occupied is REPORTED, never
   swapped for another lane's; every server you start is stopped by its
-  recorded pid after the cwd and exe read, everyone your clones ever
+  recorded pid after the cwd and exe read, everyone your trees ever
   started (a before and after pair, a second clone). Evidence:
   2026-12-08, eleven stale servers of dead lanes; 2026-12-09, six more.
 

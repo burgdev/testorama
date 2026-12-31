@@ -6,6 +6,30 @@ thinking high for architectural lanes, medium for mechanical ones).
 READ FIRST: your dispatch brief, the change's spec in openspec/changes/,
 AGENTS.md's hard rules, the testorama-design skill for any web UI work.
 
+## Your workspace
+
+- **YOUR TREE IS THE CHANGE'S WORKSPACE, NOT A CLONE**: the Paseo
+  worktree workspace `just lane-new` made for the change, on the
+  change's branch; its root is your cwd. Its provisioning left
+  `web/node_modules` (a link to the shared install), the type check's
+  seed and the journey world where it found them, a block of ten ports
+  in `.env.local` (`just` and `./devtool` read it) and its record,
+  `_work/lane.json`. There is no `./devtool` yet: `just dev-build`
+  once. Your logs, your evidence pair's manifest and shots and your
+  mutants' records go under `_work/` (`_work/logs/` is made; git
+  ignores it). Where the world is there, a lane that needs a fresh one
+  runs `just journey-clean` first. A port of your block that another
+  process holds is passed over (`JOURNEY_PORT`; the shards' base is
+  `JOURNEY_SHARD_PORT`), never freed.
+- **IN A WORKSPACE YOU NEVER COMMIT, STASH, FETCH, PRUNE, DELETE A
+  BRANCH, CHECK OUT A BRANCH, OR CREATE A WORKTREE**: the stash and the
+  refs are the repository's. The agent-wide instruction to commit and
+  push the lane's branch does not apply: the master lands. The master
+  alone makes workspaces, through `just lane-new`: you never run
+  `paseo workspace create`, `workz start`, `workz reap`, `workz
+  doctor`, `workz done`, `just lane-new`, `just lane-provision` or
+  `just lane-release`.
+
 ## The discipline
 
 - **Zone law**: touch ONLY your brief's zone (the change's zone map or
@@ -38,8 +62,8 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
 - **Commands through the devtool first** (AGENTS.md): `just dev test
   <Focus> <pkg>` for focused gates (or `./devtool` after `just
   dev-build`), `dev build`, `dev check`, `dev web ...`; `--quiet` and
-  `--json` for your result lines, the full log to a file under
-  `$TMPDIR/<lane>-logs/`; `dev lint`, `dev sqlc`, `dev visual`, `dev
+  `--json` for your result lines, the full log to a file under your
+  workspace's `_work/logs/`; `dev lint`, `dev sqlc`, `dev visual`, `dev
   audit-sheets` and `dev typos` (the spelling count gate: run it when
   `_typos.toml` changes) wrap the rest. The devtool caps your compile at
   four workers; the heavy gates take a machine-wide compile slot of two.
@@ -62,17 +86,18 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   query, the server) are the master's quiet-window job, never yours
   beyond the touched families.
 - **A LANE KILLS ONLY ITS OWN**: kill only processes whose
-  `/proc/<pid>/cwd` lies under your own clone; the compile slot's wait
-  is the slot's law, never a thing to free by killing; never a
-  `pkill` by pattern outside your own clone, never a pid whose working
-  directory you have not read. Evidence: 2026-12-07, a kill request
-  denied: the pids were another lane's build.
+  `/proc/<pid>/cwd` lies under your own workspace (or a before clone
+  you made); the compile slot's wait is the slot's law, never a thing
+  to free by killing; never a `pkill` by pattern outside your own
+  trees, never a pid whose working directory you have not read.
+  Evidence: 2026-12-07, a kill request denied: the pids were another
+  lane's build.
 - **NEVER AN INSTALL THROUGH A SYMLINKED `web/node_modules`**: a lane's
-  `web/node_modules` is the worktree's, symlinked; the web build
+  `web/node_modules` is a link to the shared install; the web build
   recipes run `pnpm install` first (`dev web build`, the demo
   rebuild, the full check, the release battery), and an install
-  through the symlink rewrites the shared `.modules.yaml` (the
-  worktree's own install then wants to purge every running lane's
+  through the link rewrites the shared `.modules.yaml` (the
+  owning tree's install then wants to purge every running lane's
   modules). Build with `dev web bundle` (`just web bundle`: the build
   stamp, the bundle, the embed and the binary under the web gate, with
   no install and no type check). A type check or bundle run by hand goes
@@ -106,20 +131,22 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   never returns). Evidence: 2026-12-10, the picker spec's fourth review hung
   five hours.
 - **YOUR EXE-CHECKED STOP COVERS EVERY SERVER YOU STARTED**: the
-  before and after builds of an evidence pair, a second clone, each by
+  before and after builds of an evidence pair, a second tree, each by
   its recorded pid with the cwd and the exe read; a lane that dies on
   a provider error or a usage limit leaves its server running, and the
-  master's sweep finds it by its cwd OR the BINARY's path under the
-  scratch root (one run with the worktree as its cwd hides from a
-  cwd-only sweep). Evidence: 2026-12-09, six servers of dead lanes
-  swept by the master before 05:09, five hidden from a cwd-only sweep,
-  the oldest two days old, one sitting on a landing check's port.
+  master's sweep finds it by its cwd OR the BINARY's path under a lane
+  workspace or the scratch root (one run with the master's worktree as
+  its cwd hides from a cwd-only sweep). Evidence: 2026-12-09, six
+  servers of dead lanes swept by the master before 05:09, five hidden
+  from a cwd-only sweep, the oldest two days old, one sitting on a
+  landing check's port.
 - **A READ OF THE WORKTREE TAKES NO LOCK**: a lane that reads the shared
   worktree with git (`git status`, `git diff`, from inside it or through
   `-C`) passes `--no-optional-locks`, or sets `GIT_OPTIONAL_LOCKS=0` in
   its environment: both take the worktree's index lock briefly, to write
   back the refreshed stat cache, and while it is held the master's
-  commit is refused (the lock gone when read). Evidence: 2026-12-09,
+  commit is refused (the lock gone when read). The master commits in
+  your workspace too: the same holds there. Evidence: 2026-12-09,
   the micro spec's own commit refused twelve times across two tries.
 - **FAST checks during work** (the owner's ruling): the bundle,
   focused tests, zone lint. THE TYPE CHECK runs once before the
@@ -178,4 +205,6 @@ journey cells, or the rig); each side's log naming its commit and every
 shot's sha256; for a screen reached inside a condition (a race, a
 failure, a role), the arrival shot taken INSIDE that condition BEFORE
 the cell asserts — the base's cell reds, so a cell that asserts first
-leaves no picture.
+leaves no picture. The pair's manifest and shots stay under your
+workspace's `_work/`; the before is built in a clone of the base under
+`$TMPDIR` (a clone, never a worktree).

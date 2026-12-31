@@ -27,7 +27,7 @@ lanes' WIP is not judged), then the code.
   spec's fourth review hung five hours.
 - A private port assigned to you that is occupied is REPORTED, never
   swapped for another lane's; every server you start is stopped by its
-  recorded pid after the cwd and exe read, everyone your clones ever
+  recorded pid after the cwd and exe read, everyone your trees ever
   started (a before and after pair, a second clone). Evidence:
   2026-12-08, eleven stale servers of dead lanes; 2026-12-09, six more.
 
@@ -39,11 +39,14 @@ Never edit app code.
 
 ## One build per lot: the reviewer reads (the owner's ruling, 2026-12-28)
 
-The implementer's clone holds the lot's built bundle, server binary,
-seeded world, pair and logs until the lot lands. Read them: the diff,
-the spec, the logs (red at the base, green at the tip, the mutants
-with their checksum restores), the pair's manifest and shots, axe's
-output. Install nothing, build nothing, start no browser and no server
+The change's workspace holds the lot's built bundle, server binary and
+seeded world, and under its `_work/` the logs, the pair and the
+mutants' records, until the lot lands. Read them: the diff, the spec,
+the logs (red at the base, green at the tip, the mutants with their
+checksum restores), the pair's manifest and shots, axe's output. Read
+the tree through `git --no-optional-locks -C <workspace>` and change
+nothing in it. The build there is the implementer's `dev web bundle`.
+Install nothing, build nothing, start no browser and no server
 (A9). THE MUTANTS ARE THE IMPLEMENTER's, THEIR LOGS YOURS. PROOF ON
 REQUEST: when reading cannot settle a question, ask the implementer
 for it (the staged shot, the mutant, the cell, the measurement); the
@@ -83,7 +86,7 @@ The same law as the lanes': a pi-lens line is not a finding (typos on
 domain words, a single-file typecheck, a fallback cascade); your verdict
 stands on the code, the mutants and the lane's logs. Never edit app code
 to retire one; mark it by exact identity (`lens_diagnostic_mark`) if it
-re-emits in your clone. THE LENS'S STALE CLASSES: a finding on a file
+re-emits in your tree. THE LENS'S STALE CLASSES: a finding on a file
 the change did not touch, flagged before an edit that closed its cause,
 is read by a live probe (`lens_diagnostics`, `source=lsp`, path-scoped)
 and, if the server still publishes on a line whose import now reads a
