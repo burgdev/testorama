@@ -1955,7 +1955,7 @@ const BOARD_BOXES_AT_1440: Record<string, string[]> = {
     'builder-config-w2 24x24', 'builder-duplicate-w2 24x24', 'builder-rm-w2 24x24', 'builder-config-w3 24x24', 'builder-duplicate-w3 24x24',
     'builder-rm-w3 24x24', 'builder-config-w4 24x24', 'builder-duplicate-w4 24x24', 'builder-rm-w4 24x24', 'builder-config-w5 24x24',
     'builder-duplicate-w5 24x24', 'builder-rm-w5 24x24', 'settings-name 266x28', 'filter-add 24x24', 'filter-input 224x24',
-    'settings-group-levels-add 153x24', 'settings-var-key-0 18x28', 'settings-var-label-0 80x28', 'settings-var-default-0 90x28',
+    'settings-group-levels-add 153x24', 'settings-var-key-0 266x28', 'settings-var-label-0 91x28', 'settings-var-default-0 91x28',
     'settings-var-multi-0 13x28', 'settings-var-rm-0 22x22', 'settings-var-add 131x26', 'n-base-selection 266x28', 'n-base-selection 266x28',
     'settings-set-default 152x28', 'settings-delete 85x28',
   ],
@@ -3484,6 +3484,91 @@ for (const size of EDIT_SIZES) {
   })
 }
 
+// openspec fix-reader-visible-defects, C15: from 1024 up the panel is 300 px
+// and a quick filter's key takes a line of its own for every pointer; below
+// it the panel is stacked and the row is one line, as it was
+
+/** runs in the page: every quick filter's row, its width and its controls' boxes */
+function readQuickRows() {
+  return [...document.querySelectorAll<HTMLElement>('.var-row')].map((row) => {
+    const box = (sel: string) => {
+      const r = row.querySelector(sel)!.getBoundingClientRect()
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: Math.round(r.width * 10) / 10 }
+    }
+    return {
+      width: Math.round(row.getBoundingClientRect().width * 10) / 10,
+      key: box('[data-testid^="settings-var-key-"]'),
+      label: box('[data-testid^="settings-var-label-"]'),
+      def: box('[data-testid^="settings-var-default-"]'),
+      multi: box('.multi'),
+      cross: box('.rm'),
+      hint: row.querySelector('.var-key-hint') ? box('.var-key-hint') : null,
+    }
+  })
+}
+
+for (const width of [1023, 1024, 1280, 1440]) {
+  test.describe(`the quick filters at ${width}, a mouse`, () => {
+    test.use({ viewport: { width, height: 900 } })
+
+    test(`C15 ${width}: ${width < 1024 ? 'the stacked panel keeps the row on one line' : "the key takes its row's whole width"}`, async ({ page, clean }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await openEdit(page, dash.filtered)
+      expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)
+      const rows = await page.evaluate(readQuickRows)
+      expect(rows.map((r) => !!r.hint), 'two filters, the second with the milestone hint').toEqual([false, true])
+      for (const [i, row] of rows.entries()) {
+        const controls = { key: row.key, label: row.label, default: row.def, multi: row.multi, cross: row.cross, ...(row.hint ? { hint: row.hint } : {}) }
+        const boxes = Object.entries(controls)
+        const over: string[] = []
+        for (const [j, [a, x]] of boxes.entries())
+          for (const [b, y] of boxes.slice(j + 1))
+            if (!(x.left >= y.right - 0.5 || y.left >= x.right - 0.5 || x.top >= y.bottom - 0.5 || y.top >= x.bottom - 0.5)) over.push(`${a} over ${b}`)
+        expect.soft(over, `filter ${i + 1}: no control lies over another`).toEqual([])
+        if (width < 1024) continue
+        expect.soft(row.key.width, `filter ${i + 1}: the key is as wide as its row`).toBe(row.width)
+        const under = (row.hint ?? row.key).bottom
+        expect.soft([row.label, row.def, row.multi, row.cross].map((b) => b.top >= under - 0.5), `filter ${i + 1}: the label, the default, multi and the cross stand under the key`).toEqual([true, true, true, true])
+      }
+      const [first, second] = [rows[0]!, rows[1]!]
+      if (width < 1024) {
+        // the row keeps its form: one line, its fixed columns as they were
+        const middle = (b: { top: number; bottom: number }): number => Math.round((b.top + b.bottom) / 2)
+        expect([first.label, first.def, first.multi, first.cross].map(middle), 'one line').toEqual([1, 2, 3, 4].map(() => middle(first.key)))
+        expect(rows.map((r) => [r.key.width, r.label.width, r.def.width]), 'the widths it had').toEqual([[642, 80, 90], [642, 80, 90]])
+      } else {
+        expect(second.key.top - first.label.bottom, 'the next filter stands further off than the key from its label').toBeGreaterThan(first.label.top - first.key.bottom)
+      }
+      clean('the quick filters\' row, a mouse')
+    })
+  })
+}
+
+// the evidence pair's shots of the quick filters (openspec
+// fix-reader-visible-defects, A18): the block of both, the second with the
+// milestone hint, under each pointer and in both themes
+for (const width of PAIRS ? [1023, 1024, 1280, 1440] : []) {
+  for (const pointer of ['mouse', 'touch'] as const) {
+    test.describe(`the quick filters' shots at ${width}, ${pointer}`, () => {
+      test.use({ viewport: { width, height: 1200 }, hasTouch: pointer === 'touch', isMobile: pointer === 'touch' })
+
+      for (const theme of ['light', 'dark'] as const) {
+        test(`C15 @pair quick filters ${theme} ${pointer} ${width}`, async ({ page, clean }) => {
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await pinClock(page)
+          await openEdit(page, dash.filtered)
+          const block = page.locator('.f').filter({ has: page.locator('.var-row') })
+          await block.scrollIntoViewIfNeeded()
+          await page.evaluate(pinStamp)
+          const write = await keep(page, `lot4-quick-filters-${width}-${pointer}-${theme}`, undefined, block)
+          write([], await page.evaluate(readQuickRows))
+          clean(`C15 @pair ${theme} ${pointer} ${width}`)
+        })
+      }
+    })
+  }
+}
+
 // D1: with a mouse no band is drawn and no box differs on the editor's views
 
 /** the editor's own lines, panels and menus beside every control: the tile's
@@ -3492,7 +3577,9 @@ for (const size of EDIT_SIZES) {
 const EDIT_ROWS = '.editbar,.edit-bar,.edit-title,.grip,.panel,.ignore-row,.var-row,.confirm,.vgl-item,.fbar,.palette-list,.tor-rz-t,.n-base-select-menu,.n-base-select-option'
 
 /** the boxes read at the base (2e9ca8f1) with a mouse at 1440 (TOR_TF_DUMP
- *  writes them) */
+ *  writes them); the quick filters' rows and their three fields are read again
+ *  with the key on its own line (openspec fix-reader-visible-defects, R13),
+ *  here and in the boards' dash-leave */
 const EDIT_BOXES_AT_1440: Record<string, string[]> = {
   'dash-edit': [
     'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 129x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'dashboard-more-trigger 71x28',
@@ -3520,9 +3607,9 @@ const EDIT_BOXES_AT_1440: Record<string, string[]> = {
     'edit-title 716x20', 'builder-config-w5 24x24', 'builder-duplicate-w5 24x24', 'builder-rm-w5 24x24', 'tor-rz-e 820x6', 'panel 300x760',
     'settings-name 266x28', 'Move verdict ≠ unstable 20x20', 'Edit condition verdict ≠ 68x24', 'Edit value unstable of verdict 51x20',
     'Remove value unstable from verdict 20x20', 'filter-add 24x24', 'filter-input 24x24', 'filter-save 24x24', 'filter-expand 24x24',
-    'settings-group-levels-add 153x24', 'var-row 266x34', 'settings-var-key-0 18x28', 'settings-var-label-0 80x28', 'settings-var-default-0 90x28',
-    'settings-var-multi-0 13x28', 'settings-var-rm-0 22x22', 'var-row 266x480', 'settings-var-key-1 18x28', 'settings-var-label-1 80x28',
-    'settings-var-default-1 90x28', 'settings-var-multi-1 13x28', 'settings-var-rm-1 22x22', 'settings-var-add 131x26', 'n-base-selection 266x28',
+    'settings-group-levels-add 153x24', 'var-row 266x70', 'settings-var-key-0 266x28', 'settings-var-label-0 91x28', 'settings-var-default-0 91x28',
+    'settings-var-multi-0 13x28', 'settings-var-rm-0 22x22', 'var-row 266x144', 'settings-var-key-1 266x28', 'settings-var-label-1 91x28',
+    'settings-var-default-1 91x28', 'settings-var-multi-1 13x28', 'settings-var-rm-1 22x22', 'settings-var-add 131x26', 'n-base-selection 266x28',
     'n-base-selection 266x28', 'settings-set-default 152x28', 'settings-delete 85x28',
   ],
   'dash-edit-config': [

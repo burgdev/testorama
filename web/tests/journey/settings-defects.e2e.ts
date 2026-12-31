@@ -181,8 +181,10 @@ async function stage(page: Page): Promise<void> {
 
 // ── the reader ──────────────────────────────────────────────────────────
 
-async function open(page: Page, theme: Theme, path: string, ready: Locator): Promise<void> {
+async function open(page: Page, theme: Theme, path: string, ready: Locator, over?: () => Promise<unknown>): Promise<void> {
   await stage(page)
+  // a route registered after the stage's answers before it
+  await over?.()
   await page.clock.setFixedTime(NOW)
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
   await page.goto(path)
@@ -655,7 +657,37 @@ for (const size of SIZES) {
 const tokens = (p: Page, theme: Theme) => open(p, theme, '/preferences/tokens', p.getByTestId('pat-revoke-pat-ci'))
 const defaults = (p: Page, theme: Theme) => open(p, theme, '/preferences/defaults', p.getByTestId('pref-grouping'))
 
-/** the room under which the four tables are rows (R4) */
+// the property keys (openspec fix-reader-visible-defects, R14): the stage
+// above answers them empty, so the room's cell answers its own, the keys
+// touch-floors-settings' K14 stages: their table needs 580 px with a mouse and
+// 651 under a finger
+const stagedKey = (key: string, over: Record<string, unknown> = {}) => ({
+  key,
+  type: 'text',
+  status: 'inferred',
+  valuesSeen: 0,
+  valuesMatching: 0,
+  distinctValues: 0,
+  enumSuggested: false,
+  firstSeenAt: WRITTEN,
+  updatedAt: WRITTEN,
+  updatedBy: 'anonymous',
+  ...over,
+})
+const derived = (key: string, distinctValues: number) => stagedKey(key, { parentKey: 'version', type: 'int', status: 'confirmed', valuesSeen: 47, valuesMatching: 47, distinctValues })
+const PROPERTY_KEYS = [
+  stagedKey('version', { type: 'semver', regex: '^(?P<major>\\d+)\\.(?P<minor>\\d+)\\.(?P<patch>\\d+)$', status: 'confirmed', valuesSeen: 47, valuesMatching: 47, distinctValues: 12 }),
+  derived('version.major', 4),
+  derived('version.minor', 9),
+  derived('version.patch', 12),
+  stagedKey('build', { valuesSeen: 120, valuesMatching: 120, distinctValues: 120 }),
+  stagedKey('branch', { status: 'confirmed', hidden: true, valuesSeen: 30, valuesMatching: 30, distinctValues: 6 }),
+  stagedKey('platform', { type: 'enum', enumSuggested: true, valuesSeen: 30, valuesMatching: 30, distinctValues: 3 }),
+]
+const properties = (p: Page, theme: Theme) =>
+  open(p, theme, settings('labels', 'project'), p.getByTestId('pt-registry'), () => p.route(/\/api\/v1\/projects\/[^/]+\/property-keys(\?|$)/, answer(PROPERTY_KEYS)))
+
+/** the room under which the five tables are rows (R4) */
 const LINE = 664
 
 const POINTERS = [
@@ -663,7 +695,7 @@ const POINTERS = [
   { pointer: 'touch', touch: true },
 ] as const
 
-/** one of the four tables that follow their own room */
+/** one of the five tables that follow their own room */
 interface RoomTable {
   name: string
   open: (p: Page, theme: Theme) => Promise<void>
@@ -675,6 +707,7 @@ const ROOM_TABLES: readonly RoomTable[] = [
   { name: 'tokens', open: tokens, table: '#main table:has([data-testid^="pat-revoke-"])' },
   { name: 'labels', open: labels, table: '#main table:has([data-testid="lk-row"])' },
   { name: 'milestones', open: milestones, table: '#main [data-testid="ms-table"]' },
+  { name: 'property-keys', open: properties, table: '#main [data-testid="pt-registry"]' },
 ]
 
 /** a table against the box that holds it */
@@ -810,6 +843,13 @@ for (const { pointer, touch } of POINTERS) {
           await widen(page, width)
           const read = await fits(table, `C6 ${t.name} ${pointer} ${width}`)
           if (width === line - 1 || width === line) expect.soft(Math.round(read.room), `C6 ${t.name} ${width}: 1 px ${width === line ? 'at' : 'under'} the line`).toBe(width === line ? LINE : LINE - 1)
+          if (t.name !== 'property-keys') continue
+          const beside = await page.evaluate(() => {
+            const main = document.getElementById('main')!
+            return { over: main.scrollWidth - main.clientWidth, labels: getComputedStyle(document.querySelector('[data-testid="pt-labels"]')!).display }
+          })
+          // the label value types share the card and fit: they stay a table
+          expect.soft(beside, `C6 ${t.name} ${pointer} ${width}: the page does not scroll sideways, the label value types a table`).toEqual({ over: 0, labels: 'table' })
         }
         clean(`C6 ${t.name} ${pointer}`)
       })
@@ -891,7 +931,7 @@ const tableReads = async (_: Page, subject: Locator): Promise<Record<string, unk
 
 const BOTH = ['mouse', 'touch'] as const
 const ROOM_SHOTS: readonly RoomShot[] = [
-  ...ROOM_TABLES.map((t) => ({ name: t.name, open: t.open, subject: t.table, widths: [1024, 1180, 1280, 1440], pointers: BOTH, reads: tableReads })),
+  ...ROOM_TABLES.map((t) => ({ name: t.name, open: t.open, subject: t.table, widths: t.name === 'property-keys' ? [1023, 1024, 1175, 1176, 1440] : [1024, 1180, 1280, 1440], pointers: BOTH, reads: tableReads })),
   // My tokens besides on phones and tablets, with touch (1023 must not move)
   { name: 'tokens', open: tokens, subject: ROOM_TABLES[1]!.table, widths: [320, 360, 390, 820, 1023], pointers: ['touch'], reads: tableReads },
   // the global Milestone sources must not move

@@ -22,6 +22,12 @@
  * `tor-cell-verbs`). A key without derived fields has no line for them.
  * The label value types stay a table and fit at 320 and 390.
  *
+ * FROM 1024 THE PROPERTY KEYS FOLLOW THE CARD'S ROOM (openspec
+ * fix-reader-visible-defects, R14): the card names the container `tbl-room`,
+ * and while it has less than 664 px the table is the same rows (base.css's
+ * third block): the rail comes back at 1024 and the table needs 580 px with a
+ * mouse, 651 under a finger, in 512.
+ *
  * UNDER A COARSE POINTER (the lot's floors): the type editor's lines stand
  * 22 px apart, so the select's band and the verbs' bands never reach into
  * one another's paint (at 820 Cancel took points of the type select); the
@@ -688,7 +694,11 @@ watch(
 </template>
 
 <style scoped>
+/* the card names the property keys' room (openspec
+   fix-reader-visible-defects, R14): from 1024, under 664 px of it, base.css's
+   third block draws their table as rows */
 .types {
+  container: tbl-room / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
@@ -879,12 +889,13 @@ tr.busy {
  * race. The type editor's lines stand 22 px apart, so no band reaches the
  * line above or under it (at 820 Cancel took 4 of the select's 25 points).
  * The label value types stay a table: their Hide verb's 44 px band gets its
- * own room in the row. Above the tiers the property keys stay a table too:
- * Confirm and Hide stand on ONE line, 4 px apart, as the row's width
- * allows, so two stacked verbs' bands never stand one over the other (at
- * 820 the narrow Actions column wrapped them). In the tiers Confirm and
- * Hide are a verbs line by the shared row rule, which carries their room
- * when they wrap (base.css). Nothing moves under a fine pointer */
+ * own room in the row. Above 640 Confirm and Hide stand on ONE line, 4 px
+ * apart, as the row's width allows, so two stacked verbs' bands never stand
+ * one over the other (at 820 the property keys' narrow Actions column
+ * wrapped them). Where the property keys are rows (at 640 and below, and
+ * from 1024 in a card under 664 px) Confirm and Hide are a verbs line by the
+ * shared row rule, which carries their room when they wrap (base.css).
+ * Nothing moves under a fine pointer */
 @media (pointer: coarse) {
   .editor {
     row-gap: 22px;

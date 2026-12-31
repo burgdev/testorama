@@ -41,13 +41,14 @@ commits. `dev lint` and `dev web types` once, at the end of each lot.
 
 ## 4. Lot 4: the two rooms (items 5, 6)
 
-- [ ] 4.1 C15 red; the key's own line for every pointer from 1024 (R13); `touch-floors.e2e.ts` D1's
+- [x] 4.1 C15 red; the key's own line for every pointer from 1024 (R13); `touch-floors.e2e.ts` D1's
       mouse list re-pinned, the touch list equal.
-- [ ] 4.2 C16 red; the container's name on the card (R14); "four" to "five" in the guide and in both comments of
+- [x] 4.2 C16 red; the container's name on the card (R14); "four" to "five" in the guide and in both comments of
       `base.css` (the rule's head and the third block's); `PropertyTypeRegistry`'s own comment no longer
       says that the property keys stay a table above the tiers;
-      K14 at 1024 read again and re-pinned if it moved.
-- [ ] 4.3 M22, M23 and M27.
+      K14 at 1024 read again and re-pinned if it moved. The guide's "five" is the lander's edit (lot 3 holds
+      `STYLEGUIDE.md`); K14 did not move.
+- [x] 4.3 M22, M23 and M27.
 
 ## 5. The gates of each lot
 
