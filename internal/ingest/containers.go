@@ -382,10 +382,12 @@ func chunks[T any](xs []T, n int) [][]T {
 // ref index (design §7: a declaration written onto a row the index
 // already folded — seq at or below its high-water — must reach the index
 // too, or a later batch's bytes find no ref until a restart rebuilds it).
-// Idempotent: a link the index already carries (same result, name and
-// source base) is not added twice — a concurrent batch's lazy build may
-// have read the committed attachments_json first. A run not cached
-// needs nothing: its lazy build reads the committed rows.
+// Idempotent: a link the index already carries — the same result and the
+// same ref, name AND source as written (openspec fix-attachments-swapped,
+// design R6: two refs of one name under two sources are two links) — is
+// not added twice; a concurrent batch's lazy build may have read the
+// committed attachments_json first. A run not cached needs nothing: its
+// lazy build reads the committed rows.
 func (s *Service) foldAttRefLinks(testRunID string, jobs []containerRefJob) {
 	if len(jobs) == 0 {
 		return
@@ -400,7 +402,7 @@ func (s *Service) foldAttRefLinks(testRunID string, jobs []containerRefJob) {
 		base := path.Base(job.att.Source)
 		dup := false
 		for _, lk := range st.index.byBase[base] {
-			if lk.resultID == job.resultID && lk.name == job.att.Name {
+			if lk.resultID == job.resultID && lk.name == job.att.Name && lk.source == job.att.Source {
 				dup = true
 				break
 			}
@@ -409,6 +411,6 @@ func (s *Service) foldAttRefLinks(testRunID string, jobs []containerRefJob) {
 			continue
 		}
 		st.index.byBase[base] = append(st.index.byBase[base], attLink{
-			resultID: job.resultID, resultFile: job.resultFile, name: job.att.Name, mime: job.att.Type})
+			resultID: job.resultID, resultFile: job.resultFile, name: job.att.Name, source: job.att.Source, mime: job.att.Type})
 	}
 }
