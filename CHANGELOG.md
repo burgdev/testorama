@@ -27,14 +27,24 @@ Per-surface changelogs (API, CLI, plugin, web) live in changelogs/ and on the do
 
 > Pre-release (alpha) — not the stable cut; the client's archives on the GitHub prerelease v0.1.0-alpha.6, images tagged v0.1.0-alpha.6
 
+> Notes for this pre-release: two defects reported from the alpha.5 test are fixed: the links from the app into the documentation now open the documentation site (they opened the app's own 404 page), and `testo-client run` keeps the wrapped command's colour and shows the upload status as a fixed footer on an interactive terminal and prints no status otherwise, the start lines, one summary line and the exit line remaining (`--progress off` for no footer on a terminal too). The storage work a report from the alpha.5 test asked for begins here: the server no longer checks or rewrites content its ledger already holds (a landed blob costs no request; new content is one upload) and the report page no longer checks every attachment against the storage on each refresh; a blob removed from the storage behind the ledger's back is still listed until a read or the nightly sweep flags it; a download of it in that window answers not found. Also in: a job is never started twice on one instance; `projects.yaml` accepts a project's `repo`; the docs build no longer serves a stale page from its cache. Not in this release: the pack layout (one object per upload batch instead of one per file) and the storage backpressure (the concurrency limit, timeouts and 429 answers); both follow in the next pre-release.
+
+#### 🚀 Features
+- Accept a project's `repo` in the projects configuration file
 #### 🐛 Fixes
 - Keep one run of a job on one instance ([#76](https://github.com/burgdev/testorama/pull/76))
+- Open the in-app documentation links on the documentation site
+- Keep the wrapped command's colour and show the upload status as a fixed footer on a terminal
+- Build each docs page from its current include
+- Trust the blob ledger: no storage check or rewrite for content it already holds, and no attachment check per report refresh
 
 [0.1.0-alpha.6]: https://github.com/burgdev/testorama/compare/v0.1.0-alpha.5..v0.1.0-alpha.6
 
 ## [0.1.0-alpha.5] - 2026-12-22
 
 > Pre-release (alpha) — not the stable cut; the client's archives on the GitHub prerelease v0.1.0-alpha.5, images tagged v0.1.0-alpha.5
+
+> Notes for this pre-release: two defects reported from the alpha.4 test are fixed. The report viewer now reads a browser's session cookie: opening a run's report no longer bounces to the login door and loops the single sign-on until the login limit answers 429; the shell also allows only one automatic single sign-on redirect per page load; if a report page still refuses a live session, it says so with the refusal's correlation id instead of redirecting again. The analytics rollup no longer fails on Postgres when no promoted key is configured. New: a project can carry the address of its Git repository, so commit, branch and merge-request links work without a links file per run; projects can be declared in a `projects.yaml` in the configuration directory; a Helm chart under `deploy/helm/testorama` deploys the server and is checked in CI. The `repo` key of `projects.yaml` follows in a later pre-release.
 
 #### 🚀 Features
 - Link a project to its Git repository so commit, branch and merge-request links work ([#67](https://github.com/burgdev/testorama/pull/67))
@@ -50,6 +60,8 @@ Per-surface changelogs (API, CLI, plugin, web) live in changelogs/ and on the do
 ## [0.1.0-alpha.4] - 2026-12-21
 
 > Pre-release (alpha) — not the stable cut; the client's archives on the GitHub prerelease v0.1.0-alpha.4, images tagged v0.1.0-alpha.4
+
+> Notes for this pre-release: every failed load now reads by its failure kind: a server error names its correlation id and no longer blames the API key, and the login door says in one sentence why single sign-on was refused. A sign-in redirect keeps the page you asked for. A freshly minted key shows its prefix in the token list. Background jobs: a job's lease can no longer be born expired on a cold database pool, and a removed job is handed over at once instead of at its lease's expiry. Single sign-on state and the hosted MCP endpoint's sessions live in the database now (two tables added by the migrations 00063 and 00064; nothing to configure): at two or more replicas neither needs session affinity any more. Postponed to the next pre-release: linking a project to its Git repository, projects declared in a configuration file, and a Helm chart.
 
 #### 🚀 Features
 - Keep the hosted MCP sessions in the database so replicas share them ([#56](https://github.com/burgdev/testorama/pull/56))
@@ -80,6 +92,8 @@ Per-surface changelogs (API, CLI, plugin, web) live in changelogs/ and on the do
 
 > Pre-release (alpha) — not the stable cut; the client's archives on the GitHub prerelease v0.1.0-alpha.3, images tagged v0.1.0-alpha.3
 
+> Notes for this pre-release: the top-level `token` of a minted key's answer is deprecated in favour of `data.token` (removal no earlier than the first cut on or after 2027-02-15). The client image is `ghcr.io/burgdev/testorama-client`. Single sign-on provisioning is opt-in; accounts that existed before the role map was turned on follow it only with `TESTORAMA_OIDC_TAKEOVER_EXISTING=true`; live sessions and personal access tokens are not cut by `TESTORAMA_OIDC_REQUIRE_CLAIM`, and a role is removed only while the identity provider still sends the claim (a user left with no role sends none with the documented Zitadel action). Postponed: the server-error copy on the error states other than the project lists; the login page's sentence for single sign-on; linking a project to a Git repository, projects as configuration, and a Helm chart or Kustomize base.
+
 #### 🚀 Features
 - Create accounts at first single sign-on with the org role from the identity provider's groups ([#40](https://github.com/burgdev/testorama/pull/40))
 
@@ -99,7 +113,7 @@ Per-surface changelogs (API, CLI, plugin, web) live in changelogs/ and on the do
 
 ## [0.1.0-alpha.2] - 2026-12-18
 
-> Pre-release (alpha) — not the stable cut; the client's archives on the GitHub prerelease v0.1.0-alpha.2, images tagged v0.1.0-alpha.2
+> Pre-release (alpha) — not the stable cut; artifacts on the CI run, image tagged v0.1.0-alpha.2
 
 #### 💥 Breaking changes
 - Run the images unprivileged on current bases with built-in health checks ([#17](https://github.com/burgdev/testorama/pull/17))
@@ -142,7 +156,7 @@ Per-surface changelogs (API, CLI, plugin, web) live in changelogs/ and on the do
 
 ## [0.1.0-alpha.1] - 2026-12-15
 
-> Pre-release (alpha) — not the stable cut; the client's archives on the GitHub prerelease v0.1.0-alpha.1, images tagged v0.1.0-alpha.1
+> Pre-release (alpha) — not the stable cut; artifacts on the CI run, image tagged v0.1.0-alpha.1
 
 #### 🚀 Features
 - Add the Testorama platform: self-hosted, Allure-native test results ([#1](https://github.com/burgdev/testorama/pull/1))
