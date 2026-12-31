@@ -8,6 +8,7 @@ package tui
 // project picker — all through Update with synthetic messages.
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -1122,6 +1123,28 @@ func TestAttEditRoundTripSavesNewVersion(t *testing.T) {
 	}
 }
 
+// TestDashKpiPassRateRoundsDown (openspec fix-rounding-csv-tui): the
+// terminal's "pass rate" tile reads as the web's, rounded down to one
+// decimal, so "100.0%" means every test passed.
+func TestDashKpiPassRateRoundsDown(t *testing.T) {
+	t.Parallel()
+	m := loadedModel(t)
+	for _, tc := range []struct {
+		passed, total int
+		want          string
+	}{
+		{1999, 2000, "99.9%"},
+		{2000, 2000, "100.0%"},
+	} {
+		data := fmt.Sprintf(`{"kpi":"pass_rate","unit":"ratio","value":%v}`, float64(tc.passed)/float64(tc.total))
+		lines := m.dashWidgetLines(DashWidget{ID: "w1", Type: "kpi", Title: "Pass rate"},
+			&WidgetDataResult{Ref: "w1", Type: "kpi", Data: json.RawMessage(data)})
+		if got := strings.Join(lines, "\n"); !strings.Contains(got, tc.want) {
+			t.Errorf("%d of %d: want %s in the tile:\n%s", tc.passed, tc.total, tc.want, got)
+		}
+	}
+}
+
 func TestDashboardsListAndBoard(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/projects/acme/dashboards", func(w http.ResponseWriter, r *http.Request) {
@@ -1171,7 +1194,8 @@ func TestDashboardsListAndBoard(t *testing.T) {
 		t.Fatalf("widgets landed: %d want 2", len(m.dash.widgets))
 	}
 	v := m.View()
-	if !strings.Contains(v, "93.8%") || !strings.Contains(v, "Pass rate") {
+	// 0.9375 reads rounded down, never "93.8%"
+	if !strings.Contains(v, "93.7%") || !strings.Contains(v, "Pass rate") {
 		t.Fatalf("KPI tile: \n%s", v)
 	}
 	if !strings.Contains(v, "2 runs") {
