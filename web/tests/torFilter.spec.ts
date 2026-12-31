@@ -1975,19 +1975,13 @@ describe('simplify-filter-field: the icons, the words, the ring, the landings', 
     expect(verb?.textContent?.trim()).toBe('Filter syntax')
     verb.focus()
     verb.click()
-    // the dialog's code is asked for by this first open (latePart)
-    await vi.dynamicImportSettled()
     await flushPromises()
     await afterExit()
     expect(q('[data-testid="filter-popover"]'), 'the picker closed').toBeNull()
     const help = q('[data-testid="filter-help-dialog"]')!
     expect(help, 'the help dialog is open').toBeTruthy()
-    // the dialog's opener is the input: its close returns there. The late
-    // chunk was imported after beforeEach's resetModules, so the dialog stands
-    // on that registry's layer stack, not on the one imported at the top
-    const late = await import('@/components/ui/layers')
-    expect(late.openLayers().map((l) => l.id)).toEqual([help.id])
-    late.popLayer(late.openLayers()[0]!)
+    // the dialog's opener is the input: its close returns there
+    popLayer(openLayers()[openLayers().length - 1]!)
     await flushPromises()
     expect((document.activeElement as HTMLElement | null)?.dataset.testid).toBe('filter-input')
   })

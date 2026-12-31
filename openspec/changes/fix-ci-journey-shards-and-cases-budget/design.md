@@ -38,15 +38,14 @@ The budget stays 450 KB (460,800 bytes). `b6e62380`: 460,693. `c6014314`:
 features, with no import the train made eager.
 
 RULED: the view stops asking for a script it does not need on a first visit.
-`FilterHelpDialog` (1.44 KB gzipped) was imported by `TorFilter` and opens
-on demand: it is a `latePart` now, mounted from the first open. After:
-459,987 bytes (813 under), the eight budgets green.
+The help's text opens on demand: it is a `latePart` in the help dialog's
+body, asked for at the first open. The dialog's shell stays with the filter.
+After: 460,202 bytes (598 under), the eight budgets green.
 
-- The held frame draws nothing: a dialog has no box in the page.
-- A failed fetch draws `latePart`'s error and Retry in the filter's place
-  (`web-performance`'s help cell); from the expanded dialog's Help it stands
-  behind that dialog. After a Retry, closing the help leaves focus on the
-  page: its opener, the Retry button, is gone.
+- The dialog opens at the press, so its opener is known and focus returns
+  there; a held frame keeps the text's place.
+- A failed fetch draws `latePart`'s error and Retry in the dialog's body,
+  over the expanded dialog too (`web-performance`'s help cell).
 
 Not taken: lazy `CaseDetailView` (25 KB), a product change older than the train.
 

@@ -30,7 +30,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { Browser, Page, Request } from '@playwright/test'
+import type { Browser, Locator, Page, Request } from '@playwright/test'
 import { test, expect, collectFetchFailures } from './helpers'
 import { HOME, PROJECT, VIEWS, read, seedWorld, type View, type World } from './perfViews'
 
@@ -1004,35 +1004,73 @@ test.describe('the late parts', () => {
     expect(renderer.length, 'the renderer is asked once').toBe(1)
   })
 
-  // openspec fix-ci-journey-shards-and-cases-budget: the help is no part of a
-  // first visit (the Test cases view's budget has no room for it)
-  test('the filter syntax help is asked for when first opened; a failed fetch offers Retry', async ({ page }) => {
+  // openspec fix-ci-journey-shards-and-cases-budget: the help's text is no part
+  // of a first visit (the Test cases view's budget has no room for it); the
+  // dialog is, so a fetch that fails says so inside it, from either opener
+  async function refusedHelp(page: Page, path: string, ready: string) {
+    const help = { refuse: false, asked: 0 }
     await page.setViewportSize(SIZE)
-    let refuse = true
-    let asked = 0
     await page.route('**/*.js', async (route) => {
       const response = await route.fetch()
       const body = await response.text()
       if (!body.includes(FILTER_HELP)) return route.fulfill({ response, body })
-      asked++
-      if (refuse) return route.abort()
+      help.asked++
+      if (help.refuse) return route.abort()
       await route.fulfill({ response, body })
     })
     const quiet = quietNetwork(page)
-    await page.goto(`${HOME}/testcases`)
-    await expect(page.locator('[data-case-row]').first()).toBeVisible()
+    await page.goto(path)
+    await expect(page.locator(ready).first()).toBeVisible()
     await quiet()
-    expect(asked, 'a first visit does not ask for the help').toBe(0)
+    expect(help.asked, 'a first visit does not ask for the help').toBe(0)
+    // from here the help's script is refused: never before, or a first visit
+    // that does ask would fail to load instead of failing the line above
+    help.refuse = true
+    return help
+  }
 
+  /** the refused help is open: Retry is in reach and inside the dialog, draws
+   *  the table, and Escape hands focus back to the opener */
+  async function retryAndClose(page: Page, help: { refuse: boolean; asked: number }, opener: Locator) {
+    const retry = page.locator('.late-failed button')
+    await expect(retry).toBeVisible()
+    // polled: the picker the help was chosen from is still leaving
+    await expect
+      .poll(
+        () =>
+          retry.evaluate((el) => {
+            const r = el.getBoundingClientRect()
+            return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+          }),
+        { message: 'nothing stands over Retry' },
+      )
+      .toBe(true)
+    const dialog = page.getByTestId('filter-help-dialog')
+    await expect(dialog.getByRole('alert')).toHaveText('The filter syntax help did not load')
+    help.refuse = false
+    await dialog.getByRole('button', { name: 'Retry' }).click()
+    await expect(dialog.locator('table.ops')).toBeVisible()
+    await expect(page.locator('.late-failed')).toHaveCount(0)
+    expect(help.asked, 'asked at the open and again by Retry').toBe(2)
+    expect(await dialog.evaluate((el) => el.contains(document.activeElement)), 'focus stays in the dialog').toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(opener).toBeFocused()
+  }
+
+  test('the filter syntax help is asked for when first opened from the picker; refused, the dialog offers Retry', async ({ page }) => {
+    const help = await refusedHelp(page, `${HOME}/testcases`, '[data-case-row]')
     await page.getByTestId('filter-add').click()
     await page.getByTestId('filter-picker-help').click()
-    const failed = page.locator('.late-failed')
-    await expect(failed.getByRole('alert')).toHaveText('The filter syntax help did not load')
-    refuse = false
-    await failed.getByRole('button', { name: 'Retry' }).click()
-    await expect(page.getByTestId('filter-help-dialog')).toBeVisible()
-    await expect(failed).toHaveCount(0)
-    expect(asked, 'asked at the open and again by Retry').toBe(2)
+    await retryAndClose(page, help, page.getByTestId('filter-input'))
+  })
+
+  test('the filter syntax help refused over the expanded dialog: Retry is in reach, focus returns to Help', async ({ page }) => {
+    const help = await refusedHelp(page, `${HOME}/testcases?filter=${encodeURIComponent('name==*case*')}`, '[data-testid="filter-expand"]')
+    await page.getByTestId('filter-expand').click()
+    const opener = page.getByTestId('filter-dialog').getByRole('button', { name: 'Help' })
+    await opener.click()
+    await retryAndClose(page, help, opener)
   })
 
   test('a chart attachment: the engine is asked once, the rows under it stand, a failed fetch offers Retry', async ({ page }) => {

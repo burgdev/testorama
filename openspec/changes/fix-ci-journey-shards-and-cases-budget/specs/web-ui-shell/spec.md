@@ -2,26 +2,31 @@
 
 ### Requirement: The filter syntax help is asked for when it is first opened
 
-The filter field SHALL NOT ask for the syntax help's script until the
+The filter field SHALL NOT ask for the syntax help's text until the
 reader first opens the help, from the picker's "Filter syntax" or the
-expanded dialog's Help. Once it lands the dialog SHALL open as before:
-focus in the dialog, and back to its opener on close. A fetch that fails
-SHALL say so and offer Retry.
+expanded dialog's Help. The dialog itself SHALL open at once, with its
+title and its close, and SHALL hold the text's place until it lands. Focus
+SHALL be in the dialog, and SHALL return to its opener on close, whatever
+became of the fetch. A fetch that fails SHALL say so in the dialog's body
+and offer Retry there.
 
 #### Scenario: A first visit
 
 - **WHEN** a view with the filter field is opened and the help never is
-- **THEN** no script of the help is asked for; with the static import
-  restored the Test cases view asks for more script than its budget
+- **THEN** no script of the help's text is asked for; with the static
+  import restored the Test cases view asks for more script than its budget
 
 #### Scenario: The help's fetch fails
 
-- **WHEN** the help is opened and its script is refused
-- **THEN** "The filter syntax help did not load" stands with Retry, and
-  Retry, the script answered, opens the dialog
+- **WHEN** the help is opened, from the picker or from the expanded
+  dialog, and its script is refused
+- **THEN** the help dialog stands on top with "The filter syntax help did
+  not load" and Retry, both in reach, and Retry, the script answered, draws
+  the text; with the whole dialog loaded late the error stands behind the
+  expanded dialog and the cell fails
 
-#### Scenario: The help is opened
+#### Scenario: The help is closed
 
-- **WHEN** the reader chooses "Filter syntax" in the picker
-- **THEN** the help dialog stands open, and closing it returns focus to the
-  filter's input
+- **WHEN** the reader closes the help, after a first open or after a Retry
+- **THEN** focus returns to the filter's input, or to the expanded dialog's
+  Help when that opened it

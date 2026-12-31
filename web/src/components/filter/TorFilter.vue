@@ -1,15 +1,3 @@
-<script lang="ts">
-import { latePart } from '@/lib/latePart'
-
-/** the filter syntax help is asked for when a reader first opens it, never
- *  with the route (openspec fix-ci-journey-shards-and-cases-budget). It holds
- *  no box in the page, so nothing stands in for it while it is on the way */
-const LateFilterHelp = latePart(() => import('@/components/FilterHelpDialog.vue'), {
-  held: { inheritAttrs: false, render: () => null },
-  failed: 'The filter syntax help did not load',
-})
-</script>
-
 <script setup lang="ts">
 /**
  * TorFilter (fix-filter-unification): THE one filter component, every
@@ -76,6 +64,7 @@ import {
   type TermHop,
 } from '@/lib/rsql'
 import TorIcon from '@/components/ui/TorIcon.vue'
+import FilterHelpDialog from '@/components/FilterHelpDialog.vue'
 import TorDialog from '@/components/ui/TorDialog.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 import { FILTER_REFUSED_TITLE, readFilterRefusal } from '@/lib/errorText'
@@ -1975,8 +1964,7 @@ function onTextKeydown(e: KeyboardEvent) {
 
 // ── the help dialog ───────────────────────────────────────────────────
 
-/** null until the first open: the dialog is not mounted, nor its code asked for */
-const helpOpen = ref<boolean | null>(null)
+const helpOpen = ref(false)
 
 /** fallthrough attrs (aria-keyshortcuts, data-*) land on the TEXT
  * INPUT in text mode (the interactive element) and on the root in
@@ -2773,8 +2761,7 @@ defineExpose({
           </template>
         </TorDialog>
 
-        <LateFilterHelp
-          v-if="helpOpen !== null"
+        <FilterHelpDialog
           :open="helpOpen"
           @update:open="(v: boolean) => (helpOpen = v)"
         />
