@@ -219,6 +219,11 @@ answers 42, a Manage row's menu 41, a tab's ⋯ 29 (its menu is the tab's contex
 
 ### Lot 6, the defects, from 1024 up
 
+The rules are gated on the pointer alone, so below 1024 the defect's sheet takes them too: the
+header's 4 px rooms, the tab's whole underline and Provenance's 44 px test links. The compare
+picker's boxes are not reached there: below 1024 nothing opens the picker (the sheet draws no caret,
+and Shift+C yields under the sheet's modal layer).
+
 | Control | Box today | Cure and target |
 |---|---|---|
 | `detail-chrome.css`: the right bar's icons | 30x30 i, hit 31 tall on the defect page and Test cases; 44x30, hit 42 on the report | W, the bar 46 (40) |
@@ -371,7 +376,7 @@ words for lots 4, 5 and 6: lot 5 is full.
 
 | To | What | Why |
 |---|---|---|
-| the queue, with the wide Defects table | its Status column hangs from the row's top with a mouse; at 1024 the table is 970 px in a pane of 804 (978 with this change's checkboxes) | pixels at rest for a mouse, and a layout of its own; R8 keeps the first from showing under a finger |
+| the queue, with the wide Defects table | its Status column hangs from the row's top with a mouse; at 1024 the table is 970 px in a pane of 804 (978 with this change's checkboxes); at 1180, the rail expanded, the end of "Suggested" stands past the pane's edge under a finger (whole before this change) | pixels at rest for a mouse, and a layout of its own; R8 keeps the first from showing under a finger |
 | the queue, with the table widget | the alignment of its heads | they hold no control, so no floor is owed |
 | a micro | `TestRunTable`'s `groups` branch | no view draws it: remove it, or say who will |
 | the queue | Settings, Labels and properties at 1024: 915 px in a region of 804, all its controls whole | sideways overflow, not a floor; seen by this sweep |

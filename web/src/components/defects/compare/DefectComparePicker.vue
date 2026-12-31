@@ -372,30 +372,6 @@ const vsDisabledReason = computed(() => {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
 }
-/* THE PICKER UNDER A FINGER (openspec fix-touch-floors-rest, lot 6): the
- * cross and the dots are icons alone and stand 44 WIDE by their box, their
- * height kept; the dots wrap, 22px between their lines (a 22px dot's band
- * reaches 11 over and under it, and the strip's own margin gives the lines
- * above and below the same room); the three verbs and All occurrences wear
- * the band, the verbs' line 8px over and under (28px paint), the footer link
- * 12px (21px). The picker's own gap stays the token's */
-@media (pointer: coarse) {
-  .cpick-x,
-  .cpick-dot {
-    min-width: 44px;
-  }
-  .cpick-dots {
-    flex-wrap: wrap;
-    gap: 22px 0;
-    margin-block: 11px;
-  }
-  .cpick-verbs {
-    margin-block: 8px;
-  }
-  .cpick-all {
-    margin-block: 12px;
-  }
-}
 .cpick-empty {
   margin: 0;
   color: var(--color-text-secondary);
@@ -552,6 +528,31 @@ const vsDisabledReason = computed(() => {
 .cpick-all-arrow {
   display: inline-flex;
   align-items: center;
+}
+/* THE PICKER UNDER A FINGER (openspec fix-touch-floors-rest, lot 6): the
+ * cross and the dots are icons alone and stand 44 WIDE by their box, their
+ * height kept; the dots wrap, 22px between their lines (a 22px dot's band
+ * reaches 11 over and under it, and the strip's own margin gives the lines
+ * above and below the same room); the three verbs and All occurrences wear
+ * the band, the verbs' line 8px over and under (28px paint), the footer link
+ * 12px (21px). The picker's own gap stays the token's. The block stands after
+ * the base rules: at their specificity the later `gap` wins */
+@media (pointer: coarse) {
+  .cpick-x,
+  .cpick-dot {
+    min-width: 44px;
+  }
+  .cpick-dots {
+    flex-wrap: wrap;
+    gap: 22px 0;
+    margin-block: 11px;
+  }
+  .cpick-verbs {
+    margin-block: 8px;
+  }
+  .cpick-all {
+    margin-block: 12px;
+  }
 }
 /* X8: the dot's outcome rides a visually hidden span (the tone never
  * carries the meaning alone) */

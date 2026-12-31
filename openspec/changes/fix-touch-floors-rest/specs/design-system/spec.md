@@ -255,7 +255,7 @@ four places where controls stand in a grid or in a row of small fields: the icon
 icons, a report tab's chip, Link types' order pair, and its open or closed label and remove verb;
 and under openspec fix-touch-floors-rest a tile's bar in the board's editor, which stands taller
 under a finger, the wide tables' rows and heads (45 and 46 under a finger), a project card's trend
-link and the test's link in a defect's Latest failure (44 tall), and the Test runs tab's rows and
+link and the test's links in a defect's Provenance (Created from, Last found; 44 tall), and the Test runs tab's rows and
 heads in a pane of 767 px or less, with a mouse as with a finger. In Settings and Preferences a text field MAY give or take width where its line is laid out anew, and a switch's segment MAY widen, or below 360 give up side padding, to keep its label on one line. Three things are exempt: a
 disabled control, a link inside a sentence, and a link whose whole row opens the same
 page and stands 44 px tall or more. A row that is itself the control SHALL stand at least 44 px tall by its own box,

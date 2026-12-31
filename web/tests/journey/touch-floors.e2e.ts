@@ -2870,6 +2870,134 @@ for (const size of [WIDE_SIZES[0], WIDE_SIZES[2]]) {
   })
 }
 
+/** ten runs on the wire: the picker draws up to ten dots and the seeded
+ *  defect has three, on one line. The feed keeps its own runs as the newest
+ *  (the default pair and the vs verb read them) and is padded with older ones */
+async function stageTenRuns(page: Page): Promise<void> {
+  await page.route(/\/api\/v1\/projects\/runview\/defects\/[^/]+\/timeline(\?|$)/, async (route) => {
+    const res = await route.fetch()
+    const body = (await res.json()) as { data: { at: number }[] }
+    const oldest = Math.min(...body.data.map((t) => t.at))
+    const staged = Array.from({ length: 10 - body.data.length }, (_, i) => ({
+      testrunId: `run_01J0000000000000000000STG${i}`,
+      runTitle: `staged run ${i + 1}`,
+      branch: 'main',
+      at: oldest - (i + 1) * 3_600_000,
+      occurrences: i % 3 === 0 ? 1 : 0,
+      evidence: i % 3 === 1,
+    }))
+    await route.fulfill({ response: res, json: { ...body, data: [...body.data, ...staged] } })
+  })
+}
+
+/** runs in the page: the picker's dots, the lines they stand on and the room
+ *  between one line's boxes and the next's */
+function readDotLines(): { dots: number; lines: number; between: number[] } {
+  const boxes = [...document.querySelectorAll('.cpick-dot')].map((e) => e.getBoundingClientRect())
+  const tops = [...new Set(boxes.map((r) => Math.round(r.top)))].sort((a, b) => a - b)
+  return { dots: boxes.length, lines: tops.length, between: tops.slice(1).map((t, i) => Math.round(t - tops[i]! - boxes[0]!.height)) }
+}
+
+/** J1 and J2 over one region of the screen */
+async function expectFloors(page: Page, scope: string, tag: string): Promise<void> {
+  const readings = await page.evaluate(readControls, { sel: CONTROLS, scope, owed: [], pins: [] })
+  const live = readings.filter((r) => !r.exempt)
+  expect(live.length, `${tag}: ${scope} draws controls`).toBeGreaterThan(0)
+  expect.soft(live.filter((r) => short(r)).map(told), `J1 ${tag}: under the floor`).toEqual([])
+  expect.soft(live.filter((r) => r.stolen).map((r) => `${r.name}: ${r.stolen} of 25 points answer ${r.by}`), `J2 ${tag}: a neighbour takes a point of the paint`).toEqual([])
+}
+
+/** THE PICKER WITH TEN RUNS: 440 px of dots do not fit the 1024 pane, so they
+ *  wrap, 22 px between the lines. Below 1024 there is no way to the picker:
+ *  the defect's sheet is a modal layer, under which Shift+C yields, and it
+ *  draws no caret */
+test.describe('the compare picker with ten runs at 1024 with touch', () => {
+  test.use({ viewport: WIDE_SIZES[0], hasTouch: true, isMobile: true })
+
+  for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+    test(`K1 @pair w-defect-picker-wrap ${theme} 1024: ten dots wrap 22 px between lines, every control answers 44`, async ({ page, clean }) => {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      await pinClock(page)
+      await stageTenRuns(page)
+      await openPickerPage(page, false)
+      await coarse(page)
+      const table = await keep(page, `w-defect-picker-wrap-${theme}-1024`)
+      const lines = await page.evaluate(readDotLines)
+      const readings = await page.evaluate(readControls, { sel: CONTROLS, scope: '.cpick', owed: [], pins: [] })
+      if (PAIRS) table(readings, { lines, contrast: await page.evaluate(readDefectContrast) })
+      clean('picker wrap 1024')
+      if (theme === 'dark') return
+      expect(lines.dots, 'the picker draws ten dots').toBe(10)
+      expect.soft(lines.lines, 'K1 1024: the ten dots stand on two lines or more').toBeGreaterThanOrEqual(2)
+      expect.soft(lines.between.filter((g) => g !== 22), 'K1 1024: the room between two lines of dots is 22 px').toEqual([])
+      await expectFloors(page, '.cpick', 'picker 1024')
+    })
+  }
+})
+
+/** BELOW 1024 the lot's pointer-gated rules reach the defect's sheet too: the
+ *  sheet's head and tabs, its Provenance, and the list (which the lot's
+ *  wide-only rules do not reach) */
+for (const size of WIDTHS) {
+  test.describe(`the defect sheet at ${size.width} with touch`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+      test(`K1 @pair w-defect-sheet ${theme} ${size.width}: the sheet's tabs answer 44`, async ({ page, clean }) => {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await pinClock(page)
+        await visit(page, RUNVIEW_DEFECT(), page.getByTestId('defect-title'))
+        await quietLineGone(page)
+        await coarse(page)
+        const table = await keep(page, `w-defect-sheet-${theme}-${size.width}`)
+        const readings = await page.evaluate(readControls, { sel: CONTROLS, scope: '.dtabs-row', owed: [], pins: [] })
+        if (PAIRS) table(readings, { contrast: await page.evaluate(readDefectContrast) })
+        clean(`sheet ${size.width}`)
+        if (theme === 'dark') return
+        const tabs = readings.filter((r) => r.name.startsWith('button.tab'))
+        expect(tabs.length, 'the strip draws its tabs (three and More at 390)').toBeGreaterThan(2)
+        expect.soft(tabs.filter((r) => r.hitH < 44).map(told), `K1 ${size.width}: a tab under the floor`).toEqual([])
+      })
+
+      test(`K1 @pair w-defects-narrow ${theme} ${size.width}: the list at the narrow tier, for the eye`, async ({ page, clean }) => {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await pinClock(page)
+        await visit(page, `${RUNVIEW}/defects`, page.getByTestId('registry-sort'))
+        await coarse(page)
+        const table = await keep(page, `w-defects-narrow-${theme}-${size.width}`)
+        if (PAIRS) table([], { contrast: await page.evaluate(readDefectContrast) })
+        clean(`list ${size.width}`)
+      })
+    }
+  })
+}
+
+for (const size of [...WIDTHS, WIDE_SIZES[0]]) {
+  test.describe(`the defect's Provenance at ${size.width} with touch`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+      test(`K1 @pair w-defect-prov ${theme} ${size.width}: Provenance's links answer 44`, async ({ page, clean }) => {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await pinClock(page)
+        await visit(page, RUNVIEW_DEFECT(), page.getByTestId('defect-title'))
+        await quietLineGone(page)
+        const section = page.getByTestId('overview-provenance')
+        await expect(section.locator('.ov-case').first(), 'Provenance names its test').toBeVisible()
+        await section.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+        await settle(page, 300)
+        await coarse(page)
+        const table = await keep(page, `w-defect-prov-${theme}-${size.width}`)
+        const readings = await page.evaluate(readControls, { sel: CONTROLS, scope: '[data-testid="overview-provenance"]', owed: [], pins: [] })
+        if (PAIRS) table(readings, { contrast: await page.evaluate(readDefectContrast) })
+        clean(`provenance ${size.width}`)
+        if (theme === 'dark') return
+        await expectFloors(page, '[data-testid="overview-provenance"]', `provenance ${size.width}`)
+      })
+    }
+  })
+}
+
 test.describe('the Defects table at 1024, the taps in the bands', () => {
   test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true })
 
