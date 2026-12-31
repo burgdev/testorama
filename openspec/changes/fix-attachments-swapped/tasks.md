@@ -22,13 +22,13 @@ no applied migration is edited. The journey cell takes A18's cheap form.
 
 ## 1. The before, first (the cells land with lot 3)
 
-- [ ] 1.1 The cells of `proposal.md` for the reader are written in
+- [x] 1.1 The cells of `proposal.md` for the reader are written in
       `internal/reports/attachment_identity_test.go`, from the lane's logs
       (`attachswap-impl-logs/full-road/`): the two red at the base, the
       run from before, those of M5, M7 and M8, and each step's own link in
       R7's three orders. The two are red at the base:
       `dev test 'SameNamed|AFixtureAndTheResult' ./internal/reports`.
-- [ ] 1.2 The journey cell uploads its own fixture (a result with a note of
+- [x] 1.2 The journey cell uploads its own fixture (a result with a note of
       its own and a step's note of one name; a passed test; its own
       project) and shoots BEFORE it asserts. The fixture's contents are
       chosen so that the step's file is NOT the first of its name by hash;
@@ -84,7 +84,7 @@ no applied migration is edited. The journey cell takes A18's cheap form.
       the pair it writes, (base name, base name). The bound's cells name an
       INCOMPRESSIBLE 3 kB source: a compressible one is TOASTed into the
       Postgres key, and M12's refusal would not show.
-- [ ] 2.4 Lot 3. `attStamp` folds the run's `attachment_sources` into
+- [x] 2.4 Lot 3. `attStamp` folds the run's `attachment_sources` into
       `flags`. The cell of M9: a container landed again with its
       attachment's bytes A, B, then A, the snapshot read through the cache
       between the landings and the last A arriving alone, after its changed
@@ -93,20 +93,29 @@ no applied migration is edited. The journey cell takes A18's cheap form.
 
 ## 3. The resolver (R2, R3), lot 3
 
-- [ ] 3.1 `AttachmentRow.Sources` read by the store; `stepAttachmentLink`
+- [x] 3.1 `AttachmentRow.Sources` read by the store; `stepAttachmentLink`
       takes `attRef{name, source}` and reads the pair in R2's order. The
       step cell, the run from before, the cells of M5 and M7 and R7's
       three orders green; M1, M4, M5 and M7 red.
-- [ ] 3.2 `attachmentLinks` leaves out the rows the fixture's refs resolve
+- [x] 3.2 `attachmentLinks` leaves out the rows the fixture's refs resolve
       to (`fixtureAttachmentRefs`), and the rows that keep no source and
       bear a fixture's name. The fixture cell and the cell of M8 green; M3
       and M8 red.
-- [ ] 3.3 The journey cell green at the tip; the after shots; the pair in
+- [x] 3.3 The journey cell green at the tip; the after shots; the pair in
       the handoff.
+      Lot 3 note (2026-12-31): nine cells in `attachment_identity_test.go`, every
+      one on SQLite and Postgres; the stamp folds the run's source rows as a
+      `s<count>:<max>` segment of `flags`, a run without them byte for byte as
+      before. M9's cell carries the RESULT in each of its batches: a
+      replacement container's file is registry-skipped only beside its result,
+      and a container landing without the result links the registry's copy
+      (design R4's named limit), which retires the ref before the last A. The
+      journey cell is the pair's recipe: every leg shoots first and asserts
+      soft, so the base leaves all five pictures.
 
 ## 4. The handoff
 
-- [ ] 4.1 `dev build`; `dev web types` (the journey cell is TypeScript);
+- [x] 4.1 `dev build`; `dev web types` (the journey cell is TypeScript);
       the gates of each lot named in `proposal.md`; `dev lint` once.
-- [ ] 4.2 Docs, lot 3: `docs-site/docs/guides/testruns.md` names the limit
+- [x] 4.2 Docs, lot 3: `docs-site/docs/guides/testruns.md` names the limit
       for runs from before, in one sentence.

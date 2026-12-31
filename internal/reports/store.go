@@ -78,6 +78,14 @@ type AttachmentRow struct {
 	// never probed in storage (openspec fix-storage-trust-registered-
 	// blobs, design §6: the truth table). Placeholder, never fabricated.
 	Missing bool
+	// Sources (openspec fix-attachments-swapped, design R2) holds the source
+	// files whose link landed this row under this name: the run's
+	// attachment_sources rows for (result, name, hash), each the ref's
+	// identity as the adapter wrote it. A row keeps none when it was linked
+	// before the table (a run from before) or is a replaced file's earlier
+	// row: the resolver's third step and the Test body's second rule read
+	// that. Folded by store.results once per build, sorted by source.
+	Sources []string
 }
 
 // ResultRow is one test_results row (attempts included — retries ride along;
@@ -414,7 +422,49 @@ func (st *store) results(ctx context.Context, testRun string) ([]ResultRow, erro
 	if err := attRows.Err(); err != nil {
 		return nil, fmt.Errorf("reports: attachments: %w", err)
 	}
+
+	// A REF KEEPS ITS FILE (openspec fix-attachments-swapped, design R2):
+	// the run's attachment_sources rows, read once beside the attachments
+	// and folded into the row they name (result, name and hash): the
+	// sources whose link landed those bytes under that name. A run from
+	// before the table answers none, and such a row keeps none: the
+	// resolver answers it as the base did. Ordered, so the fold is
+	// deterministic.
+	srcRows, err := st.db.Read.QueryContext(ctx, st.db.Rebind(`
+		SELECT result_id, name, hash, source FROM attachment_sources
+		WHERE testrun_id = ?
+		ORDER BY result_id, name, hash, source`), testRun)
+	if err != nil {
+		return nil, fmt.Errorf("reports: load attachment sources: %w", err)
+	}
+	defer func() { _ = srcRows.Close() }()
+	rowAt := make(map[attKey]*AttachmentRow)
+	for i := range out {
+		for j := range out[i].Attachments {
+			a := &out[i].Attachments[j]
+			rowAt[attKey{result: a.ResultID, name: a.Name, hash: a.Hash}] = a
+		}
+	}
+	for srcRows.Next() {
+		var k attKey
+		var source string
+		if err := srcRows.Scan(&k.result, &k.name, &k.hash, &source); err != nil {
+			return nil, fmt.Errorf("reports: scan attachment source: %w", err)
+		}
+		if a, ok := rowAt[k]; ok {
+			a.Sources = append(a.Sources, source)
+		}
+	}
+	if err := srcRows.Err(); err != nil {
+		return nil, fmt.Errorf("reports: attachment sources: %w", err)
+	}
 	return out, nil
+}
+
+// attKey names one attachments row of a run: its result, name and hash
+// (the table's UNIQUE key): the row a ref's source names.
+type attKey struct {
+	result, name, hash string
 }
 
 // priorTestRuns loads the project's recent testRuns (candidate trend points;
@@ -537,17 +587,36 @@ func (st *store) statsVersion(ctx context.Context, testRun string) (int64, error
 // stands: not missed) once, per tombstone. The count and the newest
 // deleted_at are the input: a tombstone moves one of them, and no door
 // un-tombstones.
+//
+// The run's ATTACHMENT_SOURCES ride it too (openspec
+// fix-attachments-swapped, design R4): a ref linked again moves to other
+// bytes with NO new attachments row (the insert is a no-op on the table's
+// UNIQUE key), so without them a memoized snapshot would keep serving the
+// ref's earlier file. Their count and newest stored_at are two scalar
+// subqueries beside the attachments aggregate (one round trip; each rides
+// ix_attachment_sources_run), folded into `flags` BEFORE the early answer
+// for an instance with nothing flagged, so every path carries them. A run
+// with no source row keeps its flags, and so its ETag, byte for byte.
 func (st *store) attStamp(ctx context.Context, testRun string) (count, maxStored int64, flags string, err error) {
-	var c, max, tombN, tombMax sql.NullInt64
+	var c, max, tombN, tombMax, srcN, srcMax sql.NullInt64
 	err = st.db.Read.QueryRowContext(ctx, st.db.Rebind(`
-		SELECT COUNT(*), MAX(stored_at), COUNT(deleted_at), MAX(deleted_at) FROM attachments WHERE testrun_id = ?`), testRun).
-		Scan(&c, &max, &tombN, &tombMax)
+		SELECT COUNT(*), MAX(stored_at), COUNT(deleted_at), MAX(deleted_at),
+		       (SELECT COUNT(*) FROM attachment_sources WHERE testrun_id = ?),
+		       (SELECT MAX(stored_at) FROM attachment_sources WHERE testrun_id = ?)
+		FROM attachments WHERE testrun_id = ?`), testRun, testRun, testRun).
+		Scan(&c, &max, &tombN, &tombMax, &srcN, &srcMax)
 	if err != nil {
 		return 0, 0, "", fmt.Errorf("reports: attachment stamp: %w", err)
 	}
 	flags = "-"
 	if tombN.Int64 > 0 {
 		flags = fmt.Sprintf("t%d:%d", tombN.Int64, tombMax.Int64)
+	}
+	if srcN.Int64 > 0 {
+		if flags != "-" {
+			flags += ":"
+		}
+		flags += fmt.Sprintf("s%d:%d", srcN.Int64, srcMax.Int64)
 	}
 	var any int
 	err = st.db.Read.QueryRowContext(ctx, st.db.Rebind(

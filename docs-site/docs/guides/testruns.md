@@ -144,7 +144,10 @@ preview, and nothing is downloaded before that. Images, videos, text,
 XML, CSV and TSV, HTML, Markdown, JSON, charts and image comparisons
 (`application/vnd.allure.image.diff`: expected, actual and difference)
 preview; every other kind downloads. Text past 512 KiB is a download,
-and an empty file says that it is empty.
+and an empty file says that it is empty. Two attachments of one name each
+open their own file; on a test run ingested before its attachment refs
+kept their files, a step's attachment of a name the run holds twice opens
+the first file of that name (a known limit).
 
 Where a file has a second side, one switch turns to it: Markdown and HTML
 render and show their source, CSV and TSV are tables and show their text,
