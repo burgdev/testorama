@@ -66,14 +66,14 @@ describe('the popover anchors land on their triggers (findings 6-7)', () => {
 // ── finding 8: THE FILTER-HELP 390 ───────────────────────────────────────
 
 describe('the filter-help examples fold at operator boundaries (finding 8)', () => {
-  it('FilterHelpDialog: <wbr> segments at RSQL boundaries — no mid-token hard clip', () => {
-    const vue = src('src/components/FilterHelpDialog.vue')
+  it('FilterHelpBody: <wbr> segments at RSQL boundaries — no mid-token hard clip', () => {
+    const vue = src('src/components/filter/FilterHelpBody.vue')
     expect(vue).toContain('const EXAMPLE_SEG = /([,;()])/')
     expect(vue).toMatch(/<wbr><\/template>/)
   })
 
-  it('FilterHelpDialog: FIXED table budgets (anywhere collapses min-content — the column starvation mechanism)', () => {
-    const css = src('src/components/FilterHelpDialog.vue')
+  it('FilterHelpBody: FIXED table budgets (anywhere collapses min-content — the column starvation mechanism)', () => {
+    const css = src('src/components/filter/FilterHelpBody.vue')
     expect(css).toMatch(/\.ops\s*{[^}]*table-layout:\s*fixed/s)
     expect(css).toMatch(/\.ops tr > :nth-child\(3\)\s*{[^}]*width:\s*46%/s)
     // break-word (NOT anywhere): the guard must not participate in intrinsic sizing

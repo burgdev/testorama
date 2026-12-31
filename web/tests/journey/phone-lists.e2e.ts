@@ -835,7 +835,10 @@ test.describe('phone-lists: Test cases', () => {
       await go(page, `${CASES}?flaky=1`, '[data-testid="quick-chip-flt_a"]')
       await page.getByTestId('quick-chip-flt_a').tap()
       await expect(page.getByTestId('quick-chip-flt_a')).toHaveAttribute('aria-pressed', 'true')
-      await page.locator('.torfilter .tok.named [role="button"]').tap()
+      // under a finger the named token draws no cross (openspec
+      // fix-touch-floors-rest, R6): its card removes it
+      await page.locator('.torfilter .tok.named').tap()
+      await page.getByTestId('filter-named-remove').tap()
       await expect(page.getByTestId('quick-chip-flt_a')).toHaveAttribute('aria-pressed', 'false')
       await page.waitForTimeout(300)
       await shotState(page, `unfollowed-removed-${size.w}-light`, 'pill-flaky')
