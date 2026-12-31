@@ -25,6 +25,7 @@ import {
   API,
   HOME,
   RUNS,
+  PROJECT,
   BOARD,
   WIDTHS,
   SECOND_MS,
@@ -181,6 +182,24 @@ const PINS: Pin[] = [
   { view: 'defect-activity-failed', sel: '.a-more', h: 24.8 },
   { view: 'defect-notice', sel: '.notice-x', w: 26, h: 18 },
   { view: 'suggestion-confirm', sel: '.strip-link', h: 20.8 },
+  // fix-touch-floors-rest, lot 3, read at 45b6920d (main's tip, the design's
+  // b89e212c for the chips): a banded chip keeps its paint, a control that
+  // stands 44 wide pins its height (the block field's grip, the text search's
+  // clear); a value's button fills its chip under a finger (22): its paint is
+  // D1's to pin, with a mouse
+  { view: 'chips-testruns', sel: '.tok.field', h: 24 },
+  { view: 'chips-testruns', sel: '.tok.more', h: 24, width: 390 },
+  { view: 'chips-edit', sel: '.tok.conn', h: 24 },
+  { view: 'chips-dialog', sel: '.tok-grip', h: 20 },
+  { view: 'chips-dialog', sel: '.named-btn', h: 24 },
+  { view: 'chips-card', sel: '.vstep-back', h: 25 },
+  { view: 'chips-card', sel: '.n-base-selection', h: 28 },
+  { view: 'chips-picker-step', sel: '.tfp-commit-btn', h: 28 },
+  { view: 'chips-save', sel: '.pop-segbtn', h: 24 },
+  { view: 'chips-save', sel: '.pop-primary', h: 28 },
+  { view: 'chips-groupby', sel: '.tgp-starbtn', h: 26 },
+  { view: 'chips-groupby-star', sel: '.tgp-starsave', h: 26 },
+  { view: 'runs-nomatch', sel: '.torf-clear', h: 24 },
 ]
 
 let world: World
@@ -1226,6 +1245,168 @@ const RUNS_VIEWS: View[] = [
 // this lot's page reads)
 for (const view of RUNS_VIEWS) view.extra = async (page) => ({ contrast: await page.evaluate(readRunsContrast) })
 VIEWS.push(...RUNS_VIEWS)
+
+// ── fix-touch-floors-rest, lot 3: the filter chips ──────────────────────
+// THE SCOPE IS THE BAR (`[data-testid="tor-filter"]`): the page round it is
+// fix-touch-floors' lot 3's and this change's lot 2's. Three lists carry the
+// bar (Test runs, Test cases, Defects), and each reads the fields it knows: the
+// server refuses another's, so every list's two conditions are its own, ordered
+// as today's bar shows them at rest: one and "+1" at 390, two at 820 (K7).
+// THE NAMED FILTER IS STAGED ON THE WIRE: a saved filter has an owner, and the
+// server here has no user. THE RAW CHIP is a condition nobody parses, so the
+// server refuses it too: its view stages the refusal.
+
+const TF = '[data-testid="tor-filter"]'
+const F = (f: string): string => encodeURIComponent(f)
+const chipLayer = '[data-tor-layer]'
+/** a control's click that opens its panel, and the panel waited for */
+const openPanel = async (page: Page, control: Locator, opens: Locator): Promise<void> => {
+  await control.click()
+  await expect(opens.first()).toBeVisible()
+  await settle(page, 400)
+}
+/** each list's two conditions, as the three lists read them */
+const LIST_FILTERS = {
+  testruns: 'verdict==failed;branch==main',
+  testcases: 'muted==true;current_status==failed',
+  defects: 'status==new;category==product',
+} as const
+type List = keyof typeof LIST_FILTERS
+
+const openList = (list: List, filter: string = LIST_FILTERS[list]) => async (page: Page): Promise<void> => {
+  await visit(page, `${HOME}/${list}?filter=${F(filter)}`, page.getByTestId('tor-filter-bar'))
+}
+const focusFilter = async (page: Page): Promise<void> => {
+  await page.getByTestId('filter-input').focus()
+  await settle(page, 300)
+}
+/** Test runs, a filter in the address, the field focused: the editing overlay */
+const openEditing = (filter: string) => async (page: Page): Promise<void> => {
+  await openList('testruns', filter)(page)
+  await focusFilter(page)
+}
+
+/** the saved filters, staged: one personal favorite the address names by its id */
+async function stageSaved(page: Page): Promise<void> {
+  await page.route(/\/filters(\?|$)/, (route) => {
+    if (!['fetch', 'xhr'].includes(route.request().resourceType())) return route.fallback()
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: [{ id: 'flt_1', projectId: PROJECT, name: 'Nightly failures', filter: 'verdict==failed', favorite: true, scope: 'personal', owner: 'anonymous', createdAt: 1, updatedAt: 1 }],
+      }),
+    })
+  })
+}
+
+/** the Group by control's add picker, on a grouping of one level: its gallery
+ *  draws the star (the current grouping can be saved) */
+const openGroupBy = async (page: Page): Promise<void> => {
+  await visit(page, `${RUNS}?group_by=verdict`, page.getByTestId('tor-filter-bar'))
+  await expect(page.locator('[data-testid^="group-by-chip-"]'), 'a grouping of one level is applied').toHaveCount(1)
+  await openPanel(page, page.getByTestId('group-by-add'), page.getByTestId('group-by-add-popover'))
+}
+
+const REST3_VIEWS: View[] = [
+  // the bar at rest, on the three lists
+  { name: 'chips-testruns', scope: TF, open: openList('testruns') },
+  { name: 'chips-testcases', scope: TF, open: openList('testcases') },
+  { name: 'chips-defects', scope: TF, open: openList('defects') },
+  // the editing overlay: empty, three conditions, a group, an "in" list, a raw chip
+  {
+    name: 'chips-empty',
+    scope: TF,
+    open: async (p) => {
+      await visit(p, RUNS, p.getByTestId('tor-filter-bar'))
+      await focusFilter(p)
+    },
+  },
+  { name: 'chips-edit', scope: TF, open: openEditing('verdict==failed;branch==main,title==nightly') },
+  { name: 'chips-group', scope: TF, open: openEditing('verdict==failed;(branch==main,branch==dev)') },
+  { name: 'chips-in', scope: TF, open: openEditing('verdict=in=(failed,unstable,no-results)') },
+  // the raw chip's cross stays (an unparsed condition has no card): 44 wide
+  { name: 'chips-raw', scope: TF, staged: true, open: openEditing('verdict==failed;verdict=foo=bar') },
+  // the bar's panels: the condition's card, the picker, its value step, the save form
+  {
+    name: 'chips-card',
+    scope: chipLayer,
+    // from the editing overlay, where every condition is drawn (a phone's bar at
+    // rest shows one condition and the +N pill)
+    open: async (p) => {
+      await openEditing('verdict==failed')(p)
+      await openPanel(p, p.locator(`${TF} .tok.field`).first(), p.getByTestId('filter-value-step'))
+    },
+  },
+  // NO FIXED CLOCK on the two picker views (the helper's `clock`): the `+` opens
+  // by a pointerdown of its own beside the root's capture-phase guard, and
+  // Vue drops the second listener of one event while Date.now() stands still
+  {
+    name: 'chips-picker',
+    scope: chipLayer,
+    clock: false,
+    open: async (p) => {
+      await openList('testruns', 'verdict==failed')(p)
+      await openPanel(p, p.getByTestId('filter-add'), p.getByTestId('filter-picker'))
+    },
+  },
+  {
+    name: 'chips-picker-step',
+    scope: chipLayer,
+    clock: false,
+    open: async (p) => {
+      await openList('testruns', 'verdict==failed')(p)
+      await openPanel(p, p.getByTestId('filter-add'), p.getByTestId('filter-picker'))
+      await openPanel(p, p.locator('.tfp-list .tfp-row').first(), p.getByTestId('filter-value-commit'))
+    },
+  },
+  {
+    name: 'chips-save',
+    scope: chipLayer,
+    open: async (p) => {
+      await openList('testruns', 'verdict==failed')(p)
+      await openPanel(p, p.getByTestId('filter-save'), p.getByTestId('filter-save-popover'))
+      await p.getByTestId('filter-save-name').fill('red')
+      await settle(p, 200)
+    },
+  },
+  // the expand dialog: the block layout, its grips drawn for a finger
+  {
+    name: 'chips-dialog',
+    scope: '[data-testid="filter-dialog"]',
+    open: async (p) => {
+      await openList('testruns', 'verdict==failed;(branch==main,branch==dev)')(p)
+      await openPanel(p, p.getByTestId('filter-expand'), p.getByTestId('filter-dialog'))
+    },
+  },
+  // the Group by card, with its star and the star's form
+  { name: 'chips-groupby', scope: chipLayer, open: openGroupBy },
+  {
+    name: 'chips-groupby-star',
+    scope: chipLayer,
+    open: async (p) => {
+      await openGroupBy(p)
+      await openPanel(p, p.getByTestId('group-by-add-star'), p.getByTestId('group-by-add-star-name'))
+      // a name, so Save is live (the sweep exempts a disabled control)
+      await p.getByTestId('group-by-add-star-name').fill('Nightly')
+      await settle(p, 200)
+    },
+  },
+  // a named filter in the bar (its cross is not drawn under a finger)
+  {
+    name: 'chips-named',
+    scope: TF,
+    open: async (p) => {
+      await stageSaved(p)
+      await visit(p, `${RUNS}?filter=${F('verdict==failed')}&saved=flt_1`, p.getByTestId('tor-filter-bar'))
+      // at 320 the named chip stands behind the +N pill; the sweep reads 390 and 820
+      if (p.viewportSize()!.width >= 390) await expect(p.getByTestId('filter-named-token'), 'the named filter is drawn').toBeVisible()
+      await settle(p, 300)
+    },
+  },
+]
+
+VIEWS.push(...REST3_VIEWS)
 
 // ── J1 and J2 ───────────────────────────────────────────────────────────
 
@@ -2502,4 +2683,387 @@ test.describe('the runs tab, a mouse at 1440', () => {
     expect.soft(read, 'a box that moved under a mouse').toEqual(RUNS_BOXES_AT_1440)
     clean('D1 runs')
   })
+})
+
+// ── fix-touch-floors-rest, lot 3: K6 to K9 and D1 ───────────────────────
+
+/** runs in the page: the bar's chips at rest, in their order: a condition's
+ *  name, its value, a connector, the +N pill, a named filter, a group, a raw
+ *  chip (a chip's width is the font's and its crosses' absence moves it: not read) */
+function readChips(): string[] {
+  // every chip of the lane, a condition's parts each (they stand in one wrapper)
+  return [...document.querySelectorAll<HTMLElement>('[data-testid="tor-filter-bar"] .torf-tokens .tok')]
+    .filter((e) => e.checkVisibility() && e.getBoundingClientRect().width > 1)
+    .map((e) => {
+      const c = e.classList
+      if (c.contains('field')) return 'name'
+      if (c.contains('value')) return 'value'
+      if (c.contains('more')) return (e.textContent ?? '').trim()
+      // the next-connector pill (how the next condition attaches) stands while editing alone
+      if (c.contains('conn')) return c.contains('next') ? 'next' : (e.textContent ?? '').trim()
+      if (c.contains('named')) return 'named'
+      if (c.contains('grpcompact')) return 'group'
+      if (c.contains('raw')) return 'raw'
+      return [...c].join('.')
+    })
+}
+
+/** what the bar shows at rest for a filter of two conditions, read at the
+ *  base (45b6920d) on each list: one and "+1" at 390, two at 820 */
+const REST_AT_REST: Record<number, Record<List, string[]>> = {
+  390: { testruns: ['name', 'value', '+1'], testcases: ['name', 'value', '+1'], defects: ['name', 'value', '+1'] },
+  820: {
+    testruns: ['name', 'value', 'and', 'name', 'value'],
+    testcases: ['name', 'value', 'and', 'name', 'value'],
+    defects: ['name', 'value', 'and', 'name', 'value'],
+  },
+}
+
+/** the crosses and grips drawn in the bar (the block layout's panel is a
+ *  dialog of its own: the bar's rules leave its grips drawn) */
+function readBarCrosses(scope: string): string[] {
+  return [...document.querySelectorAll<HTMLElement>(`${scope} .tok-xbtn, ${scope} .tok.named .tok-x, ${scope} .tok-grip`)]
+    .filter((e) => e.checkVisibility())
+    .map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}`)
+}
+
+for (const size of WIDTHS) {
+  test.describe(`the filter chips at ${size.width}, a finger`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+    })
+
+    for (const list of Object.keys(LIST_FILTERS) as List[]) {
+      test(`K7 ${size.width}: the bar at rest on ${list} shows what it showed at the base, and its chips answer 44`, async ({ page, clean }) => {
+        await openList(list)(page)
+        await coarse(page)
+        expect(await page.evaluate(readChips), `${list} ${size.width}: the bar at rest`).toEqual(REST_AT_REST[size.width]![list])
+        const read = await page.evaluate(readControls, { sel: CONTROLS, scope: `${TF} .torf-tokens`, owed: [], pins: [] })
+        expect(read.length, 'the chips are read').toBeGreaterThan(1)
+        expect(read.filter((r) => short(r) || r.stolen).map(told), `J1 J2 ${size.width}: the chips at rest on ${list}`).toEqual([])
+        clean(`K7 ${list}`)
+      })
+    }
+
+    test(`K6 ${size.width}: no cross and no grip is drawn in the bar; the card's Remove condition takes the condition out, the list reads again and focus lands on the input`, async ({ page, clean }) => {
+      await openList('testruns')(page)
+      await coarse(page)
+      expect(await page.evaluate(readBarCrosses, TF), 'at rest: a cross or a grip is drawn in the bar').toEqual([])
+      await focusFilter(page)
+      expect(await page.evaluate(readBarCrosses, TF), 'while editing: a cross or a grip is drawn in the bar').toEqual([])
+      // a finger taps the name, 1 px inside its band's edge
+      await tapBand(page, page.locator(`${TF} .tok.field`).first())
+      await expect(page.getByTestId('filter-value-step')).toBeVisible()
+      const remove = page.getByTestId('filter-cond-remove')
+      await expect(remove, 'the card draws Remove condition under a finger').toBeVisible()
+      // the list reads again with the condition gone
+      const reads: string[] = []
+      page.on('response', (r) => {
+        if (r.request().resourceType() === 'fetch' && /\/testruns\?/.test(r.url())) reads.push(new URL(r.url()).searchParams.get('filter') ?? '')
+      })
+      await tapBand(page, remove, 'foot')
+      await expect(page.getByTestId('filter-value-step')).toHaveCount(0)
+      await expect.poll(() => reads.some((f) => f === 'branch==main'), 'the list reads again without the condition').toBe(true)
+      await expect(page).toHaveURL(/filter=branch(==|%3D%3D)main(&|$)/)
+      await expect(page.getByTestId('filter-input'), 'focus lands on the filter\'s input').toBeFocused()
+      expect(await page.evaluate(readChips), 'the bar reads the one condition left, and its next connector').toEqual(['name', 'value', 'next'])
+      clean('K6')
+    })
+
+    test(`K9 ${size.width}: the empty field reads 32; three conditions stand 134 at most without scrolling, the first line where it stood and the list unmoved`, async ({ page, clean }) => {
+      await pinClock(page)
+      const bar = page.getByTestId('tor-filter-bar')
+      const height = async (): Promise<number> => (await bar.boundingBox())!.height
+      /** the top of the first element that follows the field and lies under it */
+      const under = (): Promise<number | null> =>
+        page.evaluate(() => {
+          const root = document.querySelector<HTMLElement>('[data-testid="tor-filter"]')!
+          const floor = root.getBoundingClientRect().bottom - 0.5
+          const el = [...document.querySelectorAll<HTMLElement>('body *')].find((e) => {
+            if (root.contains(e) || !(root.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)) return false
+            const r = e.getBoundingClientRect()
+            return r.height > 0 && r.width > 0 && r.top >= floor
+          })
+          return el ? Math.round(el.getBoundingClientRect().top * 10) / 10 : null
+        })
+      await visit(page, RUNS, page.getByTestId('tor-filter-bar'))
+      await coarse(page)
+      const emptyRest = await height()
+      await focusFilter(page)
+      const emptyFocused = await height()
+      expect({ rest: emptyRest, focused: emptyFocused }, 'the empty field, at rest and focused').toEqual({ rest: 32, focused: 32 })
+      // the empty field clips nothing, so its input row must lie inside the
+      // border by itself (it painted the top edge out). Soft: the shots follow
+      const rowInset = await bar.evaluate((el) => el.querySelector('.inputrow')!.getBoundingClientRect().top - el.getBoundingClientRect().top)
+      expect.soft(rowInset, 'the input row leaves the top border drawn').toBeGreaterThanOrEqual(1)
+      await openList('testruns', 'verdict==failed;branch==main,title==nightly')(page)
+      expect(await page.evaluate(readChips), 'three conditions in the address: the bar at rest shows what fits, the rest as +N').toEqual(
+        size.width === 390 ? ['name', 'value', '+2'] : ['name', 'value', 'and', 'name', 'value', '+1'],
+      )
+      const rest = await height()
+      const firstRest = (await page.locator(`${TF} .tok.field`).first().boundingBox())!
+      const listRest = await under()
+      const restShot = await keep(page, `k9-three-rest-light-${size.width}`)
+      await focusFilter(page)
+      const table = await keep(page, `k9-three-focused-light-${size.width}`)
+      const read = await bar.evaluate((el) => ({
+        h: el.getBoundingClientRect().height,
+        scrolls: el.scrollHeight > el.clientHeight + 1,
+        lines: new Set([...el.querySelectorAll('.tok.field')].map((e) => Math.round(e.getBoundingClientRect().top))).size,
+        tops: [...new Set([...el.querySelectorAll('.tok.field')].map((e) => Math.round(e.getBoundingClientRect().top * 10) / 10))],
+      }))
+      const listEdit = await under()
+      restShot([])
+      table([])
+      // a field with conditions: 46 at one line, 44 more a line (the chips 20
+      // apart; the + and the input take a line of their own where they do not
+      // fit beside the last condition), 134 at three
+      expect({ rest, focused: Math.round(read.h * 10) / 10 >= 46 && read.h <= 134, lines: (read.h - 46) / 44 }, 'the field with three conditions: 46, a line of 44 more, 134 at three').toEqual({
+        rest: 32,
+        focused: true,
+        lines: Math.round((read.h - 46) / 44),
+      })
+      expect(read.lines, 'the conditions take a line of their own at least').toBeGreaterThanOrEqual(1)
+      expect(read.scrolls, 'the field does not scroll').toBe(false)
+      expect(read.tops.map((t) => Math.round((t - read.tops[0]!) / 44)), 'each line stands 44 under the one before: 20 between the chips').toEqual(read.tops.map((_, i) => i))
+      expect(Math.abs(read.tops[0]! - firstRest.y), 'the first line stands where it stood').toBeLessThanOrEqual(1)
+      expect(listEdit, 'the list under the bar has not moved').toBe(listRest)
+      const hits = await page.evaluate(readControls, { sel: CONTROLS, scope: `${TF} .torf-tokens`, owed: [], pins: [] })
+      expect(hits.filter((r) => short(r) || r.stolen).map(told), 'each condition answers 44').toEqual([])
+      clean('K9')
+    })
+
+    // 44 wide is K1's to read; here the glyph, which a wider box must not move:
+    // the compare bar draws its `/` hint just left of it
+    test(`K1 ${size.width}: the text search's clear keeps its glyph off the / hint`, async ({ page, clean }) => {
+      await RUNS_VIEWS.find((v) => v.name === 'runs-nomatch')!.open(page)
+      await coarse(page)
+      const glyph = (await page.getByTestId('compare-filter-clear').locator('svg').boundingBox())!
+      const hint = (await page.getByTestId('runs-tab').locator('.cfb-slash').boundingBox())!
+      expect(glyph.x + glyph.width / 2, 'the glyph\'s centre stands right of the hint\'s box').toBeGreaterThan(hint.x + hint.width)
+      clean('K1 clear')
+    })
+  })
+}
+
+test.describe('the filter dialog at 390, a finger', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('K8 390: a finger drags the first condition behind the second, and the order in the address changes', async ({ page, clean }) => {
+    test.setTimeout(60_000)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openList('testruns')(page)
+    await openPanel(page, page.getByTestId('filter-expand'), page.getByTestId('filter-dialog'))
+    await coarse(page)
+    const bar = page.getByTestId('filter-dialog').locator('[data-testid="tor-filter-bar"]')
+    const order = (): Promise<string[]> => bar.locator('.tok-grip').evaluateAll((els) => els.map((e) => e.getAttribute('data-rsql') ?? ''))
+    expect(await order(), 'the dialog shows the filter in its order').toEqual(['verdict==failed', 'branch==main'])
+    const grip = bar.locator('.tok-grip').first()
+    const [read] = await page.evaluate(readControls, { sel: CONTROLS, scope: '[data-testid="filter-dialog"] .tok-grip', owed: [], pins: [] })
+    expect({ w: read!.hitW >= 44, h: read!.hitH >= 44, ink: await grip.evaluate((e) => getComputedStyle(e).opacity) }, told(read!)).toEqual({ w: true, h: true, ink: '1' })
+    // the pointer events the page hears from the finger
+    await page.evaluate(() => {
+      const w = window as unknown as { __finger: string[] }
+      w.__finger = []
+      for (const t of ['pointerdown', 'pointermove', 'pointercancel', 'pointerup']) window.addEventListener(t, (e) => w.__finger.push(`${t}:${(e as PointerEvent).pointerType}`), true)
+    })
+    const finger = (): Promise<string[]> => page.evaluate(() => (window as unknown as { __finger: string[] }).__finger)
+    const cdp = await page.context().newCDPSession(page)
+    const touch = async (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, y: number): Promise<void> => {
+      await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+    }
+    const g = (await grip.boundingBox())!
+    const from = { x: g.x + g.width / 2, y: g.y + g.height / 2 }
+    await touch('touchStart', from.x, from.y)
+    await settle(page, 200)
+    const zone = bar.locator('[data-drop="0:1|after"]')
+    await expect(zone, 'the drag draws its drop zones').toHaveCount(1)
+    const z = (await zone.boundingBox())!
+    const to = { x: z.x + z.width / 2, y: z.y + z.height / 2 }
+    for (let n = 1; n <= 12; n++) await touch('touchMove', from.x + ((to.x - from.x) * n) / 12, from.y + ((to.y - from.y) * n) / 12)
+    await expect(zone, 'the drop zone lights under the finger').toHaveClass(/\bon\b/)
+    await touch('touchEnd', 0, 0)
+    const heard = await finger()
+    expect(heard.filter((e) => e === 'pointermove:touch').length, 'the moves reach the page').toBeGreaterThanOrEqual(12)
+    expect(heard, 'the browser does not cancel the gesture').not.toContain('pointercancel:touch')
+    await expect.poll(order, 'the order in the dialog changes').toEqual(['branch==main', 'verdict==failed'])
+    await page.getByTestId('filter-dialog-apply').click()
+    await expect(page).toHaveURL(/filter=branch(==|%3D%3D)main(;|%3B)verdict(==|%3D%3D)failed(&|$)/)
+    clean('K8')
+  })
+})
+
+test.describe('the filter chips at 1440, a mouse', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+
+  for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+    test(`K6 @pair 1440${theme === 'dark' ? ' dark' : ''}: the crosses are drawn and the card shows no Remove condition`, async ({ page, clean }) => {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      await pinClock(page)
+      await openList('testruns')(page)
+      expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)
+      const rest = await keep(page, `k6-mouse-bar-${theme}-1440`)
+      expect(await page.locator(`${TF} .tok.value .tok-xbtn`).count(), 'a cross in each value chip').toBe(2)
+      rest(await page.evaluate(readControls, { sel: CONTROLS, scope: TF, owed: [], pins: [] }))
+      await page.locator(`${TF} .tok.field`).first().click()
+      await expect(page.getByTestId('filter-value-step')).toBeVisible()
+      const card = await keep(page, `k6-mouse-card-${theme}-1440`)
+      card(await page.evaluate(readControls, { sel: CONTROLS, scope: chipLayer, owed: [], pins: [] }))
+      await expect(page.getByTestId('filter-cond-remove'), 'with a mouse the card shows no such verb').toBeHidden()
+      await expect(page.getByRole('button', { name: /Back to the field list/ }), 'the card keeps its verbs').toBeVisible()
+      clean('K6 mouse')
+    })
+  }
+})
+
+/** runs in the page: the boxes of the lot's controls and lines (a text
+ *  control's width is the font's, so the height alone; an icon-only control's
+ *  width too), and any band drawn */
+function readChipBoxes(): { boxes: string[]; bands: string[] } {
+  const sel = '.torf, .torf-bar, .torf-tokens, .torf-tokens > *, .tok-term > *, .tok > *, .inputrow, .torf-input, .torf-actions, .torf-action, .torf-clear, .torf-lane, .torf-lane > *, .vstep, .vstep > *, .vstep-list > li > *, .tfp-commit, .tfp-commit-btn, .tgp-star, .tgp-star > *, .tor-pop, .pop-row, .pop-segbtn, .pop-check, .pop-primary, .named-btn, .tor-dlg-foot'
+  const boxes = new Set<string>()
+  const bands = new Set<string>()
+  for (const el of document.querySelectorAll<HTMLElement>(sel)) {
+    if (!el.checkVisibility() || el.getBoundingClientRect().width < 2) continue
+    const r = el.getBoundingClientRect()
+    const state = /^(tor-hit|tor-ring-inset|tor-ring-framed|active|on|editing|focused|block|haserror|sel|unknown|dragging|inline|cond|save|named|primary|danger|add|more|conn|next|and|or|emptyword|selected|has-foot|picked)$/
+    const name = `${el.tagName.toLowerCase()}.${[...el.classList].filter((c) => !state.test(c)).join('.')}`
+    const icon = el.matches('.tok-grip, .tok-xbtn, .tok.named .tok-x, .torf-clear, .tok.add, .torf-action')
+    boxes.add(`${name} ${icon ? `${Math.round(r.width)}x` : ''}${Math.round(r.height * 2) / 2}`)
+    const b = getComputedStyle(el, '::before')
+    if (b.content !== 'none' && b.position === 'absolute' && b.height === '44px') bands.add(name)
+  }
+  return { boxes: [...boxes].sort(), bands: [...bands].sort() }
+}
+
+/** read at 45b6920d with a mouse at 1440 (TOR_TF_DUMP writes them; the chip
+ *  of a value, the grip, the crosses and the actions carry their width: they
+ *  are what the lot stands 44 wide under a finger): a change of one is a box a
+ *  mouse sees move */
+const CHIP_BOXES_AT_1440: Record<string, string[]> = {
+  'chips-testruns': [
+    "button.tok 24", "button.tok-editbtn 19.5", "button.tok-xbtn 20x20", "button.tok.field 24", "button.torf-action 24x24", "div.inputrow 24",
+    "div.torf 32", "div.torf-bar 32", "div.torf-tokens 24", "input.torf-input 24", "span.tok-op 18", "span.tok-text.fieldkey 19.5",
+    "span.tok.value 24", "span.torf-actions 24", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-testcases': [
+    "button.tok 24", "button.tok-editbtn 18", "button.tok-xbtn 20x20", "button.tok.field 24", "button.torf-action 24x24", "div.inputrow 24",
+    "div.torf-bar 32", "div.torf-tokens 24", "div.torf.torfilter 32", "input.torf-input 24", "span.tok-op 16.5", "span.tok-text.fieldkey 18",
+    "span.tok.value 24", "span.torf-actions 24", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-defects': [
+    "button.tok 24", "button.tok-editbtn 19.5", "button.tok-xbtn 20x20", "button.tok.field 24", "button.torf-action 24x24", "div.inputrow 24",
+    "div.torf-bar 32", "div.torf-tokens 24", "div.torf.rl-filter 32", "input.torf-input 24", "span.tok-op 18", "span.tok-text.fieldkey 19.5",
+    "span.tok.value 24", "span.torf-actions 24", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-empty': [
+    "div.inputrow 28", "div.torf 32", "div.torf-bar 32", "input.torf-input 24", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-edit': [
+    "button.tok 24", "button.tok-editbtn 19.5", "button.tok-grip 20x20", "button.tok-xbtn 20x20", "button.tok.field 24", "button.torf-action 24x24",
+    "div.inputrow 28", "div.torf 32", "div.torf-bar 60", "input.torf-input 24", "span.tok-op 18", "span.tok-text.fieldkey 19.5",
+    "span.tok.value 24", "span.torf-actions 24", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-group': [
+    "button.tok 24", "button.tok-editbtn 19.5", "button.tok-grip 14x20", "button.tok-grip 20x20", "button.tok-xbtn 14x20", "button.tok-xbtn 20x20",
+    "button.tok-xbtn.grp-act 14x20", "button.tok.field 24", "button.torf-action 24x24", "div.inputrow 28", "div.torf 32", "div.torf-bar 88",
+    "input.torf-input 24", "span.grp-bracket.tor-mono 21", "span.tok-op 18", "span.tok-text.fieldkey 19.5", "span.tok.grp 104", "span.tok.value 24",
+    "span.torf-actions 24", "span.torf-lane 98", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-in': [
+    "button.tok 24", "button.tok-editbtn 19.5", "button.tok-grip 20x20", "button.tok-xbtn 20x20", "button.tok.field 24", "button.torf-action 24x24",
+    "div.inputrow 28", "div.torf 32", "div.torf-bar 60", "input.torf-input 24", "span.tok-op 18", "span.tok-text.fieldkey 19.5",
+    "span.tok.value 24", "span.torf-actions 24", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-card': [
+    "button.tok 24", "button.tok-editbtn 19.5", "button.tok-grip 20x20", "button.tok-xbtn 20x20", "button.tok.field 24", "button.torf-action 24x24",
+    "div.inputrow 28", "div.tor-pop 231.5", "div.torf 32", "div.torf-bar 32", "div.vstep 205.5", "div.vstep-head 25",
+    "div.vstep-op 28", "input.torf-input 24", "input.vstep-search 28", "label.vstep-check 31", "label.vstep-novalue 30", "p.vstep-note 19.5",
+    "span.tok-op 18", "span.tok-text.fieldkey 19.5", "span.tok.value 24", "span.torf-actions 24", "svg.lucide.lucide-plus-icon.lucide-plus 14", "ul.vstep-list 31",
+  ],
+  'chips-picker': [
+    "button.tok 24", "button.tok-editbtn 19.5", "button.tok-grip 20x20", "button.tok-xbtn 20x20", "button.tok.field 24", "button.torf-action 24x24",
+    "div.inputrow 28", "div.tor-pop 486", "div.torf 32", "div.torf-bar 32", "input.torf-input 24", "span.tok-op 18",
+    "span.tok-text.fieldkey 19.5", "span.tok.value 24", "span.torf-actions 24", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-picker-step': [
+    "button.tfp-commit-btn 28", "button.tok 24", "button.tok-editbtn 19.5", "button.tok-grip 20x20", "button.tok-xbtn 20x20", "button.tok.field 24",
+    "button.torf-action 24x24", "div.inputrow 28", "div.tfp-commit 37", "div.tor-pop 404.5", "div.torf 32", "div.torf-bar 32",
+    "div.vstep 333.5", "div.vstep-head 25", "div.vstep-op 28", "input.torf-input 24", "input.vstep-search 28", "label.vstep-check 31",
+    "label.vstep-novalue 30", "p.vstep-note 19.5", "span.tok-op 18", "span.tok-text.fieldkey 19.5", "span.tok.value 24", "span.torf-actions 24",
+    "svg.lucide.lucide-plus-icon.lucide-plus 14", "ul.vstep-list 159",
+  ],
+  'chips-save': [
+    "button.pop-primary 28", "button.pop-segbtn 24", "button.tok 24", "button.tok-editbtn 19.5", "button.tok-grip 20x20", "button.tok-xbtn 20x20",
+    "button.tok.field 24", "button.torf-action 24x24", "div.inputrow 28", "div.pop-row 24", "div.pop-row 28", "div.tor-pop 242",
+    "div.torf 32", "div.torf-bar 32", "input.torf-input 24", "label.pop-check 21", "span.tok-op 18", "span.tok-text.fieldkey 19.5",
+    "span.tok.value 24", "span.torf-actions 24", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-dialog': [
+    "button.named-btn 24", "button.tok 24", "button.tok-editbtn 19.5", "button.tok-grip 14x20", "button.tok-grip 20x20", "button.tok-xbtn 14x20",
+    "button.tok-xbtn 20x20", "button.tok-xbtn.grp-act 14x20", "button.tok.field 24", "button.torf-action 24x24", "div.inputrow 24", "div.inputrow 28",
+    "div.torf 112", "div.torf 32", "div.torf-bar 112", "div.torf-bar 88", "footer.tor-dlg-foot 41", "input.torf-input 24",
+    "span.grp-bracket.tor-mono 21", "span.tok-op 18", "span.tok-text.fieldkey 19.5", "span.tok.grp 104", "span.tok.value 24", "span.torf-actions 24",
+    "span.torf-lane 98", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-groupby': [
+    "button.tgp-starbtn 26", "div.inputrow 24", "div.tgp-star 33", "div.tor-pop 376", "div.torf 32", "div.torf-bar 32",
+    "input.torf-input 24", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-groupby-star': [
+    "button.tgp-starsave 26", "div.inputrow 24", "div.tgp-star 33", "div.tor-pop 376", "div.torf 32", "div.torf-bar 32",
+    "input.tgp-starname 26", "input.torf-input 24", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-named': [
+    "button.tok 24", "button.torf-action 24x24", "div.inputrow 24", "div.torf 32", "div.torf-bar 32", "div.torf-tokens 24",
+    "input.torf-input 24", "span.named-name 19.5", "span.tok-x 20x20", "span.torf-actions 24", "svg.lucide.lucide-bookmark-icon.lucide-bookmark 12", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+    "svg.lucide.lucide-user-icon.lucide-user 12",
+  ],
+}
+
+test.describe('the filter chips, a mouse at 1440', () => {
+  test('D1 @pair chips 1440: no band is drawn and no box differs', async ({ page, clean }) => {
+    test.setTimeout(240_000)
+    // no fixed clock: two of the views open by the `+` (the helper's `clock`)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const read: Record<string, string[]> = {}
+    const bands: string[] = []
+    // the raw chip's refusal is staged (no list reads it): not opened here
+    for (const view of REST3_VIEWS.filter((v) => v.name !== 'chips-raw')) {
+      await page.unrouteAll({ behavior: 'wait' })
+      await view.open(page)
+      expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)
+      const table = await keep(page, `d1-${view.name}-1440`)
+      if (PAIRS) table([], await page.evaluate(readInk, CONTROLS))
+      const found = await page.evaluate(readChipBoxes)
+      read[view.name] = found.boxes
+      bands.push(...found.bands.map((b) => `${view.name}: ${b}`))
+      await page.keyboard.press('Escape')
+      await settle(page, 200)
+    }
+    if (DUMP) appendFileSync(DUMP, JSON.stringify({ d1chips: read }) + '\n')
+    expect.soft(bands, 'a 44 px band under a fine pointer').toEqual([])
+    expect.soft(read, 'a box that moved under a mouse').toEqual(CHIP_BOXES_AT_1440)
+    clean('D1 chips')
+  })
+})
+
+test.describe('touch floors, the filter chips on a narrow page', () => {
+  for (const width of [320, 390]) {
+    test(`J6 ${width}: the chips' pages do not scroll sideways`, async ({ browser }) => {
+      test.setTimeout(240_000)
+      const context = await browser.newContext({ viewport: { width, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' })
+      const page = await context.newPage()
+      const wide: string[] = []
+      for (const view of REST3_VIEWS) {
+        await view.open(page)
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+        if (over > 0) wide.push(`${view.name}: ${over}px`)
+        await page.keyboard.press('Escape')
+      }
+      expect(wide).toEqual([])
+      await context.close()
+    })
+  }
 })

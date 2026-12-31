@@ -352,7 +352,10 @@ for (const size of SIZES) {
         expect.soft(await page.locator(INPUT).first().getAttribute('aria-label'), `${at}: one accessible name`).toBe(nameRest)
         expect.soft(nameRest, `${at}: the input is named`).toBeTruthy()
         expect.soft(m.rest, `${at}: the field at rest`).toBe(32)
-        expect.soft(m.focused, `${at}: one condition makes two lines at most`).toBeLessThanOrEqual(60)
+        // under a finger a line is 44 and the field stands 46 at one: a condition
+        // and the input take two lines where they do not share one (openspec
+        // fix-touch-floors-rest, R7): 90
+        expect.soft(m.focused, `${at}: one condition makes two lines at most`).toBeLessThanOrEqual(size.touch ? 90 : 60)
         // runs' bar has the room; the cases list pane, like Defects', does not
         if (size.width === 1440 && list.key === 'runs') expect.soft(m.focused, `${at}: the input stands beside the condition`).toBe(32)
         expect.soft(await coveredChips(page), `${at}: the input row covers no condition`).toBe(0)
@@ -364,7 +367,10 @@ for (const size of SIZES) {
     test(`P4 runs: three conditions stay within three lines (${size.width})`, async ({ page, clean }) => {
       await settled(page, `${RUNS}?filter=${encodeURIComponent('verdict==failed;branch==main;lifecycle==finished')}`)
       const m = await restAndFocus(page, `extra-three-runs-${size.width}-light`)
-      expect.soft(m.focused, `three@${size.width}: at most three lines`).toBeLessThanOrEqual(88)
+      // under a finger the lines stand 20 px apart, so three are 134 and do not
+      // scroll (openspec fix-touch-floors-rest, R7); with a mouse 88, three lines
+      // of 28, the input row pinned over the rest
+      expect.soft(m.focused, `three@${size.width}: at most three lines`).toBeLessThanOrEqual(size.touch ? 134 : 88)
       expect.soft(m.underFocused, `three@${size.width}: the list under the bar does not move`).toBe(m.underRest)
       expect.soft(await coveredChips(page), `three@${size.width}: the input row covers no condition`).toBe(0)
       clean(`three conditions ${size.width}`)

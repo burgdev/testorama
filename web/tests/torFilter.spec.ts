@@ -2045,3 +2045,71 @@ describe('simplify-filter-field: the inline refusal line (P11)', () => {
     expect((document.activeElement as HTMLElement).dataset.testid, 'a keyboard Clear lands on the input').toBe('filter-input')
   })
 })
+
+describe("fix-touch-floors-rest, lot 3: the condition's card removes (R6; the owner's ruling Q1: under a finger the crosses are not drawn, and removing takes two taps)", () => {
+  const step = () => document.querySelector<HTMLElement>('[data-testid="filter-value-step"]')
+  const verb = () => document.querySelector<HTMLElement>('[data-testid="filter-cond-remove"]')
+
+  it("the condition's card offers Remove condition: one update:filter with the condition out, the card closed, the focus on the input", async () => {
+    const w = await mountFilter('verdict==failed;branch==main')
+    await w.findAll('.tok.field')[0]!.trigger('click')
+    await flushPromises()
+    expect(step(), 'the card is open').toBeTruthy()
+    expect(verb()?.textContent?.trim(), 'the card draws the verb with its words').toBe('Remove condition')
+    verb()!.click()
+    await flushPromises()
+    expect(w.emitted('update:filter'), 'one update: the condition out, the other kept whole').toEqual([['branch==main']])
+    expect((document.activeElement as HTMLElement | null)?.dataset.testid, 'focus lands on the filter input').toBe('filter-input')
+    // the card closes by the Back button's road: the engine fades, then its content goes
+    await new Promise((r) => setTimeout(r, 400))
+    await flushPromises()
+    expect(step(), 'the card is closed').toBeNull()
+    expect(w.emitted('update:filter')?.length, 'no second update').toBe(1)
+    w.unmount()
+  })
+
+  it('the card of a condition inside a group removes it at its own address', async () => {
+    const w = await mountFilter('verdict==failed;(branch==main,branch==dev)', { layout: 'block' })
+    await w.get('[data-tok="0:1/0:0"]').trigger('click')
+    await flushPromises()
+    expect(step(), 'the inner condition opens its card').toBeTruthy()
+    verb()!.click()
+    await flushPromises()
+    // the group's second chain alone is a bracket round one condition: the no-op law unwraps it
+    expect(w.emitted('update:filter'), 'the inner condition out at its own address').toEqual([['verdict==failed;branch==dev']])
+    w.unmount()
+  })
+
+  it("the picker's value step builds a new condition and offers no such verb", async () => {
+    const w = await mountFilter('verdict==failed')
+    await pickField(w, 'status', 'verdict')
+    expect(step(), "the picker's value step is up").toBeTruthy()
+    expect(verb(), 'no Remove condition in the picker').toBeNull()
+    w.unmount()
+  })
+
+  it('a chip wears the band class and the lane keeps its own: tor-hit on the names, the values, the connectors, the +N pill and the grips; never a ::before of its own (touchFloors.spec.ts reads the rest)', () => {
+    const SFC = readFileSync(join(import.meta.dirname, '../src/components/filter/TorFilter.vue'), 'utf-8')
+    const LANE = readFileSync(join(import.meta.dirname, '../src/components/filter/TorFilterLane.vue'), 'utf-8')
+    for (const [name, css] of [['TorFilter', SFC], ['TorFilterLane', LANE]] as const) {
+      for (const cls of ['tok field tor-hit', 'tok-editbtn tor-ring-inset tor-hit', 'tok-grip tor-hit']) {
+        expect(css, `${name}: ${cls} wears the band`).toContain(`class="${cls}"`)
+      }
+      // the crosses inside a condition's chips are not drawn under a finger: by the media blocks alone
+      const blocks = [...css.matchAll(/@media \(pointer: coarse\) \{([\s\S]*?)\n\}/g)].map((m) => m[1] ?? '')
+      const coarse = blocks.join('\n')
+      expect(blocks.length, `${name}: its coarse block`).toBeGreaterThan(0)
+      expect(coarse).toMatch(/\.tok\.value > \.tok-xbtn[^{]*\{[^}]*display:\s*none/)
+      expect(coarse).toMatch(/\.torf-bar:not\(\.block\) \.tok-grip\s*\{[^}]*display:\s*none/)
+      expect(coarse).toMatch(/\.torf-bar\.block \.tok-grip\s*\{[^}]*touch-action:\s*none[^}]*\}/)
+      expect(coarse).toMatch(/\.torf-bar\.block \.tok-grip\s*\{[^}]*min-width:\s*44px/)
+      // never outside it
+      const fine = css.replace(/@media \(pointer: coarse\) \{[\s\S]*?\n\}/g, '')
+      expect(fine, `${name}: no cross or grip is hidden on a fine pointer`).not.toMatch(/\.tok\.value > \.tok-xbtn[^{]*\{[^}]*display:\s*none/)
+      expect(fine, `${name}: the grip is drawn in a block field on a fine pointer, by its hover`).not.toMatch(/\.tok-grip\s*\{[^}]*display:\s*none/)
+    }
+    for (const cls of ['tok named tor-hit', 'tok conn tor-hit', 'tok conn next tor-hit', 'tok more tor-hit', 'pop-segbtn tor-hit', 'pop-primary tor-hit', 'named-btn tor-hit primary', 'tok-xbtn grp-act tor-hit', 'tok-xbtn tor-hit', 'torf-clear tor-hit']) {
+      expect(SFC, `${cls} wears the band`).toContain(`class="${cls}"`)
+    }
+  })
+})
