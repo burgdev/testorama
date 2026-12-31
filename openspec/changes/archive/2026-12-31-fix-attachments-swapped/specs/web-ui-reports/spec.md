@@ -14,7 +14,7 @@ same name. A fixture's attachments SHALL be left out of the Test body's rows by
 the files the fixture's own refs name: a note of the result's own under a
 fixture's name, of other contents, SHALL be a row of the Test body. A run
 ingested before its refs kept their files is a known limit: there a step's
-attachment of a name the run holds twice carries the first row of that name,
+attachment of a name the result holds twice carries the first row of that name,
 and the Test body lists no attachment under a fixture's name.
 A second known limit: after a file is replaced under its ref, a ref of the
 same name whose own file has not arrived may open the replaced file.

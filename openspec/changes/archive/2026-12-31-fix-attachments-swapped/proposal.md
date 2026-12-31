@@ -130,8 +130,10 @@ The cells of the two spec reviews' findings, each with its mutant:
 M9 reds only where nothing else moves the stamp. A landed container moves
 the run's container stamp, so the last A arrives ALONE, after its changed
 container and a read of the snapshot; in one batch with the container the
-mutant would stay green. B arrives with its container, so the registry
-keeps no row that would link the ref before A does.
+mutant would stay green. A and B each arrive with their container BESIDE
+THE RESULT (with B re-sent: a noop): a fixture's file is registry-skipped
+only in a batch that carries its result, so the registry keeps no row that
+would link the ref before the last A does.
 
 The storage delta's scenarios have their cells beside the writers
 (`internal/ingest`, `internal/server`), the migration's own beside the

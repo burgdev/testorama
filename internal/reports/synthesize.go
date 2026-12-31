@@ -1722,7 +1722,7 @@ func (s *Snapshot) testResult(id string) (json.RawMessage, error) {
 	if len(groupPath) > 0 {
 		breadcrumbs = append(breadcrumbs, groupPath)
 	}
-	attachments := s.attachmentLinks(r, false)
+	attachments := s.attachmentLinks(r)
 	bodySteps, setup, teardown := bodyStages(s, r, r.StepsJSON())
 	identity := identityOf(r)
 	var attemptStatuses []string
@@ -1866,45 +1866,79 @@ func errorOf(r *ResultRow) map[string]any {
 // A FIXTURE'S ATTACHMENTS STAY UNDER THE FIXTURE (openspec
 // add-allure2-container-ingest, design §7): this function feeds the
 // document's top-level `attachments[]` (the body's aggregated links) and
-// the Test body's inline fold, and both skip every attachment whose
-// name a paired fixture of the result declares — the match is by NAME
-// (the ref's identity at every surface: the source file name is not
-// persisted). The fixture's node carries it as its child, and the
-// composed detail's Attachments tab lists it through its own walk of
-// the stage groups (origin setup/teardown).
-func (s *Snapshot) attachmentLinks(r *ResultRow, _ bool) []map[string]any {
+// the Test body's inline fold, and both leave out every attachment a
+// paired fixture of the result carries (openspec fix-attachments-swapped,
+// design R3): every row the fixture's own refs resolve to through
+// stepAttachmentRow (the address its node shows them by, by name AND
+// hash: the result's own attachment of another name with the same bytes
+// stays listed), and every row that keeps no source under a fixture's
+// name (a run from before, or a replaced file's earlier row: the base's
+// rule, by name). A note of the test's own under a fixture's name, of
+// other contents, is listed again. The fixture's node carries its own as
+// its child, and the composed detail's Attachments tab lists it through
+// its own walk of the stage groups (origin setup/teardown).
+func (s *Snapshot) attachmentLinks(r *ResultRow) []map[string]any {
 	out := []map[string]any{}
-	fixtureNames := s.fixtureAttachmentNames(r)
-	for _, a := range r.Attachments {
-		if fixtureNames[a.Name] {
+	carried := map[attKey]bool{}
+	fixtureNames := map[string]bool{}
+	for _, ref := range s.fixtureAttachmentRefs(r) {
+		fixtureNames[ref.name] = true
+		if a := stepAttachmentRow(r, ref); a != nil {
+			carried[attKey{result: a.ResultID, name: a.Name, hash: a.Hash}] = true
+		}
+	}
+	for i := range r.Attachments {
+		a := &r.Attachments[i]
+		if carried[attKey{result: a.ResultID, name: a.Name, hash: a.Hash}] || (len(a.Sources) == 0 && fixtureNames[a.Name]) {
 			continue
 		}
-		out = append(out, map[string]any{
-			"type": "attachment",
-			"link": map[string]any{
-				"used":             true,
-				"missed":           a.Missing,
-				"id":               a.Hash,
-				"originalFileName": a.Name,
-				"ext":              path.Ext(a.Name),
-				"contentType":      a.Mime,
-				"contentLength":    a.Size,
-				"name":             a.Name,
-			},
-		})
+		out = append(out, map[string]any{"type": "attachment", "link": attachmentLinkOf(a)})
 	}
 	return out
 }
 
-// fixtureAttachmentNames answers the names a paired fixture of the
-// result declares: every attachment ref of every befores/afters entry's
-// tree (the entry's own array, then its nested steps).
-func (s *Snapshot) fixtureAttachmentNames(r *ResultRow) map[string]bool {
+// attachmentLinkOf is one attachment row in the viewer's link shape (the
+// CLI's AttachmentLink: `used` and `missed` inside the link object).
+func attachmentLinkOf(a *AttachmentRow) map[string]any {
+	return map[string]any{
+		"used":             true,
+		"missed":           a.Missing,
+		"id":               a.Hash,
+		"originalFileName": a.Name,
+		"ext":              path.Ext(a.Name),
+		"contentType":      a.Mime,
+		"contentLength":    a.Size,
+		"name":             a.Name,
+	}
+}
+
+// attRef is an attachment ref as a stored step or a fixture entry
+// declares it (openspec fix-attachments-swapped, design R2): the name
+// every surface shows, and the source file it was uploaded under, as the
+// adapter wrote it. The attachments table keeps (result, name, hash), so
+// the name alone cannot say which same-named row is the ref's; the
+// attachment_sources rows folded into AttachmentRow.Sources can.
+type attRef struct {
+	name   string
+	source string
+}
+
+// refOf reads one raw attachment ref.
+func refOf(m map[string]any) attRef {
+	name, _ := m["name"].(string)
+	source, _ := m["source"].(string)
+	return attRef{name: name, source: source}
+}
+
+// fixtureAttachmentRefs answers the attachment refs a paired fixture of
+// the result declares: every ref of every befores/afters entry's tree
+// (the entry's own array, then its nested steps), in document order.
+func (s *Snapshot) fixtureAttachmentRefs(r *ResultRow) []attRef {
 	paired := s.containers[r.SourceUUID]
 	if len(paired) == 0 {
 		return nil
 	}
-	names := map[string]bool{}
+	var refs []attRef
 	var walk func(steps []any)
 	walk = func(steps []any) {
 		for _, raw := range steps {
@@ -1914,12 +1948,10 @@ func (s *Snapshot) fixtureAttachmentNames(r *ResultRow) map[string]bool {
 			}
 			if atts, ok := m["attachments"].([]any); ok {
 				for _, ar := range atts {
-					am, ok := ar.(map[string]any)
-					if !ok {
-						continue
-					}
-					if n, _ := am["name"].(string); n != "" {
-						names[n] = true
+					if am, ok := ar.(map[string]any); ok {
+						if ref := refOf(am); ref.name != "" {
+							refs = append(refs, ref)
+						}
 					}
 				}
 			}
@@ -1935,7 +1967,7 @@ func (s *Snapshot) fixtureAttachmentNames(r *ResultRow) map[string]bool {
 			}
 		}
 	}
-	return names
+	return refs
 }
 
 // buildSharedStageIndex (fix-report-steps) counts staged fixture
@@ -2268,8 +2300,7 @@ func convStageList(s *Snapshot, r *ResultRow, stages []map[string]any, group str
 				if !ok {
 					continue
 				}
-				attName, _ := m["name"].(string)
-				if link := s.stepAttachmentLink(r, attName); link != nil {
+				if link := stepAttachmentLink(r, refOf(m)); link != nil {
 					conv = append(conv, map[string]any{"link": link, "type": "attachment"})
 				}
 			}
@@ -2384,8 +2415,7 @@ func convStepList(s *Snapshot, r *ResultRow, in []map[string]any, prefix string)
 				if !ok {
 					continue
 				}
-				attName, _ := m["name"].(string)
-				if link := s.stepAttachmentLink(r, attName); link != nil {
+				if link := stepAttachmentLink(r, refOf(m)); link != nil {
 					conv2 = append(conv2, map[string]any{"link": link, "type": "attachment"})
 				}
 			}
@@ -2471,17 +2501,77 @@ func numAny(v any) (int64, bool) {
 	return 0, false
 }
 
-func (s *Snapshot) stepAttachmentLink(r *ResultRow, name string) map[string]any {
-	for _, a := range r.Attachments {
-		if a.Name == name || a.Hash == name {
-			return map[string]any{
-				"used": true, "missed": a.Missing, "id": a.Hash,
-				"originalFileName": a.Name, "ext": path.Ext(a.Name),
-				"contentType": a.Mime, "contentLength": a.Size, "name": a.Name,
-			}
-		}
+// stepAttachmentLink resolves one attachment ref of the result's stored
+// steps or fixtures to its row's link (openspec fix-attachments-swapped,
+// design R2); nil when no row is the ref's, and the step carries no link.
+func stepAttachmentLink(r *ResultRow, ref attRef) map[string]any {
+	if a := stepAttachmentRow(r, ref); a != nil {
+		return attachmentLinkOf(a)
 	}
 	return nil
+}
+
+// stepAttachmentRow resolves one attachment ref to its row. The rows of
+// the ref's name (or of its hash, where a format names the hash) are the
+// candidates. In this order: the candidate that keeps the ref's source as
+// written; the one that keeps its base name (the ingest pairs a
+// same-batch file by its base name); the first candidate that keeps no
+// source at all (a row linked before the table: a run from before, the
+// base's answer); for a ref that carries no source, the first candidate.
+// A candidate that keeps only OTHER sources is no answer by itself: with
+// the first step's file landed and the second's not, the second step's
+// one candidate keeps another source, and the step carries no link, as a
+// ref with no row at all does.
+//
+// A named limit (design R2): a replaced file's earlier row keeps no
+// source, so the third step can answer it for a same-named ref whose own
+// file has not arrived. Limiting that step to results that keep no
+// source would take the link from a run half linked before the upgrade.
+func stepAttachmentRow(r *ResultRow, ref attRef) *AttachmentRow {
+	var first, byBase, noSource *AttachmentRow
+	base := ""
+	if ref.source != "" && path.Base(ref.source) != ref.source {
+		base = path.Base(ref.source)
+	}
+	for i := range r.Attachments {
+		a := &r.Attachments[i]
+		if a.Name != ref.name && a.Hash != ref.name {
+			continue
+		}
+		if first == nil {
+			first = a
+		}
+		if ref.source != "" && a.keepsSource(ref.source) {
+			return a
+		}
+		if byBase == nil && base != "" && a.keepsSource(base) {
+			byBase = a
+		}
+		if noSource == nil && len(a.Sources) == 0 {
+			noSource = a
+		}
+	}
+	if byBase != nil {
+		return byBase
+	}
+	if noSource != nil {
+		return noSource
+	}
+	if ref.source == "" {
+		return first
+	}
+	return nil
+}
+
+// keepsSource reports whether one of the refs that landed this row came
+// under the given source file.
+func (a *AttachmentRow) keepsSource(source string) bool {
+	for _, s := range a.Sources {
+		if s == source {
+			return true
+		}
+	}
+	return false
 }
 
 // envGroup maps a case to its latest result per environment (we run one
