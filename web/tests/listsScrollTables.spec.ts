@@ -179,6 +179,39 @@ afterEach(async () => {
   document.body.innerHTML = ''
 })
 
+describe('TestRunTable, the window\'s estimate follows the pointer (fix-touch-floors-rest, lot 5)', () => {
+  /** jsdom lays nothing out: a viewport of 720 lets the window bound the
+   *  rows, and each row stays unmeasured (its offsetHeight reads 0) */
+  function layViewport() {
+    Object.defineProperty(document.documentElement, 'clientHeight', { value: 720, configurable: true })
+    onTestFinished(() => {
+      delete (document.documentElement as { clientHeight?: number }).clientHeight
+    })
+  }
+  const ROWS = 100
+  const items = Array.from({ length: ROWS }, (_, i) => ({ ...RUN, id: `r${i}` }))
+
+  it.each([
+    { pointer: 'coarse', row: 45 },
+    { pointer: 'fine', row: 35 },
+  ])('a $pointer pointer: the spacer counts each unmeasured row at $row', async ({ pointer, row }) => {
+    layViewport()
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => (query === '(pointer: coarse)' ? makeMql(pointer === 'coarse') : makeMql(false))),
+    )
+    const w = mountTable({ items, total: ROWS })
+    await flushPromises()
+    const end = Number(w.find('[data-testid="testrun-table"]').attributes('data-vend'))
+    expect(end, 'more rows than the window').toBeGreaterThan(0)
+    expect(end, 'more rows than the window').toBeLessThan(ROWS)
+    const spacers = w.findAll('tbody[aria-hidden="true"] > tr')
+    expect(spacers, 'the list\'s top: one spacer, below the window').toHaveLength(1)
+    expect((spacers[0]!.element as HTMLElement).style.height).toBe(`${(ROWS - end) * row}px`)
+    w.unmount()
+  })
+})
+
 describe('TestRunTable, the List master (add-ui-page-anatomy task 2.A1): no scroll-fade table below 1024', () => {
   it('wide (1024 and up): the semantic table stays, its rows TorListRow as="tr" (L30), no pin and no fade', () => {
     stubTiers()
@@ -473,7 +506,11 @@ describe('the geometry law, pinned at source (jsdom computes no CSS): no table b
     for (const source of [runTableVue, milestonesVue, storageVue]) {
       const medias = source.match(/@media[^{]+/g) ?? []
       for (const m of medias) {
-        expect(m.includes('max-width: 1023px') || m.includes('max-width: 640px') || m.includes('prefers-reduced-motion')).toBe(true)
+        // the pointer query alone names no width, so it is on no tier line:
+        // the floor for a finger (openspec fix-touch-floors-rest, lot 5: the
+        // wide table's sorting heads stand 46 under a coarse pointer)
+        const pointerOnly = m.trim() === '@media (pointer: coarse)'
+        expect(pointerOnly || m.includes('max-width: 1023px') || m.includes('max-width: 640px') || m.includes('prefers-reduced-motion'), m).toBe(true)
       }
     }
   })

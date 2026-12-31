@@ -374,6 +374,14 @@ function open(id: string) {
 .attn-row:focus-visible {
   background: var(--color-row-bg-hover);
 }
+/* the row under a finger (openspec fix-touch-floors-rest, lot 5): the row
+ * is itself the control (one button, one row), so it stands 44 by its own
+ * box, as the registry's rows do, never by a band over its neighbours */
+@media (pointer: coarse) {
+  .attn-row {
+    min-height: 44px;
+  }
+}
 /* the status glyph sits in the same 18px slot the list rows give it */
 .attn-sicon {
   display: inline-flex;

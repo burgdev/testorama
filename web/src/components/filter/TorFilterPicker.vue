@@ -599,7 +599,7 @@ onMounted(() => {
       class="tfp-commit"
     >
       <button
-        class="tfp-commit-btn"
+        class="tfp-commit-btn tor-hit"
         type="button"
         data-testid="filter-value-commit"
         :disabled="!work.noValue && !work.values.length"
@@ -845,6 +845,7 @@ onMounted(() => {
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
 }
+
 /* EVERY ROW IS ITS OWN TARGET AT TOUCH (openspec fix-group-by-picker-body-inset):
  * the nav's rows and the Saved pane's rows are buttons with no role, so the
  * options' role floor never reaches them: the BOX floor, by this component's

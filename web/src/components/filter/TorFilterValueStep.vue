@@ -32,6 +32,11 @@ const props = defineProps<{
   noValue: boolean
   /** free-form typed values may be added (no closed vocab) */
   freeform?: boolean
+  /** the step edits a condition that stands in the query (the condition's
+   *  card): it offers "Remove condition", drawn under a coarse pointer alone
+   *  (openspec fix-touch-floors-rest, R6). The picker's step builds a new
+   *  condition and offers none */
+  removable?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -39,6 +44,7 @@ const emit = defineEmits<{
   toggle: [value: string, on: boolean]
   'no-value': [on: boolean]
   'add-free': [value: string]
+  remove: []
   back: []
 }>()
 
@@ -123,7 +129,7 @@ function addFree() {
            One component: the condition popover's Back button wears the name too. -->
       <button
         ref="backEl"
-        class="vstep-back"
+        class="vstep-back tor-hit"
         type="button"
         :aria-label="`Back to the field list: ${fieldKey}`"
         @click="emit('back')"
@@ -232,6 +238,19 @@ function addFree() {
         @change="emit('no-value', ($event.target as HTMLInputElement).checked)"
       >
     </label>
+    <!-- THE CARD'S QUIET VERB (openspec fix-touch-floors-rest, R6; the
+         owner's ruling Q1): under a finger the crosses in the chips are not
+         drawn, so the card takes the condition out. Drawn under a coarse
+         pointer alone: with a mouse a chip's cross removes in one tap -->
+    <button
+      v-if="removable"
+      class="vstep-remove tor-hit"
+      type="button"
+      data-testid="filter-cond-remove"
+      @click="emit('remove')"
+    >
+      Remove condition
+    </button>
   </div>
 </template>
 
@@ -366,5 +385,50 @@ function addFree() {
 .vstep-novalue .switch {
   margin-left: auto;
   accent-color: var(--color-intent-primary-bg);
+}
+/* the card's quiet verb (the named card's `.named-btn.danger` form): hidden
+ * on a fine pointer, drawn under a coarse one */
+.vstep-remove {
+  display: none;
+  align-self: flex-start;
+  align-items: center;
+  height: 24px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--tor-radius-control);
+  background: var(--color-control-bg);
+  color: var(--color-intent-danger-text);
+  font: inherit;
+  font-size: var(--tor-text-xs);
+  cursor: pointer;
+}
+.vstep-remove:hover {
+  background: var(--color-control-bg-hover);
+  color: var(--color-intent-danger-text);
+}
+/* ── UNDER A FINGER (openspec fix-touch-floors-rest, R6): the card's Back
+ * wears the band with 9 px round it; the value rows are stacked controls
+ * and take the box floor, 44 each, with no gap between them (a later
+ * row's band would eat an inset); the list holds six rows and scrolls;
+ * "Remove condition" is drawn */
+@media (pointer: coarse) {
+  .vstep-back {
+    margin-block: 9px;
+  }
+  .vstep-list {
+    gap: 0;
+    max-height: 264px;
+  }
+  .vstep-row,
+  .vstep-check {
+    min-height: 44px;
+  }
+  .vstep-remove {
+    display: inline-flex;
+    /* the "No value" line's band reaches 7 under its paint, the verb's 10
+     * over its own: 18 between the two paints, the flex gap and 10 more */
+    margin-top: 10px;
+  }
 }
 </style>

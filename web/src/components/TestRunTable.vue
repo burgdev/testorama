@@ -199,10 +199,15 @@ const showLoadMore = computed(() => props.items.length < props.total)
 // app shell's per-pane scroll law (main.content scrolls — the util
 // resolves the scroller up the tree).
 const tableEl = ref<HTMLElement | null>(null)
+// an unmeasured row's height follows the pointer, as TorListRow's table row
+// does: 45 under a coarse one (fix-touch-floors-rest, lot 5), else 35, the
+// 34px row-height token + hairline. The query is asked once (`matches`
+// follows the device); a world without matchMedia (jsdom) reads 35
+const coarsePointer = typeof window === 'undefined' ? undefined : window.matchMedia?.('(pointer: coarse)')
 const vlist = useVirtualList({
   container: tableEl,
   count: computed(() => props.items.length),
-  estimate: 35, // the 34px row-height token + hairline; measured rows replace it
+  estimate: () => (coarsePointer?.matches ? 45 : 35), // measured rows replace it
 })
 // THE NARROW TIER'S WINDOW (add-ui-page-anatomy, design 2): a SECOND
 // call over the <ul>, the two-line row's estimate: the MEASURED pitch of
@@ -304,6 +309,7 @@ defineExpose({ scrollEl: bodyEl })
             >
               <button
                 type="button"
+                class="tor-hit"
                 :aria-label="sortAria('verdict')"
                 @click="toggleSort('verdict')"
               >
@@ -320,6 +326,7 @@ defineExpose({ scrollEl: bodyEl })
             >
               <button
                 type="button"
+                class="tor-hit"
                 :aria-label="sortAria('external_ref')"
                 @click="toggleSort('external_ref')"
               >
@@ -344,6 +351,7 @@ defineExpose({ scrollEl: bodyEl })
             >
               <button
                 type="button"
+                class="tor-hit"
                 :aria-label="sortAria('start')"
                 @click="toggleSort('start')"
               >
@@ -366,6 +374,7 @@ defineExpose({ scrollEl: bodyEl })
             >
               <button
                 type="button"
+                class="tor-hit"
                 :aria-label="sortAria('total')"
                 @click="toggleSort('total')"
               >
@@ -382,6 +391,7 @@ defineExpose({ scrollEl: bodyEl })
             >
               <button
                 type="button"
+                class="tor-hit"
                 :aria-label="sortAria('success_ratio')"
                 @click="toggleSort('success_ratio')"
               >
@@ -634,6 +644,19 @@ th button {
 }
 th button:hover {
   color: var(--color-text-primary);
+}
+/* THE HEADS THAT SORT UNDER A FINGER (openspec fix-touch-floors-rest, lot
+ * 5): each head's button wears the band (tor-hit, base.css) and keeps its
+ * paint; the head row stands 46 so the band is whole (36.5 today: the band
+ * would hang 12 px over the first row, which is 45 from the primitive).
+ * EVERY head takes the middle, not the sorting ones alone: the words of
+ * "Triage" and "Duration" keep the others' line */
+@media (pointer: coarse) {
+  thead th {
+    height: 46px;
+    padding-block: 0;
+    vertical-align: middle;
+  }
 }
 /* the cells: the row's height is the primitive's (--tor-row-height on
  * the TorListRow tr); a cell is a real table-cell, so the row still

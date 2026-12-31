@@ -25,6 +25,7 @@ import {
   API,
   HOME,
   RUNS,
+  PROJECT,
   BOARD,
   WIDTHS,
   SECOND_MS,
@@ -42,11 +43,13 @@ import {
   moved,
   pinStamp,
   readInk,
+  miniRail,
   settle,
   visit,
   boom,
   signInPlane,
   coarse,
+  collapsedRail,
   tapBand,
   sweepCell,
   type World,
@@ -54,6 +57,7 @@ import {
   type Lot3,
   type Dash,
   type Pin,
+  type Size,
   type View,
 } from './touchFloors'
 
@@ -85,6 +89,17 @@ const PINS: Pin[] = [
   { view: 'dash-focus', sel: '.focus-exit', h: 26 },
   // a phone draws no editor, so no verb
   { view: 'dash-empty', sel: '[data-testid="board-empty-edit"]', h: 21, width: 820 },
+  // fix-touch-floors-rest, lot 4, read at 2e9ca8f1 (the editor at 820 and 1024):
+  // a banded control keeps its paint; the cross stands 44 wide and keeps its height
+  { view: 'dash-edit', sel: '.editbar .ghost', h: 30 },
+  { view: 'dash-edit', sel: '.editbar .primary', h: 30 },
+  { view: 'dash-edit', sel: '.pal-trigger', h: 30 },
+  { view: 'dash-edit', sel: '[data-testid="settings-var-add"]', h: 26 },
+  { view: 'dash-edit', sel: '[data-testid="settings-set-default"]', h: 28 },
+  { view: 'dash-edit', sel: '[data-testid="settings-delete"]', h: 28 },
+  { view: 'dash-edit-filtered', sel: '.rm', h: 22 },
+  { view: 'dash-edit-delete', sel: '.confirm .ghost', h: 28 },
+  { view: 'dash-edit-delete', sel: '.confirm .primary', h: 28 },
   { view: 'compare', sel: '.crumb-run-link', h: 27, width: 820 },
   { view: 'new-project', sel: '.tor-dlg-x', w: 28, h: 28 },
   { view: 'new-project', sel: '.dialog-actions .tor-btn', h: 28 },
@@ -99,6 +114,8 @@ const PINS: Pin[] = [
   { view: 'toast', sel: '.toast-close', w: 16, h: 25 },
   { view: 'zen', sel: '.tor-zen-pill', h: 32 },
   // lot 2, read at c42c8784; a control that now stands 44 wide pins its height
+  // (a pin read on a phone or a tablet is that tier's alone: the wide tier's
+  // boxes are lot 5's, below — fix-touch-floors-rest)
   { view: 'report', sel: '.rp-search-tags', h: 24 },
   { view: 'report', sel: '.tree-menu-btn', h: 30, width: 820 },
   { view: 'report', sel: '.tree-rail-btn', h: 24, width: 820 },
@@ -109,10 +126,13 @@ const PINS: Pin[] = [
   { view: 'report-switcher-filtered', sel: '.rs-mini:not(.rs-scope)', h: 20 },
   { view: 'report-switcher-filtered', sel: '.rs-filter-x', w: 22, h: 22 },
   { view: 'report-switcher-failed', sel: '.rs-mini:not(.rs-scope)', h: 20 },
-  { view: 'history', sel: 'button.fchip', h: 24.8 },
-  { view: 'history', sel: '.hkp-btn', h: 24.8 },
+  { view: 'history', sel: 'button.fchip', h: 24.8, width: 390 },
+  { view: 'history', sel: 'button.fchip', h: 24.8, width: 820 },
+  { view: 'history', sel: '.hkp-btn', h: 24.8, width: 390 },
+  { view: 'history', sel: '.hkp-btn', h: 24.8, width: 820 },
   { view: 'history', sel: '.cmp-btn', w: 24, h: 24 },
-  { view: 'history', sel: 'a.row-link', h: 18 },
+  { view: 'history', sel: 'a.row-link', h: 18, width: 390 },
+  { view: 'history', sel: 'a.row-link', h: 18, width: 820 },
   { view: 'history-many-defects', sel: '.row-defects-more', h: 18 },
   { view: 'history-many-defects', sel: '.tor-eid-chip', h: 18 },
   { view: 'id-card', sel: '.tor-ec-open', h: 21 },
@@ -126,12 +146,17 @@ const PINS: Pin[] = [
   { view: 'compare-history', sel: '.msw-btn', h: 28 },
   { view: 'compare-history', sel: '.bt-trigger', h: 28 },
   { view: 'compare-history', sel: '.cmv-viewmode-btn', h: 24 },
-  { view: 'compare-history', sel: '.cmv-hist-run', h: 19.5 },
+  { view: 'compare-history', sel: '.cmv-hist-run', h: 19.5, width: 390 },
+  { view: 'compare-history', sel: '.cmv-hist-run', h: 19.5, width: 820 },
   { view: 'compare-history', sel: '.ph-pager-btn', h: 24 },
   // lot 3, read at 561b6a24; a row that stands 44 tall of its own is not
-  // pinned, and an icon that now stands 44 wide pins its height
-  { view: 'milestones', sel: '.runlink', h: 16.2 },
-  { view: 'milestones', sel: '.iconbtn.exp', h: 24 },
+  // pinned, and an icon that now stands 44 wide pins its height (the two
+  // verbs and links of the narrow rows are the narrow tiers': the wide
+  // table's run link is lot 5's, below)
+  { view: 'milestones', sel: '.runlink', h: 16.2, width: 390 },
+  { view: 'milestones', sel: '.runlink', h: 16.2, width: 820 },
+  { view: 'milestones', sel: '.iconbtn.exp', h: 24, width: 390 },
+  { view: 'milestones', sel: '.iconbtn.exp', h: 24, width: 820 },
   { view: 'milestones', sel: '.menu-trigger', h: 24 },
   { view: 'milestones-census', sel: 'button.chip', h: 19 },
   { view: 'milestones-census', sel: '.casename', h: 18 },
@@ -150,8 +175,10 @@ const PINS: Pin[] = [
   { view: 'case-links', sel: '.lt-typebtn', h: 22 },
   { view: 'case-links', sel: '.lt-btn', h: 28 },
   { view: 'case-links', sel: '.lt-iconbtn', h: 26 },
-  { view: 'defect-overview', sel: '.ov-signature-link', h: 22.4 },
-  { view: 'defect-overview', sel: '.ov-issue-link', h: 23.2 },
+  { view: 'defect-overview', sel: '.ov-signature-link', h: 22.4, width: 390 },
+  { view: 'defect-overview', sel: '.ov-signature-link', h: 22.4, width: 820 },
+  { view: 'defect-overview', sel: '.ov-issue-link', h: 23.2, width: 390 },
+  { view: 'defect-overview', sel: '.ov-issue-link', h: 23.2, width: 820 },
   { view: 'defect-overview', sel: '.info-history-item', h: 24, width: 820 },
   { view: 'defect-testcases', sel: '.dunlink', h: 20 },
   { view: 'defect-testcases', sel: '[data-testid="cases-mute-cases"]', h: 28 },
@@ -162,7 +189,8 @@ const PINS: Pin[] = [
   { view: 'defect-composer', sel: 'button.btn', h: 30 },
   { view: 'defect-pattern', sel: '.rxh-toggle', h: 24 },
   { view: 'defect-pattern', sel: '.crc-segbtn', h: 26 },
-  { view: 'suggestion', sel: '.s-open', h: 22.4 },
+  { view: 'suggestion', sel: '.s-open', h: 22.4, width: 390 },
+  { view: 'suggestion', sel: '.s-open', h: 22.4, width: 820 },
   { view: 'testruns', sel: '.vt-btn', h: 26, width: 820 },
   { view: 'testruns', sel: 'button.csv', h: 32, width: 820 },
   { view: 'testcases', sel: '.quiet-toggle', h: 32, width: 820 },
@@ -178,9 +206,44 @@ const PINS: Pin[] = [
   { view: 'defect-twins', sel: '.kcopy', h: 22 },
   { view: 'defect-twins', sel: '.tcheck input', w: 13, h: 13 },
   { view: 'defect-pattern-checked', sel: '.svp-merge', h: 24 },
-  { view: 'defect-activity-failed', sel: '.a-more', h: 24.8 },
+  { view: 'defect-activity-failed', sel: '.a-more', h: 24.8, width: 390 },
+  { view: 'defect-activity-failed', sel: '.a-more', h: 24.8, width: 820 },
   { view: 'defect-notice', sel: '.notice-x', w: 26, h: 18 },
-  { view: 'suggestion-confirm', sel: '.strip-link', h: 20.8 },
+  { view: 'suggestion-confirm', sel: '.strip-link', h: 20.8, width: 390 },
+  { view: 'suggestion-confirm', sel: '.strip-link', h: 20.8, width: 820 },
+  // fix-touch-floors-rest, lot 3, read at 45b6920d (main's tip, the design's
+  // b89e212c for the chips): a banded chip keeps its paint, a control that
+  // stands 44 wide pins its height (the block field's grip, the text search's
+  // clear); a value's button fills its chip under a finger (22): its paint is
+  // D1's to pin, with a mouse
+  { view: 'chips-testruns', sel: '.tok.field', h: 24 },
+  { view: 'chips-testruns', sel: '.tok.more', h: 24, width: 390 },
+  { view: 'chips-edit', sel: '.tok.conn', h: 24 },
+  { view: 'chips-dialog', sel: '.tok-grip', h: 20 },
+  { view: 'chips-dialog', sel: '.named-btn', h: 24 },
+  { view: 'chips-card', sel: '.vstep-back', h: 25 },
+  { view: 'chips-card', sel: '.n-base-selection', h: 28 },
+  { view: 'chips-picker-step', sel: '.tfp-commit-btn', h: 28 },
+  { view: 'chips-save', sel: '.pop-segbtn', h: 24 },
+  { view: 'chips-save', sel: '.pop-primary', h: 28 },
+  { view: 'chips-groupby', sel: '.tgp-starbtn', h: 26 },
+  { view: 'chips-groupby-star', sel: '.tgp-starsave', h: 26 },
+  { view: 'runs-nomatch', sel: '.torf-clear', h: 24 },
+  // fix-touch-floors-rest, lot 5, read at 229e114d on the wide tier with
+  // touch: a banded control keeps its paint; the toggle's paint of 28 in
+  // both states of the rail; the wide table's own run link (the narrow
+  // rows' is 16.2). A box that is the cure (the tables' rows and heads,
+  // a card's trend link, a Needs-attention row) is not pinned
+  { view: 'testruns', sel: '.collapse-toggle', w: 28, h: 28, width: 1024 },
+  { view: 'testruns', sel: '.collapse-toggle', w: 28, h: 28, width: 1180 },
+  { view: 'testruns', sel: '.collapse-toggle', w: 28, h: 28, width: 1440 },
+  { view: 'projects', sel: '.vt-btn', h: 26, width: 1024 },
+  { view: 'testruns', sel: 'th.sortable button', h: 19.5, width: 1024 },
+  { view: 'milestones', sel: '.runlink', h: 18.9, width: 1024 },
+  { view: 'milestones', sel: '.runlink', h: 18.9, width: 1180 },
+  { view: 'milestones', sel: '.runlink', h: 18.9, width: 1440 },
+  { view: 'report', sel: '.tree-rail-btn', h: 24, width: 1024 },
+  { view: 'testcases', sel: '.rp-qbtn', h: 26, width: 1024 },
 ]
 
 let world: World
@@ -295,7 +358,9 @@ const VIEWS: View[] = [
   },
   { name: 'signin-off', open: (p) => visit(p, '/login', p.getByText('Continue as anonymous')) },
   { name: 'new-project', open: openNewProject, scope: '[data-testid="project-create-dialog"]' },
-  { name: 'sort-testruns', open: openRunSort, scope: '[data-tor-layer]' },
+  // the one sort control is the narrow tiers' (below 1024 ONE control replaces
+  // the table's heads; from 1024 the heads themselves are the controls)
+  { name: 'sort-testruns', widths: [390, 820], open: openRunSort, scope: '[data-tor-layer]' },
   { name: 'sort-defects', open: openDefectSort, scope: '[data-tor-layer]' },
   { name: 'toast', open: openToast, scope: '.toast-region', staged: true },
   { name: 'zen', open: (p) => visit(p, `${HOME}/dashboards/${world.board}?zen=1`, p.getByTestId('tor-zen-exit')), scope: '[data-testid="tor-zen-exit"]' },
@@ -1226,6 +1291,168 @@ const RUNS_VIEWS: View[] = [
 // this lot's page reads)
 for (const view of RUNS_VIEWS) view.extra = async (page) => ({ contrast: await page.evaluate(readRunsContrast) })
 VIEWS.push(...RUNS_VIEWS)
+
+// ── fix-touch-floors-rest, lot 3: the filter chips ──────────────────────
+// THE SCOPE IS THE BAR (`[data-testid="tor-filter"]`): the page round it is
+// fix-touch-floors' lot 3's and this change's lot 2's. Three lists carry the
+// bar (Test runs, Test cases, Defects), and each reads the fields it knows: the
+// server refuses another's, so every list's two conditions are its own, ordered
+// as today's bar shows them at rest: one and "+1" at 390, two at 820 (K7).
+// THE NAMED FILTER IS STAGED ON THE WIRE: a saved filter has an owner, and the
+// server here has no user. THE RAW CHIP is a condition nobody parses, so the
+// server refuses it too: its view stages the refusal.
+
+const TF = '[data-testid="tor-filter"]'
+const F = (f: string): string => encodeURIComponent(f)
+const chipLayer = '[data-tor-layer]'
+/** a control's click that opens its panel, and the panel waited for */
+const openPanel = async (page: Page, control: Locator, opens: Locator): Promise<void> => {
+  await control.click()
+  await expect(opens.first()).toBeVisible()
+  await settle(page, 400)
+}
+/** each list's two conditions, as the three lists read them */
+const LIST_FILTERS = {
+  testruns: 'verdict==failed;branch==main',
+  testcases: 'muted==true;current_status==failed',
+  defects: 'status==new;category==product',
+} as const
+type List = keyof typeof LIST_FILTERS
+
+const openList = (list: List, filter: string = LIST_FILTERS[list]) => async (page: Page): Promise<void> => {
+  await visit(page, `${HOME}/${list}?filter=${F(filter)}`, page.getByTestId('tor-filter-bar'))
+}
+const focusFilter = async (page: Page): Promise<void> => {
+  await page.getByTestId('filter-input').focus()
+  await settle(page, 300)
+}
+/** Test runs, a filter in the address, the field focused: the editing overlay */
+const openEditing = (filter: string) => async (page: Page): Promise<void> => {
+  await openList('testruns', filter)(page)
+  await focusFilter(page)
+}
+
+/** the saved filters, staged: one personal favorite the address names by its id */
+async function stageSaved(page: Page): Promise<void> {
+  await page.route(/\/filters(\?|$)/, (route) => {
+    if (!['fetch', 'xhr'].includes(route.request().resourceType())) return route.fallback()
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: [{ id: 'flt_1', projectId: PROJECT, name: 'Nightly failures', filter: 'verdict==failed', favorite: true, scope: 'personal', owner: 'anonymous', createdAt: 1, updatedAt: 1 }],
+      }),
+    })
+  })
+}
+
+/** the Group by control's add picker, on a grouping of one level: its gallery
+ *  draws the star (the current grouping can be saved) */
+const openGroupBy = async (page: Page): Promise<void> => {
+  await visit(page, `${RUNS}?group_by=verdict`, page.getByTestId('tor-filter-bar'))
+  await expect(page.locator('[data-testid^="group-by-chip-"]'), 'a grouping of one level is applied').toHaveCount(1)
+  await openPanel(page, page.getByTestId('group-by-add'), page.getByTestId('group-by-add-popover'))
+}
+
+const REST3_VIEWS: View[] = [
+  // the bar at rest, on the three lists
+  { name: 'chips-testruns', scope: TF, open: openList('testruns') },
+  { name: 'chips-testcases', scope: TF, open: openList('testcases') },
+  { name: 'chips-defects', scope: TF, open: openList('defects') },
+  // the editing overlay: empty, three conditions, a group, an "in" list, a raw chip
+  {
+    name: 'chips-empty',
+    scope: TF,
+    open: async (p) => {
+      await visit(p, RUNS, p.getByTestId('tor-filter-bar'))
+      await focusFilter(p)
+    },
+  },
+  { name: 'chips-edit', scope: TF, open: openEditing('verdict==failed;branch==main,title==nightly') },
+  { name: 'chips-group', scope: TF, open: openEditing('verdict==failed;(branch==main,branch==dev)') },
+  { name: 'chips-in', scope: TF, open: openEditing('verdict=in=(failed,unstable,no-results)') },
+  // the raw chip's cross stays (an unparsed condition has no card): 44 wide
+  { name: 'chips-raw', scope: TF, staged: true, open: openEditing('verdict==failed;verdict=foo=bar') },
+  // the bar's panels: the condition's card, the picker, its value step, the save form
+  {
+    name: 'chips-card',
+    scope: chipLayer,
+    // from the editing overlay, where every condition is drawn (a phone's bar at
+    // rest shows one condition and the +N pill)
+    open: async (p) => {
+      await openEditing('verdict==failed')(p)
+      await openPanel(p, p.locator(`${TF} .tok.field`).first(), p.getByTestId('filter-value-step'))
+    },
+  },
+  // NO FIXED CLOCK on the two picker views (the helper's `clock`): the `+` opens
+  // by a pointerdown of its own beside the root's capture-phase guard, and
+  // Vue drops the second listener of one event while Date.now() stands still
+  {
+    name: 'chips-picker',
+    scope: chipLayer,
+    clock: false,
+    open: async (p) => {
+      await openList('testruns', 'verdict==failed')(p)
+      await openPanel(p, p.getByTestId('filter-add'), p.getByTestId('filter-picker'))
+    },
+  },
+  {
+    name: 'chips-picker-step',
+    scope: chipLayer,
+    clock: false,
+    open: async (p) => {
+      await openList('testruns', 'verdict==failed')(p)
+      await openPanel(p, p.getByTestId('filter-add'), p.getByTestId('filter-picker'))
+      await openPanel(p, p.locator('.tfp-list .tfp-row').first(), p.getByTestId('filter-value-commit'))
+    },
+  },
+  {
+    name: 'chips-save',
+    scope: chipLayer,
+    open: async (p) => {
+      await openList('testruns', 'verdict==failed')(p)
+      await openPanel(p, p.getByTestId('filter-save'), p.getByTestId('filter-save-popover'))
+      await p.getByTestId('filter-save-name').fill('red')
+      await settle(p, 200)
+    },
+  },
+  // the expand dialog: the block layout, its grips drawn for a finger
+  {
+    name: 'chips-dialog',
+    scope: '[data-testid="filter-dialog"]',
+    open: async (p) => {
+      await openList('testruns', 'verdict==failed;(branch==main,branch==dev)')(p)
+      await openPanel(p, p.getByTestId('filter-expand'), p.getByTestId('filter-dialog'))
+    },
+  },
+  // the Group by card, with its star and the star's form
+  { name: 'chips-groupby', scope: chipLayer, open: openGroupBy },
+  {
+    name: 'chips-groupby-star',
+    scope: chipLayer,
+    open: async (p) => {
+      await openGroupBy(p)
+      await openPanel(p, p.getByTestId('group-by-add-star'), p.getByTestId('group-by-add-star-name'))
+      // a name, so Save is live (the sweep exempts a disabled control)
+      await p.getByTestId('group-by-add-star-name').fill('Nightly')
+      await settle(p, 200)
+    },
+  },
+  // a named filter in the bar (its cross is not drawn under a finger)
+  {
+    name: 'chips-named',
+    scope: TF,
+    open: async (p) => {
+      await stageSaved(p)
+      await visit(p, `${RUNS}?filter=${F('verdict==failed')}&saved=flt_1`, p.getByTestId('tor-filter-bar'))
+      // at 320 the named chip stands behind the +N pill; the sweep reads 390 and 820
+      if (p.viewportSize()!.width >= 390) await expect(p.getByTestId('filter-named-token'), 'the named filter is drawn').toBeVisible()
+      await settle(p, 300)
+    },
+  },
+]
+
+VIEWS.push(...REST3_VIEWS)
 
 // ── J1 and J2 ───────────────────────────────────────────────────────────
 
@@ -2501,5 +2728,2095 @@ test.describe('the runs tab, a mouse at 1440', () => {
     expect.soft(bands, 'a 44 px band under a fine pointer').toEqual([])
     expect.soft(read, 'a box that moved under a mouse').toEqual(RUNS_BOXES_AT_1440)
     clean('D1 runs')
+  })
+})
+
+// ── fix-touch-floors-rest, lot 3: K6 to K9 and D1 ───────────────────────
+
+/** runs in the page: the bar's chips at rest, in their order: a condition's
+ *  name, its value, a connector, the +N pill, a named filter, a group, a raw
+ *  chip (a chip's width is the font's and its crosses' absence moves it: not read) */
+function readChips(): string[] {
+  // every chip of the lane, a condition's parts each (they stand in one wrapper)
+  return [...document.querySelectorAll<HTMLElement>('[data-testid="tor-filter-bar"] .torf-tokens .tok')]
+    .filter((e) => e.checkVisibility() && e.getBoundingClientRect().width > 1)
+    .map((e) => {
+      const c = e.classList
+      if (c.contains('field')) return 'name'
+      if (c.contains('value')) return 'value'
+      if (c.contains('more')) return (e.textContent ?? '').trim()
+      // the next-connector pill (how the next condition attaches) stands while editing alone
+      if (c.contains('conn')) return c.contains('next') ? 'next' : (e.textContent ?? '').trim()
+      if (c.contains('named')) return 'named'
+      if (c.contains('grpcompact')) return 'group'
+      if (c.contains('raw')) return 'raw'
+      return [...c].join('.')
+    })
+}
+
+/** what the bar shows at rest for a filter of two conditions, read at the
+ *  base (45b6920d) on each list: one and "+1" at 390, two at 820 */
+const REST_AT_REST: Record<number, Record<List, string[]>> = {
+  390: { testruns: ['name', 'value', '+1'], testcases: ['name', 'value', '+1'], defects: ['name', 'value', '+1'] },
+  820: {
+    testruns: ['name', 'value', 'and', 'name', 'value'],
+    testcases: ['name', 'value', 'and', 'name', 'value'],
+    defects: ['name', 'value', 'and', 'name', 'value'],
+  },
+}
+
+/** the crosses and grips drawn in the bar (the block layout's panel is a
+ *  dialog of its own: the bar's rules leave its grips drawn) */
+function readBarCrosses(scope: string): string[] {
+  return [...document.querySelectorAll<HTMLElement>(`${scope} .tok-xbtn, ${scope} .tok.named .tok-x, ${scope} .tok-grip`)]
+    .filter((e) => e.checkVisibility())
+    .map((e) => `${e.tagName.toLowerCase()}.${[...e.classList].join('.')}`)
+}
+
+for (const size of WIDTHS) {
+  test.describe(`the filter chips at ${size.width}, a finger`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+    })
+
+    for (const list of Object.keys(LIST_FILTERS) as List[]) {
+      test(`K7 ${size.width}: the bar at rest on ${list} shows what it showed at the base, and its chips answer 44`, async ({ page, clean }) => {
+        await openList(list)(page)
+        await coarse(page)
+        expect(await page.evaluate(readChips), `${list} ${size.width}: the bar at rest`).toEqual(REST_AT_REST[size.width]![list])
+        const read = await page.evaluate(readControls, { sel: CONTROLS, scope: `${TF} .torf-tokens`, owed: [], pins: [] })
+        expect(read.length, 'the chips are read').toBeGreaterThan(1)
+        expect(read.filter((r) => short(r) || r.stolen).map(told), `J1 J2 ${size.width}: the chips at rest on ${list}`).toEqual([])
+        clean(`K7 ${list}`)
+      })
+    }
+
+    test(`K6 ${size.width}: no cross and no grip is drawn in the bar; the card's Remove condition takes the condition out, the list reads again and focus lands on the input`, async ({ page, clean }) => {
+      await openList('testruns')(page)
+      await coarse(page)
+      expect(await page.evaluate(readBarCrosses, TF), 'at rest: a cross or a grip is drawn in the bar').toEqual([])
+      await focusFilter(page)
+      expect(await page.evaluate(readBarCrosses, TF), 'while editing: a cross or a grip is drawn in the bar').toEqual([])
+      // a finger taps the name, 1 px inside its band's edge
+      await tapBand(page, page.locator(`${TF} .tok.field`).first())
+      await expect(page.getByTestId('filter-value-step')).toBeVisible()
+      const remove = page.getByTestId('filter-cond-remove')
+      await expect(remove, 'the card draws Remove condition under a finger').toBeVisible()
+      // the list reads again with the condition gone
+      const reads: string[] = []
+      page.on('response', (r) => {
+        if (r.request().resourceType() === 'fetch' && /\/testruns\?/.test(r.url())) reads.push(new URL(r.url()).searchParams.get('filter') ?? '')
+      })
+      await tapBand(page, remove, 'foot')
+      await expect(page.getByTestId('filter-value-step')).toHaveCount(0)
+      await expect.poll(() => reads.some((f) => f === 'branch==main'), 'the list reads again without the condition').toBe(true)
+      await expect(page).toHaveURL(/filter=branch(==|%3D%3D)main(&|$)/)
+      await expect(page.getByTestId('filter-input'), 'focus lands on the filter\'s input').toBeFocused()
+      expect(await page.evaluate(readChips), 'the bar reads the one condition left, and its next connector').toEqual(['name', 'value', 'next'])
+      clean('K6')
+    })
+
+    test(`K9 ${size.width}: the empty field reads 32; three conditions stand 134 at most without scrolling, the first line where it stood and the list unmoved`, async ({ page, clean }) => {
+      await pinClock(page)
+      const bar = page.getByTestId('tor-filter-bar')
+      const height = async (): Promise<number> => (await bar.boundingBox())!.height
+      /** the top of the first element that follows the field and lies under it */
+      const under = (): Promise<number | null> =>
+        page.evaluate(() => {
+          const root = document.querySelector<HTMLElement>('[data-testid="tor-filter"]')!
+          const floor = root.getBoundingClientRect().bottom - 0.5
+          const el = [...document.querySelectorAll<HTMLElement>('body *')].find((e) => {
+            if (root.contains(e) || !(root.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)) return false
+            const r = e.getBoundingClientRect()
+            return r.height > 0 && r.width > 0 && r.top >= floor
+          })
+          return el ? Math.round(el.getBoundingClientRect().top * 10) / 10 : null
+        })
+      await visit(page, RUNS, page.getByTestId('tor-filter-bar'))
+      await coarse(page)
+      const emptyRest = await height()
+      await focusFilter(page)
+      const emptyFocused = await height()
+      expect({ rest: emptyRest, focused: emptyFocused }, 'the empty field, at rest and focused').toEqual({ rest: 32, focused: 32 })
+      // the empty field clips nothing, so its input row must lie inside the
+      // border by itself (it painted the top edge out). Soft: the shots follow
+      const rowInset = await bar.evaluate((el) => el.querySelector('.inputrow')!.getBoundingClientRect().top - el.getBoundingClientRect().top)
+      expect.soft(rowInset, 'the input row leaves the top border drawn').toBeGreaterThanOrEqual(1)
+      await openList('testruns', 'verdict==failed;branch==main,title==nightly')(page)
+      expect(await page.evaluate(readChips), 'three conditions in the address: the bar at rest shows what fits, the rest as +N').toEqual(
+        size.width === 390 ? ['name', 'value', '+2'] : ['name', 'value', 'and', 'name', 'value', '+1'],
+      )
+      const rest = await height()
+      const firstRest = (await page.locator(`${TF} .tok.field`).first().boundingBox())!
+      const listRest = await under()
+      const restShot = await keep(page, `k9-three-rest-light-${size.width}`)
+      await focusFilter(page)
+      const table = await keep(page, `k9-three-focused-light-${size.width}`)
+      const read = await bar.evaluate((el) => ({
+        h: el.getBoundingClientRect().height,
+        scrolls: el.scrollHeight > el.clientHeight + 1,
+        lines: new Set([...el.querySelectorAll('.tok.field')].map((e) => Math.round(e.getBoundingClientRect().top))).size,
+        tops: [...new Set([...el.querySelectorAll('.tok.field')].map((e) => Math.round(e.getBoundingClientRect().top * 10) / 10))],
+      }))
+      const listEdit = await under()
+      restShot([])
+      table([])
+      // a field with conditions: 46 at one line, 44 more a line (the chips 20
+      // apart; the + and the input take a line of their own where they do not
+      // fit beside the last condition), 134 at three
+      expect({ rest, focused: Math.round(read.h * 10) / 10 >= 46 && read.h <= 134, lines: (read.h - 46) / 44 }, 'the field with three conditions: 46, a line of 44 more, 134 at three').toEqual({
+        rest: 32,
+        focused: true,
+        lines: Math.round((read.h - 46) / 44),
+      })
+      expect(read.lines, 'the conditions take a line of their own at least').toBeGreaterThanOrEqual(1)
+      expect(read.scrolls, 'the field does not scroll').toBe(false)
+      expect(read.tops.map((t) => Math.round((t - read.tops[0]!) / 44)), 'each line stands 44 under the one before: 20 between the chips').toEqual(read.tops.map((_, i) => i))
+      expect(Math.abs(read.tops[0]! - firstRest.y), 'the first line stands where it stood').toBeLessThanOrEqual(1)
+      expect(listEdit, 'the list under the bar has not moved').toBe(listRest)
+      const hits = await page.evaluate(readControls, { sel: CONTROLS, scope: `${TF} .torf-tokens`, owed: [], pins: [] })
+      expect(hits.filter((r) => short(r) || r.stolen).map(told), 'each condition answers 44').toEqual([])
+      clean('K9')
+    })
+
+    // the board's Filter sheet gives a phone's field less room than a list's:
+    // the grip takes 44 of it, and one condition must still read as one
+    if (size.width === 390) {
+      test(`K9 ${size.width}: the board's Filter sheet holds a condition's name and value on one line`, async ({ page, clean }) => {
+        await openFiltered(page)
+        await coarse(page)
+        await act(page, page.getByTestId('filter-adhoc-trigger'), page.getByTestId('filter-apply'))
+        const middle = async (part: string): Promise<number> => {
+          const box = (await page.locator(`.adhoc-pop .tok.${part}`).boundingBox())!
+          return box.y + box.height / 2
+        }
+        expect(Math.abs((await middle('value')) - (await middle('field'))), 'the value stands on its name\'s line').toBeLessThanOrEqual(1)
+        clean('K9 sheet')
+      })
+
+      test(`K9 ${size.width}: a field with a group stands taller, its input row over none of the group's conditions`, async ({ page, clean }) => {
+        await openEditing('verdict==failed;(branch==main,branch==dev)')(page)
+        await coarse(page)
+        const read = await page.getByTestId('tor-filter-bar').evaluate((el) => {
+          const row = el.querySelector('.inputrow')!.getBoundingClientRect()
+          const parts = [...el.querySelectorAll<HTMLElement>('.tok.grp .tok.field, .tok.grp .tok.value')]
+          const covered = parts.filter((p) => {
+            const r = p.getBoundingClientRect()
+            return r.bottom > row.top + 0.5 && r.top < row.bottom
+          })
+          return { parts: parts.length, covered: covered.length, within: el.getBoundingClientRect().height <= 298 }
+        })
+        expect(read, 'the two conditions of the group, their names and values, stand clear of the input row').toEqual({ parts: 4, covered: 0, within: true })
+        clean('K9 group')
+      })
+    }
+
+    // 44 wide is K1's to read; here the glyph, which a wider box must not move:
+    // the compare bar draws its `/` hint just left of it
+    test(`K1 ${size.width}: the text search's clear keeps its glyph off the / hint`, async ({ page, clean }) => {
+      await RUNS_VIEWS.find((v) => v.name === 'runs-nomatch')!.open(page)
+      await coarse(page)
+      const glyph = (await page.getByTestId('compare-filter-clear').locator('svg').boundingBox())!
+      const hint = (await page.getByTestId('runs-tab').locator('.cfb-slash').boundingBox())!
+      expect(glyph.x + glyph.width / 2, 'the glyph\'s centre stands right of the hint\'s box').toBeGreaterThan(hint.x + hint.width)
+      clean('K1 clear')
+    })
+  })
+}
+
+test.describe('the filter dialog at 390, a finger', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('K8 390: a finger drags the first condition behind the second, and the order in the address changes', async ({ page, clean }) => {
+    test.setTimeout(60_000)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openList('testruns')(page)
+    await openPanel(page, page.getByTestId('filter-expand'), page.getByTestId('filter-dialog'))
+    await coarse(page)
+    const bar = page.getByTestId('filter-dialog').locator('[data-testid="tor-filter-bar"]')
+    const order = (): Promise<string[]> => bar.locator('.tok-grip').evaluateAll((els) => els.map((e) => e.getAttribute('data-rsql') ?? ''))
+    expect(await order(), 'the dialog shows the filter in its order').toEqual(['verdict==failed', 'branch==main'])
+    const grip = bar.locator('.tok-grip').first()
+    const [read] = await page.evaluate(readControls, { sel: CONTROLS, scope: '[data-testid="filter-dialog"] .tok-grip', owed: [], pins: [] })
+    expect({ w: read!.hitW >= 44, h: read!.hitH >= 44, ink: await grip.evaluate((e) => getComputedStyle(e).opacity) }, told(read!)).toEqual({ w: true, h: true, ink: '1' })
+    // the pointer events the page hears from the finger
+    await page.evaluate(() => {
+      const w = window as unknown as { __finger: string[] }
+      w.__finger = []
+      for (const t of ['pointerdown', 'pointermove', 'pointercancel', 'pointerup']) window.addEventListener(t, (e) => w.__finger.push(`${t}:${(e as PointerEvent).pointerType}`), true)
+    })
+    const finger = (): Promise<string[]> => page.evaluate(() => (window as unknown as { __finger: string[] }).__finger)
+    const cdp = await page.context().newCDPSession(page)
+    const touch = async (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, y: number): Promise<void> => {
+      await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+    }
+    const g = (await grip.boundingBox())!
+    const from = { x: g.x + g.width / 2, y: g.y + g.height / 2 }
+    await touch('touchStart', from.x, from.y)
+    await settle(page, 200)
+    const zone = bar.locator('[data-drop="0:1|after"]')
+    await expect(zone, 'the drag draws its drop zones').toHaveCount(1)
+    const z = (await zone.boundingBox())!
+    const to = { x: z.x + z.width / 2, y: z.y + z.height / 2 }
+    for (let n = 1; n <= 12; n++) await touch('touchMove', from.x + ((to.x - from.x) * n) / 12, from.y + ((to.y - from.y) * n) / 12)
+    await expect(zone, 'the drop zone lights under the finger').toHaveClass(/\bon\b/)
+    await touch('touchEnd', 0, 0)
+    const heard = await finger()
+    expect(heard.filter((e) => e === 'pointermove:touch').length, 'the moves reach the page').toBeGreaterThanOrEqual(12)
+    expect(heard, 'the browser does not cancel the gesture').not.toContain('pointercancel:touch')
+    await expect.poll(order, 'the order in the dialog changes').toEqual(['branch==main', 'verdict==failed'])
+    await page.getByTestId('filter-dialog-apply').click()
+    await expect(page).toHaveURL(/filter=branch(==|%3D%3D)main(;|%3B)verdict(==|%3D%3D)failed(&|$)/)
+    clean('K8')
+  })
+})
+
+test.describe('the filter chips at 1440, a mouse', () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+
+  for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+    test(`K6 @pair 1440${theme === 'dark' ? ' dark' : ''}: the crosses are drawn and the card shows no Remove condition`, async ({ page, clean }) => {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      await pinClock(page)
+      await openList('testruns')(page)
+      expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)
+      const rest = await keep(page, `k6-mouse-bar-${theme}-1440`)
+      expect(await page.locator(`${TF} .tok.value .tok-xbtn`).count(), 'a cross in each value chip').toBe(2)
+      rest(await page.evaluate(readControls, { sel: CONTROLS, scope: TF, owed: [], pins: [] }))
+      await page.locator(`${TF} .tok.field`).first().click()
+      await expect(page.getByTestId('filter-value-step')).toBeVisible()
+      const card = await keep(page, `k6-mouse-card-${theme}-1440`)
+      card(await page.evaluate(readControls, { sel: CONTROLS, scope: chipLayer, owed: [], pins: [] }))
+      await expect(page.getByTestId('filter-cond-remove'), 'with a mouse the card shows no such verb').toBeHidden()
+      await expect(page.getByRole('button', { name: /Back to the field list/ }), 'the card keeps its verbs').toBeVisible()
+      clean('K6 mouse')
+    })
+  }
+})
+
+/** runs in the page: the boxes of the lot's controls and lines (a text
+ *  control's width is the font's, so the height alone; an icon-only control's
+ *  width too), and any band drawn */
+function readChipBoxes(): { boxes: string[]; bands: string[] } {
+  const sel = '.torf, .torf-bar, .torf-tokens, .torf-tokens > *, .tok-term > *, .tok > *, .inputrow, .torf-input, .torf-actions, .torf-action, .torf-clear, .torf-lane, .torf-lane > *, .vstep, .vstep > *, .vstep-list > li > *, .tfp-commit, .tfp-commit-btn, .tgp-star, .tgp-star > *, .tor-pop, .pop-row, .pop-segbtn, .pop-check, .pop-primary, .named-btn, .tor-dlg-foot'
+  const boxes = new Set<string>()
+  const bands = new Set<string>()
+  for (const el of document.querySelectorAll<HTMLElement>(sel)) {
+    if (!el.checkVisibility() || el.getBoundingClientRect().width < 2) continue
+    const r = el.getBoundingClientRect()
+    const state = /^(tor-hit|tor-ring-inset|tor-ring-framed|active|on|editing|focused|block|haserror|sel|unknown|dragging|inline|cond|save|named|primary|danger|add|more|conn|next|and|or|emptyword|selected|has-foot|picked)$/
+    const name = `${el.tagName.toLowerCase()}.${[...el.classList].filter((c) => !state.test(c)).join('.')}`
+    const icon = el.matches('.tok-grip, .tok-xbtn, .tok.named .tok-x, .torf-clear, .tok.add, .torf-action')
+    boxes.add(`${name} ${icon ? `${Math.round(r.width)}x` : ''}${Math.round(r.height * 2) / 2}`)
+    const b = getComputedStyle(el, '::before')
+    if (b.content !== 'none' && b.position === 'absolute' && b.height === '44px') bands.add(name)
+  }
+  return { boxes: [...boxes].sort(), bands: [...bands].sort() }
+}
+
+/** read at 45b6920d with a mouse at 1440 (TOR_TF_DUMP writes them; the chip
+ *  of a value, the grip, the crosses and the actions carry their width: they
+ *  are what the lot stands 44 wide under a finger): a change of one is a box a
+ *  mouse sees move */
+const CHIP_BOXES_AT_1440: Record<string, string[]> = {
+  'chips-testruns': [
+    "button.tok 24", "button.tok-editbtn 19.5", "button.tok-xbtn 20x20", "button.tok.field 24", "button.torf-action 24x24", "div.inputrow 24",
+    "div.torf 32", "div.torf-bar 32", "div.torf-tokens 24", "input.torf-input 24", "span.tok-op 18", "span.tok-text.fieldkey 19.5",
+    "span.tok.value 24", "span.torf-actions 24", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-testcases': [
+    "button.tok 24", "button.tok-editbtn 18", "button.tok-xbtn 20x20", "button.tok.field 24", "button.torf-action 24x24", "div.inputrow 24",
+    "div.torf-bar 32", "div.torf-tokens 24", "div.torf.torfilter 32", "input.torf-input 24", "span.tok-op 16.5", "span.tok-text.fieldkey 18",
+    "span.tok.value 24", "span.torf-actions 24", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-defects': [
+    "button.tok 24", "button.tok-editbtn 19.5", "button.tok-xbtn 20x20", "button.tok.field 24", "button.torf-action 24x24", "div.inputrow 24",
+    "div.torf-bar 32", "div.torf-tokens 24", "div.torf.rl-filter 32", "input.torf-input 24", "span.tok-op 18", "span.tok-text.fieldkey 19.5",
+    "span.tok.value 24", "span.torf-actions 24", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-empty': [
+    "div.inputrow 28", "div.torf 32", "div.torf-bar 32", "input.torf-input 24", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-edit': [
+    "button.tok 24", "button.tok-editbtn 19.5", "button.tok-grip 20x20", "button.tok-xbtn 20x20", "button.tok.field 24", "button.torf-action 24x24",
+    "div.inputrow 28", "div.torf 32", "div.torf-bar 60", "input.torf-input 24", "span.tok-op 18", "span.tok-text.fieldkey 19.5",
+    "span.tok.value 24", "span.torf-actions 24", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-group': [
+    "button.tok 24", "button.tok-editbtn 19.5", "button.tok-grip 14x20", "button.tok-grip 20x20", "button.tok-xbtn 14x20", "button.tok-xbtn 20x20",
+    "button.tok-xbtn.grp-act 14x20", "button.tok.field 24", "button.torf-action 24x24", "div.inputrow 28", "div.torf 32", "div.torf-bar 88",
+    "input.torf-input 24", "span.grp-bracket.tor-mono 21", "span.tok-op 18", "span.tok-text.fieldkey 19.5", "span.tok.grp 104", "span.tok.value 24",
+    "span.torf-actions 24", "span.torf-lane 98", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-in': [
+    "button.tok 24", "button.tok-editbtn 19.5", "button.tok-grip 20x20", "button.tok-xbtn 20x20", "button.tok.field 24", "button.torf-action 24x24",
+    "div.inputrow 28", "div.torf 32", "div.torf-bar 60", "input.torf-input 24", "span.tok-op 18", "span.tok-text.fieldkey 19.5",
+    "span.tok.value 24", "span.torf-actions 24", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-card': [
+    "button.tok 24", "button.tok-editbtn 19.5", "button.tok-grip 20x20", "button.tok-xbtn 20x20", "button.tok.field 24", "button.torf-action 24x24",
+    "div.inputrow 28", "div.tor-pop 231.5", "div.torf 32", "div.torf-bar 32", "div.vstep 205.5", "div.vstep-head 25",
+    "div.vstep-op 28", "input.torf-input 24", "input.vstep-search 28", "label.vstep-check 31", "label.vstep-novalue 30", "p.vstep-note 19.5",
+    "span.tok-op 18", "span.tok-text.fieldkey 19.5", "span.tok.value 24", "span.torf-actions 24", "svg.lucide.lucide-plus-icon.lucide-plus 14", "ul.vstep-list 31",
+  ],
+  'chips-picker': [
+    "button.tok 24", "button.tok-editbtn 19.5", "button.tok-grip 20x20", "button.tok-xbtn 20x20", "button.tok.field 24", "button.torf-action 24x24",
+    "div.inputrow 28", "div.tor-pop 486", "div.torf 32", "div.torf-bar 32", "input.torf-input 24", "span.tok-op 18",
+    "span.tok-text.fieldkey 19.5", "span.tok.value 24", "span.torf-actions 24", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-picker-step': [
+    "button.tfp-commit-btn 28", "button.tok 24", "button.tok-editbtn 19.5", "button.tok-grip 20x20", "button.tok-xbtn 20x20", "button.tok.field 24",
+    "button.torf-action 24x24", "div.inputrow 28", "div.tfp-commit 37", "div.tor-pop 404.5", "div.torf 32", "div.torf-bar 32",
+    "div.vstep 333.5", "div.vstep-head 25", "div.vstep-op 28", "input.torf-input 24", "input.vstep-search 28", "label.vstep-check 31",
+    "label.vstep-novalue 30", "p.vstep-note 19.5", "span.tok-op 18", "span.tok-text.fieldkey 19.5", "span.tok.value 24", "span.torf-actions 24",
+    "svg.lucide.lucide-plus-icon.lucide-plus 14", "ul.vstep-list 159",
+  ],
+  'chips-save': [
+    "button.pop-primary 28", "button.pop-segbtn 24", "button.tok 24", "button.tok-editbtn 19.5", "button.tok-grip 20x20", "button.tok-xbtn 20x20",
+    "button.tok.field 24", "button.torf-action 24x24", "div.inputrow 28", "div.pop-row 24", "div.pop-row 28", "div.tor-pop 242",
+    "div.torf 32", "div.torf-bar 32", "input.torf-input 24", "label.pop-check 21", "span.tok-op 18", "span.tok-text.fieldkey 19.5",
+    "span.tok.value 24", "span.torf-actions 24", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-dialog': [
+    "button.named-btn 24", "button.tok 24", "button.tok-editbtn 19.5", "button.tok-grip 14x20", "button.tok-grip 20x20", "button.tok-xbtn 14x20",
+    "button.tok-xbtn 20x20", "button.tok-xbtn.grp-act 14x20", "button.tok.field 24", "button.torf-action 24x24", "div.inputrow 24", "div.inputrow 28",
+    "div.torf 112", "div.torf 32", "div.torf-bar 112", "div.torf-bar 88", "footer.tor-dlg-foot 41", "input.torf-input 24",
+    "span.grp-bracket.tor-mono 21", "span.tok-op 18", "span.tok-text.fieldkey 19.5", "span.tok.grp 104", "span.tok.value 24", "span.torf-actions 24",
+    "span.torf-lane 98", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-groupby': [
+    "button.tgp-starbtn 26", "div.inputrow 24", "div.tgp-star 33", "div.tor-pop 376", "div.torf 32", "div.torf-bar 32",
+    "input.torf-input 24", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-groupby-star': [
+    "button.tgp-starsave 26", "div.inputrow 24", "div.tgp-star 33", "div.tor-pop 376", "div.torf 32", "div.torf-bar 32",
+    "input.tgp-starname 26", "input.torf-input 24", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+  ],
+  'chips-named': [
+    "button.tok 24", "button.torf-action 24x24", "div.inputrow 24", "div.torf 32", "div.torf-bar 32", "div.torf-tokens 24",
+    "input.torf-input 24", "span.named-name 19.5", "span.tok-x 20x20", "span.torf-actions 24", "svg.lucide.lucide-bookmark-icon.lucide-bookmark 12", "svg.lucide.lucide-plus-icon.lucide-plus 14",
+    "svg.lucide.lucide-user-icon.lucide-user 12",
+  ],
+}
+
+test.describe('the filter chips, a mouse at 1440', () => {
+  test('D1 @pair chips 1440: no band is drawn and no box differs', async ({ page, clean }) => {
+    test.setTimeout(240_000)
+    // no fixed clock: two of the views open by the `+` (the helper's `clock`)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const read: Record<string, string[]> = {}
+    const bands: string[] = []
+    // the raw chip's refusal is staged (no list reads it): not opened here
+    for (const view of REST3_VIEWS.filter((v) => v.name !== 'chips-raw')) {
+      await page.unrouteAll({ behavior: 'wait' })
+      await view.open(page)
+      expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)
+      const table = await keep(page, `d1-${view.name}-1440`)
+      if (PAIRS) table([], await page.evaluate(readInk, CONTROLS))
+      const found = await page.evaluate(readChipBoxes)
+      read[view.name] = found.boxes
+      bands.push(...found.bands.map((b) => `${view.name}: ${b}`))
+      await page.keyboard.press('Escape')
+      await settle(page, 200)
+    }
+    if (DUMP) appendFileSync(DUMP, JSON.stringify({ d1chips: read }) + '\n')
+    expect.soft(bands, 'a 44 px band under a fine pointer').toEqual([])
+    expect.soft(read, 'a box that moved under a mouse').toEqual(CHIP_BOXES_AT_1440)
+    clean('D1 chips')
+  })
+})
+
+test.describe('touch floors, the filter chips on a narrow page', () => {
+  for (const width of [320, 390]) {
+    test(`J6 ${width}: the chips' pages do not scroll sideways`, async ({ browser }) => {
+      test.setTimeout(240_000)
+      const context = await browser.newContext({ viewport: { width, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' })
+      const page = await context.newPage()
+      const wide: string[] = []
+      for (const view of REST3_VIEWS) {
+        await view.open(page)
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+        if (over > 0) wide.push(`${view.name}: ${over}px`)
+        await page.keyboard.press('Escape')
+      }
+      expect(wide).toEqual([])
+      await context.close()
+    })
+  }
+})
+
+
+// ── fix-touch-floors-rest, lot 4: the board's editor ────────────────────
+// a board cannot be edited at 640 and below, so the editor is read at 820
+// and at 1024, where its panel stands beside the grid. Under a finger a
+// tile's bar draws ONE verb (R4), the builder's bar and the two panels
+// wear the band, and the panels' selects stand their rows 44 (Naive's
+// option rows carry no role: the sweep reads them by class, in a cell)
+
+const EDIT_SIZES = [
+  { width: 820, height: 1180 },
+  { width: 1024, height: 768 },
+] as const
+
+const openEdit = async (page: Page, id = world.board): Promise<void> => {
+  await visit(page, `${BOARDS()}/${id}/edit`, page.getByTestId('builder-grid').getByRole('group').first())
+  // the previews arrive after the grid
+  await settle(page, 600)
+}
+/** a tile selected by its keyboard road: the config panel, in either form */
+const openConfig = async (page: Page): Promise<void> => {
+  await openEdit(page, dash.filtered)
+  await page.getByTestId('grid-item-w1').press('Enter')
+  await expect(page.getByTestId('widget-config')).toBeVisible()
+  await settle(page, 600)
+}
+const SELECT_MENU = '.n-base-select-menu'
+const selectRows = (page: Page): Locator => page.locator(`${SELECT_MENU} .n-base-select-option`)
+
+const EDIT_VIEWS: View[] = [
+  { name: 'dash-edit', open: (p) => openEdit(p) },
+  // quick-filter rows with their crosses, a pinned condition, the variables
+  { name: 'dash-edit-filtered', open: (p) => openEdit(p, dash.filtered) },
+  { name: 'dash-edit-config', open: openConfig },
+  {
+    name: 'dash-edit-palette',
+    scope: layer,
+    open: async (p) => {
+      await openEdit(p)
+      await act(p, p.getByTestId('add-widget'), p.getByTestId('widget-palette'))
+    },
+  },
+  {
+    name: 'dash-edit-menu',
+    scope: MENU,
+    menu: true,
+    trigger: { sel: () => '[data-testid="builder-actions-w1"]', h: 44 },
+    open: async (p) => {
+      await openEdit(p)
+      await act(p, p.getByTestId('builder-actions-w1'), menuRows(p))
+    },
+  },
+  {
+    // the config panel's Source select, its menu open (its rows are read by
+    // class in the cell "the panels' select rows stand 44")
+    name: 'dash-edit-select',
+    scope: SELECT_MENU,
+    menu: true,
+    open: async (p) => {
+      await openConfig(p)
+      await act(p, p.getByTestId('config-source'), selectRows(p))
+    },
+  },
+  {
+    name: 'dash-edit-delete',
+    open: async (p) => {
+      await openEdit(p)
+      await act(p, p.getByTestId('settings-delete'), p.getByTestId('settings-delete-go'))
+    },
+  },
+]
+
+for (const size of EDIT_SIZES) {
+  test.describe(`touch floors at ${size.width}, the editor`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const view of EDIT_VIEWS) {
+      for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+        test(`J1 J2 @pair ${view.name} ${theme} ${size.width}`, async ({ page, clean }) => {
+          await sweepCell(page, clean, view, theme, size, PINS)
+        })
+      }
+    }
+  })
+}
+
+/** a finger drags from a point by (dx, dy) in twelve moves */
+async function fingerDrag(page: Page, from: { x: number; y: number }, dx: number, dy: number): Promise<void> {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] })
+  for (let i = 1; i <= 12; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x + (dx * i) / 12, y: from.y + (dy * i) / 12 }] })
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await cdp.detach()
+}
+
+const VERBS = ['Configure', 'Duplicate', 'Remove']
+
+/** runs in the page: per tile, the bar's height and what its verbs draw */
+function readBars(): { id: string; title: string; bar: number; drawn: string[]; box: string; right: number }[] {
+  return [...document.querySelectorAll<HTMLElement>('[data-testid^="grid-item-"]')].map((tile) => {
+    const bar = tile.querySelector<HTMLElement>('.edit-bar')!
+    const drawn = [...bar.querySelectorAll<HTMLElement>('button')].filter((b) => b.checkVisibility())
+    const r = drawn[0]?.getBoundingClientRect()
+    return {
+      id: tile.dataset.testid!.replace('grid-item-', ''),
+      title: bar.querySelector('.edit-title')?.textContent?.trim() ?? '',
+      bar: Math.round(bar.getBoundingClientRect().height),
+      drawn: drawn.map((b) => b.getAttribute('aria-label') ?? ''),
+      box: r ? `${Math.round(r.width)}x${Math.round(r.height)}` : '',
+      right: r ? Math.round(bar.getBoundingClientRect().right - r.right) : -1,
+    }
+  })
+}
+
+/** runs in the page: the builder's bar, its lines and the room between them */
+function readBarLines(): { lines: number; gaps: number[]; bar: number } {
+  const bar = document.querySelector<HTMLElement>('[data-testid="builder-editbar"]')!
+  const boxes = [...bar.querySelectorAll<HTMLElement>('button')].map((b) => b.getBoundingClientRect())
+  const tops = [...new Set(boxes.map((b) => Math.round(b.top)))].sort((a, b) => a - b)
+  const gaps = tops.slice(1).map((top, i) => top - Math.round(boxes.find((b) => Math.round(b.top) === tops[i])!.bottom))
+  return { lines: tops.length, gaps, bar: Math.round(bar.getBoundingClientRect().height) }
+}
+
+/** runs in the page: the quick filters' key and label, where they stand */
+function readQuickRow(): { key: DOMRect; label: DOMRect; multi: DOMRect; cross: DOMRect } | null {
+  const key = document.querySelector<HTMLInputElement>('[data-testid="settings-var-key-0"]')
+  const row = key?.closest<HTMLElement>('.var-row')
+  if (!key || !row) return null
+  const box = (sel: string): DOMRect => row.querySelector(sel)!.getBoundingClientRect()
+  const pick = (r: DOMRect) => ({ top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height } as DOMRect)
+  return { key: pick(box('[data-testid="settings-var-key-0"]')), label: pick(box('[data-testid="settings-var-label-0"]')), multi: pick(box('.multi')), cross: pick(box('.rm')) }
+}
+
+for (const size of EDIT_SIZES) {
+  test.describe(`the editor's tiles at ${size.width}, a finger`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+    })
+
+    test(`K10 ${size.width}: each tile's bar shows one verb with its title in the name`, async ({ page, clean }) => {
+      await openEdit(page)
+      await coarse(page)
+      const bars = await page.evaluate(readBars)
+      expect(bars.length, 'the tiles').toBeGreaterThan(3)
+      expect(bars.map((b) => ({ id: b.id, bar: b.bar, drawn: b.drawn, box: b.box, right: b.right }))).toEqual(
+        bars.map((b) => ({ id: b.id, bar: 44, drawn: [`Actions for ${b.title}`], box: '44x44', right: 6 })),
+      )
+      // the three are in the markup and not in the accessibility tree
+      for (const verb of VERBS) {
+        await expect(page.getByTestId('grid-item-w1').getByRole('button', { name: new RegExp(`^${verb} `) })).toHaveCount(0)
+        await expect(page.getByTestId('grid-item-w1').locator(`button[title="${verb}"]`)).toHaveCount(1)
+      }
+      clean('one verb')
+    })
+
+    test(`K10 ${size.width}: the menu's three rows do what the three verbs do`, async ({ page, clean }) => {
+      await openEdit(page)
+      await coarse(page)
+      const tiles = page.locator('[data-testid^="grid-item-"]')
+      const count = await tiles.count()
+      const title = (await page.getByTestId('grid-item-w2').locator('.edit-title').textContent())!.trim()
+      const row = (id: string): Locator => page.locator('.n-dropdown-option-body').and(page.getByTestId(id))
+      const open = async (): Promise<void> => {
+        await page.getByTestId('builder-actions-w2').tap()
+        await expect(menuRows(page)).toHaveText(VERBS)
+      }
+      await open()
+      // the verb's tap opens its menu and selects no tile
+      await expect(page.getByTestId('widget-config')).toHaveCount(0)
+      await row('builder-config-w2').tap()
+      await expect(page.getByTestId('config-title')).toBeVisible()
+      await expect(page.getByTestId('grid-item-w2')).toHaveAttribute('aria-current', 'true')
+      await open()
+      await row('builder-duplicate-w2').tap()
+      await expect(tiles).toHaveCount(count + 1)
+      await expect(page.locator('.edit-title').filter({ hasText: `${title} copy` })).toHaveCount(1)
+      await open()
+      await row('builder-rm-w2').tap()
+      await expect(tiles).toHaveCount(count)
+      await expect(page.getByTestId('grid-item-w2')).toHaveCount(0)
+      await expect(page.getByText(`Removed ${title}.`)).toBeVisible()
+      clean('the menu')
+    })
+
+    test(`K10 ${size.width}: a drag that starts on the bar beside the verb moves the tile`, async ({ page, clean }) => {
+      await openEdit(page)
+      await coarse(page)
+      // the lowest tile has free rows under it
+      const id = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('[data-testid^="grid-item-"]')]
+          .sort((a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom)[0]!.dataset.testid!,
+      )
+      const tile = page.getByTestId(id)
+      const before = await tile.getAttribute('aria-label')
+      await tile.locator('.edit-bar').evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      const bar = (await tile.locator('.edit-bar').boundingBox())!
+      await fingerDrag(page, { x: bar.x + 16, y: bar.y + bar.height / 2 }, 0, 156)
+      await expect(tile).not.toHaveAttribute('aria-label', before!)
+      await expect(page.getByTestId('builder-dirty')).toBeVisible()
+      clean('dragged')
+    })
+  })
+}
+
+// with a mouse the three verbs stand as before, and the one is not drawn
+for (const size of [{ width: 820, height: 1180 }, { width: 1440, height: 900 }]) {
+  test.describe(`the editor's tiles at ${size.width}, a mouse`, () => {
+    test.use({ viewport: size })
+
+    test(`K10 ${size.width}: three verbs with a mouse, and not the one`, async ({ page, clean }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await openEdit(page)
+      expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)
+      const bars = await page.evaluate(readBars)
+      expect(bars.map((b) => ({ id: b.id, bar: b.bar, verbs: b.drawn.map((n) => n.split(' ')[0]), box: b.box }))).toEqual(
+        bars.map((b) => ({ id: b.id, bar: 32, verbs: VERBS, box: '24x24' })),
+      )
+      // the one verb is in the markup and not in the accessibility tree
+      await expect(page.getByTestId('builder-actions-w1')).toBeHidden()
+      await expect(page.getByTestId('grid-item-w1').getByRole('button', { name: /^Actions for/ })).toHaveCount(0)
+      clean('a mouse')
+    })
+  })
+}
+
+for (const size of EDIT_SIZES) {
+  test.describe(`the editor at ${size.width}, a finger`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+    })
+
+    test(`K1 ${size.width}: the builder's bar keeps its verbs' paint and stands its lines 14 apart`, async ({ page, clean }) => {
+      await openEdit(page)
+      await coarse(page)
+      const read = await page.evaluate(readBarLines)
+      expect(read.lines, 'the bar wraps at this width').toBeGreaterThanOrEqual(2)
+      expect(read.gaps.every((g) => g >= 14), `the lines stand ${read.gaps.join(', ')} apart`).toBe(true)
+      for (const id of ['builder-preview', 'builder-settings', 'builder-save', 'add-widget']) {
+        expect(Math.round((await page.getByTestId(id).boundingBox())!.height), `${id} keeps its paint`).toBe(30)
+      }
+      clean('the bar')
+    })
+
+    test(`K1 ${size.width}: the panels' select rows stand 44, and a tap at a row's top edge chooses it`, async ({ page, clean }) => {
+      test.setTimeout(120_000)
+      await openEdit(page)
+      await coarse(page)
+      // the settings panel's time range
+      await act(page, page.getByTestId('settings-time'), selectRows(page))
+      const settings = await page.evaluate(readControls, { sel: '.n-base-select-option', scope: '.tor-dashset-menu', owed: [], pins: [] })
+      expect(settings.length, 'every row of the menu is read').toBe(await selectRows(page).count())
+      expect(settings.map((r) => r.hitH >= 44), settings.map(told).join(' | ')).toEqual(settings.map(() => true))
+      const row = selectRows(page).filter({ hasText: 'Last 24 hours' })
+      const box = (await row.boundingBox())!
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + 1)
+      await expect(page.getByTestId('settings-time')).toContainText('Last 24 hours')
+      // the menu closes on its choice (its rows stay in the DOM, hidden)
+      await expect(page.locator(SELECT_MENU).first()).toBeHidden()
+      // the config panel's Source: its rows stand 44 too (two of its three
+      // options are disabled for a KPI tile, so the choosing tap is the
+      // settings panel's above)
+      await page.getByTestId('grid-item-w1').press('Enter')
+      await expect(page.getByTestId('widget-config')).toBeVisible()
+      await settle(page, 400)
+      await act(page, page.getByTestId('config-source'), selectRows(page))
+      const config = await page.evaluate(readControls, { sel: '.n-base-select-option', scope: '.tor-dashcfg-menu', owed: [], pins: [] })
+      expect(config.length, 'every row of the menu is read').toBe(3)
+      expect(config.map((r) => r.hitH >= 44), config.map(told).join(' | ')).toEqual([true, true, true])
+      clean('the selects')
+    })
+
+    test(`K1 ${size.width}: a tap in the band of Dashboard settings, Add widget and Delete does what a tap at the centre does`, async ({ page, clean }) => {
+      await openConfig(page)
+      await tapBand(page, page.getByTestId('builder-settings'), 'foot')
+      await expect(page.getByTestId('widget-config')).toHaveCount(0)
+      await expect(page.getByTestId('dashboard-settings')).toBeVisible()
+      await tapBand(page, page.getByTestId('add-widget'))
+      await expect(page.getByTestId('widget-palette')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('widget-palette')).toBeHidden()
+      await tapBand(page, page.getByTestId('settings-delete'))
+      await expect(page.getByTestId('settings-delete-confirm')).toBeVisible()
+      clean('the bands')
+    })
+
+    test(`K1 ${size.width}: a tap in the band of Add quick filter and of a quick filter's cross`, async ({ page, clean }) => {
+      await openEdit(page, dash.filtered)
+      await coarse(page)
+      await tapBand(page, page.getByTestId('settings-var-rm-0'))
+      await expect(page.getByTestId('settings-var-rm-1')).toHaveCount(0)
+      await expect(page.getByTestId('settings-var-rm-0')).toBeVisible()
+      await tapBand(page, page.getByTestId('settings-var-add'))
+      await expect(page.getByTestId('settings-var-key-1')).toBeVisible()
+      clean('the quick filters')
+    })
+
+    test(`K1 ${size.width}: a tap in the band of Save saves and leaves the editor`, async ({ page, clean }) => {
+      await openEdit(page)
+      await tapBand(page, page.getByTestId('builder-save'))
+      await expect(page.getByTestId('builder-grid')).toHaveCount(0)
+      await expect(page.getByTestId('board-header')).toBeVisible()
+      clean('saved')
+    })
+
+    test(`K1 ${size.width}: Add widget answers 44 with its palette open`, async ({ page, clean }) => {
+      await openEdit(page)
+      await coarse(page)
+      await act(page, page.getByTestId('add-widget'), page.getByTestId('widget-palette'))
+      const [read] = await page.evaluate(readControls, { sel: CONTROLS, scope: '[data-testid="add-widget"]', owed: [], pins: [] })
+      expect({ tall: read!.hitH >= 44, stolen: read!.stolen }, told(read!)).toEqual({ tall: true, stolen: 0 })
+      clean('the palette')
+    })
+
+    test(`K1 ${size.width}: the quick filters' key stands whole, on its own line where the panel is narrow`, async ({ page, clean }) => {
+      await openEdit(page, dash.filtered)
+      await coarse(page)
+      const row = (await page.evaluate(readQuickRow))!
+      expect(row.key.width, 'the key input is whole').toBeGreaterThanOrEqual(200)
+      // no control of the row lies over another's paint
+      const paints = [row.key, row.label, row.multi, row.cross]
+      for (const [i, a] of paints.entries())
+        for (const b of paints.slice(i + 1)) expect(a.left >= b.right - 0.5 || b.left >= a.right - 0.5 || a.top >= b.bottom - 0.5 || b.top >= a.bottom - 0.5, 'two controls overlap').toBe(true)
+      if (size.width === 1024) {
+        expect(row.key.bottom, 'the key stands over its label in the 300 px panel').toBeLessThanOrEqual(row.label.top)
+        expect(row.cross.width, 'the cross stands 44 wide').toBe(44)
+        const [first, second] = await page.locator('.var-row').evaluateAll((els) => els.map((e) => ({ top: e.getBoundingClientRect().top, bottom: e.getBoundingClientRect().bottom })))
+        expect(second!.top - first!.bottom, 'two filters read as two').toBeGreaterThan(row.label.top - row.key.bottom)
+        const next = (await page.getByTestId('settings-var-key-1').boundingBox())!
+        expect(next.y - row.label.bottom, 'the next filter stands further off than the key from its label').toBeGreaterThan(row.label.top - row.key.bottom)
+      }
+      clean('the quick filters\' row')
+    })
+  })
+}
+
+// D1: with a mouse no band is drawn and no box differs on the editor's views
+
+/** the editor's own lines, panels and menus beside every control: the tile's
+ *  title, grip and top handle (which stop short of the verb under a finger
+ *  alone), the select menus' rows */
+const EDIT_ROWS = '.editbar,.edit-bar,.edit-title,.grip,.panel,.ignore-row,.var-row,.confirm,.vgl-item,.fbar,.palette-list,.tor-rz-t,.n-base-select-menu,.n-base-select-option'
+
+/** the boxes read at the base (2e9ca8f1) with a mouse at 1440 (TOR_TF_DUMP
+ *  writes them) */
+const EDIT_BOXES_AT_1440: Record<string, string[]> = {
+  'dash-edit': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 129x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'dashboard-more-trigger 71x28',
+    'builder-editbar 1172x48', 'add-widget 117x30', 'builder-settings 171x30', 'builder-preview 110x30', 'ghost 73x30', 'builder-save 61x30',
+    'fbar 1172x32', 'filter-adhoc-trigger 72x28', 'board-group-by-add 153x24', 'grid-item-w1 199x196', 'edit-bar 199x32', 'grip 16x16',
+    'edit-title 83x20', 'builder-config-w1 24x24', 'builder-duplicate-w1 24x24', 'builder-rm-w1 24x24', 'tor-rz-e 187x6', 'grid-item-w2 199x196',
+    'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w2 24x24', 'builder-duplicate-w2 24x24', 'builder-rm-w2 24x24',
+    'tor-rz-e 187x6', 'grid-item-w3 199x196', 'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w3 24x24',
+    'builder-duplicate-w3 24x24', 'builder-rm-w3 24x24', 'tor-rz-e 187x6', 'grid-item-w4 199x196', 'edit-bar 199x32', 'grip 16x16',
+    'edit-title 83x20', 'builder-config-w4 24x24', 'builder-duplicate-w4 24x24', 'builder-rm-w4 24x24', 'tor-rz-e 187x6', 'grid-item-w5 832x352',
+    'edit-bar 832x32', 'grip 16x16', 'edit-title 716x20', 'builder-config-w5 24x24', 'builder-duplicate-w5 24x24', 'builder-rm-w5 24x24',
+    'tor-rz-e 820x6', 'panel 300x760', 'settings-name 266x28', 'filter-add 24x24', 'filter-input 224x24', 'settings-group-levels-add 153x24',
+    'settings-var-add 131x26', 'n-base-selection 266x28', 'n-base-selection 266x28', 'settings-set-default 152x28', 'settings-delete 85x28',
+  ],
+  'dash-edit-filtered': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 132x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'dashboard-more-trigger 71x28',
+    'builder-editbar 1172x48', 'add-widget 117x30', 'builder-settings 171x30', 'builder-preview 110x30', 'ghost 73x30', 'builder-save 61x30',
+    'fbar 1172x32', 'filter-var-verdict 106x28', 'filter-var-milestone 122x28', 'filter-adhoc-trigger 72x28', 'filter-time-trigger 104x28',
+    'board-group-by-add 153x24', 'grid-item-w1 199x196', 'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w1 24x24',
+    'builder-duplicate-w1 24x24', 'builder-rm-w1 24x24', 'tor-rz-e 187x6', 'grid-item-w2 199x196', 'edit-bar 199x32', 'grip 16x16',
+    'edit-title 83x20', 'builder-config-w2 24x24', 'builder-duplicate-w2 24x24', 'builder-rm-w2 24x24', 'tor-rz-e 187x6', 'grid-item-w3 199x196',
+    'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w3 24x24', 'builder-duplicate-w3 24x24', 'builder-rm-w3 24x24',
+    'tor-rz-e 187x6', 'grid-item-w4 199x196', 'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w4 24x24',
+    'builder-duplicate-w4 24x24', 'builder-rm-w4 24x24', 'tor-rz-e 187x6', 'grid-item-w5 832x352', 'edit-bar 832x32', 'grip 16x16',
+    'edit-title 716x20', 'builder-config-w5 24x24', 'builder-duplicate-w5 24x24', 'builder-rm-w5 24x24', 'tor-rz-e 820x6', 'panel 300x760',
+    'settings-name 266x28', 'Move verdict ≠ unstable 20x20', 'Edit condition verdict ≠ 68x24', 'Edit value unstable of verdict 51x20',
+    'Remove value unstable from verdict 20x20', 'filter-add 24x24', 'filter-input 24x24', 'filter-save 24x24', 'filter-expand 24x24',
+    'settings-group-levels-add 153x24', 'var-row 266x34', 'settings-var-key-0 18x28', 'settings-var-label-0 80x28', 'settings-var-default-0 90x28',
+    'settings-var-multi-0 13x28', 'settings-var-rm-0 22x22', 'var-row 266x480', 'settings-var-key-1 18x28', 'settings-var-label-1 80x28',
+    'settings-var-default-1 90x28', 'settings-var-multi-1 13x28', 'settings-var-rm-1 22x22', 'settings-var-add 131x26', 'n-base-selection 266x28',
+    'n-base-selection 266x28', 'settings-set-default 152x28', 'settings-delete 85x28',
+  ],
+  'dash-edit-config': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 132x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'dashboard-more-trigger 71x28',
+    'builder-editbar 1172x48', 'add-widget 117x30', 'builder-settings 171x30', 'builder-preview 110x30', 'ghost 73x30', 'builder-save 61x30',
+    'fbar 1172x32', 'filter-var-verdict 106x28', 'filter-var-milestone 122x28', 'filter-adhoc-trigger 72x28', 'filter-time-trigger 104x28',
+    'board-group-by-add 153x24', 'grid-item-w1 199x196', 'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w1 24x24',
+    'builder-duplicate-w1 24x24', 'builder-rm-w1 24x24', 'tor-rz-e 187x6', 'grid-item-w2 199x196', 'edit-bar 199x32', 'grip 16x16',
+    'edit-title 83x20', 'builder-config-w2 24x24', 'builder-duplicate-w2 24x24', 'builder-rm-w2 24x24', 'tor-rz-e 187x6', 'grid-item-w3 199x196',
+    'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w3 24x24', 'builder-duplicate-w3 24x24', 'builder-rm-w3 24x24',
+    'tor-rz-e 187x6', 'grid-item-w4 199x196', 'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w4 24x24',
+    'builder-duplicate-w4 24x24', 'builder-rm-w4 24x24', 'tor-rz-e 187x6', 'grid-item-w5 832x352', 'edit-bar 832x32', 'grip 16x16',
+    'edit-title 716x20', 'builder-config-w5 24x24', 'builder-duplicate-w5 24x24', 'builder-rm-w5 24x24', 'tor-rz-e 820x6', 'panel 300x760',
+    'config-title 266x28', 'filter-add 24x24', 'filter-input 224x24', 'n-base-selection 266x28', 'n-base-selection 266x28', 'config-limit 266x28',
+    'n-base-selection 266x28', 'n-base-selection 266x28', 'ignore-row 266x34', 'config-runlabel-date 13x28', 'n-base-selection 266x28',
+    'ignore-row 266x34', 'config-ignore-vars 13x28', 'ignore-row 266x34', 'config-ignore-adhoc 13x28', 'ignore-row 266x34',
+    'config-ignore-time 13x28',
+  ],
+  'dash-edit-palette': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 129x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'dashboard-more-trigger 71x28',
+    'builder-editbar 1172x48', 'add-widget 117x30', 'builder-settings 171x30', 'builder-preview 110x30', 'ghost 73x30', 'builder-save 61x30',
+    'fbar 1172x32', 'filter-adhoc-trigger 72x28', 'board-group-by-add 153x24', 'grid-item-w1 199x196', 'edit-bar 199x32', 'grip 16x16',
+    'edit-title 83x20', 'builder-config-w1 24x24', 'builder-duplicate-w1 24x24', 'builder-rm-w1 24x24', 'tor-rz-e 187x6', 'grid-item-w2 199x196',
+    'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w2 24x24', 'builder-duplicate-w2 24x24', 'builder-rm-w2 24x24',
+    'tor-rz-e 187x6', 'grid-item-w3 199x196', 'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w3 24x24',
+    'builder-duplicate-w3 24x24', 'builder-rm-w3 24x24', 'tor-rz-e 187x6', 'grid-item-w4 199x196', 'edit-bar 199x32', 'grip 16x16',
+    'edit-title 83x20', 'builder-config-w4 24x24', 'builder-duplicate-w4 24x24', 'builder-rm-w4 24x24', 'tor-rz-e 187x6', 'grid-item-w5 832x352',
+    'edit-bar 832x32', 'grip 16x16', 'edit-title 716x20', 'builder-config-w5 24x24', 'builder-duplicate-w5 24x24', 'builder-rm-w5 24x24',
+    'tor-rz-e 820x6', 'panel 300x760', 'settings-name 266x28', 'filter-add 24x24', 'filter-input 224x24', 'settings-group-levels-add 153x24',
+    'settings-var-add 131x26', 'n-base-selection 266x28', 'n-base-selection 266x28', 'settings-set-default 152x28', 'settings-delete 85x28',
+    'Add a widget 326x389', 'widget-palette 300x363', 'palette-verdict-trend 292x58', 'palette-counts-bar 292x58', 'palette-verdict-pie 292x58',
+    'palette-metric-line 292x58', 'palette-quality-stack 292x58', 'palette-kpi 292x58', 'gap add-widget 6',
+  ],
+  'dash-edit-select': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 132x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'dashboard-more-trigger 71x28',
+    'builder-editbar 1172x48', 'add-widget 117x30', 'builder-settings 171x30', 'builder-preview 110x30', 'ghost 73x30', 'builder-save 61x30',
+    'fbar 1172x32', 'filter-var-verdict 106x28', 'filter-var-milestone 122x28', 'filter-adhoc-trigger 72x28', 'filter-time-trigger 104x28',
+    'board-group-by-add 153x24', 'grid-item-w1 199x196', 'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w1 24x24',
+    'builder-duplicate-w1 24x24', 'builder-rm-w1 24x24', 'tor-rz-e 187x6', 'grid-item-w2 199x196', 'edit-bar 199x32', 'grip 16x16',
+    'edit-title 83x20', 'builder-config-w2 24x24', 'builder-duplicate-w2 24x24', 'builder-rm-w2 24x24', 'tor-rz-e 187x6', 'grid-item-w3 199x196',
+    'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w3 24x24', 'builder-duplicate-w3 24x24', 'builder-rm-w3 24x24',
+    'tor-rz-e 187x6', 'grid-item-w4 199x196', 'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w4 24x24',
+    'builder-duplicate-w4 24x24', 'builder-rm-w4 24x24', 'tor-rz-e 187x6', 'grid-item-w5 832x352', 'edit-bar 832x32', 'grip 16x16',
+    'edit-title 716x20', 'builder-config-w5 24x24', 'builder-duplicate-w5 24x24', 'builder-rm-w5 24x24', 'tor-rz-e 820x6', 'panel 300x760',
+    'config-title 266x28', 'filter-add 24x24', 'filter-input 224x24', 'n-base-selection 266x28', 'n-base-selection 266x28', 'config-limit 266x28',
+    'n-base-selection 266x28', 'n-base-selection 266x28', 'ignore-row 266x34', 'config-runlabel-date 13x28', 'n-base-selection 266x28',
+    'ignore-row 266x34', 'config-ignore-vars 13x28', 'ignore-row 266x34', 'config-ignore-adhoc 13x28', 'ignore-row 266x34',
+    'config-ignore-time 13x28', 'n-base-select-menu 266x110', 'n-base-select-option 266x34', 'n-base-select-option 266x34',
+    'n-base-select-option 266x34',
+  ],
+  'dash-edit-delete': [
+    'dashboard-tabs 1172x36', 'tab-# 129x34', 'tab-# 218x34', 'tab-# 129x34', 'tab-# 81x34', 'tab-menu-# 24x24', 'dashboard-more-trigger 71x28',
+    'builder-editbar 1172x48', 'add-widget 117x30', 'builder-settings 171x30', 'builder-preview 110x30', 'ghost 73x30', 'builder-save 61x30',
+    'fbar 1172x32', 'filter-adhoc-trigger 72x28', 'board-group-by-add 153x24', 'grid-item-w1 199x196', 'edit-bar 199x32', 'grip 16x16',
+    'edit-title 83x20', 'builder-config-w1 24x24', 'builder-duplicate-w1 24x24', 'builder-rm-w1 24x24', 'tor-rz-e 187x6', 'grid-item-w2 199x196',
+    'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w2 24x24', 'builder-duplicate-w2 24x24', 'builder-rm-w2 24x24',
+    'tor-rz-e 187x6', 'grid-item-w3 199x196', 'edit-bar 199x32', 'grip 16x16', 'edit-title 83x20', 'builder-config-w3 24x24',
+    'builder-duplicate-w3 24x24', 'builder-rm-w3 24x24', 'tor-rz-e 187x6', 'grid-item-w4 199x196', 'edit-bar 199x32', 'grip 16x16',
+    'edit-title 83x20', 'builder-config-w4 24x24', 'builder-duplicate-w4 24x24', 'builder-rm-w4 24x24', 'tor-rz-e 187x6', 'grid-item-w5 832x352',
+    'edit-bar 832x32', 'grip 16x16', 'edit-title 716x20', 'builder-config-w5 24x24', 'builder-duplicate-w5 24x24', 'builder-rm-w5 24x24',
+    'tor-rz-e 820x6', 'panel 300x760', 'settings-name 266x28', 'filter-add 24x24', 'filter-input 224x24', 'settings-group-levels-add 153x24',
+    'settings-var-add 131x26', 'n-base-selection 266x28', 'n-base-selection 266x28', 'settings-set-default 152x28', 'settings-delete-confirm 266x89',
+    'settings-delete-cancel 56x28', 'settings-delete-go 116x28',
+  ],
+}
+
+test.describe('the editor, a mouse', () => {
+  for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+    test(`D1 @pair editor 1440${theme === 'dark' ? ' dark' : ''}: no band is drawn and no box differs`, async ({ page, clean }) => {
+      test.setTimeout(240_000)
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      await pinClock(page)
+      // the tile's one verb and its menu stand under a finger alone
+      for (const view of EDIT_VIEWS.filter((v) => v.name !== 'dash-edit-menu')) {
+        await view.open(page)
+        expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)
+        if (PAIRS) await page.evaluate(pinStamp)
+        const table = await keep(page, `d1-${view.name}-${theme}-1440`)
+        if (PAIRS) table([], await page.evaluate(readInk, CONTROLS))
+        const read = await page.evaluate(readDashBoxes, `${CONTROLS},${EDIT_ROWS}`)
+        if (DUMP && theme === 'light') appendFileSync(DUMP, JSON.stringify({ boards: view.name, boxes: read.boxes }) + '\n')
+        expect.soft(read.bands, `${view.name}: a 44 px band under a fine pointer`).toEqual([])
+        expect.soft(read.boxes, `${view.name}: the boxes are the base's`).toEqual(EDIT_BOXES_AT_1440[view.name])
+        await page.keyboard.press('Escape')
+      }
+      // the one verb is in the markup under a mouse and heard by nobody
+      await openEdit(page)
+      await expect(page.getByTestId('builder-actions-w1')).toBeHidden()
+      await expect(page.getByTestId('grid-item-w1').getByRole('button', { name: /^Actions for/ })).toHaveCount(0)
+      clean('D1 editor')
+    })
+  }
+})
+
+
+// ── fix-touch-floors-rest, lot 5: the wide tier, 1024 and up ──────────────
+// THE SHELL AND THE LISTS under a finger on a wide screen (design, lot 5's
+// table): the rail's collapse toggle (expanded: the house square on its
+// paint of 28; collapsed: road A, the owner's ruling of 2026-12-30: the
+// paint 3 px further right, its target x 50 to 94 and y 4 to 48, the
+// topbar's trail 14 px further right, no glyph of the rail moving); the wide
+// tables' rows (45) and sorting heads (46); the Projects cards' view icons
+// and trend links; the Test cases bar's room from 1024 up; the case page's
+// Needs-attention rows; the Milestones table's run links; the report tree's
+// level verbs; the compare bar's chips. K1 reads EVERY wide page with the
+// rail expanded and with it collapsed; the controls lots 3, 4 and 6 still
+// owe stand on the owed list under their names until their lots land (K3).
+
+/** the wide tier's screens (design "How it was measured"): a tablet held
+ *  sideways, a tablet upright, a touch laptop */
+const WIDE: Size[] = [
+  { width: 1024, height: 768 },
+  { width: 1180, height: 820 },
+  { width: 1440, height: 900 },
+]
+const WIDE_WIDTHS = WIDE.map((s) => s.width)
+
+const openProjectList = async (page: Page): Promise<void> => {
+  await visit(page, '/projects', page.getByTestId('projects-view-list'))
+  await page.getByTestId('projects-view-list').click()
+  await expect(page.locator('tr.prow').first()).toBeVisible()
+  await settle(page, 300)
+}
+const openDefectsTable = async (page: Page): Promise<void> => {
+  await visit(page, `${HOME}/defects`, page.locator('button.ov-table'))
+  await page.locator('button.ov-table').click()
+  await expect(page.getByTestId('registry-table')).toBeVisible()
+  await settle(page, 400)
+}
+
+const LOT5_VIEWS: View[] = [
+  // Projects as a list: the table, each row a TorListRow as="tr"
+  { name: 'projects-list', widths: WIDE_WIDTHS, open: openProjectList },
+  { name: 'testruns-grouped', widths: WIDE_WIDTHS, open: (p) => visit(p, `${RUNS}?group=branch`, p.locator('table tbody tr').first()) },
+  // the Defects registry in its table form ("Show the table"): its rows
+  // stand 45 from this lot; its heads, checkboxes and verbs are lot 6's
+  { name: 'defects-table', widths: WIDE_WIDTHS, open: openDefectsTable },
+]
+VIEWS.push(...LOT5_VIEWS)
+
+/** a defect page's quiet "updated" line dwells 6 s and moves what lies
+ *  under it: with it "Change state" reads 43, without it the detail tabs do
+ *  (both lot 6's), and it comes on some loads and not on others: the wide
+ *  tier reads a defect page once the line is gone (lot 6's own cells wait
+ *  it out the same way) */
+const quietLineGone = async (page: Page): Promise<void> => {
+  const line = page.getByTestId('defect-updated-line')
+  const shown = await line.waitFor({ state: 'visible', timeout: 4_000 }).then(
+    () => true,
+    () => false,
+  )
+  if (shown) await expect(line, 'the quiet line dwells and goes').toHaveCount(0, { timeout: 12_000 })
+}
+/** the view as the wide tier opens it; `defect-changed` is the line's own */
+const stilled = (view: View): View =>
+  view.name === 'defect-changed'
+    ? view
+    : {
+        ...view,
+        open: async (page) => {
+          await view.open(page)
+          if (await page.getByTestId('defect-view').count()) await quietLineGone(page)
+        },
+      }
+
+for (const size of WIDE) {
+  test.describe(`touch floors at ${size.width}, a finger on a wide screen`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+    // a page heavy under a finger (the pattern editor) reads longer than a phone's
+    test.setTimeout(90_000)
+
+    // K1 and K2 on every wide page, the rail expanded and collapsed
+    for (const rail of ['expanded', 'mini'] as const) {
+      for (const view of VIEWS) {
+        if (view.widths && !view.widths.includes(size.width)) continue
+        for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+          test(`J1 J2 @pair ${rail === 'mini' ? 'mini ' : ''}${view.name} ${theme} ${size.width}`, async ({ page, clean }) => {
+            await sweepCell(page, clean, stilled(rail === 'mini' ? { ...view, rail } : view), theme, size, PINS)
+            // the pages inside the shell show the mini rail; the sign-in plane and the
+            // standalone report have no rail at all
+            if (rail === 'mini' && (await page.locator('nav.sidenav').count())) await expect(page.locator('nav.sidenav'), 'the rail is the mini one').toHaveClass(/\bmini\b/)
+          })
+        }
+      }
+    }
+  })
+}
+
+/** runs in the page: the toggle's target, walked from its paint's centre
+ *  (the floor's own measure), as the box a tap answers in (its edges
+ *  inclusive); and its paint */
+function readToggle(): { box: number[]; paint: number[] } {
+  const el = document.querySelector<HTMLElement>('[data-testid="nav-collapse-toggle"]')!
+  const r = el.getBoundingClientRect()
+  const cx = Math.round(r.left + r.width / 2)
+  const cy = Math.round(r.top + r.height / 2)
+  const own = (x: number, y: number): boolean => {
+    const h = document.elementFromPoint(x, y)
+    return !!h && (h === el || el.contains(h))
+  }
+  const walk = (dx: number, dy: number): number => {
+    let n = 0
+    while (n < 60 && own(cx + dx * (n + 1), cy + dy * (n + 1))) n++
+    return n
+  }
+  const l = walk(-1, 0)
+  const rt = walk(1, 0)
+  const u = walk(0, -1)
+  const d = walk(0, 1)
+  return { box: [cx - l, cy - u, cx + rt, cy + d], paint: [Math.round(r.left), Math.round(r.top), Math.round(r.right - 1), Math.round(r.bottom - 1)] }
+}
+
+const navOf = (page: Page): Locator => page.locator('nav.sidenav')
+const isMini = async (page: Page): Promise<boolean> => ((await navOf(page).getAttribute('class')) ?? '').split(/\s+/).includes('mini')
+/** a tap 1 px inside one edge of a box ([-1,0] left, [1,0] right, [0,-1]
+ *  top, [0,1] bottom), on the box's middle line */
+const edgePoint = (box: number[], edge: readonly [number, number]): [number, number] => {
+  const [x0, y0, x1, y1] = box as [number, number, number, number]
+  return [edge[0] < 0 ? x0 + 1 : edge[0] > 0 ? x1 - 1 : Math.round((x0 + x1) / 2), edge[1] < 0 ? y0 + 1 : edge[1] > 0 ? y1 - 1 : Math.round((y0 + y1) / 2)]
+}
+const EDGES = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const
+
+for (const size of WIDE) {
+  test.describe(`the rail's toggle at ${size.width}, a finger`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    // K5: a tap 1 px inside each edge of the toggle's target, outside its
+    // paint, flips the rail; the target is 44 by 44 in both states. A tap
+    // at the paint's centre restores the state between the taps
+    test(`K5 ${size.width}: a tap 1 px inside each edge of the toggle's square flips the rail`, async ({ page, clean }) => {
+      test.setTimeout(90_000)
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await visit(page, RUNS, page.locator('table tbody tr'))
+      await coarse(page)
+      expect(await isMini(page), 'the rail starts expanded').toBe(false)
+      const read = () => page.evaluate(readToggle)
+      const tapCentre = async (): Promise<void> => {
+        const [x0, y0, x1, y1] = (await read()).box as [number, number, number, number]
+        await page.touchscreen.tap(Math.round((x0 + x1) / 2), Math.round((y0 + y1) / 2))
+      }
+      const ensure = async (mini: boolean): Promise<void> => {
+        if ((await isMini(page)) !== mini) await tapCentre()
+        await expect.poll(() => isMini(page), `the rail is ${mini ? 'the mini one' : 'expanded'}`).toBe(mini)
+        // the rail's flip is instant under reduced motion; this page polls,
+        // so no network idle is waited for
+        await page.waitForTimeout(250)
+      }
+      type Read = Awaited<ReturnType<typeof readToggle>>
+      const square = (t: Read, name: string, from: number[], paint: number[]): void => {
+        const [x0, y0, x1, y1] = t.box as [number, number, number, number]
+        expect({ from: [x0, y0], w: x1 - x0 + 1, h: y1 - y0 + 1 }, `${name}: the target`).toEqual({ from, w: 44, h: 44 })
+        expect(t.paint, `${name}: the paint`).toEqual(paint)
+      }
+      // the expanded toggle: the square centred on its paint of 28, which
+      // straddles the rail's divider (219, the rail's 220 less its border):
+      // the paint 205 to 232 and 16 to 43, the square 197 to 240 and 8 to 51
+      square(await read(), 'the expanded toggle', [197, 8], [205, 16, 232, 43])
+      for (const edge of EDGES) {
+        await ensure(false)
+        const t = await read()
+        const [x, y] = edgePoint(t.box, edge)
+        expect(x < t.paint[0]! || x > t.paint[2]! || y < t.paint[1]! || y > t.paint[3]!, `the point ${x},${y} lies outside the paint ${t.paint.join(',')}`).toBe(true)
+        await page.touchscreen.tap(x, y)
+        await expect.poll(() => isMini(page), `a tap at ${edge.join(',')} collapses the rail`).toBe(true)
+      }
+      // the mini toggle (road A): the paint 3 px right of a fine pointer's,
+      // the target from x 50 to 94 and y 4 to 48
+      square(await read(), 'the mini toggle', [50, 4], [50, 16, 77, 43])
+      // the mini target's LEFT edge is the paint's own (road A hangs right):
+      // the square's proof is its other three edges
+      for (const edge of EDGES.filter((e) => e[0] !== -1)) {
+        await ensure(true)
+        const t = await read()
+        const [x, y] = edgePoint(t.box, edge)
+        expect(x < t.paint[0]! || x > t.paint[2]! || y < t.paint[1]! || y > t.paint[3]!, `the point ${x},${y} lies outside the paint ${t.paint.join(',')}`).toBe(true)
+        await page.touchscreen.tap(x, y)
+        await expect.poll(() => isMini(page), `a tap at ${edge.join(',')} expands the rail`).toBe(false)
+      }
+      // and its left edge: 1 px inside the target is the paint's first column
+      await ensure(true)
+      const left = edgePoint((await read()).box, [-1, 0])
+      await page.touchscreen.tap(left[0], left[1])
+      await expect.poll(() => isMini(page), 'a tap 1 px inside the left edge expands the rail').toBe(false)
+      clean(`K5 ${size.width}`)
+    })
+  })
+}
+
+/** runs in the page: the pitch of a wide table: its body rows' heights
+ *  (the window's spacer rows left out: one cell spanning the columns), its
+ *  sorting heads' heights, and where each head's words stand in their cell */
+function readTablePitch(sel: string): { rows: number[]; heads: number[]; words: number[] } {
+  const table = document.querySelector<HTMLElement>(sel)!
+  const h = (e: Element): number => Math.round(e.getBoundingClientRect().height * 2) / 2
+  const rows = [...table.querySelectorAll<HTMLElement>('tbody tr')].filter((r) => r.querySelectorAll('td,th').length > 1 && r.getBoundingClientRect().height > 0)
+  // the middle of each head's first words, from its cell's top
+  const words = [...table.querySelectorAll<HTMLElement>('thead th')].flatMap((th) => {
+    const walk = document.createTreeWalker(th, NodeFilter.SHOW_TEXT)
+    let node = walk.nextNode()
+    while (node && !node.textContent?.trim()) node = walk.nextNode()
+    if (!node) return []
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const q = range.getBoundingClientRect()
+    return [(q.top + q.bottom) / 2 - th.getBoundingClientRect().top]
+  })
+  return { rows: rows.map(h), heads: [...table.querySelectorAll<HTMLElement>('thead th.sortable')].map(h), words }
+}
+
+/** the wide tables K11 reads: the body rows (45 from this lot); the
+ *  sorting heads (46) are Test runs' alone here (the Defects table's heads
+ *  are lot 6's) */
+const K11_TABLES = [
+  { view: 'testruns', sel: '[data-testid="testrun-table"]', heads: true },
+  { view: 'testruns-grouped', sel: 'table', heads: false },
+  { view: 'projects-list', sel: 'table', heads: false },
+  { view: 'storage', sel: 'table', heads: false },
+  { view: 'defects-table', sel: '[data-testid="registry-table"]', heads: false },
+] as const
+
+for (const size of WIDE) {
+  test.describe(`the wide tables at ${size.width}, a finger`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+      test(`K11 @pair tables ${theme} ${size.width}`, async ({ page, clean }) => {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await pinClock(page)
+        for (const t of K11_TABLES) {
+          const view = VIEWS.find((v) => v.name === t.view)!
+          await view.open(page)
+          await coarse(page)
+          // THE SHOT COMES FIRST
+          const table = await keep(page, `k11-${t.view}-${theme}-${size.width}`)
+          const read = await page.evaluate(readTablePitch, t.sel)
+          if (PAIRS) table([], { pitch: read })
+          clean(`K11 ${t.view}`)
+          if (theme === 'dark') continue
+          expect(read.rows.length, `${t.view}: the table draws body rows`).toBeGreaterThan(0)
+          expect.soft(read.rows.filter((h) => h < 45).map((h) => `a row ${h} tall`), `K11 ${size.width} ${t.view}: a body row under 45`).toEqual([])
+          if (t.heads) {
+            expect(read.heads.length, `${t.view}: the table draws sorting heads`).toBeGreaterThan(0)
+            expect.soft(read.heads.filter((h) => h < 45.5).map((h) => `a head ${h} tall`), `K11 ${size.width} ${t.view}: a sorting head under 46`).toEqual([])
+            // the heads that sort and the plain ones keep one line of words
+            expect(read.words.length, `${t.view}: the heads have words`).toBeGreaterThan(read.heads.length)
+            expect.soft(Math.max(...read.words) - Math.min(...read.words), `K11 ${size.width} ${t.view}: the heads' words off one line: ${read.words.join(', ')}`).toBeLessThanOrEqual(1)
+          }
+        }
+      })
+    }
+  })
+}
+
+// fix-touch-floors-rest, lot 5: the compare bar's middle, the card's curve in
+// its link, and the rows the lot reaches past the views its tables name
+
+/** runs in the page: the compare bar's field and its chips (all their
+ *  lines, as one block): whether the two share a line, and how far their
+ *  middles stand apart */
+function readCompareBar(): { shared: boolean; off: number } {
+  const field = document.querySelector('.cfb-field')!.getBoundingClientRect()
+  const chips = [...document.querySelectorAll('.cfb-chip')].map((c) => c.getBoundingClientRect())
+  const top = Math.min(...chips.map((c) => c.top))
+  const bottom = Math.max(...chips.map((c) => c.bottom))
+  return { shared: top < field.bottom && bottom > field.top, off: Math.abs((top + bottom) / 2 - (field.top + field.bottom) / 2) }
+}
+
+for (const size of WIDE) {
+  test.describe(`the compare bar at ${size.width}, a finger`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const rail of ['expanded', 'mini'] as const) {
+      for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+        test(`J1 @pair bar ${rail} ${theme} ${size.width}: the compare bar's field and chips share a middle`, async ({ page, clean }) => {
+          test.setTimeout(90_000)
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await pinClock(page)
+          if (rail === 'mini') await collapsedRail(page)
+          const read: Record<string, ReturnType<typeof readCompareBar>> = {}
+          for (const name of ['compare', 'compare-run', 'compare-history']) {
+            await VIEWS.find((v) => v.name === name)!.open(page)
+            await coarse(page)
+            await expect(page.locator('.cfb-chip').first()).toBeVisible()
+            const table = await keep(page, `bar-${rail}-${name}-${theme}-${size.width}`)
+            read[name] = await page.evaluate(readCompareBar)
+            if (PAIRS) table([], { bar: read[name] })
+          }
+          clean(`J1 bar ${size.width}`)
+          const shared = Object.entries(read).filter(([, r]) => r.shared)
+          expect(shared.length, 'a view where the field and the chips share a line').toBeGreaterThan(0)
+          expect.soft(shared.filter(([, r]) => r.off > 0.5).map(([name, r]) => `${name}: ${r.off} px off`), `J1 ${size.width} ${rail}: the chips off the field's middle`).toEqual([])
+        })
+      }
+    }
+  })
+}
+
+/** runs in the page: each card's trend link: its height, how far the
+ *  curve's middle stands from its own, and the width the curve leaves */
+function readTrendLinks(): { h: number; off: number; narrower: number }[] {
+  return [...document.querySelectorAll<HTMLElement>('.pc-trend-link')].map((link) => {
+    const a = link.getBoundingClientRect()
+    const s = link.querySelector('.pc-trend')!.getBoundingClientRect()
+    return { h: a.height, off: Math.abs((s.top + s.bottom) / 2 - (a.top + a.bottom) / 2), narrower: a.width - s.width }
+  })
+}
+
+// the rows the lot's two rules reach past the views its tables name: the
+// Milestones census (a TorListRow as="tr", at every tier) and the narrow
+// tiers' Overview sheet (CaseOverview's Needs-attention rows)
+const REACHED = [
+  { name: 'census', sel: '.census-table tbody tr', floor: 45, widths: [390, 820, 1024], open: openCensus },
+  {
+    name: 'overview-sheet',
+    sel: '.attn-row',
+    floor: 44,
+    widths: [390, 820],
+    open: async (page: Page): Promise<void> => {
+      await visit(page, `${HOME}/testcases`, page.locator('.tor-list-row'))
+      await page.getByTestId('cases-overview-btn').click()
+      await expect(page.locator('.attn-row').first()).toBeVisible()
+      await settle(page, 400)
+    },
+  },
+]
+
+for (const size of [...WIDTHS, ...WIDE]) {
+  test.describe(`what lot 5 moves at ${size.width}, a finger`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+      // the cards, and their curves, are the wide tier's (below it the Projects
+      // page is the list)
+      if (WIDE_WIDTHS.includes(size.width)) {
+        test(`J1 @pair curve ${theme} ${size.width}: the Projects card's curve stands in the middle of its link`, async ({ page, clean }) => {
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await pinClock(page)
+          await visit(page, '/projects', page.locator('.pc-trend-link'))
+          await coarse(page)
+          const table = await keep(page, `curve-projects-${theme}-${size.width}`)
+          const read = await page.evaluate(readTrendLinks)
+          if (PAIRS) table([], { links: read })
+          clean(`J1 curve ${size.width}`)
+          expect(read.length, 'the cards draw their curves').toBeGreaterThan(0)
+          expect.soft(read.filter((l) => l.off > 0.5 || l.h !== 44 || Math.abs(l.narrower) > 0.5), `J1 ${size.width}: a curve off its link's middle, a link not 44 tall, or a curve narrower than its link`).toEqual([])
+        })
+      }
+
+      for (const reached of REACHED.filter((r) => r.widths.includes(size.width))) {
+        test(`J1 @pair reached ${reached.name} ${theme} ${size.width}`, async ({ page, clean }) => {
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await pinClock(page)
+          await reached.open(page)
+          await coarse(page)
+          await page.locator(reached.sel).first().evaluate((el) => el.scrollIntoView({ block: 'center' }))
+          await settle(page, 300)
+          const table = await keep(page, `reached-${reached.name}-${theme}-${size.width}`)
+          const heights = await page.locator(reached.sel).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height * 2) / 2))
+          if (PAIRS) table([], { heights })
+          clean(`J1 reached ${reached.name} ${size.width}`)
+          expect(heights.length, `${reached.name}: rows are drawn`).toBeGreaterThan(0)
+          expect.soft(heights.filter((h) => h < reached.floor), `J1 ${size.width} ${reached.name}: a row under ${reached.floor}`).toEqual([])
+        })
+      }
+    }
+  })
+}
+
+// K2, lot 5's reading: a link is exempt by its row only where a tap on the
+// row opens the same page AND the row stands 44 or more. The wide Test runs
+// table: each row's own click opens the report its link opens; a row made
+// 40 tall at runtime leaves its link a reading under the floor (a row whose
+// content stands taller than 40 keeps its link exempt: the law reads the
+// row, not the style)
+test.describe('the measure on a table row, a finger at 1024', () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true })
+
+  test('K2 1024: a table row\'s link is exempt by its row only while the row stands 44 or more', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await visit(page, RUNS, page.locator('[data-testid="testrun-table"] tbody tr a.ref').first())
+    await coarse(page)
+    const SEL = 'tr[data-testrun] a.ref'
+    /** the rows' heights by their run's ref (the sweep names a link by its words) */
+    const rowHeights = (): Promise<Record<string, number>> =>
+      page.evaluate(() => {
+        const table = document.querySelector('[data-testid="testrun-table"]')!
+        return Object.fromEntries([...table.querySelectorAll('tbody tr[data-testrun]')].map((tr) => [tr.querySelector('a.ref')!.textContent!.trim(), Math.round(tr.getBoundingClientRect().height)]))
+      })
+    /** each run link with its own row's height and the sweep's verdict on it */
+    const read = async (): Promise<{ link: string; row: number; exempt: boolean; short: boolean }[]> => {
+      const heights = await rowHeights()
+      const readings = await page.evaluate(readControls, { sel: SEL, scope: '[data-testid="testrun-table"]', owed: [], pins: [] })
+      return readings.map((r) => {
+        const link = /^a\.tor-mono\.ref "(.*)"$/.exec(r.name)![1]!
+        return { link, row: heights[link]!, exempt: r.exempt === 'its row opens the same page', short: r.hitH < 44 }
+      })
+    }
+    const rows = page.locator('[data-testid="testrun-table"] tbody tr[data-testrun]')
+    const tall = await read()
+    expect(tall.length, 'the table draws its run links').toBeGreaterThan(2)
+    expect.soft(tall.filter((r) => r.row < 45).map((r) => `${r.link}: a row ${r.row} tall`), 'the rows under a finger').toEqual([])
+    expect.soft(tall.filter((r) => !r.exempt).map((r) => `${r.link} (${r.row})`), 'a link of a row 45 tall is exempt by it').toEqual([])
+    // every row 40 tall at runtime: a link is exempt exactly while its row
+    // still stands 44 or more, and reads under the floor otherwise
+    await rows.evaluateAll((els) => els.forEach((r) => r.setAttribute('style', 'height: 40px')))
+    const low = await read()
+    expect(low.filter((r) => r.row < 44).length, 'rows fell to 40').toBeGreaterThan(0)
+    expect.soft(
+      low.filter((r) => r.exempt !== r.row >= 44 || (r.row < 44 && !r.short)).map((r) => `${r.link}: row ${r.row}, exempt ${r.exempt}, short ${r.short}`),
+      'exempt exactly while the row stands 44 or more, and short otherwise',
+    ).toEqual([])
+    await rows.evaluateAll((els) => els.forEach((r) => r.removeAttribute('style')))
+    const again = await read()
+    expect.soft(again.filter((r) => r.row < 45 || !r.exempt).map((r) => `${r.link}: row ${r.row}, exempt ${r.exempt}`), 'whole again').toEqual([])
+  })
+})
+
+/** runs in the page: under a mouse, the sizes of what the lot's rules size
+ *  (the shell's toggle and bar, the tables' heads and rows, the cards' icons
+ *  and links, the Test cases bar, the case page's rows, the Milestones links,
+ *  the tree's rail, the compare bar), the shell's two edges, and every band
+ *  drawn. THE SIZES ARE THE DATA'S NOT: each selector lists its DISTINCT
+ *  sizes (no row counts, no ids), by height, and by width too only where the
+ *  width is the control's own (WIDE_FIXED): a column, a card or an age is as
+ *  wide as the world's words */
+function readWideBoxes(arg: { parts: string[]; fixed: string[] }): { bands: string[]; boxes: string[] } {
+  const seen = (q: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(q)].filter((e) => e.checkVisibility() && e.getBoundingClientRect().width > 1)
+  const half = (n: number): number => Math.round(n * 2) / 2
+  const boxes = arg.parts.flatMap((part) => {
+    const sizes = seen(part).map((e) => {
+      const r = e.getBoundingClientRect()
+      return arg.fixed.includes(part) ? `${Math.round(r.width)}x${half(r.height)}` : `${half(r.height)}`
+    })
+    return sizes.length ? [`${part} ${[...new Set(sizes)].sort().join(' ')}`] : []
+  })
+  // the shell's two edges under a mouse: the toggle's paint, the trail's start
+  const toggle = document.querySelector('.collapse-toggle')!.getBoundingClientRect()
+  const crumb = document.querySelector('nav.crumbs')!.getBoundingClientRect()
+  const bar = getComputedStyle(document.querySelector('.topbar')!)
+  boxes.push(`shell toggle x ${Math.round(toggle.left)} y ${Math.round(toggle.top)}, crumb x ${Math.round(crumb.left)}, bar padding-left ${bar.paddingLeft}`)
+  const bands = seen('*')
+    .filter((el) => {
+      const b = getComputedStyle(el, '::before')
+      return b.content !== 'none' && b.position === 'absolute' && b.height === '44px'
+    })
+    .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`)
+  return { bands, boxes }
+}
+
+/** what the lot's rules size, and which of those have a width of their own */
+const WIDE_PARTS = ['.collapse-toggle', '.brand', '.topbar', 'nav.crumbs', '.viewtoggle', '.vt-btn', '.pc-trend-link', '.tor-list-row-tr', 'th.sortable', 'th.sortable button', '.attn-row', '.runlink', '.tree-rail', '.tree-rail-btn', '.cfb', '.cfb-chips', '.cfb-chip', '.quick-scroll', '.rp-qbtn', '.controls', '.tor-filter-bar-search', '.tor-filter-bar-quick']
+const WIDE_FIXED = ['.collapse-toggle', '.viewtoggle', '.vt-btn']
+
+/** the lot's views under a mouse at 1440 (D1): the wide pages whose controls
+ *  the lot's rules size, the rail expanded, then collapsed */
+const D1_WIDE = ['testruns', 'projects', 'projects-list', 'storage', 'milestones', 'testcases', 'testcase', 'report', 'compare', 'defects'] as const
+
+/** read at 229e114d with a mouse at 1440 (TOR_TF_DUMP writes them) */
+const WIDE_BOXES_AT_1440: Record<string, string[]> = {
+  testruns: [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 28',
+    '.viewtoggle 71x28',
+    '.vt-btn 34x26 35x26',
+    '.tor-list-row-tr 34 35',
+    'th.sortable 36.5',
+    'th.sortable button 19.5',
+    '.tor-filter-bar-search 32',
+    '.tor-filter-bar-quick 24',
+    'shell toggle x 205 y 16, crumb x 244, bar padding-left 24px',
+  ],
+  projects: [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 27',
+    '.viewtoggle 71x28',
+    '.vt-btn 34x26 35x26',
+    '.pc-trend-link 32',
+    'shell toggle x 205 y 16, crumb x 244, bar padding-left 24px',
+  ],
+  'projects-list': [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 27',
+    '.viewtoggle 71x28',
+    '.vt-btn 34x26 35x26',
+    '.tor-list-row-tr 42 43',
+    'shell toggle x 205 y 16, crumb x 244, bar padding-left 24px',
+  ],
+  storage: [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 27',
+    '.tor-list-row-tr 35.5 36',
+    'shell toggle x 205 y 16, crumb x 244, bar padding-left 24px',
+  ],
+  milestones: [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 28',
+    '.tor-list-row-tr 54',
+    '.runlink 19',
+    'shell toggle x 205 y 16, crumb x 244, bar padding-left 24px',
+  ],
+  testcases: [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 28',
+    '.attn-row 36',
+    '.quick-scroll 26',
+    '.rp-qbtn 26',
+    '.controls 145',
+    '.tor-filter-bar-search 32',
+    '.tor-filter-bar-quick 54',
+    'shell toggle x 205 y 16, crumb x 244, bar padding-left 24px',
+  ],
+  testcase: [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 28',
+    'shell toggle x 205 y 16, crumb x 244, bar padding-left 24px',
+  ],
+  report: [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 28',
+    '.attn-row 44',
+    '.tree-rail 24',
+    '.tree-rail-btn 24',
+    '.rp-qbtn 26',
+    '.tor-filter-bar-search 32',
+    '.tor-filter-bar-quick 56',
+    'shell toggle x 205 y 16, crumb x 244, bar padding-left 24px',
+  ],
+  compare: [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 28',
+    '.cfb 40',
+    '.cfb-chips 24',
+    '.cfb-chip 24',
+    'shell toggle x 205 y 16, crumb x 244, bar padding-left 24px',
+  ],
+  defects: [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 28',
+    '.tor-filter-bar-search 32',
+    '.tor-filter-bar-quick 32',
+    'shell toggle x 205 y 16, crumb x 244, bar padding-left 24px',
+  ],
+  mini: [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 28',
+    '.viewtoggle 71x28',
+    '.vt-btn 34x26 35x26',
+    '.tor-list-row-tr 34 35',
+    'th.sortable 36.5',
+    'th.sortable button 19.5',
+    '.tor-filter-bar-search 32',
+    '.tor-filter-bar-quick 24',
+    'shell toggle x 47 y 16, crumb x 80, bar padding-left 24px',
+  ],
+}
+
+test.describe('the wide tier, a mouse at 1440', () => {
+  for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+    test(`D1 @pair wide 1440${theme === 'dark' ? ' dark' : ''}: no band is drawn and no box differs`, async ({ page, clean }) => {
+      test.setTimeout(300_000)
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      await pinClock(page)
+      const read: Record<string, string[]> = {}
+      const bands: string[] = []
+      for (const name of D1_WIDE) {
+        const view = VIEWS.find((v) => v.name === name)!
+        await page.unrouteAll({ behavior: 'wait' })
+        await view.open(page)
+        expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)
+        if (PAIRS) await page.evaluate(pinStamp)
+        const table = await keep(page, `d1-wide-${name}-${theme}-1440`)
+        if (PAIRS) table([], await page.evaluate(readInk, CONTROLS))
+        const found = await page.evaluate(readWideBoxes, { parts: WIDE_PARTS, fixed: WIDE_FIXED })
+        read[name] = found.boxes
+        bands.push(...found.bands.map((b) => `${name}: ${b}`))
+      }
+      // the mini rail under a mouse: the toggle's paint at 47, the trail at 80 (today's)
+      await visit(page, RUNS, page.locator('table tbody tr'))
+      await page.getByTestId('nav-collapse-toggle').click()
+      await expect(page.locator('nav.sidenav')).toHaveClass(/\bmini\b/)
+      await settle(page, 200)
+      const table = PAIRS ? await keep(page, `d1-wide-mini-${theme}-1440`) : null
+      const mini = await page.evaluate(readWideBoxes, { parts: WIDE_PARTS, fixed: WIDE_FIXED })
+      if (table && PAIRS) table([], await page.evaluate(readInk, CONTROLS))
+      read.mini = mini.boxes
+      bands.push(...mini.bands.map((b) => `mini: ${b}`))
+      if (DUMP) appendFileSync(DUMP, JSON.stringify({ d1wide: read }) + '\n')
+      expect.soft(bands, 'a 44 px band under a fine pointer').toEqual([])
+      expect.soft(read, 'a box that moved under a mouse').toEqual(WIDE_BOXES_AT_1440)
+      clean('D1 wide')
+    })
+  }
+})
+
+
+// ── fix-touch-floors-rest, lot 6: wide touch screens, the defects ───────
+// K1 and K3 (the owed list), K5, K12 and D1 at 1024, 1180 and 1440 with
+// touch, the rail expanded and collapsed (design: "Lot 6, the defects, from
+// 1024 up", R10, K12; the delta "The wide defect pages answer a finger").
+// The floor stands on the pointer's media alone (R11): a laptop with a touch
+// screen answers `fine` and keeps today's forms, so D1 reads the same pages
+// with a mouse.
+
+/** the wide tier's sizes, the design's own */
+const WIDE_SIZES = [
+  { width: 1024, height: 768 },
+  { width: 1180, height: 820 },
+  { width: 1440, height: 900 },
+] as const
+
+/** the rail set by its own toggle. `nav_collapsed` is a DEVICE pref, so a
+ *  fresh context starts expanded and one tap writes it for the context's
+ *  life: the lot reads each of its pages with the rail expanded and collapsed
+ *  (K1), and a cell that walks both states on one page sets it each time */
+const setRail = async (page: Page, collapsed: boolean): Promise<void> => {
+  const toggle = page.getByTestId('nav-collapse-toggle')
+  await expect(toggle, 'the wide tier draws the rail toggle').toBeVisible()
+  if ((await toggle.getAttribute('aria-expanded')) === (collapsed ? 'false' : 'true')) return
+  await toggle.click()
+  await expect(toggle, collapsed ? 'the rail is collapsed' : 'the rail is expanded').toHaveAttribute('aria-expanded', collapsed ? 'false' : 'true')
+  await settle(page, 500)
+}
+
+const RUNVIEW = '/spaces/general/projects/runview'
+
+/** the Defects list beside its Overview (nothing selected) */
+const openDefectsPage = async (page: Page, mini: boolean): Promise<void> => {
+  await visit(page, `${RUNVIEW}/defects`, page.getByTestId('registry-sort'))
+  await setRail(page, mini)
+  await expect(page.getByTestId('ov-show-table'), 'nothing is selected: the Overview stands beside the list').toBeVisible()
+}
+
+/** a mute staged on the wire: the seeded worlds hold none, and the table's
+ *  mute row is the one row without a checkbox (a mute has no bulk verb), so
+ *  the one whose title's band needs the cells' room under a finger. The
+ *  feed is read once per load; the id is a staged placeholder */
+const STAGED_MUTE = 'mut_01J0000000000000000000000STG'
+async function stageMuteRow(page: Page): Promise<void> {
+  await page.route(/\/api\/v1\/projects\/runview\/mutes(\?|$)/, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: [{ id: STAGED_MUTE, projectId: 'runview', caseId: 'staged-receipt', caseName: 'stages the receipt', reason: 'the sandbox is down', createdBy: 'anonymous', createdAt: 1798704000000 - 3_600_000 }],
+        page: { limit: 10, total: 1 },
+      }),
+    }),
+  )
+}
+
+/** the list in its table form (the Overview's verb is the way in), a mute
+ *  staged among its rows */
+const openTablePage = async (page: Page, mini: boolean): Promise<void> => {
+  await stageMuteRow(page)
+  await openDefectsPage(page, mini)
+  await page.getByTestId('ov-show-table').click()
+  await expect(page.getByTestId('registry-table')).toBeVisible()
+  await expect(page.getByTestId('mute-row-demute'), 'the staged mute stands in the table').toBeVisible()
+  await settle(page)
+}
+
+/** one defect of the runview project, its list beside it: the confirmed
+ *  defect with occurrences, so its facts line carries the "2×" link the
+ *  rename pencil stands over in the mini rail */
+const openDefectPage = async (page: Page, mini: boolean, query = ''): Promise<void> => {
+  await visit(page, `${RUNVIEW_DEFECT()}${query}`, page.getByTestId('defect-title'))
+  await quietLineGone(page)
+  await setRail(page, mini)
+  await expect(page.getByTestId('registry-sort'), 'the list stands beside the detail').toBeVisible()
+}
+
+/** the compare picker, opened as a reader opens it (Shift+C) */
+const openPickerPage = async (page: Page, mini: boolean): Promise<void> => {
+  await openDefectPage(page, mini)
+  await page.keyboard.press('Shift+C')
+  await expect(page.getByTestId('defect-compare-picker')).toBeVisible()
+  await settle(page, 500)
+}
+
+/** the Change-state popover open (the lot's one menu of its own) */
+const openStatePage = async (page: Page, mini: boolean): Promise<void> => {
+  await openDefectPage(page, mini)
+  await page.getByTestId('change-state-menu').locator('summary').click()
+  await expect(page.locator('[data-testid="change-state-menu"][open]'), 'the Change-state menu is open').toHaveCount(1)
+  await settle(page, 300)
+}
+
+/** the report's right bar: lot 2's report, read whole at the wide tier */
+const openReportPage = async (page: Page, mini: boolean): Promise<void> => {
+  await openReport(page)
+  await setRail(page, mini)
+}
+
+/** Test cases with a case picked in its right pane (the bar's verbs are dead
+ *  with none): detail-chrome.css draws its right bar */
+const openCasesPage = async (page: Page, mini: boolean): Promise<void> => {
+  await visit(page, `${HOME}/testcases?case=${world.caseId}`, page.locator('.rp-rightbar .rp-iconbtn:not([disabled])').first())
+  await setRail(page, mini)
+  expect(await page.locator('.rp-rightbar .rp-iconbtn:not([disabled])').count(), 'the right bar draws its live icons').toBeGreaterThanOrEqual(3)
+}
+
+
+/** one page, both states of the rail: `-mini` is the same page with the rail collapsed */
+const bothRails = (name: string, open: (page: Page, mini: boolean) => Promise<void>, extra: Partial<Omit<View, 'name' | 'open'>> = {}): View[] => [
+  { name, open: (p) => open(p, false), ...extra },
+  { name: miniRail(name), open: (p) => open(p, true), ...extra },
+]
+
+const WIDE_VIEWS: View[] = [
+  ...bothRails('w-defects', openDefectsPage),
+  ...bothRails('w-defects-table', openTablePage),
+  ...bothRails('w-defect', openDefectPage),
+  ...bothRails('w-defect-picker', openPickerPage),
+  ...bothRails('w-defect-cases', (p, mini) => openDefectPage(p, mini, '?tab=testcases')),
+  // the Change-state popover alone: what lies under it is the page's own views
+  ...bothRails('w-defect-state', openStatePage, { scope: '[data-testid="change-state-menu"]' }),
+  ...bothRails('w-report', openReportPage),
+  // Test cases' right bar alone: the page's other controls are lots 3's and 5's
+  ...bothRails('w-testcases', openCasesPage, { scope: '.rp-rightbar' }),
+]
+
+/** J3 (R2): the painted boxes read at the base (`45b6920d`, the design's
+ *  tables): a banded control keeps its paint; one that stands 44 wide by its
+ *  box keeps its height. A text control's width is the font's */
+type Box = [sel: string, h: number, w?: number]
+const pinsOf = (view: string, boxes: Box[]): Pin[] => boxes.map(([sel, h, w]) => ({ view, sel, h, w }))
+/** the list's head, at both forms of the list */
+const LIST_BOXES: Box[] = [['.rl-iconbtn', 32], ['.rl-refresh', 32], ['.tor-pane-header-verb', 28]]
+/** the defect page's chrome, on every tab */
+const HEAD_BOXES: Box[] = [
+  ['.crumb-back', 23],
+  ['.menu-btn', 44],
+  ['.compare-caret', 44],
+  ['.compare-link', 44],
+  ['.rp-iconbtn', 30],
+  ['.dtitle-rename', 26],
+  ['.info-link', 19],
+  ...LIST_BOXES,
+  ['.more-btn', 44],
+]
+/** the Overview's provenance links: the run link is a 44px box already */
+const OVERVIEW_BOXES: Box[] = [...HEAD_BOXES, ['.ov-link.ov-mono', 44]]
+const TABLE_BOXES: Box[] = [...LIST_BOXES, ['.th-sort', 19.5], ['.dopen', 18.9], ['.verb', 24]]
+const PICKER_BOXES: Box[] = [...OVERVIEW_BOXES, ['.cpick-x', 24], ['.cpick-dot', 22], ['.cpick .btn', 28], ['.cpick-all', 21]]
+const LOT6_PINS: Pin[] = [
+  ...pinsOf('w-defects', [...LIST_BOXES, ['.ov-table', 24]]),
+  ...pinsOf(miniRail('w-defects'), [...LIST_BOXES, ['.ov-table', 24]]),
+  ...pinsOf('w-defects-table', TABLE_BOXES),
+  ...pinsOf(miniRail('w-defects-table'), TABLE_BOXES),
+  ...pinsOf('w-defect', OVERVIEW_BOXES),
+  ...pinsOf(miniRail('w-defect'), OVERVIEW_BOXES),
+  ...pinsOf('w-defect-cases', HEAD_BOXES),
+  ...pinsOf(miniRail('w-defect-cases'), HEAD_BOXES),
+  ...pinsOf('w-defect-picker', PICKER_BOXES),
+  ...pinsOf(miniRail('w-defect-picker'), PICKER_BOXES),
+  ...pinsOf('w-defect-state', [['.menu-btn', 44], ['.state-item', 52.8]]),
+  ...pinsOf(miniRail('w-defect-state'), [['.menu-btn', 44], ['.state-item', 52.8]]),
+  ...pinsOf('w-report', [['.rp-iconbtn', 30]]),
+  ...pinsOf(miniRail('w-report'), [['.rp-iconbtn', 30]]),
+  ...pinsOf('w-testcases', [['.rp-iconbtn', 30]]),
+  ...pinsOf(miniRail('w-testcases'), [['.rp-iconbtn', 30]]),
+]
+
+for (const size of WIDE_SIZES) {
+  test.describe(`touch floors at ${size.width}, a finger on the wide tier`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const view of WIDE_VIEWS) {
+      for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+        test(`K1 K3 @pair ${view.name} ${theme} ${size.width}`, async ({ page, clean }) => {
+          await sweepCell(page, clean, view, theme, size, LOT6_PINS)
+        })
+      }
+    }
+  })
+}
+
+/** runs in the page: the Defects head's top row (its verbs against each other
+ *  and the live dot), the keyboard help drawn or not, and in the table the
+ *  Status words' line against the title's */
+function readDefectsHead(): { verbs: number; overlap: string[]; help: number; rows: number; off: string[] } {
+  const box = (e: Element): DOMRect => e.getBoundingClientRect()
+  const name = (e: Element): string => `${e.tagName.toLowerCase()}.${[...e.classList].slice(0, 3).join('.')} "${(e.getAttribute('aria-label') ?? e.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 20)}"`
+  const top = document.querySelector('.tor-pane-header-top')
+  const parts = top
+    ? [
+        ...top.querySelectorAll(':scope > .tor-pane-header-nav > *, :scope > .tor-live-dot, :scope > .tor-pane-header-actions > *'),
+      ].filter((e) => e.getBoundingClientRect().width > 0)
+    : []
+  const overlap: string[] = []
+  for (const [i, a] of parts.entries()) {
+    for (const b of parts.slice(i + 1)) {
+      const x = box(a)
+      const y = box(b)
+      if (x.left < y.right - 0.5 && y.left < x.right - 0.5 && x.top < y.bottom - 0.5 && y.top < x.bottom - 0.5) overlap.push(`${name(a)} lies over ${name(b)}`)
+    }
+  }
+  const help = [...document.querySelectorAll('[data-testid="registry-help"]')].filter((e) => e.checkVisibility()).length
+  const table = document.querySelector('[data-testid="registry-table"]')
+  const rows = table?.querySelectorAll('tbody tr').length ?? 0
+  const mid = (e: Element | null): number => {
+    if (!e) return NaN
+    const r = e.getBoundingClientRect()
+    return r.top + r.height / 2
+  }
+  const off = table
+    ? [...table.querySelectorAll('tbody tr')]
+        .map((tr) => ({ tr, d: mid(tr.querySelector('.dstate-in')) - mid(tr.querySelector('.dname')) }))
+        .filter((x) => Math.abs(x.d) > 2)
+        .map((x) => `row "${(x.tr.querySelector('.dname')?.textContent ?? '').slice(0, 24)}": the Status words ${Math.round(x.d)}px off the title's line`)
+    : []
+  return { verbs: parts.length, overlap, help, rows, off }
+}
+
+/** runs in the page: the text contrast of the lot's words and the dots' tones
+ *  on their grounds, each ground composited from the page down (the pair's
+ *  manifest; the dots' colour is their ring's, a shape pairing it) */
+function readDefectContrast(): string[] {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 1
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+  const paint = (color: string): void => {
+    ctx.fillStyle = color
+    ctx.fillRect(0, 0, 1, 1)
+  }
+  const lum = (): number => {
+    const [r, g, b] = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => {
+      const c = v / 255
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+  }
+  const out = new Set<string>()
+  const words = '.th-sort, .dname, .verb, .reg .cat, .reg .tor-nums, .crumb-back, .menu-btn, .compare-link, .dtitle-main, .info-link, .ov-table, .ov-case, .ov-link.ov-mono, .ov-meta, .cpick-title, .cpick-hint, .cpick-field > span, .cpick-dot, .cpick .btn, .cpick-all, .tor-pane-header-verb, .rp-pager-pos'
+  for (const el of document.querySelectorAll<HTMLElement>(words)) {
+    if (!el.checkVisibility() || el.getBoundingClientRect().width < 1) continue
+    const chain: Element[] = []
+    for (let a: Element | null = el; a; a = a.parentElement) chain.unshift(a)
+    ctx.clearRect(0, 0, 1, 1)
+    paint('#fff')
+    for (const a of chain) paint(getComputedStyle(a).backgroundColor)
+    const ground = lum()
+    paint(getComputedStyle(el).color)
+    const ink = lum()
+    const ratio = (Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05)
+    const cls = [...el.classList].filter((c) => !/^(tone-|active$|tor-nums$|num$)/.test(c))
+    out.add(`${el.tagName.toLowerCase()}${cls.length ? '.' + cls.join('.') : ''} ${ratio.toFixed(2)}`)
+  }
+  return [...out].sort()
+}
+
+for (const size of WIDE_SIZES) {
+  test.describe(`the Defects head and table at ${size.width} with touch`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const mini of [false, true]) {
+      const tag = mini ? 'w-defects-mini' : 'w-defects'
+      test(`K12 @pair ${tag} ${size.width}: the head's verbs clear each other and the live dot, no keyboard help is drawn and ? opens it, the Status words stand level`, async ({ page, clean }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' })
+        await pinClock(page)
+        await openDefectsPage(page, mini)
+        await coarse(page)
+        const table = await keep(page, `k12-head${mini ? '-mini' : ''}-${size.width}`)
+        const head = await page.evaluate(readDefectsHead)
+        // `?` still opens the help for a reader with a keyboard (R10)
+        await page.keyboard.press('?')
+        const sheet = page.locator('[data-testid="keyboard-help"]')
+        const opened = await sheet.waitFor({ state: 'visible', timeout: 3_000 }).then(
+          () => true,
+          () => false,
+        )
+        if (opened) {
+          await page.keyboard.press('Escape')
+          await expect(sheet).toBeHidden()
+        }
+        await openTablePage(page, mini)
+        const tableShot = await keep(page, `k12-table${mini ? '-mini' : ''}-${size.width}`)
+        const read = await page.evaluate(readDefectsHead)
+        if (PAIRS) {
+          table([], { head, contrast: await page.evaluate(readDefectContrast) })
+          tableShot([], { table: read, contrast: await page.evaluate(readDefectContrast) })
+        }
+        clean(`K12 ${size.width}`)
+        expect(head.verbs, 'the head draws its verbs').toBeGreaterThan(1)
+        expect.soft(head.overlap, `K12 ${size.width}: a verb of the head lies over another or the live dot`).toEqual([])
+        expect(head.help, `K12 ${size.width}: the keyboard help is drawn under a finger`).toBe(0)
+        expect(opened, `K12 ${size.width}: ? opens the keyboard help`).toBe(true)
+        expect(read.rows, 'the table draws its rows').toBeGreaterThan(0)
+        expect.soft(read.off, `K12 ${size.width}: a Status cell off its title's line`).toEqual([])
+      })
+    }
+  })
+}
+
+/** the quiet line's own condition: it shows a change for 6 s, and while it
+ *  shows its link's band reached the last row of Change state. The page is
+ *  read INSIDE the condition, before the line is waited out elsewhere */
+test.describe('the defect page while the quiet line shows, at 1024 with touch', () => {
+  test.use({ viewport: WIDE_SIZES[0], hasTouch: true, isMobile: true })
+
+  for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+    test(`K1 @pair w-defect-line ${theme} 1024: Change state answers 44 while the updated line's link wears its band`, async ({ page, clean }) => {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      await pinClock(page)
+      await visit(page, RUNVIEW_DEFECT(), page.getByTestId('defect-title'))
+      await coarse(page)
+      const line = page.locator('.dv-updated')
+      await expect(line, 'the quiet line shows on load').toBeVisible({ timeout: 5_000 })
+      const table = await keep(page, `w-defect-line-${theme}-1024`)
+      const read = (await page.evaluate(readControls, { sel: CONTROLS, scope: '.dactions', owed: [], pins: [] })).filter((r) => r.name.startsWith('summary'))
+      if (PAIRS) table(read, { contrast: await page.evaluate(readDefectContrast) })
+      await expect(line, 'the line still shows while the row is read').toBeVisible()
+      clean('K1 line 1024')
+      if (theme === 'dark') return
+      expect(read.length, 'the action row draws Change state').toBeGreaterThan(0)
+      expect.soft(read.filter((r) => short(r)).map(told), 'K1 1024: Change state under the floor while the updated line shows').toEqual([])
+    })
+  }
+})
+
+for (const size of [WIDE_SIZES[0], WIDE_SIZES[2]]) {
+  test.describe(`the defect page's tabs at ${size.width} with touch`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const mini of [false, true]) {
+      for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+        test(`K1 @pair ${mini ? 'w-defect-mini' : 'w-defect'} tabs ${theme} ${size.width}: the strip lets its tabs answer 44, the quiet line gone`, async ({ page, clean }) => {
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await pinClock(page)
+          await openDefectPage(page, mini)
+          await coarse(page)
+          await quietLineGone(page)
+          const table = await keep(page, `k1-tabs${mini ? '-mini' : ''}-${theme}-${size.width}`)
+          const tabs = (await page.evaluate(readControls, { sel: CONTROLS, scope: '.dtabs-row', owed: [], pins: [] })).filter((r) => r.name.startsWith('button.tab'))
+          if (PAIRS) table(tabs, { contrast: await page.evaluate(readDefectContrast) })
+          clean(`K1 tabs ${size.width}`)
+          if (theme === 'dark') return
+          expect(tabs.length, 'the strip draws its tabs').toBeGreaterThan(3)
+          expect.soft(tabs.filter((r) => short(r)).map(told), `K1 ${size.width}: a tab under the floor, the quiet line gone`).toEqual([])
+        })
+      }
+    }
+  })
+}
+
+/** ten runs on the wire: the picker draws up to ten dots and the seeded
+ *  defect has three, on one line. The feed keeps its own runs as the newest
+ *  (the default pair and the vs verb read them) and is padded with older ones */
+async function stageTenRuns(page: Page): Promise<void> {
+  await page.route(/\/api\/v1\/projects\/runview\/defects\/[^/]+\/timeline(\?|$)/, async (route) => {
+    const res = await route.fetch()
+    const body = (await res.json()) as { data: { at: number }[] }
+    const oldest = Math.min(...body.data.map((t) => t.at))
+    const staged = Array.from({ length: 10 - body.data.length }, (_, i) => ({
+      testrunId: `run_01J0000000000000000000STG${i}`,
+      runTitle: `staged run ${i + 1}`,
+      branch: 'main',
+      at: oldest - (i + 1) * 3_600_000,
+      occurrences: i % 3 === 0 ? 1 : 0,
+      evidence: i % 3 === 1,
+    }))
+    await route.fulfill({ response: res, json: { ...body, data: [...body.data, ...staged] } })
+  })
+}
+
+/** runs in the page: the picker's dots, the lines they stand on and the room
+ *  between one line's boxes and the next's */
+function readDotLines(): { dots: number; lines: number; between: number[] } {
+  const boxes = [...document.querySelectorAll('.cpick-dot')].map((e) => e.getBoundingClientRect())
+  const tops = [...new Set(boxes.map((r) => Math.round(r.top)))].sort((a, b) => a - b)
+  return { dots: boxes.length, lines: tops.length, between: tops.slice(1).map((t, i) => Math.round(t - tops[i]! - boxes[0]!.height)) }
+}
+
+/** J1 and J2 over one region of the screen */
+async function expectFloors(page: Page, scope: string, tag: string): Promise<void> {
+  const readings = await page.evaluate(readControls, { sel: CONTROLS, scope, owed: [], pins: [] })
+  const live = readings.filter((r) => !r.exempt)
+  expect(live.length, `${tag}: ${scope} draws controls`).toBeGreaterThan(0)
+  expect.soft(live.filter((r) => short(r)).map(told), `J1 ${tag}: under the floor`).toEqual([])
+  expect.soft(live.filter((r) => r.stolen).map((r) => `${r.name}: ${r.stolen} of 25 points answer ${r.by}`), `J2 ${tag}: a neighbour takes a point of the paint`).toEqual([])
+}
+
+/** THE PICKER WITH TEN RUNS: 440 px of dots do not fit the 1024 pane, so they
+ *  wrap, 22 px between the lines. Below 1024 there is no way to the picker:
+ *  the defect's sheet is a modal layer, under which Shift+C yields, and it
+ *  draws no caret */
+test.describe('the compare picker with ten runs at 1024 with touch', () => {
+  test.use({ viewport: WIDE_SIZES[0], hasTouch: true, isMobile: true })
+
+  for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+    test(`K1 @pair w-defect-picker-wrap ${theme} 1024: ten dots wrap 22 px between lines, every control answers 44`, async ({ page, clean }) => {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      await pinClock(page)
+      await stageTenRuns(page)
+      await openPickerPage(page, false)
+      await coarse(page)
+      const table = await keep(page, `w-defect-picker-wrap-${theme}-1024`)
+      const lines = await page.evaluate(readDotLines)
+      const readings = await page.evaluate(readControls, { sel: CONTROLS, scope: '.cpick', owed: [], pins: [] })
+      if (PAIRS) table(readings, { lines, contrast: await page.evaluate(readDefectContrast) })
+      clean('picker wrap 1024')
+      if (theme === 'dark') return
+      expect(lines.dots, 'the picker draws ten dots').toBe(10)
+      expect.soft(lines.lines, 'K1 1024: the ten dots stand on two lines or more').toBeGreaterThanOrEqual(2)
+      expect.soft(lines.between.filter((g) => g !== 22), 'K1 1024: the room between two lines of dots is 22 px').toEqual([])
+      await expectFloors(page, '.cpick', 'picker 1024')
+    })
+  }
+})
+
+/** BELOW 1024 the lot's pointer-gated rules reach the defect's sheet too: the
+ *  sheet's head and tabs, its Provenance, and the list (which the lot's
+ *  wide-only rules do not reach) */
+for (const size of WIDTHS) {
+  test.describe(`the defect sheet at ${size.width} with touch`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+      test(`K1 @pair w-defect-sheet ${theme} ${size.width}: the sheet's tabs answer 44`, async ({ page, clean }) => {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await pinClock(page)
+        await visit(page, RUNVIEW_DEFECT(), page.getByTestId('defect-title'))
+        await quietLineGone(page)
+        await coarse(page)
+        const table = await keep(page, `w-defect-sheet-${theme}-${size.width}`)
+        const readings = await page.evaluate(readControls, { sel: CONTROLS, scope: '.dtabs-row', owed: [], pins: [] })
+        if (PAIRS) table(readings, { contrast: await page.evaluate(readDefectContrast) })
+        clean(`sheet ${size.width}`)
+        if (theme === 'dark') return
+        const tabs = readings.filter((r) => r.name.startsWith('button.tab'))
+        expect(tabs.length, 'the strip draws its tabs (three and More at 390)').toBeGreaterThan(2)
+        expect.soft(tabs.filter((r) => r.hitH < 44).map(told), `K1 ${size.width}: a tab under the floor`).toEqual([])
+      })
+
+      test(`K1 @pair w-defects-narrow ${theme} ${size.width}: the list at the narrow tier, for the eye`, async ({ page, clean }) => {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await pinClock(page)
+        await visit(page, `${RUNVIEW}/defects`, page.getByTestId('registry-sort'))
+        await coarse(page)
+        const table = await keep(page, `w-defects-narrow-${theme}-${size.width}`)
+        if (PAIRS) table([], { contrast: await page.evaluate(readDefectContrast) })
+        clean(`list ${size.width}`)
+      })
+    }
+  })
+}
+
+for (const size of [...WIDTHS, WIDE_SIZES[0]]) {
+  test.describe(`the defect's Provenance at ${size.width} with touch`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+      test(`K1 @pair w-defect-prov ${theme} ${size.width}: Provenance's links answer 44`, async ({ page, clean }) => {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await pinClock(page)
+        await visit(page, RUNVIEW_DEFECT(), page.getByTestId('defect-title'))
+        await quietLineGone(page)
+        const section = page.getByTestId('overview-provenance')
+        await expect(section.locator('.ov-case').first(), 'Provenance names its test').toBeVisible()
+        await section.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+        await settle(page, 300)
+        await coarse(page)
+        const table = await keep(page, `w-defect-prov-${theme}-${size.width}`)
+        const readings = await page.evaluate(readControls, { sel: CONTROLS, scope: '[data-testid="overview-provenance"]', owed: [], pins: [] })
+        if (PAIRS) table(readings, { contrast: await page.evaluate(readDefectContrast) })
+        clean(`provenance ${size.width}`)
+        if (theme === 'dark') return
+        await expectFloors(page, '[data-testid="overview-provenance"]', `provenance ${size.width}`)
+      })
+    }
+  })
+}
+
+test.describe('the Defects table at 1024, the taps in the bands', () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true })
+
+  test('K5 1024: a tap in the band selects a row by its checkbox, opens it by its title and sorts by a head', async ({ page, clean }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openTablePage(page, false)
+    await coarse(page)
+    const table = page.getByTestId('registry-table')
+    const input = table.locator('tbody input.checkbox').first()
+    // 1 px inside the left edge of a 44-wide target, level with the box: the
+    // label's box is the target (20 wide today, 44 under the lot), the 13px
+    // box its paint
+    const p = await input.evaluate((el) => {
+      const i = el.getBoundingClientRect()
+      return { x: Math.round(i.left + i.width / 2) - 21, y: Math.round(i.top + i.height / 2), left: i.left, right: i.right }
+    })
+    expect(p.x >= p.left && p.x <= p.right, 'the point lies outside the checkbox\'s paint').toBe(false)
+    await page.touchscreen.tap(p.x, p.y)
+    await expect(input, 'a tap 1 px inside the 44-wide target selects the row').toBeChecked()
+    const title = table.locator('tbody .dopen').nth(1)
+    await tapBand(page, title)
+    await expect(page.getByTestId('defect-title'), 'the title\'s band opens its row').toBeVisible()
+    await expect(page.locator('[data-testid="registry-table"]'), 'a selection leaves the table for the split').toHaveCount(0)
+    // back to the table; the sort head's band is the head cell's room
+    await openTablePage(page, false)
+    // the head the table sorts by now: its band flips the direction
+    const th = table.locator('th[aria-sort]').first()
+    expect(await th.count(), 'the table sorts by one of its heads').toBe(1)
+    const before = await th.getAttribute('aria-sort')
+    await tapBand(page, th.locator('button.th-sort'))
+    await expect(th).not.toHaveAttribute('aria-sort', before!)
+    clean('K5 1024')
+  })
+})
+
+/** runs in the page: the boxes of the lot's controls and lines (a text
+ *  control's width is the font's, so the height alone), and any band,
+ *  the right bar's own pseudo included */
+function readDefectBoxes(): { boxes: string[]; bands: string[] } {
+  const sel = '.rp-rightbar, .rp-iconbtn, .rl-iconbtn, .rl-refresh, .tor-pane-header-verb, .tor-pane-header-top, .ov-table, .reg thead tr, .reg tbody tr, .reg th, .reg td > label, .th-sort, .dopen, .verb, .dstate-in, .crumb-back, .dhead-toprow, .dtitle-row, .dtitle-rename, .dhead-info, .info-link, .dactions, .menu-btn, .compare-link, .compare-caret, .ov-case, .ov-link.ov-mono, .cpick, .cpick-head, .cpick-x, .cpick-dots, .cpick-dot, .cpick-verbs, .cpick-verbs .btn, .cpick-all'
+  const boxes = new Set<string>()
+  const bands = new Set<string>()
+  for (const el of document.querySelectorAll<HTMLElement>(sel)) {
+    if (!el.checkVisibility()) continue
+    const r = el.getBoundingClientRect()
+    const cls = [...el.classList].filter((c) => !/^(num|on|active)$/.test(c))[0] ?? el.tagName.toLowerCase()
+    const fixed = el.matches('.rp-iconbtn, .rl-iconbtn, .rl-refresh, .dtitle-rename, .compare-caret, .cpick-x, .cpick-dot')
+    boxes.add(`${cls} ${fixed ? `${Math.round(r.width)}x` : ''}${Math.round(r.height * 2) / 2}`)
+    const b = getComputedStyle(el, '::before')
+    if (b.content !== 'none' && b.position === 'absolute' && b.height === '44px') bands.add(cls)
+  }
+  // the lot's classes on any wearer: a band under a fine pointer is a finding
+  for (const el of document.querySelectorAll<HTMLElement>('.rp-iconbtn, .rl-iconbtn, .ov-table, .th-sort, .dopen, .verb, .crumb-back, .menu-btn, .compare-caret, .ov-case, .cpick-x, .cpick-dot, .cpick .btn, .cpick-all, .dtitle-rename, .info-link')) {
+    const b = getComputedStyle(el, '::before')
+    if (b.content !== 'none' && b.position === 'absolute' && b.height === '44px') bands.add(`${[...el.classList][0] ?? el.tagName.toLowerCase()}`)
+  }
+  return { boxes: [...boxes].sort(), bands: [...bands].sort() }
+}
+
+/** read at `45b6920d` with a mouse at 1440: a change of one is a box a mouse
+ *  sees move */
+const DEFECT_BOXES_AT_1440: Record<string, string[]> = {
+  'w-defects': ["dopen 51", "dopen 52", "ov-table 24", "rl-iconbtn 32x32", "rl-refresh 32x32", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-defects-mini': ["dopen 51", "dopen 52", "ov-table 24", "rl-iconbtn 32x32", "rl-refresh 32x32", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-defects-table': ["dopen 19", "dstate-in 12", "rl-iconbtn 32x32", "rl-refresh 32x32", "th 35", "th-sort 19.5", "tor-hit 19", "tor-list-row 34", "tor-list-row 37", "tor-pane-header-top 44", "tor-pane-header-verb 28", "tr 35", "verb 24"],
+  'w-defects-table-mini': ["dopen 19", "dstate-in 12", "rl-iconbtn 32x32", "rl-refresh 32x32", "th 35", "th-sort 19.5", "tor-hit 19", "tor-list-row 34", "tor-list-row 37", "tor-pane-header-top 44", "tor-pane-header-verb 28", "tr 35", "verb 24"],
+  'w-defect': ["btn 25x28", "btn 28", "crumb-back 23", "dactions 28", "dhead-toprow 21", "dopen 51", "dopen 52", "dtitle-rename 26x26", "dtitle-row 26", "info-link 19", "ov-link 18", "ov-link 21", "rl-iconbtn 32x32", "rl-refresh 32x32", "rp-iconbtn 30x30", "rp-rightbar 40", "tor-meta 22", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-defect-mini': ["btn 25x28", "btn 28", "crumb-back 23", "dactions 28", "dhead-toprow 21", "dopen 51", "dopen 52", "dtitle-rename 26x26", "dtitle-row 26", "info-link 19", "ov-link 18", "ov-link 21", "rl-iconbtn 32x32", "rl-refresh 32x32", "rp-iconbtn 30x30", "rp-rightbar 40", "tor-meta 22", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-defect-picker': ["btn 25x28", "btn 28", "cpick 205", "cpick-all 21", "cpick-dot 22x22", "cpick-dots 22", "cpick-head 25", "cpick-verbs 28", "cpick-x 24x24", "crumb-back 23", "dactions 28", "dhead-toprow 21", "dopen 51", "dopen 52", "dtitle-rename 26x26", "dtitle-row 26", "info-link 19", "ov-link 18", "ov-link 21", "rl-iconbtn 32x32", "rl-refresh 32x32", "rp-iconbtn 30x30", "rp-rightbar 40", "tor-meta 22", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-defect-picker-mini': ["btn 25x28", "btn 28", "cpick 205", "cpick-all 21", "cpick-dot 22x22", "cpick-dots 22", "cpick-head 25", "cpick-verbs 28", "cpick-x 24x24", "crumb-back 23", "dactions 28", "dhead-toprow 21", "dopen 51", "dopen 52", "dtitle-rename 26x26", "dtitle-row 26", "info-link 19", "ov-link 18", "ov-link 21", "rl-iconbtn 32x32", "rl-refresh 32x32", "rp-iconbtn 30x30", "rp-rightbar 40", "tor-meta 22", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-defect-cases': ["btn 25x28", "btn 28", "crumb-back 23", "dactions 28", "dhead-toprow 21", "dopen 51", "dopen 52", "dtitle-rename 26x26", "dtitle-row 26", "info-link 19", "rl-iconbtn 32x32", "rl-refresh 32x32", "rp-iconbtn 30x30", "rp-rightbar 40", "tor-meta 22", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-defect-cases-mini': ["btn 25x28", "btn 28", "crumb-back 23", "dactions 28", "dhead-toprow 21", "dopen 51", "dopen 52", "dtitle-rename 26x26", "dtitle-row 26", "info-link 19", "rl-iconbtn 32x32", "rl-refresh 32x32", "rp-iconbtn 30x30", "rp-rightbar 40", "tor-meta 22", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-report': ["rp-iconbtn 30x30", "rp-rightbar 40", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-report-mini': ["rp-iconbtn 30x30", "rp-rightbar 40", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-testcases': ["rp-iconbtn 30x30", "rp-rightbar 40", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+  'w-testcases-mini': ["rp-iconbtn 30x30", "rp-rightbar 40", "tor-pane-header-top 44", "tor-pane-header-verb 28"],
+}
+
+test.describe('the wide defect pages, a mouse at 1440', () => {
+  test('D1 @pair wide 1440: no band is drawn and no box differs', async ({ page, clean }) => {
+    test.setTimeout(300_000)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await pinClock(page)
+    const read: Record<string, string[]> = {}
+    const bands: string[] = []
+    const views = WIDE_VIEWS.filter((v) => !v.scope || v.name.startsWith('w-testcases'))
+    for (const view of views) {
+      await page.unrouteAll({ behavior: 'wait' })
+      await view.open(page)
+      expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)
+      const table = await keep(page, `d1-${view.name}-1440`)
+      const found = await page.evaluate(readDefectBoxes)
+      read[view.name] = found.boxes
+      bands.push(...found.bands.map((b) => `${view.name}: ${b}`))
+      if (PAIRS) table([], { contrast: await page.evaluate(readDefectContrast) })
+    }
+    if (DUMP) appendFileSync(DUMP, JSON.stringify({ d1wide: read }) + '\n')
+    expect.soft(bands, 'a 44 px band under a fine pointer').toEqual([])
+    expect.soft(read, 'a box that moved under a mouse').toEqual(DEFECT_BOXES_AT_1440)
+    clean('D1 wide')
   })
 })

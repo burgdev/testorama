@@ -18,7 +18,11 @@ its conditions and verbs answer a finger: its lines 20 px apart, 46 at one
 line (7 of it above the resting field and 7 below, so the first line does
 not move) and 134 at three, without scrolling in the bar layout. An EMPTY
 field SHALL stay `--tor-control-h` tall at rest and focused there too, and
-what lies under the bar SHALL NOT move.
+what lies under the bar SHALL NOT move. A field holding a group is the one
+exception to the three and five lines: the group's block puts its verbs over
+its conditions, and under a coarse pointer the field MAY stand two fields'
+height, 14 and five lines of 44 (298) before it scrolls, so the input row
+covers none of the group's conditions.
 
 #### Scenario: An empty field is focused
 - **WHEN** the empty filter field on Test runs, Test cases, Defects, a test
@@ -72,7 +76,11 @@ filling its chip. The crosses inside a condition's chips and inside a
 named filter's SHALL NOT be drawn; the condition's card SHALL offer "Remove condition",
 drawn under a coarse pointer alone, which takes the condition out of the address, lets the
 list read again and lands focus on the filter's input; a single value SHALL be unticked in
-the card, as today. An unparsed condition's cross and a group's Ungroup and cross SHALL stay,
+the card, as today.
+Taking a condition's last value away in its card (its only value unticked, or "No value" switched off with
+none ticked) SHALL take the condition out and close the card, under either pointer; a card whose condition
+is gone SHALL write nothing more.
+An unparsed condition's cross and a group's Ungroup and cross SHALL stay,
 44 wide. The grips SHALL NOT be drawn in the bar; in the filter's dialog and the other block
 fields they SHALL be drawn without a hover, 44 wide, with `touch-action: none`, so a finger's
 drag reaches the drop; a group's block SHALL put its verbs on a first line and its conditions

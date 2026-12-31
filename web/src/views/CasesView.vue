@@ -2150,8 +2150,15 @@ const statusFade = useScrollFades(computed(() => statusGroup.value?.rowEl ?? nul
  * the strip does not snap (simplify-phone-lists R2): the saved chips
  * arrive after the first paint, the browser re-snaps to the part it had
  * snapped, and the strip opened scrolled past its leading Group by */
+/* FROM 1024 UP THE STRIP KEEPS LESS OF ITS REACH (openspec
+   fix-touch-floors-rest, lot 5): the grouping wraps under the pills there
+   (its 44 px box took the lowest 5 px of Muted's band) and the field's own
+   44 px box met the strip's top (3 px of the field and of the add verb
+   under the pills' bands); the strip stands 3 px less above its line and 5
+   less below it, the quick row 8 taller, and every band is whole */
 @media (pointer: coarse) and (min-width: 1024px) {
   .quick-scroll {
+    margin-block: -6px -4px;
     scroll-snap-type: x proximity;
   }
   .quick-scroll > * {

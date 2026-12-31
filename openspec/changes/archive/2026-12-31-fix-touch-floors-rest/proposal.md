@@ -32,7 +32,7 @@ rows of every dropdown menu stand 44 px tall.
 Returns: nothing.
 
 **2. Wide touch screens** (absorbs `fix-touch-floors-wide`, whole). From 1024 up, with a finger: the
-rail's collapse toggle (expanded, the square; collapsed, the owner's choice, Q8), the heads
+rail's collapse toggle (expanded, the square; collapsed, road A, ruled), the heads
 that sort, the compare picker, the head of the defect page and of its list. The rows of the wide
 tables stand 45 px. The sweep found more than the row named: the Defects table's checkboxes and
 verbs, the Test cases' quick row, the Projects cards.
@@ -40,8 +40,7 @@ Returns to the queue: the alignment of the wide Defects table's Status column wi
 that table's 970 px in a pane of 804 at 1024; the table widget's heads, which hold no control;
 `TestRunTable`'s `groups` branch, which no view draws, to a micro; Settings, Labels and
 properties at 1024, 915 px in 804, which this sweep saw.
-Put to the owner as Q8: how the mini rail gives its toggle room, three roads in the design's R9;
-without an answer the mini toggle returns to the queue.
+The mini rail's toggle does not return: the owner ruled its road (Q8, road A, the design's R9).
 
 **3. The defect's Test runs tab and three controls of the page** (absorbs
 `fix-touch-floors-defect-runs`, whole). In a pane of 767 px or less a row takes two or more lines and
@@ -53,26 +52,34 @@ Returns: nothing.
 and each of its values are the targets, and the crosses inside the chip are not drawn. A
 condition is removed in its card, by a new verb. The grips are drawn in the filter's dialog,
 where a finger can now drag them.
-Returns: nothing. Removing in two taps is a ruling (R6), put to the owner as Q1.
+Returns: nothing. Removing in two taps is the owner's ruling (R6, Q1).
 
-## For the owner
+## The owner's rulings
 
-**Q1. Under a finger, may removing a condition take two taps?** Its card, then "Remove
-condition". Recommended: yes. The other road, a cross of 44 px in each chip, shows no condition
-at 390, only "+2".
+The owner answered the master's recommendations of Dec 30 12:05 (yes to Q1, road A for Q8) on Dec 30
+at 12:10: "Do the changes u recommend."
 
-**Q8. How does the mini rail give its toggle 44 px?** The owner's words so far: "Icons move up a
-bit in mini view" (`fix-nav-round3`, answered so that nothing below the head moves when the rail
-flips); "In mini view you can then use a small offset from the line, so it is not as close to
-the logo" (2026-11-10); and the G1 sketch, the toggle on the divider.
-- **A, the trail gives room** (recommended). With a finger the toggle stands 3 px further right
-  and the breadcrumb 14 px further right. No icon of the rail moves. Measured on 32 pages at three widths: 44 by 44, and nothing else loses a tap. The cost: in the mini rail the breadcrumb no longer starts on the page's left edge, where the title and the filter start; it stands 14 px inside it.
-- **B, a second row in the rail's head.** The toggle stands under the logo and the list 44 px
+**Q1, RULED: under a finger, removing a condition may take two taps.** "Do the changes u recommend."
+The road taken: its card, then "Remove condition"; no fallback. Not taken: a cross of 44 px in each
+chip, which shows no condition at 390, only "+2".
+
+**Q8, RULED: road A gives the mini rail's toggle its 44 px.** "Do the changes u recommend." The
+owner's earlier words: "Icons move up a bit in mini view" (`fix-nav-round3`, answered so that
+nothing below the head moves when the rail flips); "In mini view you can then use a small offset
+from the line, so it is not as close to the logo" (2026-11-10); and the G1 sketch, the toggle on the
+divider.
+- **A, the trail gives room** (recommended; TAKEN). With a finger the toggle stands 3 px further
+  right and the breadcrumb 14 px further right. No icon of the rail moves. Measured on 32 pages at
+  three widths: 44 by 44, and nothing else loses a tap. The cost: in the mini rail the breadcrumb no
+  longer starts on the page's left edge, where the title and the filter start; it stands 14 px
+  inside it.
+- **B, a second row in the rail's head** (not taken). The toggle stands under the logo and the list 44 px
   lower, so the icons move on every flip, against the first word; the toggle leaves the line,
   against the other two; `web-ui-shell`'s "opening or closing the rail moves no glyph" would
   have to change, and with it "The rail centers and holds one grid".
-- **C, not now.** The mini toggle stays 28 by 28, the logo beside it still answers over 41 px of width and not 44, and both return to the queue. This is what happens
-  with no answer when lot 5 opens.
+- **C, not now** (not taken). The mini toggle stays 28 by 28, the logo beside it still answers
+  over 41 px of width and not 44, and both return to the queue. This was to happen with no
+  answer when lot 5 opened.
 
 ## Lots
 
@@ -95,4 +102,4 @@ The order and the waits between lots are in the design.
 - With a mouse nothing moves at 1440 with the split at its default width. In a pane of 767 px or
   less, which a laptop at 1366 has, the Test runs tab moves, on purpose.
 - Under a finger a board's filter row stands 44 instead of 32 and the Test cases bar 8 taller
-  from 1024 up. The mini rail moves only as Q8 says.
+  from 1024 up. In the mini rail the toggle stands 3 px and the breadcrumb 14 px further right.

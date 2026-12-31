@@ -2057,4 +2057,13 @@ function select(node: TreeNode) {
     row-gap: var(--tor-space-5);
   }
 }
+/* fix-touch-floors-rest, lot 5: from 1024 up the head's row-level tools
+ * (the order menu) wrap under the rail at 1024, and the last level's band
+ * met theirs; the rail's line stands 48, so a 24 px verb's band (44) ends
+ * inside it. The head grows by the same under a finger */
+@media (pointer: coarse) and (min-width: 1024px) {
+  .tree-rail {
+    min-height: 48px;
+  }
+}
 </style>

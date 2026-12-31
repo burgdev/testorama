@@ -41,6 +41,9 @@ export const WIDTHS = [
   { width: 820, height: 1180 },
 ] as const
 
+/** one viewport the sweeps read at */
+export type Size = { width: number; height: number }
+
 // ── the fixture ─────────────────────────────────────────────────────────
 
 export interface World {
@@ -454,13 +457,20 @@ export function readControls(arg: { sel: string; scope: string | null; owed: str
     let cy = Math.round(r.top + r.height / 2)
     if (!own(cx, cy)) {
       // a wrapped link, or a control nested in the middle: the first owned point
+      // (K2, openspec fix-touch-floors-rest: a card's stretched link is walked
+      // from a point no other control holds: its middle line lies over the
+      // trend link, its lines above and under are its own. Every other
+      // control keeps the middle line: a row's bare padding is no target)
+      const lines = target.matches('.tor-list-row-link') ? [0.5, 0.25, 0.75, 0.1, 0.9] : [0.5]
       search: for (const q of [...target.getClientRects()]) {
-        for (const f of [0.5, 0.1, 0.9]) {
-          const x = Math.round(q.left + q.width * f)
-          const y = Math.round(q.top + q.height / 2)
-          if (own(x, y)) {
-            ;[cx, cy] = [x, y]
-            break search
+        for (const fy of lines) {
+          for (const fx of [0.5, 0.1, 0.9]) {
+            const x = Math.round(q.left + q.width * fx)
+            const y = Math.round(q.top + q.height * fy)
+            if (own(x, y)) {
+              ;[cx, cy] = [x, y]
+              break search
+            }
           }
         }
       }
@@ -496,7 +506,14 @@ export function readControls(arg: { sel: string; scope: string | null; owed: str
       style.display === 'inline' &&
       [...(el.parentElement?.childNodes ?? [])].some((n) => n.nodeType === 3 && (n.textContent?.trim().length ?? 0) > 3)
     // the run's name in Test runs: the row's own click opens the same report
-    sameRow ||= el.matches('li[data-testrun] a.ref')
+    // (the two-line rows, and the wide tier's table rows: openspec
+    // fix-touch-floors-rest, lot 5)
+    sameRow ||= el.matches('li[data-testrun] a.ref, tr[data-testrun] a.ref')
+    // K2 (openspec fix-touch-floors-rest): a link is exempt by its row only
+    // where a tap on the row opens the same page AND the row stands 44 px
+    // tall or more; a shorter row leaves its link a finding
+    const rowBox = el.closest('li,tr')?.getBoundingClientRect()
+    if (sameRow && (!rowBox || rowBox.height < 44)) sameRow = false
     const exempt: Reading['exempt'] = el.matches(':disabled,[aria-disabled=true]')
       ? 'disabled'
       : prose
@@ -571,23 +588,43 @@ function inertBands(arg: { sel: string }): string[] {
 }
 // ── the owed list ───────────────────────────────────────────────────────
 
+/** fix-touch-floors-rest, lot 6's wide pages (1024 and up), read whole with
+ *  the rail expanded and collapsed: the names the owed list reads (K3) */
+export const LOT6_PAGES = ['w-defects', 'w-defects-table', 'w-defect', 'w-defect-picker', 'w-defect-cases', 'w-report'] as const
+/** the same page with the rail collapsed (the `nav_collapsed` pref) */
+export const miniRail = (name: string): string => `${name}-mini`
+
+/** the wide tier's reads (openspec fix-touch-floors-rest, lot 5): a view at
+ *  each width it is read at with touch from 1024 up; `rail` "mini" or
+ *  "expanded" names one state of the rail alone, else both */
+const at = (views: string[], widths: number[] = [1024, 1180, 1440], rail?: 'mini' | 'expanded'): string[] =>
+  views.flatMap((v) => widths.map((w) => `${rail ? `${rail} ` : ''}${v}@${w}`))
+
 /** what this change does not cure, each with its owner (design: "Returned").
  *  A selector that matches a control that passes reds J1 */
 const OWED: { sel: string; owner: string; at: string[] }[] = [
   // NOT READ by the `split-strip` view (its scope is the strip), and owed by
   // the queue: with the strip open the pattern editor's "Regex helper"
-  // (`.rxh-toggle`) answers 34 px tall at 390 and 42 at 820, as at b89e212c
-  // lot 3's: the text search's clear, drawn where the runs tab's filter holds words
-  { owner: 'fix-touch-floors-rest lot 3', sel: '.torf-clear', at: ['runs-nomatch'] },
-  // the conditions on the board's filter sheet, their + and their input:
-  // the filter's own lot (openspec fix-touch-floors-rest, lot 3)
-  ...['.tok-grip', '.tok.field', '.tok-editbtn', '.tok-xbtn'].map((sel) => ({
-    sel,
-    owner: 'fix-touch-floors-rest lot 3',
-    at: ['dash-filter-sheet'],
-  })),
-  // at 390 the sheet's + and input answer 44 already
-  ...['.tok.add', 'input.torf-input'].map((sel) => ({ sel, owner: 'fix-touch-floors-rest lot 3', at: ['dash-filter-sheet@820'] })),
+  // (`.rxh-toggle`) answers 34 px tall at 390 and 42 at 820, as at b89e212c.
+  // The text search's clear and the conditions on the board's filter sheet were
+  // fix-touch-floors-rest lot 3's; its lane cured them and their entries left
+  // with it (K3: the list only shrinks)
+  // FROM 1024 UP WITH TOUCH (openspec fix-touch-floors-rest, lot 5, which
+  // reads the wide tier before lots 3 and 6 land): what those lots still owe
+  // there, by class, view, width and state of the rail, each with its owner;
+  // each lot deletes its own. Owed by the queue, standing in none of the
+  // design's tables and named in lot 5's handoff: the compare views' header
+  // verbs, the comment editor's tool (21 wide), the History row's ×2 toggle
+  // under three chips, the suggestion drawer's Save draft, the Twins tab's
+  // Copy fingerprint and the wide census's chips, case names and run ids
+  { sel: '.tor-copy', owner: 'fix-touch-floors-rest — the queue', at: [...at(['defect-twins'], [1440], 'expanded')] },
+  { sel: '[data-testid="pattern-draft-save"]', owner: 'fix-touch-floors-rest — the queue', at: [...at(['result-defects'])] },
+  { sel: '.tor-pane-header-verb', owner: 'fix-touch-floors-rest — the queue', at: [...at(['compare-history', 'compare-attachments'], [1024]), ...at(['compare-history', 'compare-attachments'], [1180], 'expanded'), ...at(['compare-matrix'], [1024], 'expanded')] },
+  { sel: '.row-toggle', owner: 'fix-touch-floors-rest — the queue', at: [...at(['history-many-defects'], [1024]), ...at(['history-many-defects'], [1180], 'expanded')] },
+  { sel: '.census-filter button.chip', owner: 'fix-touch-floors-rest — the queue', at: [...at(['milestones-census'])] },
+  { sel: '.census-table a.casename', owner: 'fix-touch-floors-rest — the queue', at: [...at(['milestones-census'])] },
+  { sel: '.census-table .tor-eid-link', owner: 'fix-touch-floors-rest — the queue', at: [...at(['milestones-census'])] },
+  { sel: '.tme-tool', owner: 'fix-touch-floors-rest — the queue', at: [...at(['case-comments', 'case-comments-reply'], [1024], 'expanded')] },
 ]
 
 /** K7's debts: a view whose sideways scroll is another lot's file. Its cell
@@ -711,14 +748,35 @@ export interface View {
   /** an open layer that holds no control: the view is shot and the layer
    *  proven bare; what it lies over is read by the views that are closed */
   bare?: string
+  /** the rail collapsed by its preference before the app boots (openspec
+   *  fix-touch-floors-rest, lot 5: the wide pages are read with the rail
+   *  expanded and collapsed): the shot and the labels carry "mini" */
+  rail?: 'mini'
   /** under PAIRS, the manifest's `extra` for this view's table: a page-side
    *  read the sweep runs once the readings are in (a lot's own; the helper
    *  names none of them) */
   extra?: (page: Page) => Promise<unknown>
+  /** `false` where the view opens through two of Vue's listeners on one
+   *  event (fix-touch-floors-rest, lot 3): the pair's fixed clock freezes
+   *  `Date.now()`, and Vue's invoker drops every listener after the first of
+   *  one event while `Date.now()` stands still (`e._vts <= invoker.attached`),
+   *  so the bar's capture-phase pointer guard silences the `+`'s own
+   *  `pointerdown.prevent`, and the picker never opens by a tap */
+  clock?: boolean
 }
 
 export async function coarse(page: Page): Promise<void> {
   expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'the pointer is coarse').toBe(true)
+}
+
+/** the rail collapsed by its DEVICE preference before the app boots: a
+ *  fresh context starts expanded (`nav_collapsed` lives in the device
+ *  bucket of `testorama.prefs.v1`, never synced; the auth=none server
+ *  keeps no prefs) */
+export async function collapsedRail(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    localStorage.setItem('testorama.prefs.v1:device', JSON.stringify({ v: 1, values: { nav_collapsed: true }, pending: {} }))
+  })
 }
 
 /** 1 px inside the band's upper edge, which must lie outside the paint */
@@ -799,24 +857,33 @@ export function readInk(sel: string): string[] {
 /** one view's J1, J2 and J3 cell at one width and theme: both journey files
  *  declare it (`J1 J2 @pair <view> <theme> <width>`), each over its own
  *  views and pins */
-export async function sweepCell(page: Page, clean: FetchAssert, view: View, theme: 'light' | 'dark', size: (typeof WIDTHS)[number], pins: Pin[]): Promise<void> {
+export async function sweepCell(page: Page, clean: FetchAssert, view: View, theme: 'light' | 'dark', size: Size, pins: Pin[]): Promise<void> {
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
-  await pinClock(page)
+  if (view.clock !== false) await pinClock(page)
+  if (view.rail === 'mini') await collapsedRail(page)
   await view.open(page)
   await coarse(page)
+  // the shot's name and the cell's label: the mini rail's views are their own
+  const shot = view.rail === 'mini' ? `mini-${view.name}` : view.name
+  const label = view.rail === 'mini' ? `mini ${view.name}` : view.name
   const pinned = pins.filter((p) => p.view === view.name && (p.width ?? size.width) === size.width)
-  const owedHere = OWED.filter((o) => o.at.includes(view.name) || o.at.includes(`${view.name}@${size.width}`))
+  // an entry names a view plain (both states of the rail), or with "mini "
+  // or "expanded " before it (one state alone: a control may hang short only
+  // where the rail leaves the page less room, or only where it hangs over it)
+  const rail = view.rail === 'mini' ? 'mini' : 'expanded'
+  const names = [view.name, `${view.name}@${size.width}`, `${rail} ${view.name}`, `${rail} ${view.name}@${size.width}`]
+  const owedHere = OWED.filter((o) => o.at.some((a) => names.includes(a)))
   const arg = { sel: CONTROLS, scope: view.scope ?? null, owed: owedHere.map((o) => o.sel), pins: pinned.map((p) => p.sel) }
   // THE SHOT COMES FIRST: the base's cell reds, and a walk scrolls
   if (PAIRS && BOARD_VIEW.test(view.name)) await page.evaluate(pinStamp)
-  const table = await keep(page, `${view.name}-${theme}-${size.width}`)
+  const table = await keep(page, `${shot}-${theme}-${size.width}`)
   const readings = await page.evaluate(readControls, arg)
   if (DUMP && theme === 'light') appendFileSync(DUMP, JSON.stringify({ view: view.name, width: size.width, readings }) + '\n')
   // under PAIRS the manifest's `extra`: the view's own read where it declares
   // one (lot 2), else a board view's ink ratios (lot 1)
   const extra = !PAIRS ? undefined : view.extra ? await view.extra(page) : BOARD_VIEW.test(view.name) ? await page.evaluate(readInk, CONTROLS) : undefined
   table(readings, extra)
-  if (!view.staged) clean(`${view.name} ${size.width}`)
+  if (!view.staged) clean(`${label} ${size.width}`)
   if (view.bare) {
     await expect(page.locator(view.bare).first()).toBeVisible()
     expect(await page.locator(view.bare).locator(CONTROLS).count(), `${view.name}: the open layer holds no control`).toBe(0)
@@ -834,7 +901,7 @@ export async function sweepCell(page: Page, clean: FetchAssert, view: View, them
   if (view.trigger) {
     const [own] = await page.evaluate(readControls, { sel: CONTROLS, scope: view.trigger.sel(), owed: [], pins: [] })
     expect
-      .soft(own?.hitH ?? 0, `${view.name} ${size.width}: the trigger of an open menu answers at least its paint's height: ${own ? told(own) : 'read nothing'}`)
+      .soft(own?.hitH ?? 0, `${label} ${size.width}: the trigger of an open menu answers at least its paint's height: ${own ? told(own) : 'read nothing'}`)
       .toBeGreaterThanOrEqual(view.trigger.h)
   }
   if (!view.menu) expect(readings.length, `${view.name}: the sweep read controls`).toBeGreaterThan(0)
@@ -842,18 +909,20 @@ export async function sweepCell(page: Page, clean: FetchAssert, view: View, them
   expect
     .soft(
       live.filter((r) => short(r) && !r.owed.length).map(told),
-      `J1 ${view.name} ${size.width}: under the floor and on nobody's list`,
+      `J1 ${label} ${size.width}: under the floor and on nobody's list`,
     )
     .toEqual([])
-  // an entry whose every match here passes (or matches nothing) is stale
-  const stale = owedHere.filter((o) => !live.some((r) => r.owed.includes(o.sel) && short(r))).map((o) => `${o.sel} (${o.owner})`)
-  expect.soft(stale, `J1 ${view.name} ${size.width}: listed as owed, but it passes`).toEqual([])
+  // an entry whose every match here passes (or matches nothing) is stale; a
+  // control that only loses a point of its paint does not pass (J2 skips it
+  // by the same entry)
+  const stale = owedHere.filter((o) => !live.some((r) => r.owed.includes(o.sel) && (short(r) || r.stolen))).map((o) => `${o.sel} (${o.owner})`)
+  expect.soft(stale, `J1 ${label} ${size.width}: listed as owed, but it passes`).toEqual([])
   expect
     .soft(
       live.filter((r) => r.stolen && !r.owed.length).map((r) => `${r.name}: ${r.stolen} of 25 points answer ${r.by}`),
-      `J2 ${view.name} ${size.width}: a neighbour takes a point of the paint`,
+      `J2 ${label} ${size.width}: a neighbour takes a point of the paint`,
     )
     .toEqual([])
-  expect.soft(await page.evaluate(inertBands, { sel: CONTROLS }), `J1 ${view.name} ${size.width}: a band on something that is no control`).toEqual([])
-  expect.soft(moved(readings, pinned), `J3 ${view.name} ${size.width}: the painted box is the base's`).toEqual([])
+  expect.soft(await page.evaluate(inertBands, { sel: CONTROLS }), `J1 ${label} ${size.width}: a band on something that is no control`).toEqual([])
+  expect.soft(moved(readings, pinned), `J3 ${label} ${size.width}: the painted box is the base's`).toEqual([])
 }

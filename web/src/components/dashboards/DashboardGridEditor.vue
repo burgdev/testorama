@@ -13,6 +13,10 @@
  *   row 4").
  * - UNDO: Ctrl/Cmd+Z undo, Shift+Z redo (the 50-op draft history lives
  *   in useDashboardDraft); Ctrl/Cmd+S saves.
+ * - UNDER A FINGER ONE VERB (openspec fix-touch-floors-rest, R4): the
+ *   tile's bar draws "Actions for <title>", 44 by 44, whose menu holds
+ *   Configure, Duplicate and Remove; with a mouse the three stand as
+ *   before. Both forms are in the markup; the pointer picks one.
  * - FIRST-FIT (§3.4): addWidget(type) places at the first free slot
  *   large enough for the type's default size, selects it, opens config,
  *   scrolls it into view, and plays the 320ms accent outline pulse.
@@ -22,6 +26,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { GridLayout, GridItem } from 'grid-layout-plus'
+import { NDropdown, type DropdownOption } from 'naive-ui'
 import { useToastStore } from '@/stores/toast'
 import {
   DEFAULT_SIZES,
@@ -232,6 +237,31 @@ function removeWidget(id: string) {
       announce(`Restored ${restored.title || restored.type}`)
     },
   })
+}
+
+// ── the tile's ONE verb under a finger (openspec fix-touch-floors-rest, R4) ─
+// Three verbs need 132 px and the smallest tile has 95: under a coarse pointer
+// the bar draws one icon verb, "Actions for" and the widget's title, whose
+// menu holds Configure, Duplicate and Remove with the effects they have as
+// buttons (the rows carry the buttons' test ids). Both forms are in the markup
+// and the pointer picks one by `display` (the style block), so no reader hears
+// both.
+
+function tileActions(id: string): DropdownOption[] {
+  // Naive types an option's props as Vue's HTMLAttributes, which names no
+  // data-* key: the test id rides a typed record (an object literal is
+  // checked for unknown keys, a variable is not)
+  const row = (key: string, label: string, verb: string): DropdownOption => {
+    const props: Record<string, string> = { 'data-testid': `builder-${verb}-${id}` }
+    return { key, label, props }
+  }
+  return [row('configure', 'Configure', 'config'), row('duplicate', 'Duplicate', 'duplicate'), row('remove', 'Remove', 'rm')]
+}
+
+function onTileAction(key: string | number, id: string) {
+  if (key === 'configure') select(id)
+  else if (key === 'duplicate') duplicateWidget(id)
+  else if (key === 'remove') removeWidget(id)
 }
 
 // ── keyboard: move / resize / delete / config (§3.3, the a11y law) ─────
@@ -549,6 +579,29 @@ defineExpose({ selectedId, select, addWidget, duplicateWidget, removeWidget, und
                   />
                 </button>
               </span>
+              <!-- under a finger ONE verb stands beside them (R4): the drag
+                   bar is its parent, so the tap never selects the tile -->
+              <span class="edit-more">
+                <NDropdown
+                  trigger="click"
+                  placement="bottom-end"
+                  :options="tileActions(item.i)"
+                  @select="(key: string | number) => onTileAction(key, item.i)"
+                >
+                  <button
+                    class="ebtn"
+                    type="button"
+                    :aria-label="`Actions for ${draft.widgets.find(w => w.id === item.i)?.title ?? item.i}`"
+                    :data-testid="`builder-actions-${item.i}`"
+                    @click.stop
+                  >
+                    <TorIcon
+                      name="more"
+                      :size="14"
+                    />
+                  </button>
+                </NDropdown>
+              </span>
             </div>
             <div class="edit-body">
               <!-- R7.4 (DSH-10): the edit bar is the tile's name and its
@@ -732,6 +785,35 @@ defineExpose({ selectedId, select, addWidget, duplicateWidget, removeWidget, und
   display: inline-flex;
   gap: 2px;
 }
+/* the tile's one verb (openspec fix-touch-floors-rest, R4): a finger's
+   form, hidden from a mouse. Under a coarse pointer the bar draws the one,
+   44 by 44 at its right end, and the three stand `display: none`: both are
+   in the markup, the pointer picks one, so no reader hears both */
+.edit-more {
+  display: none;
+}
+@media (pointer: coarse) {
+  :deep(.vgl-item .edit-bar) {
+    height: 44px;
+  }
+  .edit-actions {
+    display: none;
+  }
+  .edit-more {
+    display: inline-flex;
+  }
+  /* the bar is the drag handle: the verb takes the BOX floor, 44 by 44 (a
+     band over the bar would take the handle's own taps) */
+  .edit-more .ebtn {
+    width: 44px;
+    height: 44px;
+  }
+  /* the narrow-tile law keeps its threshold (no title, no grip); the verb
+     stands at the right end and the rest of the bar stays the handle */
+  :deep(.vgl-item .edit-bar.narrow) {
+    justify-content: flex-end;
+  }
+}
 .ebtn {
   display: inline-flex;
   align-items: center;
@@ -786,6 +868,13 @@ defineExpose({ selectedId, select, addWidget, duplicateWidget, removeWidget, und
   top: -3px;
   height: 6px;
   cursor: row-resize;
+}
+/* under a finger the top handle stops short of the verb (R4): it covered
+   3 px of it, and a tap 1 px inside its upper edge reached the handle */
+@media (pointer: coarse) {
+  .tor-rz-e.tor-rz-t {
+    right: 56px;
+  }
 }
 .tor-rz-e.tor-rz-b {
   left: 6px;

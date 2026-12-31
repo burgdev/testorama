@@ -113,7 +113,7 @@ import { computed } from 'vue'
         </button>
         <button
           v-else
-          class="tok conn or"
+          class="tok conn or tor-hit"
           type="button"
           :aria-label="'Combine with the next condition using OR (activate for AND)'"
           title="OR. Activate to switch to AND"
@@ -124,7 +124,7 @@ import { computed } from 'vue'
       </template>
       <button
         v-else-if="it.gap === 'and' && !dragging"
-        class="tok conn"
+        class="tok conn tor-hit"
         type="button"
         :aria-label="'Combine with the next condition using AND (activate for OR)'"
         title="AND. Activate to switch to OR"
@@ -150,7 +150,7 @@ import { computed } from 'vue'
         :data-tok="keyOf(addrOf(it.ci, it.ti))"
       >
         <button
-          class="tok-grip"
+          class="tok-grip tor-hit"
           type="button"
           :data-grip="keyOf(addrOf(it.ci, it.ti))"
           :data-rsql="it.t.raw"
@@ -168,7 +168,7 @@ import { computed } from 'vue'
         </button>
         <span class="tok-text tor-mono">{{ it.t.raw }}</span>
         <button
-          class="tok-xbtn"
+          class="tok-xbtn tor-hit"
           type="button"
           :aria-label="`Remove filter ${it.t.raw}`"
           @click.stop="ops.removeTerms([addrOf(it.ci, it.ti)])"
@@ -189,7 +189,7 @@ import { computed } from 'vue'
         data-testid="filter-group"
       >
         <button
-          class="tok-grip"
+          class="tok-grip tor-hit"
           type="button"
           :data-grip="keyOf(addrOf(it.ci, it.ti))"
           :data-rsql="tokenToRsql(it.t)"
@@ -206,7 +206,7 @@ import { computed } from 'vue'
           />
         </button>
         <button
-          class="tok-xbtn grp-act"
+          class="tok-xbtn grp-act tor-hit"
           type="button"
           data-testid="filter-ungroup"
           :aria-label="`Ungroup ${tokenToRsql(it.t)}`"
@@ -219,7 +219,7 @@ import { computed } from 'vue'
           />
         </button>
         <button
-          class="tok-xbtn"
+          class="tok-xbtn tor-hit"
           type="button"
           :aria-label="`Remove group ${tokenToRsql(it.t)}`"
           @click.stop="ops.removeTerms([addrOf(it.ci, it.ti)])"
@@ -249,9 +249,12 @@ import { computed } from 'vue'
       <!-- CHIP term: field chip + value pills (the same rendering as
            the bar; the grip is a SIBLING button, never nested
            interactive content) -->
-      <template v-else-if="isChip(it.t)">
+      <span
+        v-else-if="isChip(it.t)"
+        class="tok-term"
+      >
         <button
-          class="tok-grip"
+          class="tok-grip tor-hit"
           type="button"
           :data-grip="keyOf(addrOf(it.ci, it.ti))"
           :data-rsql="tokenToRsql(it.t)"
@@ -267,7 +270,7 @@ import { computed } from 'vue'
           />
         </button>
         <button
-          class="tok field"
+          class="tok field tor-hit"
           :class="{ unknown: !state.offered.has(it.t.key), dragging: termDragging(i), sel: state.selected.has(keyOf(addrOf(it.ci, it.ti))) }"
           type="button"
           :data-tok="keyOf(addrOf(it.ci, it.ti))"
@@ -318,7 +321,7 @@ import { computed } from 'vue'
           >
           <button
             v-else
-            class="tok-editbtn tor-ring-inset"
+            class="tok-editbtn tor-ring-inset tor-hit"
             type="button"
             :aria-label="`Edit value ${v} of ${it.t.key}`"
             :title="state.closedVocab(it.t.key) ? `Pick ${it.t.key} values` : `Edit ${v}`"
@@ -353,7 +356,7 @@ import { computed } from 'vue'
             :size="12"
           /></button>
         </span>
-      </template>
+      </span>
 
       <!-- the AFTER zone (an AND move behind this term) -->
       <span
@@ -385,7 +388,9 @@ import { computed } from 'vue'
 </template>
 
 <style scoped>
-/* the lane: the same token geometry as the bar's top lane */
+/* the lane: the same token geometry as the bar's top lane. A condition's
+ * parts stay together in one wrapper (`.tok-term`, TorFilter.vue says it):
+ * nothing to a fine pointer, the one item that wraps in a block field */
 .torf-lane {
   display: inline-flex;
   align-items: center;
@@ -393,7 +398,11 @@ import { computed } from 'vue'
   gap: var(--tor-filter-gap);
   min-height: var(--tor-filter-token-h);
 }
-.torf-lane > * {
+.tok-term {
+  display: contents;
+}
+.torf-lane > *,
+.tok-term > * {
   height: var(--tor-filter-token-h);
   box-sizing: border-box;
   line-height: 1;
@@ -613,6 +622,66 @@ import { computed } from 'vue'
 }
 .torf-dropzone.intz {
   min-width: 14px;
+}
+/* ── A CONDITION UNDER A FINGER (openspec fix-touch-floors-rest, R6): the
+ * lane keeps the bar's laws for its own vocabulary (TorFilter.vue's block
+ * says them whole). Its chips wear tor-hit in the template; here the crosses
+ * that are not drawn, the button that fills its chip, the crosses that stay
+ * 44 wide, the grips (never in the bar, always in a block field: drawn,
+ * 44 wide, touch-action: none), a group's verbs over its conditions, and the
+ * lane's lines 20 px apart. The bar's capture reaches nothing here: the
+ * lane's elements carry this sheet's scope alone */
+@media (pointer: coarse) {
+  .tok.value > .tok-xbtn {
+    display: none;
+  }
+  .tok.value.emptyword {
+    padding-right: 8px;
+  }
+  .tok.value:has(> .tok-editbtn) {
+    padding: 0;
+  }
+  .tok.value > .tok-editbtn {
+    height: 22px;
+    padding: 0 8px;
+  }
+  .tok.raw > .tok-xbtn,
+  .tok.grp > .tok-xbtn {
+    min-width: 44px;
+  }
+  .torf-bar:not(.block) .tok-grip {
+    display: none;
+  }
+  .torf-bar.block .tok-grip {
+    min-width: 44px;
+    opacity: 1;
+    touch-action: none;
+  }
+  /* a group's verbs over its conditions (TorFilter.vue says it) */
+  .torf-bar:is(.editing, .block) .tok.grp {
+    flex-wrap: wrap;
+    max-width: 100%;
+    height: auto;
+    padding-block: 10px;
+    row-gap: 20px;
+  }
+  .torf-bar:is(.editing, .block) .tok.grp > .torf-lane {
+    flex: 1 1 calc(100% - 24px);
+  }
+  .torf-bar:is(.editing, .block) .torf-lane {
+    row-gap: 20px;
+  }
+  .torf-bar.block .tok-term {
+    display: inline-flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--tor-filter-gap);
+    row-gap: 20px;
+    height: auto;
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .tok.grp,

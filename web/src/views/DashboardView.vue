@@ -433,7 +433,7 @@ function retry() {
         >
           <button
             type="button"
-            class="vt-btn tor-ring-inset"
+            class="vt-btn tor-hit tor-ring-inset"
             :class="{ on: view === 'cards' }"
             :aria-pressed="view === 'cards'"
             title="Card view"
@@ -448,7 +448,7 @@ function retry() {
           </button>
           <button
             type="button"
-            class="vt-btn tor-ring-inset"
+            class="vt-btn tor-hit tor-ring-inset"
             :class="{ on: view === 'list' }"
             :aria-pressed="view === 'list'"
             title="List view"
@@ -993,6 +993,26 @@ function retry() {
   background: var(--color-accent-bg-subtle);
   color: var(--color-nav-item-text-active);
 }
+/* THE TWO ICONS UNDER A FINGER (openspec fix-touch-floors-rest, lot 5):
+ * the band on each (tor-hit, base.css) and 44 wide by its own box, its
+ * glyph centred; the frame let go of its clip, so the bands reach past
+ * it; the end segments carry the frame's corners (TestRunsView's switch,
+ * fix-touch-floors lot 3, is the same) */
+@media (pointer: coarse) {
+  .viewtoggle {
+    overflow: visible;
+  }
+  .vt-btn {
+    min-width: 44px;
+    justify-content: center;
+  }
+  .vt-btn:first-child {
+    border-radius: var(--tor-radius-control) 0 0 var(--tor-radius-control);
+  }
+  .vt-btn:last-child {
+    border-radius: 0 var(--tor-radius-control) var(--tor-radius-control) 0;
+  }
+}
 
 /* project cards (owner round 2026-11-09): the NAME is the hero —
  * lg/600 with the verdict ring beside it (the first line: TorListRow's
@@ -1192,6 +1212,17 @@ function retry() {
 }
 .pc-trend-link:hover .pc-trend polyline {
   fill: none;
+}
+/* the curve under a finger (openspec fix-touch-floors-rest, lot 5): the
+ * link opens another page than its card (the latest run's report, not the
+ * project), so it is no link exempt by its row: a 44 px box by its own
+ * height, the card grows by the 12, the curve in the box's middle */
+@media (pointer: coarse) {
+  .pc-trend-link {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
 }
 .pc-trend {
   width: 100%;

@@ -214,7 +214,7 @@ tree; openspec unify-defects-runs-look, Q2, RULED by the owner's word of 2026-12
 and its "Show hidden" toggle SHALL stay on the top row in `actions`
 (at the wide tiers beside the live dot; the one item of the top row's
 `TorToolbarMore` at the compact tier). Defects' top row SHALL carry its
-live dot, its refresh verb, zen, the keyboard help and the one
+live dot, its refresh verb, zen, the keyboard help (not drawn under a coarse pointer, where `?` still opens it) and the one
 `TorToolbarMore`, and SHALL lead with its Overview and Select verbs in
 `nav` (openspec unify-defects-runs-anatomy; the report's Defects tab's
 top row leads with its Select verb alone, openspec
@@ -3154,8 +3154,9 @@ itself inside the fade is told nothing.
 ### Requirement: The coarse-pointer floor reaches the named sites
 
 Under `@media (pointer: coarse)` each control in this table SHALL have
-a hit area of at least 44 px tall at a 390 viewport with touch on,
-measured as where a tap lands: the points walked out from the control's
+a hit area of at least 44 px tall at 390 and at 820 with touch on (the wide
+tier's rows from 1024 up with touch on), measured as where a tap lands: the points
+walked out from the control's
 centre, 1 px at a time, while `document.elementFromPoint` resolves
 inside the control (its `::before` band included), never as a
 pseudo-element's computed size:
@@ -3167,7 +3168,7 @@ pseudo-element's computed size:
 | Run switcher (`RunSwitcher.vue`) | its trigger |
 | Report and Cases status chips (`.rp-sbtn`) | every count chip |
 | Report tree (`TreeNodeRow.vue`) | every row (the row's own box) |
-| Board (`components/dashboards/**`) | More and Filter |
+| Board (`components/dashboards/**`, `DashboardsManage.vue`) | More and Filter; and every other control, at rest and with its sheets, menus, popovers and questions open (openspec fix-touch-floors-rest): a tab's menu, the pin, Auto-refresh, Fullscreen, Edit, the More sheet and menu, Manage's rows and the templates, the new popover, the delete question, the filter bar and its sheets, the editor's bar, palette and panels |
 | Shell crumb (`App.vue`) | the root link at the compact tier |
 | Traceback viewer (`TracebackView.vue`; the block's copy, download and fullscreen sit on the error-block title, `ResultErrorBlock.vue`) | copy, download, fullscreen, syntax, Wrap |
 | Filter groups editor (`FilterGroupsEditor.vue`) | the group row's three icon verbs: Move up, Move down, Delete group |
@@ -3175,6 +3176,9 @@ pseudo-element's computed size:
 | Milestones table (`MilestonesTable.vue`, `MilestoneRowMenu.vue`) | the expand verb and the row menu's trigger, at 1024 with touch on (the tablet's table) |
 | Settings, every section of both scopes (`components/settings/**`, `components/detectors/**`, `MilestoneSourcesCard.vue`) | every live control, at rest, with its forms, questions and dialogs open, at 390 and 820 |
 | Preferences, every section (`components/preferences/**`) | every live control, at rest, with its forms, questions and dialogs open, at 390 and 820 |
+| The defect's Test runs tab (`components/defects/runs/**`) and three controls of its page (`DefectHeader.vue`, `tabs/SignatureTab.vue`, `tabs/MuteOverview.vue`) | the grouping switch, Expand all and Collapse all, Retry, Clear filter, the carets, the run's id, the properties' verb, the row's link, the retry count, each attempt; the split strip's cross, the confidence link, the driving defect's link (openspec fix-touch-floors-rest) |
+| The filter bar's conditions (`filter/TorFilter.vue`, `TorFilterLane.vue`, `TorFilterValueStep.vue`, `TorFilterPicker.vue`, `TorGroupByPicker.vue`) | under a finger: a condition's name, each of its values, the connectors, "+N", a named filter, the card's verbs and rows, the picker's commit verb, the grips where they are drawn (openspec fix-touch-floors-rest) |
+| The wide tier, 1024 and up with touch on (`App.vue`, `TestRunTable.vue`, `ui/TorListRow.vue`, `defects/compare/DefectComparePicker.vue`, `defects/RegistryLane.vue`, `defects/RegistryRow.vue`, `styles/detail-chrome.css`) | the rail's collapse toggle, the rail expanded and collapsed; the heads that sort; every row of the wide tables; the compare picker's cross, dots and verbs; the defect head's verbs and links; the list's heads and select-all; the right bar's icons (openspec fix-touch-floors-rest) |
 
 An icon-only trigger among them (no visible text) SHALL also stand
 44 px wide; a text control SHALL keep its own width. The traceback
@@ -3193,7 +3197,10 @@ in the same run: one measured control clipped at runtime (its parent set
 to `overflow: hidden` at the control's own height) reads below the floor,
 and reads the floor again once restored. A control the measure finds
 below the floor is a finding with its numbers, returned to the master;
-the cell SHALL never be loosened to pass it.
+the cell SHALL never be loosened to pass it. THE ROWS OF A DROPDOWN MENU ARE
+CONTROLS TOO (openspec fix-touch-floors-rest, R5): they carry no role, so one
+rule in `base.css` SHALL stand every menu's row 44 px tall under a coarse
+pointer, and the sweep SHALL read the row by its class.
 
 THE ICON-ONLY RULE IS GENERAL (STYLEGUIDE "A11y floors";
 fix-a11y-floors-and-popovers, design R8): on any surface, a trigger with
@@ -3241,7 +3248,8 @@ column, the column's word before its whole value; several verbs on a last
 line of their own; a confirm question on a full line. The head row SHALL
 be hidden from the eye alone: the table, its rows, cells and column
 heads keep their roles, written in the markup. The column's word SHALL be drawn and not spoken: a cell's accessible name is its value alone. One shared rule SHALL carry the layout. Above
-those widths they stay tables while their room holds them ("A Settings table follows its own room"), their rows at least 45 px tall under a
+those widths they stay tables while their room holds them ("A Settings
+table follows its own room"), their rows at least 45 px tall under a
 coarse pointer. The layout follows the width, the floor the pointer.
 
 TOUCH HOVER STICK IS PREVENTED BY POINTER MEDIA (openspec
@@ -3367,6 +3375,24 @@ keyboard focus indicators stay intact on every device.
 
 - **WHEN** Preferences, Connection & data renders at 390 and at 820
 - **THEN** the key field ends inside its pane; on the tip it ended 24 px past it at 820
+
+#### Scenario: The boards, the runs tab and the conditions under a finger
+
+- **WHEN** a board with its sheets, menus and questions open, Manage, the editor, the
+  defect's Test runs tab and its page, and the filter bar on each list that carries it
+  render at 390 and at 820 with touch on
+- **THEN** every listed control's hit area spans at least 44 px tall (44 wide where it is
+  icon-only) and no point of any control's paint answers another control; on the tip 205
+  readings of the boards' controls, 255 of the runs tab's and 179 of the conditions' were
+  short, and 67 of the conditions' lost points to their neighbours
+
+#### Scenario: The wide tier under a finger, both states of the rail
+
+- **WHEN** every wide page renders at 1024, 1180 and 1440 with touch on, the rail expanded
+  and collapsed by its preference
+- **THEN** every listed control meets the floor in both states, the collapse toggle answers
+  44 by 44 in both, and none of the 25 points of the brand, the root crumb, the list's items or the page's first verb answers to it in either; on the tip the toggle answered 28 by 28,
+  and 889 readings of the wide pages' controls were short
 
 ### Requirement: The defects cells mask the seed's stamps
 
@@ -4675,10 +4701,20 @@ time, while `document.elementFromPoint` answers with the control. Its painted bo
 SHALL NOT change: the hit area grows, not the control; a row that is itself the control
 and an icon that stands 44 px wide among neighbours are the two exceptions, and in Settings
 four places where controls stand in a grid or in a row of small fields: the icon picker's
-icons, a report tab's chip, Link types' order pair, and its open or closed label and remove verb. In Settings and Preferences a text field MAY give or take width where its line is laid out anew, and a switch's segment MAY widen, or below 360 give up side padding, to keep its label on one line. Three things are exempt: a
+icons, a report tab's chip, Link types' order pair, and its open or closed label and remove verb;
+and under openspec fix-touch-floors-rest a tile's bar in the board's editor, which stands taller
+under a finger, the wide tables' rows and heads (45 and 46 under a finger), a project card's trend
+link and the test's links in a defect's Provenance (Created from, Last found; 44 tall), and the Test runs tab's rows and
+heads in a pane of 767 px or less, with a mouse as with a finger. In Settings and Preferences a text field MAY give or take width where its line is laid out anew, and a switch's segment MAY widen, or below 360 give up side padding, to keep its label on one line. Three things are exempt: a
 disabled control, a link inside a sentence, and a link whose whole row opens the same
-page. A row that is itself the control SHALL stand at least 44 px tall by its own box,
+page and stands 44 px tall or more. A row that is itself the control SHALL stand at least 44 px tall by its own box,
 its stretched link's share included where the row wears a hairline.
+
+THE MEASURE READS FOUR THINGS MORE (openspec fix-touch-floors-rest, K2): the row of a
+dropdown menu is a control; a row wholly covered by its own controls is left to them; a
+card's or a row's link is walked from a point no other control holds; and a link is exempt
+by its row only where a tap on the row opens the same page and the row is 44 px tall or
+more.
 
 The shared controls SHALL carry the floor themselves, so a new use needs nothing: the
 button family (`.tor-btn`, `.tor-verb`), the copy button, the failed states' Retry, the
@@ -4689,8 +4725,9 @@ dialog's close, the page head's description button, the zen pill, a toast's clos
 |---|---|
 | 1 | the shared controls wherever they stand; the shell; the sign-in form; the Projects, space, boards, Test runs, Test cases, Milestones' narrow and storage rows; Detach; History's run toggle; both sort menus |
 | 2 | the report, the result view, the external result, the compare views |
-| 3 | Milestones, the test case page, the defect page and sheet (its Test runs tab, the split strip's cross, the confidence link and the driving defect's link are owed by `fix-touch-floors-defect-runs`), the list heads, the section strips of Settings and Preferences |
+| 3 | Milestones, the test case page, the defect page and sheet (its Test runs tab, the split strip's cross, the confidence link and the driving defect's link are `fix-touch-floors-rest`'s), the list heads, the section strips of Settings and Preferences |
 | `fix-touch-floors-settings` | every section of Settings, at both scopes, and of Preferences |
+| `fix-touch-floors-rest` | the boards, Manage and the editor, at 390, 820 and 1024; the defect's Test runs tab and its page's three controls, at 390 and 820; the filter bar's conditions wherever it renders, at 390 and 820; every wide page at 1024, 1180 and 1440 with touch on, the rail expanded and collapsed |
 
 A control still owed by a later lot or a named change SHALL stand on the cell's own
 list with its owner, and a listed control that meets the floor SHALL red the cell, so
@@ -4720,7 +4757,17 @@ the list only shrinks.
 #### Scenario: A mouse sees no difference
 - **WHEN** the same views render at 1440 with a fine pointer
 - **THEN** no control's box differs, no band is drawn, and the visual baselines pass
-  unchanged
+  unchanged; the Test runs tab in a pane of 767 px or less is the one exception, its layout
+  following the pane with a mouse as with a finger (openspec fix-touch-floors-rest)
+
+#### Scenario: The measure's four readings
+
+- **WHEN** the sweep reads a page with a dropdown open, a list row and a table row that
+  carry their own controls, and a card whose link covers it, at 390 and at 820 with touch on
+- **THEN** each menu row is read as a control and answers 44 px tall; the row covered by
+  its controls is left to them and is no finding; the card's link is walked from a point
+  no other control holds; and a link whose row opens the same page is exempt only while
+  that row stands 44 px tall or more
 
 ### Requirement: A touch band never takes a neighbour's tap
 
@@ -4962,4 +5009,74 @@ least 4.5:1 in both themes on whatever surface the strip stands. The plain tone 
 - **WHEN** Delete is pressed on a global requirement source, in the light theme
 - **THEN** the sentence reads at least 4.5:1 (it read 4.38:1), as it does for a project's source,
   whose table stands on a card; the translucent wash back reds the cell
+
+### Requirement: A dropdown menu's rows stand 44 under a finger
+
+Under `@media (pointer: coarse)` every row of every dropdown menu SHALL stand 44 px tall by
+its own box, by one rule in `base.css` over the menu library's option class, and SHALL be
+read as a control by the floors' sweep. With a fine pointer a row SHALL keep today's height
+and the desktop baselines SHALL stay byte-identical. A menu whose rows grow taller than its
+room SHALL scroll inside the popover engine, never clip a row.
+
+#### Scenario: A menu's rows under a finger
+
+- **WHEN** a dashboard tab's menu, the refresh menu, Manage's row menu and a widget's menu
+  open at 390, 820 and 1024 with touch on
+- **THEN** every row's box is at least 44 px tall and a tap 1 px inside a row's top edge
+  chooses it; on the tip the rows were 34 px tall; at 1440 with a mouse they are 34 and the
+  shot is unchanged
+
+### Requirement: The wide tables' rows stand 45 under a finger
+
+From 1024 up, under `@media (pointer: coarse)`, a `TorListRow` SHALL stand at least 45 px
+tall as a table row and a head that sorts 46, on Test runs, Projects, Storage and Defects. A
+link whose whole row opens the same page SHALL be exempt only where that row stands 44 px
+tall or more. In Defects the row itself SHALL take no tap, so its title SHALL
+carry the band, its checkbox SHALL stand 44 wide, and its Status cell SHALL be a plain cell,
+level with the title. A link or a row that opens another page than its row SHALL NOT be
+exempt. With a fine pointer every row and head SHALL keep today's height.
+
+#### Scenario: The tables at 1024 with touch
+
+- **WHEN** Test runs, Projects (as a list), Storage and Defects render at 1024, 1180 and
+  1440 with touch on
+- **THEN** every body row is at least 45 px tall and every sorting head 46; in Defects the
+  Status words stand level with the title and the checkbox answers 44 wide; on the tip the
+  heads were 36.5 and the rows 34 to 40; at 1440 with a mouse the rows are as today
+
+#### Scenario: The list's keyboard help under a finger
+
+- **WHEN** the Defects list renders at 1024 with touch on
+- **THEN** its head's verbs do not lie over each other or the live dot and its keyboard
+  help is not drawn, while `?` still opens it from a keyboard; with a mouse the help is
+  drawn as today
+
+### Requirement: The rail's collapse toggle under a finger
+
+From 1024 up, under `@media (pointer: coarse)`, the rail's collapse toggle SHALL answer over 44 by
+44 with the rail expanded and collapsed, and no point of another control SHALL answer to it. While
+the rail is expanded its paint of 28 SHALL keep its place on the divider and wear the house square
+(`tor-hit-square`). While the rail is collapsed its paint SHALL stand 3 px further right than with a
+fine pointer, its target SHALL reach from x 50 to 94 and y 4 to 48, the topbar's left padding SHALL
+grow 14 px, no glyph of the rail SHALL move, and the brand beside the toggle SHALL answer over 44 px
+of width (openspec fix-touch-floors-rest, Q8, ruled by the owner's word of 2026-12-30:
+"Do the changes u recommend."). Below 1024 the toggle stays hidden, as today. With a fine pointer
+the rail, expanded and collapsed, SHALL be as today, byte-identical.
+
+#### Scenario: The toggle of the expanded rail
+
+- **WHEN** any wide page renders at 1024, 1180 and 1440 with touch on, the rail expanded
+- **THEN** the toggle answers 44 by 44, a tap 1 px inside the edge of its target collapses the
+  rail, and all 25 points of the brand, the root crumb and the first item of the list answer to
+  their own controls; on the tip the toggle answered 28 by 28; with a mouse the rail is as
+  today and the G1 cell holds
+
+#### Scenario: The toggle of the collapsed rail
+
+- **WHEN** any wide page renders at 1024, 1180 and 1440 with touch on, the rail collapsed
+- **THEN** the toggle answers 44 by 44, a tap 1 px inside each of the four edges of its target
+  expands the rail, all 25 points of the brand and the root crumb answer to their own controls,
+  the brand answers 44 wide, the breadcrumb starts at 94 and the page's title at 80, and the
+  rail's glyphs stand where they stand with a fine pointer; on the tip the toggle answered 28 by
+  28 and the brand 41 wide
 
