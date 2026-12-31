@@ -679,6 +679,66 @@ for (const tier of TIERS) {
   })
 }
 
+test.describe('C12 @1440: Space on a wide grouped run', () => {
+  // low enough that the open group's rows overflow: a Space has a page to scroll
+  test.use({ viewport: { width: 1440, height: 500 } })
+
+  /** the run a cell hid: shown again after it, a cell that timed out too */
+  let hiddenId = ''
+  test.afterEach(async ({ page }) => {
+    if (!hiddenId) return
+    const shown = await page.request.post(`/api/v1/projects/${PROJECT}/testruns/${hiddenId}/unhide`, { data: {} })
+    expect(shown.ok(), 'the run is shown again').toBe(true)
+    hiddenId = ''
+  })
+
+  // fix-reader-visible-defects R15: the row's keys press the run's own link,
+  // so the address is the link's (a hidden run's `?show=hidden` included)
+  for (const hidden of [false, true]) {
+    test(`grouped Test runs @1440: Space opens ${hidden ? 'a hidden run' : 'a run'} at its link's address, the list unscrolled`, async ({ page }) => {
+      const external = ref(RUN_COUNT - 1)
+      const listed = await page.request.get(`/api/v1/projects/${PROJECT}/testruns?limit=10`)
+      const runs = (await listed.json()).data as Array<{ id: string; externalRef?: string }>
+      const id = runs.find((r) => r.externalRef === external)?.id
+      expect(id, `${external} is listed`).toBeTruthy()
+      if (hidden) {
+        const put = await page.request.post(`/api/v1/projects/${PROJECT}/testruns/${id}/hide`, { data: {} })
+        expect(put.ok(), 'the run is hidden').toBe(true)
+        hiddenId = id!
+      }
+      await openRuns(page, `?group_by=verdict${hidden ? '&show=hidden' : ''}`)
+      await page.locator(IN_GROUPED).locator('button[aria-expanded]').first().click()
+      const link = page.getByRole('link', { name: external, exact: true })
+      await expect(link).toBeVisible()
+      const href = (await link.getAttribute('href'))!
+      expect(href.includes('show=hidden'), `the link's address: ${href}`).toBe(hidden)
+      const list = page.url()
+      await link.focus()
+      // the app scrolls inside its content pane: a Space left to the browser would move it
+      const content = page.locator('main.content')
+      const scrolled = () => content.evaluate((el) => el.scrollTop)
+      expect(await content.evaluate((el) => el.scrollHeight - el.clientHeight), 'the list can scroll').toBeGreaterThan(0)
+      expect(await scrolled(), 'and stands at its top').toBe(0)
+      await page.evaluate(() =>
+        window.addEventListener('keydown', (e) => {
+          if (e.key === ' ') document.body.dataset.spacePrevented = String(e.defaultPrevented)
+        }),
+      )
+      // (Shift+Space scrolls up: nothing to move on a pane at its top)
+      for (const press of ['Shift+Space', 'Control+Space', 'Alt+Space']) {
+        await page.keyboard.press(press)
+        expect.soft(await page.evaluate(() => document.body.dataset.spacePrevented), `${press} stays the browser's`).toBe('false')
+        expect(page.url(), `${press} opens nothing`).toBe(list)
+      }
+      await link.focus()
+      await page.keyboard.press('Space')
+      await expect(page).toHaveURL(new URL(href, BASE).href)
+      expect.soft(await page.evaluate(() => document.body.dataset.spacePrevented), 'the press is the row\'s, not the page\'s').toBe('true')
+      expect.soft(await scrolled(), 'the pane has not scrolled').toBe(0)
+    })
+  }
+})
+
 test('J6: left and right page an open test case from its pane, and do nothing on a row', async ({ page }) => {
   await openCases(page)
   await tabIn(page, IN_CASES)
@@ -910,6 +970,36 @@ for (const tier of TIERS) {
       await expect(head(page, 'new'), 'the groups come back as they start').toHaveAttribute('aria-expanded', 'false')
       await tabIn(page, IN_DEFECTS)
       expect.soft(await at(page, IN_DEFECTS), "back: Tab enters at its group's head").toBe('New')
+    })
+  })
+}
+
+// fix-reader-visible-defects R17/R18: a panel whose close has begun, the
+// focus gone from it, holds no letter through its exit fade
+for (const tier of TIERS) {
+  const where = `@${tier.width}`
+  const touch = tier.width === 390
+
+  test.describe(`C13 ${where}`, () => {
+    test.use({ viewport: tier, hasTouch: touch })
+
+    test(`Defects ${where}: a tap outside the open filter picker, then j at once, moves the walk`, async ({ page }) => {
+      await page.clock.install()
+      await openDefects(page)
+      const ids = await rowIds(page)
+      await tabIn(page, IN_DEFECTS)
+      expect(await rowId(page), 'the walk stands on the first row').toBe(ids[0])
+      await page.getByTestId('filter-add').first().click()
+      await expect(page.getByTestId('filter-picker-search')).toBeFocused()
+      // the clock stands from here: the exit fade never ends under the letter
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000))
+      const outside = page.getByRole('heading', { level: 1 })
+      if (touch) await outside.tap()
+      else await outside.click()
+      await page.keyboard.press('j')
+      await expect(page.locator('.tor-pop-closing'), 'the letter landed inside the fade').toHaveCount(1)
+      expect.soft(await rowId(page), 'j moves the walk').toBe(ids[1])
+      await expect.soft(tree(page).locator(`[data-row-id="${ids[1]}"] .dopen`)).toBeFocused()
     })
   })
 }
@@ -1348,5 +1438,73 @@ test('lk defects pair (evidence): each Defects list at rest and with a control f
   writeFileSync(
     join(dir!, `manifest.${side}.json`),
     `${JSON.stringify({ side, commit: process.env.TOR_SHOTS_COMMIT ?? '', now: process.env.TOR_SHOTS_NOW ?? '', shots, table }, null, 2)}\n`,
+  )
+})
+
+// fix-reader-visible-defects lot 3 (A18, the cheap form): the screens the two
+// keys reach, by ONE recipe for both sides. It asserts nothing (C12 and C13
+// do): each shot records the address, the pane's scroll and the walk's row.
+test('lk two keys pair (evidence): Space on a wide grouped run, the Defects walk after a panel closes, two themes', async ({ browser }) => {
+  const dir = process.env.TOR_SHOTS_DIR
+  test.skip(!dir, 'the evidence pair is shot on request (TOR_SHOTS_DIR)')
+  test.setTimeout(600_000)
+  const side = process.env.TOR_SHOTS_SIDE ?? 'after'
+  const now = Number(process.env.TOR_SHOTS_NOW ?? Date.now())
+  mkdirSync(join(dir!, side), { recursive: true })
+  const shots: Array<Record<string, unknown>> = []
+
+  for (const theme of ['light', 'dark'] as const) {
+    const contextFor = (width: number, height: number) =>
+      browser.newContext({ baseURL: BASE, viewport: { width, height }, hasTouch: width === 390, isMobile: width === 390, colorScheme: theme, reducedMotion: 'reduce' })
+
+    // the wide grouped row, opened by each key
+    for (const press of ['Space', 'Enter']) {
+      const context = await contextFor(1440, 500)
+      const page = await context.newPage()
+      await page.clock.setFixedTime(now)
+      await openRuns(page, '?group_by=verdict')
+      await page.locator(IN_GROUPED).locator('button[aria-expanded]').first().click()
+      await page.getByRole('link', { name: ref(RUN_COUNT - 1), exact: true }).focus()
+      await page.keyboard.press(press)
+      await appReady(page)
+      await page.waitForTimeout(1_500)
+      shots.push(
+        await shoot(page, dir!, side, `grouped-${press.toLowerCase()}-1440-${theme}.png`, {
+          address: page.url().replace(BASE, ''),
+          scrolled: await page.locator('main.content').evaluate((el) => el.scrollTop),
+        }),
+      )
+      await context.close()
+    }
+
+    // the panel road: a letter at once after the picker's close begins, the
+    // focus gone from it (a tap outside) and still in it (Escape)
+    for (const width of [1440, 390]) {
+      for (const road of ['outside', 'escape']) {
+        const context = await contextFor(width, width === 390 ? 844 : 900)
+        const page = await context.newPage()
+        await page.clock.install({ time: now })
+        await openDefects(page)
+        await tabIn(page, IN_DEFECTS)
+        await page.getByTestId('filter-add').first().click()
+        await expect(page.getByTestId('filter-picker-search')).toBeFocused()
+        await page.clock.pauseAt(now + 60_000)
+        const outside = page.getByRole('heading', { level: 1 })
+        if (road === 'escape') await page.keyboard.press('Escape')
+        else if (width === 390) await outside.tap()
+        else await outside.click()
+        await page.keyboard.press('j')
+        await page.clock.resume()
+        await expect(page.locator('.tor-pop')).toHaveCount(0)
+        const walk = await rowId(page)
+        shots.push(await shoot(page, dir!, side, `defects-${road}-j-${width}-${theme}.png`, { walkRow: walk }))
+        await context.close()
+      }
+    }
+  }
+  for (const s of shots) console.log(`shot ${side}@${process.env.TOR_SHOTS_COMMIT ?? ''} ${JSON.stringify(s)}`)
+  writeFileSync(
+    join(dir!, `manifest.two-keys.${side}.json`),
+    `${JSON.stringify({ side, commit: process.env.TOR_SHOTS_COMMIT ?? '', now, shots }, null, 2)}\n`,
   )
 })

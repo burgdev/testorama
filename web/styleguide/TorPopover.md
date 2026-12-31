@@ -33,6 +33,11 @@ on Allure-owned report surfaces (the embedded viewer owns its own).
 | `disabled` | `boolean` | `false` | the trigger does nothing |
 | `shiftIntoView` | `boolean` | `false` | the card's box is read on the FIRST frame it is placed (before that frame paints: the card never paints un-shifted) and the shift lands as an inline `translate` on the WRAPPER (the follower's content element, `.v-binder-follower-content`, which vueuc positions by `transform`; the card rides it and carries none of its own) bringing both side edges inside the viewport with an 8px gutter (Naive's flip mirrors a placement and leaves the panel where it lands; a wide card near either side edge runs past it at 390). While the panel is open the box is read AGAIN whenever it changes — the card's own size (a size observer on the card), or the follower's re-placement of the wrapper (its `transform`, vueuc's write at every sync) — and the engine's own writes (the shift and the park, both `translate`) never re-trigger the read (fix-popover-engine-retake). The translate holds through the exit fade and is cleared from the wrapper when the card unmounts; with the panel open the page never grows wider than its viewport. The host passes the prop, never reaches for the card or the wrapper |
 
+| Event | Payload | Meaning |
+|---|---|---|
+| `update:open` | `boolean` | true when it opens (and when a re-click takes back a close the host began); false when a close has ENDED, after the exit fade |
+| `closing` | `boolean` | true at the START of a close, whoever began it; false when the close is taken back and when it has ended. A host whose own state must not wait for the fade reads this one (the filter bar's keys, `TorFilter` `hasKeys`: a closing panel holds them only while the focus is still in it) |
+
 The trigger slot receives `{ props, open, pin }` — `v-bind="props"`
 wires the identity, `aria-expanded`/`aria-haspopup`/`aria-controls` AND
 the mode's own event handlers (`pin` pins and focuses from any open

@@ -34,10 +34,10 @@ commits. `dev lint` and `dev web types` once, at the end of each lot.
 
 ## 3. Lot 3: the two keys (items 7, 9)
 
-- [ ] 3.1 C12 red; Space through the row's own link (R15); the guide's row (R16).
-- [ ] 3.2 C13 and C14 red; the close's start told by the engine (R17), read by `hasKeys` (R18);
+- [x] 3.1 C12 red; Space through the row's own link (R15); the guide's row (R16).
+- [x] 3.2 C13 and C14 red; the close's start told by the engine (R17), read by `hasKeys` (R18);
       `styleguide/TorPopover.md` names the event.
-- [ ] 3.3 M17 to M21. `popover-engine.e2e.ts` and `ds-runs-live.e2e.ts` whole: `editing` has not moved.
+- [x] 3.3 M17 to M21. `popover-engine.e2e.ts` and `ds-runs-live.e2e.ts` whole: `editing` has not moved.
 
 ## 4. Lot 4: the two rooms (items 5, 6)
 

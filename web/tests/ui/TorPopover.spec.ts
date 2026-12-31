@@ -482,6 +482,36 @@ describe('TorPopover — the review fix round (nested containment, pin, one list
   })
 })
 
+describe('TorPopover — the close\'s start is told (fix-reader-visible-defects, R17)', () => {
+  it('C14: `closing` is true when a close begins, false when the close has ended and when it is taken back', async () => {
+    vi.useFakeTimers()
+    try {
+      const host = mountPop()
+      const w = pop(host)
+      const trigger = host.get('[data-testid="pop-trigger"]')
+      const told = () => w.emitted('closing')?.map(([v]) => v) ?? []
+      await trigger.trigger('click')
+      await vi.advanceTimersByTimeAsync(30)
+      expect(told(), 'an open tells nothing').toEqual([])
+      await trigger.trigger('click') // close: told at once, the fade still to run
+      expect(told()).toEqual([true])
+      await vi.advanceTimersByTimeAsync(150)
+      expect(told(), 'the close has ended').toEqual([true, false])
+      await trigger.trigger('click')
+      await vi.advanceTimersByTimeAsync(30)
+      await trigger.trigger('click') // close
+      await vi.advanceTimersByTimeAsync(60) // mid-fade
+      await trigger.trigger('click') // taken back
+      expect(told()).toEqual([true, false, true, false])
+      await vi.advanceTimersByTimeAsync(300)
+      expect(told(), 'the fade taken back tells no second end').toEqual([true, false, true, false])
+      expect(openLayers()).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('TorPopover — layerOf wiring', () => {
   it('a popover whose trigger sits in an open MODAL layer becomes that layer\'s child — the panel in its OWN container (M3a, amended)', async () => {
     const { pushLayer, popLayer } = await import('@/components/ui/layers')

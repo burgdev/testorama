@@ -494,7 +494,7 @@ key, whatever it holds. The arrows walk inside it. The walk is
 | Up, Down | a row, a group head, a foot's control | the neighbour |
 | Home, End | the same | the list's ends |
 | Right, Left | a group head | opens, closes (a row does nothing) |
-| Enter, Space | a row's open control | opens; with Ctrl, Meta or Shift the press is the browser's. Space answers on the flat and narrow rows, as today; a wide grouped run's link answers Enter alone |
+| Enter, Space | a row's open control | opens; with Ctrl, Meta or Shift the press is the browser's |
 
 - **The stop is the row's own open control** (a run's link, a case's open
   button, a head's toggle), never the row: the row takes no `tabindex`. The
