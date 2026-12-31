@@ -621,6 +621,19 @@ describe('a root with no row (fix-reader-visible-defects)', () => {
     w.unmount()
   })
 
+  it('a FAILED read behind an empty answer keeps the alert alone', async () => {
+    server.groups = []
+    const w = await mountSidebar()
+    expect(note(w).text()).toBe(UNFILTERED)
+    apiMock.mockImplementation((url: string | URL) =>
+      String(url).includes('/results/tree') ? Promise.reject(new Error('server unreachable')) : Promise.resolve({ data: {} }),
+    )
+    await setFilter(w, 'flaky==true')
+    expect(w.find('.tree-error').text()).toBe('server unreachable')
+    expect(note(w).exists(), 'no note beside the alert').toBe(false)
+    w.unmount()
+  })
+
   it('a FILTER move to nothing closes no open group, nor does a wave behind it: they come back with their rows', async () => {
     const w = await openGroups(['Web', 'Auth'])
     const kept = server.groups

@@ -537,7 +537,9 @@ const railPick = ref(0)
  *  >= level collapse. Bounded by RAIL_FETCH_CAP new fetches — a huge
  *  tree stays responsive and the cap says so honestly. */
 async function expandToLevel(level: number) {
-  if (isFlatMode.value || railBusy.value) return
+  // over no row there is nothing to open, and the collapse below would forget
+  // the groups an empty answer keeps (fix-reader-visible-defects R3)
+  if (isFlatMode.value || railBusy.value || !root.value.length) return
   railBusy.value = true
   railNote.value = ''
   railPick.value = level
@@ -1576,7 +1578,7 @@ function select(node: TreeNode) {
           :key="lv"
           type="button"
           class="tree-rail-btn tor-hit"
-          :class="{ on: openDepth >= Math.max(1, i) }"
+          :class="{ on: root.length > 0 && openDepth >= Math.max(1, i) }"
           :aria-disabled="railBusy"
           :title="`Expand the tree to the ${levelLabel(lv, i)} level`"
           :data-testid="`tree-rail-${i + 1}`"

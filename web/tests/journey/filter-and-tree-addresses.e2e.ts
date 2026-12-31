@@ -8,8 +8,9 @@
  *   ADDR_SHOTS=<dir> ADDR_SHOTS_SIDE=before|after ADDR_SHOTS_COMMIT=<sha>
  *
  * THE EMPTY ROOT (openspec fix-reader-visible-defects, C2 and C3): Flaky on a
- * clean run leaves the tree with no row, one note and no alert; Flaky off
- * brings back the group the reader opened; a run with no result says it has
+ * clean run leaves the tree with no row, one note, no alert and no level
+ * marked open; a level pressed there forgets nothing; Flaky off brings back
+ * the group the reader opened and the marks; a run with no result says it has
  * none. Its screens land in the same directory, shot the same way, the build
  * stamp in the nav masked.
  *
@@ -179,6 +180,12 @@ for (const p of POSES) {
         await child.click()
         await expect(leaf).toBeVisible()
         const atRest = await rows.count()
+        // every group stands open: Parent, Suite, Sub-suite and the grouping's
+        // own button read so (the compact tier folds the rail away)
+        const railed = p.size.width > 640
+        const marks = page.locator('.tree-rail-btn.on')
+        const marked = railed ? 4 : 0
+        await expect(marks).toHaveCount(marked)
 
         const flaky = page.getByTestId('quick-flaky')
         const emptied = rootAnswer(page, true)
@@ -188,6 +195,10 @@ for (const p of POSES) {
         await soft(page.locator('.tree-error'), 'no alert').toHaveCount(0)
         await soft(rows, 'no row of the former answer').toHaveCount(0)
         await soft(page.locator('.tree-note'), "the flat list's own words").toHaveText('No results match: clear a filter or the search.')
+        await soft(marks, 'no level reads as open over no row').toHaveCount(0)
+        // a level pressed over no row closes no group the reader opened: the
+        // way back below reads it
+        if (railed) await page.getByTestId('tree-rail-1').click()
 
         const back = rootAnswer(page, false)
         await flaky.click()
@@ -196,6 +207,7 @@ for (const p of POSES) {
         await shootTree(page, `flaky-off-again-${p.tag}`)
         await soft(child, 'and stands open').toHaveAttribute('aria-expanded', 'true')
         await soft(rows, 'every row is back').toHaveCount(atRest)
+        await soft(marks, 'the marks return').toHaveCount(marked)
         clean(`Flaky over a clean run ${p.tag}`)
       } finally {
         await page.request.delete(`${RUNS_API}/${runId}`)
