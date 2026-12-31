@@ -93,9 +93,12 @@ by sum. K14 at 1024 is re-pinned: rows, the four offers on one line, each 22 tal
 and inside its row, J1 and J2 as before; 1180 and 1366 are unedited. The pair:
 98 shots a side, one recipe, one database, light and dark, under the clone's
 `_work/shots/fix-settings-small-defects/lot2/` with a manifest a side: 37 equal
-by sum, 7 more that differ in antialiasing alone, 54 that moved, each a table's
-rows, a date's line or a row of Defaults; the global Milestone sources at 1024
-and 1180, and My tokens at 1440 with a mouse, do not move.
+by sum (the global Milestone sources at 1024 and 1180, and each of the others
+where its table already fitted or its rows already stood right), 7 more that
+differ in antialiasing alone, 54 that moved, each a table's rows, a date's
+line or a row of Defaults; at 1440 with a mouse My tokens' columns part again
+(the Activity cell's least width is one date now), its third date stands on a
+line of its own and the rows keep 40 and 84.
 
 Where the spec was silent: the container stands on the box that holds the table
 (a `TorSection`'s body for My notifications and My tokens, Label kinds' card,

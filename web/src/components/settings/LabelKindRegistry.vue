@@ -823,9 +823,11 @@ tr.dim .displayname:hover {
     margin-block: 10px;
   }
 }
-/* above the tiers under a coarse pointer the offers cell is a REAL cell: as a
- * flex box it stands inside an anonymous one, where the shared row's 45 px is
- * a hard height, and two lines of chips ran out of their row into the next */
+/* where the table STAYS a table from 1024 (664 px of room or more) under a
+ * coarse pointer the offers cell is a REAL cell: as a flex box it stands
+ * inside an anonymous one, where the shared row's 45 px is a hard height, and
+ * two lines of chips ran out of their row into the next; in a narrower room the
+ * table is rows and the shared rule's block wins by weight */
 @media (pointer: coarse) and (min-width: 1024px) {
   .offers {
     display: table-cell;

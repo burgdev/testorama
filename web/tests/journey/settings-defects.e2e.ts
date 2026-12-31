@@ -115,12 +115,12 @@ const CHANNELS = [
   { id: 'testorama.mail', name: 'Mail', eventTypes: ['testrun.finished'] },
   { id: 'testorama.chat', name: 'Team chat', eventTypes: ['defect.state_changed'] },
 ]
-/** one project detector with a draft: the editor (a dialog) opens on it and its Delete asks in a strip */
 /** My tokens: a short row and one with three scopes, two projects and three dates */
 const TOKENS = [
   { id: 'pat-ci', name: 'ci-laptop', prefix: 'tor_9f3a', scopes: [], projects: [], revoked: false, created_by: 'reader', created_at: WRITTEN, key_version: 1 },
   { id: 'pat-agent', name: 'release agent of the payments team', prefix: 'tor_17bc', scopes: ['read:*', 'defects:write', 'testruns:write'], projects: ['payments', 'checkout'], revoked: false, created_by: 'reader', created_at: WRITTEN - 40 * DAY, last_used_at: WRITTEN, expires_at: WRITTEN + 90 * DAY, key_version: 1 },
 ]
+/** one project detector with a draft: the editor (a dialog) opens on it and its Delete asks in a strip */
 const DETECTOR = {
   id: 'det_01MB47D3T3CT0R0000000001',
   displayId: 'DET-7D3C',

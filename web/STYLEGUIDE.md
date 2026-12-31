@@ -531,8 +531,9 @@ key, whatever it holds. The arrows walk inside it. The walk is
 - The ellipsis character `…`, never `...`; loading reads "Loading…".
 - Errors say what happened and what to do next (`errorText`).
 - Counts use `.tor-nums` + `toLocaleString()`; times use `relTime`
-  with the absolute time in `title`; ids use `TorEntityId` /
-  `shortId`, nothing else; facts join through `TorMetaLine`.
+  (a coming moment `relTimeUntil`) with the absolute time in `title`;
+  ids use `TorEntityId` / `shortId`, nothing else; facts join through
+  `TorMetaLine`.
 - No toast for copy, ever.
 
 ## Motion
