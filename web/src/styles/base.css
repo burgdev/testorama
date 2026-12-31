@@ -1110,7 +1110,7 @@ a:hover {
  * third place: at 640 and below every table that wears the marker
  * `tor-tbl-rows`; below 1024 the early ones, which wear `tor-tbl-rows-early`
  * beside it (Runtime settings first); and from 1024, under the room's line,
- * the four whose box names the container `tbl-room` (the third block, openspec
+ * the five whose box names the container `tbl-room` (the third block, openspec
  * fix-settings-small-defects, R4 to R6). THE LAYOUT FOLLOWS THE WIDTH, THE
  * FLOOR THE POINTER: nothing of the floor stands in the width blocks below;
  * their rows are laid out
@@ -1368,8 +1368,9 @@ a:hover {
 /* THE ROOM (openspec fix-settings-small-defects, R4, R6): from 1024 a table
  * follows the width of the box that holds it, not the window's. At 1024 the
  * app's rail comes back and the pane is narrower than it was at 1023, so the
- * four tables that were cut there (My notifications, My tokens, Label kinds
- * and a project's Milestone sources) take the phone's row layout again while
+ * five tables that were cut there (My notifications, My tokens, Label kinds,
+ * a project's Milestone sources and, since fix-reader-visible-defects R14,
+ * the property keys) take the phone's row layout again while
  * that box has less than 664 px of room: the widest the three need, Label
  * kinds under a finger (660; My tokens' three dates wrap, R5), rounded up to
  * the grid of 4. The opt-in is the

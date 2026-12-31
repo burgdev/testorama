@@ -538,34 +538,38 @@ function doDelete() {
   color: var(--color-status-failed-text);
 }
 
+/* ── a quick filter in the 300 px panel (openspec fix-reader-visible-defects,
+   R13) ──────────────────────────────────────────────────────────────────
+   From 1024 up, where the panel stands 300 px beside the board, one line
+   cannot hold the key, the label, the default, the multi box and the cross:
+   the key takes its own line, for every pointer. Under it the cross's column
+   is its box: 22 with a mouse, the floor's 44 under a finger (below) */
+@media (min-width: 1024px) {
+  .var-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+    row-gap: var(--tor-space-2);
+  }
+  .var-key-cell {
+    grid-column: 1 / -1;
+  }
+  /* two lines a filter: the next one stands further off than a key's own 8 */
+  .var-row + .var-row {
+    margin-top: var(--tor-space-2);
+  }
+}
+
 /* ── under a finger (openspec fix-touch-floors-rest, lot 4) ──────────────
    The verbs wear the band (`tor-hit` in the markup); the cross, an icon
    beside the multi box, stands 44 WIDE by its box and keeps its height; Add
    quick filter's band reaches 9 px past its line, so it gets the room over
-   the last quick-filter row. In the 300 px panel (from 1024, the layout's
-   own tier line above) one line cannot hold the key, the label, the
-   default, the multi box and the cross: there the key takes its own line.
-   The layout follows the width, the floor the pointer; a mouse keeps the
-   row as it is */
+   the last quick-filter row. The layout follows the width (above), the floor
+   the pointer */
 @media (pointer: coarse) {
   .rm {
     width: 44px;
   }
   .add-var {
     margin-top: 6px;
-  }
-}
-@media (pointer: coarse) and (min-width: 1024px) {
-  .var-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto 44px;
-    row-gap: var(--tor-space-2);
-  }
-  .var-key-cell {
-    grid-column: 1 / -1;
-  }
-  /* two lines a filter: the next one stands 12 off, further than a key's own 8 */
-  .var-row + .var-row {
-    margin-top: var(--tor-space-2);
   }
 }
 </style>
