@@ -373,11 +373,21 @@ describe('motion + a11y guards (source-level laws)', () => {
     }
   })
 
-  it('grips are real buttons with names, always in the a11y tree (opacity only)', () => {
-    // opacity never display: the handle stays exposed to AT at rest-in-edit
-    expect(LANE).toMatch(/\.tok-grip\s*\{[^}]*opacity:\s*0/)
-    expect(LANE).not.toMatch(/\.tok-grip\s*\{[^}]*display:\s*none/)
+  it('grips are real buttons with names, always in the a11y tree on a fine pointer (opacity only); under a finger the bar\'s leave the tree and the block fields\' are drawn without a hover (openspec fix-touch-floors-rest, R6)', () => {
+    // opacity never display ON A FINE POINTER: the handle stays exposed to AT at rest-in-edit
+    // (the base rule alone: a coarse rule below hides the bar's grips on purpose)
+    expect(LANE).toMatch(/^\.tok-grip\s*\{[^}]*opacity:\s*0/m)
+    expect(LANE).not.toMatch(/^\.tok-grip\s*\{[^}]*display:\s*none/m)
     expect(LANE).toMatch(/\.tok:hover \.tok-grip/)
+    // UNDER A COARSE POINTER, each sheet for its own grips (the lane keeps the bar's
+    // vocabulary): none drawn in the bar (display: none leaves the accessibility
+    // tree), every one drawn in a block field, 44 wide, with touch-action: none
+    // (the browser cancels a finger's drag after one move without it: K8)
+    for (const [name, css] of [['TorFilter', SFC], ['TorFilterLane', LANE]] as const) {
+      const coarse = [...css.matchAll(/@media \(pointer: coarse\) \{([\s\S]*?)\n\}/g)].map((m) => m[1] ?? '').join('\n')
+      expect(coarse, `${name}: its coarse block`).toMatch(/\.torf-bar:not\(\.block\) \.tok-grip\s*\{[^}]*display:\s*none/)
+      expect(coarse, `${name}: the block field's grip stands 44 wide, drawn, with touch-action: none`).toMatch(/\.torf-bar\.block \.tok-grip\s*\{[^}]*min-width:\s*44px[^}]*opacity:\s*1[^}]*touch-action:\s*none[^}]*\}/)
+    }
   })
 
   it('every lane grip keydown stops — Escape/arrows never bubble to the host (fix 3)', () => {

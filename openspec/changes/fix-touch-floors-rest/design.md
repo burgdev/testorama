@@ -83,10 +83,10 @@ carry no role, so neither the floor's selector nor the sweep saw them. One coars
   one move (measured: 1 move and a cancel; with the rule 12 moves and a release);
 - a group's block puts its verbs on a first line and its conditions under them.
 
-Why not a 44 px cross: measured, the bar at rest then shows at 390 no condition and "+2" where
-it shows one today, and at 820 one where it shows two. **The cost: removing takes two
-taps instead of one.** Moving a condition is left to the dialog. A keyboard on a tablet moves a
-condition in the dialog too.
+Why not a 44 px cross: measured, the bar at rest then shows at 390 no condition and "+2" where it
+shows one today, and at 820 one where it shows two. **The cost: removing takes two taps instead of
+one.** RULED (Q1), the owner, Dec 30: "Do the changes u recommend." No fallback is built. Moving a
+condition is left to the dialog. A keyboard on a tablet moves a condition in the dialog too.
 
 **R7. The edited field gets its room.** Its lines stand 20 px apart, and a field with conditions
 stands 46 at one line, 7 of it above the resting field and 7 below, so the first line does not
@@ -107,14 +107,15 @@ over the topbar's left end, where the first control, the root crumb, has its box
 In the mini rail (the `nav_collapsed` pref) the paint steps off the line and a centred square
 takes 5 of the brand's 25 points; a band reaching left takes 10, a box below takes from the
 brand, the list and the defect's Overview, one right and down from a control on 21 pages.
-Three roads, the owner's to choose (Q8). **A, the trail gives room**: under a coarse pointer
-from 1024 up the mini toggle's paint steps 3 px further right, its box hangs from x 50 to 94
-and y 4 to 48, and the topbar's left padding grows 14 px in the mini rail; no glyph of the rail
-moves. **B, a second row in the head**: the paint under the brand, the list 44 lower; it moves
-the list on every flip, against `web-ui-shell`'s "opening or closing the rail moves no glyph"
-and the owner's "Icons move up a bit in mini view", and needs that requirement MODIFIED. **C, returned**: the mini toggle stays 28 and goes to the queue with these numbers, and with it the brand, which answers 41 wide there today: the toggle's paint lies over its band. Lot 5 builds the
-expanded square in every case, and the mini form only on the owner's word; with no word when
-lot 5 opens, C.
+RULED (Q8), the owner, Dec 30: "Do the changes u recommend." The road: **A, the trail gives room**:
+under a coarse pointer from 1024 up the mini toggle's paint steps 3 px further right, its box hangs
+from x 50 to 94 and y 4 to 48, and the topbar's left padding grows 14 px in the mini rail; no glyph
+of the rail moves. The brand beside it then answers 44 wide (41 today). Lot 5 builds both forms of
+the toggle. Not taken: **B, a second row in the head**: the paint under the brand, the list 44
+lower; it moves the list on every flip, against `web-ui-shell`'s "opening or closing the rail moves
+no glyph" and the owner's "Icons move up a bit in mini view", and needs that requirement MODIFIED.
+Not taken: **C, returned**: the mini toggle stays 28 and goes to the queue with these numbers, and
+with it the brand, which answers 41 wide there today: the toggle's paint lies over its band.
 
 A IS MEASURED AND HOLDS (`specfix/toggle8.log`, `specfix/fix2.log`: injected, a coarse pointer,
 the 32 pages at 1024, 1180 and 1440, 96 reads): the paint x 50 to 78, y 16 to 44; the target
@@ -208,7 +209,7 @@ answers 42, a Manage row's menu 41, a tab's ⋯ 29 (its menu is the tab's contex
 
 | Control | Box today | Cure and target |
 |---|---|---|
-| `App`: the collapse toggle, on every page | 28x28 i, hit 28; expanded and mini alike | expanded: S, 44x44 (R9); mini: the road the owner picks (Q8), else returned |
+| `App`: the collapse toggle, on every page | 28x28 i, hit 28; expanded and mini alike | expanded: S, 44x44 (R9); mini: road A, 44x44 (R9) |
 | `TestRunTable`: the heads that sort | 43 to 78 x 20 | B, the head 46 (36.5) |
 | `TorListRow` as a table row: Test runs, Projects, Storage, Defects | 34 to 52 tall | 45 at least |
 | `DashboardView`: the two view icons; a card's trend link | 34x26 i; 250 to 338 x 32 | W, no clip; X |
@@ -248,14 +249,14 @@ answers 42, a Manage row's menu 41, a tab's ⋯ 29 (its menu is the tab's contex
 | the test's name at 390, 1024, and 820 | 0 to 38, 0 to 106, 191 to 254 wide and cut; now whole |
 | a board, any width: its filter row, and all under it | 32 to 44; 12 lower (the page 1697 to 1709 at 390) |
 | the Test cases bar from 1024 up, and its first row | 156 to 164; 8 lower |
-| the mini rail under a finger, on road A alone (Q8) | the toggle 3 px and the topbar's trail 14 px further right, so the trail starts at 94 and the page's title at 80 (both 80 today); the rail's glyphs do not move |
-| the same, on road B alone | its list 44 lower; 17 px left to the tail at 1024 by 768 (61 today) |
+| the mini rail under a finger (road A, R9) | the toggle 3 px and the topbar's trail 14 px further right, so the trail starts at 94 and the page's title at 80 (both 80 today); the rail's glyphs do not move |
+| the same on road B (not taken) | its list 44 lower; 17 px left to the tail at 1024 by 768 (61 today) |
 | a project's card from 1024 up | 12 taller (159 to 171 at 1440) |
 | the right bar of the defect page, the report and Test cases | 40 to 46 |
 | Latest failure's test link | 18 to 39 tall, to 44 |
 | Manage | as before |
 | the editor's bar at 820 and 1024; a tile's bar | 86 to 92; 32 to 44, the preview 12 shorter |
-| the edited filter at 390 with three conditions | 88, scrolling, to 134 |
+| the edited filter at 390 with three conditions | 88, scrolling, to 134; a board's Filter sheet at 390, one condition: the field 60 to 134, the name and the value a line each (the grip takes 44 of about 178) |
 | Test runs' table at 1024 and up: the head; a row | 36.5 to 46; 34 to 45 |
 | the Defects table: the head; a row | 35 to 46; 34 to 37 to 45 |
 
@@ -274,11 +275,11 @@ Cells in `touch-floors.e2e.ts`, each seen red first. J1, J2, J3 and D1 are that 
 
 | | Pins | Lot |
 |---|---|---|
-| K1 | J1 (the floor) and J2 (25 points) on every view of the lot, at rest and with its menus, cards and questions open: lots 1 to 3 at 390 and 820, lot 4 at 820 and 1024, lots 5 and 6 at 1024, 1180 and 1440 with touch, the rail expanded and collapsed (the mini toggle and the brand beside it only on the owner's road, Q8; on C both stand on the owed list) | all |
+| K1 | J1 (the floor) and J2 (25 points) on every view of the lot, at rest and with its menus, cards and questions open: lots 1 to 3 at 390 and 820, lot 4 at 820 and 1024, lots 5 and 6 at 1024, 1180 and 1440 with touch, the rail expanded and collapsed (the mini toggle and the brand beside it from lot 5; in lot 6 both stand on the owed list) | all |
 | K2 | The measure itself: a dropdown's row is a control; a row wholly covered by its own controls is left to them; a card's link is walked from a point no other control holds; a link is exempt by its row only where a tap on the row opens the same page and the row is 44 or more | 1, 2, 5 |
-| K3 | The owed list: lots 1 and 2 delete the standing entries. What a later lot still owes on a view a lot reads goes on the list by class, with that lot's name: the conditions, their + and their input on the board's filter sheets (lot 1, owed by 3); the collapse toggle, the brand beside it in the mini rail, the report tree's level verbs at 1024 and 1180 and the compare bar's chips at 1180 (lot 6, owed by 5); the collapse toggle (lot 4, owed by 5). Each lot deletes its own; at lot 5 the list is empty, but for the mini toggle and the brand beside it if Q8 returns them | all |
+| K3 | The owed list: lots 1 and 2 delete the standing entries. What a later lot still owes on a view a lot reads goes on the list by class, with that lot's name: the conditions, their + and their input on the board's filter sheets (lot 1, owed by 3); the collapse toggle, the brand beside it in the mini rail, the report tree's level verbs at 1024 and 1180 and the compare bar's chips at 1180 (lot 6, owed by 5); the collapse toggle (lot 4, owed by 5). Each lot deletes its own; at lot 5 the list is empty | all |
 | K4 | With the pane at 767 or less (390, 820, 1024, 1180, and 1366 with a mouse) no test name and no run title in a row is cut, no line of the tab is wider than its pane, the head is not sticky; at 1440 the row is on one line and the head sticks | 2 |
-| K5 | A tap 1 px inside the band's edge, outside the paint: the caret opens its own row; the retry count its own; "+N" the properties; the expanded toggle collapses the rail and, where the owner's road is built (Q8), the mini one expands it; a table's checkbox selects | 2, 5, 6 |
+| K5 | A tap 1 px inside the band's edge, outside the paint: the caret opens its own row; the retry count its own; "+N" the properties; the expanded toggle collapses the rail and the mini one expands it; a table's checkbox selects | 2, 5, 6 |
 | K6 | At 390 and 820 under touch no cross and no grip is drawn in the bar; the card's Remove condition takes the condition out of the address and the list reads again; focus lands on the filter's input; with a mouse the crosses are drawn and the card shows no such verb | 3 |
 | K7 | At 390 the bar at rest shows one condition and "+1" for the cell's two; no condition is a red | 3 |
 | K8 | In the dialog at 390 a finger drags the first condition's grip behind the second: the order in the address changes | 3 |
@@ -306,7 +307,7 @@ Cells in `touch-floors.e2e.ts`, each seen red first. J1, J2, J3 and D1 are that 
 | M12 | the empty field given the room of a full one | K9 |
 | M13 | the three tile verbs drawn beside the one | K10 |
 | M14 | the top resize handle back over the verb | K1 at 820 |
-| M15 | the expanded toggle's square dropped; on road A or B also: the mini form dropped for the square centred on today's paint | K1 at 1024, the rail expanded: 28 by 28; K1 (J2), the rail collapsed: the brand loses 5 of 25 |
+| M15 | the expanded toggle's square dropped; also: the mini form dropped for the square centred on today's paint | K1 at 1024, the rail expanded: 28 by 28; K1 (J2), the rail collapsed: the brand loses 5 of 25 |
 | M16 | the table row's 45 dropped | K11 |
 | M17 | the Status cell a flex box again under a finger | K12 |
 | M18 | the keyboard help drawn under a finger | K12 |
@@ -378,8 +379,8 @@ words for lots 4, 5 and 6: lot 5 is full.
 
 ## Unsure of
 
-- **Q1. Two taps to remove a condition** (R6), the OWNER'S. Recommended: yes. The other road is a
-  44 px cross and a bar that shows "+2" on a phone. This is the ruling most worth the owner's eye.
+- **Q1. Two taps to remove a condition** (R6): RULED by the owner, "Do the changes u recommend."
+  (Dec 30): yes. Not taken: a 44 px cross and a bar that shows "+2" on a phone.
 - **Q2. The run's head at 820** grows from 61 to 115 px, since the branch and the properties take a
   line each. On one line together it would be about 32 less, but they are two slots of the row. Lot
   2's UI review rules it.
@@ -392,9 +393,9 @@ words for lots 4, 5 and 6: lot 5 is full.
 - **Q6. The prototype is CSS**, not the components, and the tile's menu, Remove condition and the
   unticked road to an empty condition were not built. A lot begins by reading its own views.
 - **Q7. Not measured:** the dark theme (no colour moves), a real finger, WebKit.
-- **Q8. The mini rail's toggle**, the OWNER'S: road A, B or C (R9). Recommended: A, whose reading
-  holds; it goes further the way of the owner's "small offset from the line, so it is not as
-  close to the logo". B undoes two of the owner's words and the G1 sketch, and it needs "The rail
-  centers and holds one grid" MODIFIED too.
+- **Q8. The mini rail's toggle** (R9): RULED by the owner, "Do the changes u recommend." (Dec 30):
+  road A, whose reading holds; it goes further the way of the owner's "small offset from the line,
+  so it is not as close to the logo". Not taken: C, and B, which undoes two of the owner's words and
+  the G1 sketch, and it needs "The rail centers and holds one grid" MODIFIED too.
 - **Q9. The Filter sheet at 390**: RULED by the review, lot 1 picks the form: it takes the 2 px
   inside the sheet or by its offset, and K1 reads 44 either way.

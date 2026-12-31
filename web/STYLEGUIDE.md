@@ -731,6 +731,31 @@ section for the living FLIP / expand / reveal demos.
   a margin of `--tor-space-2` under a coarse pointer
   (`.tor-pop:has(> .<its content>)`; it stands in place of the engine's own 6px margin, so
   the gap is 8).
+- **A condition under a finger** (openspec fix-touch-floors-rest, R6; the
+  owner's ruling: removing may take two taps): in the filter bar the name
+  and each value are the targets, each with the band (`tor-hit`), a value's
+  button filling its chip; the crosses inside a condition's chips and a
+  named filter's are not drawn, and the condition's card carries "Remove
+  condition", the card's quiet verb, drawn under `@media (pointer: coarse)`
+  alone (with a mouse a chip's cross removes in one tap, and the card shows
+  no such verb). An unparsed condition has no card and a group none: their
+  crosses stay, 44 wide by their box, and so does Ungroup. **The grip's
+  rule**: the grips are not drawn in the bar (`display: none`, so they leave
+  the accessibility tree there); in the filter's dialog and the other block
+  fields they are drawn without a hover, 44 wide, with `touch-action: none`
+  (without it the browser takes a finger's drag for a scroll and cancels it
+  after one move), and a condition's grip stays on its name's line (its
+  parts wrap as one). A group's block puts its verbs on a first line and its
+  conditions under them, and a field with a group in it takes six lines and
+  a field's height (the lane's decision where the spec was silent: at three
+  lines the bar's overlay covers the group's conditions with its input row).
+  **The field's room**
+  (R7): a field with conditions
+  stands 7 px above the resting field and 7 below, so its first line does not
+  move, and its lines stand 20 px apart (a chip's band reaches 10 each way):
+  46 at one line, 134 at three, no scroll at three in the bar layout; an
+  empty field keeps 32, at rest and focused, and clips nothing (the + and
+  the input's bands pass through its box).
 - **A band near an edge hangs from one side**: what a scroll container
   reaches above its first row cannot be scrolled to. Where a centred 44
   would reach out of a scroller, into the row above or under the next

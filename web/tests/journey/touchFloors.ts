@@ -576,18 +576,10 @@ function inertBands(arg: { sel: string }): string[] {
 const OWED: { sel: string; owner: string; at: string[] }[] = [
   // NOT READ by the `split-strip` view (its scope is the strip), and owed by
   // the queue: with the strip open the pattern editor's "Regex helper"
-  // (`.rxh-toggle`) answers 34 px tall at 390 and 42 at 820, as at b89e212c
-  // lot 3's: the text search's clear, drawn where the runs tab's filter holds words
-  { owner: 'fix-touch-floors-rest lot 3', sel: '.torf-clear', at: ['runs-nomatch'] },
-  // the conditions on the board's filter sheet, their + and their input:
-  // the filter's own lot (openspec fix-touch-floors-rest, lot 3)
-  ...['.tok-grip', '.tok.field', '.tok-editbtn', '.tok-xbtn'].map((sel) => ({
-    sel,
-    owner: 'fix-touch-floors-rest lot 3',
-    at: ['dash-filter-sheet'],
-  })),
-  // at 390 the sheet's + and input answer 44 already
-  ...['.tok.add', 'input.torf-input'].map((sel) => ({ sel, owner: 'fix-touch-floors-rest lot 3', at: ['dash-filter-sheet@820'] })),
+  // (`.rxh-toggle`) answers 34 px tall at 390 and 42 at 820, as at b89e212c.
+  // The text search's clear and the conditions on the board's filter sheet were
+  // fix-touch-floors-rest lot 3's; its lane cured them and their entries left
+  // with it (K3: the list only shrinks)
 ]
 
 /** K7's debts: a view whose sideways scroll is another lot's file. Its cell
@@ -715,6 +707,13 @@ export interface View {
    *  read the sweep runs once the readings are in (a lot's own; the helper
    *  names none of them) */
   extra?: (page: Page) => Promise<unknown>
+  /** `false` where the view opens through two of Vue's listeners on one
+   *  event (fix-touch-floors-rest, lot 3): the pair's fixed clock freezes
+   *  `Date.now()`, and Vue's invoker drops every listener after the first of
+   *  one event while `Date.now()` stands still (`e._vts <= invoker.attached`),
+   *  so the bar's capture-phase pointer guard silences the `+`'s own
+   *  `pointerdown.prevent`, and the picker never opens by a tap */
+  clock?: boolean
 }
 
 export async function coarse(page: Page): Promise<void> {
@@ -801,7 +800,7 @@ export function readInk(sel: string): string[] {
  *  views and pins */
 export async function sweepCell(page: Page, clean: FetchAssert, view: View, theme: 'light' | 'dark', size: (typeof WIDTHS)[number], pins: Pin[]): Promise<void> {
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
-  await pinClock(page)
+  if (view.clock !== false) await pinClock(page)
   await view.open(page)
   await coarse(page)
   const pinned = pins.filter((p) => p.view === view.name && (p.width ?? size.width) === size.width)

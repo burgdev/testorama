@@ -18,7 +18,11 @@ its conditions and verbs answer a finger: its lines 20 px apart, 46 at one
 line (7 of it above the resting field and 7 below, so the first line does
 not move) and 134 at three, without scrolling in the bar layout. An EMPTY
 field SHALL stay `--tor-control-h` tall at rest and focused there too, and
-what lies under the bar SHALL NOT move.
+what lies under the bar SHALL NOT move. A field holding a group is the one
+exception to the three and five lines: the group's block puts its verbs over
+its conditions, and under a coarse pointer the field MAY stand two fields'
+height, 14 and five lines of 44 (298) before it scrolls, so the input row
+covers none of the group's conditions.
 
 #### Scenario: An empty field is focused
 - **WHEN** the empty filter field on Test runs, Test cases, Defects, a test

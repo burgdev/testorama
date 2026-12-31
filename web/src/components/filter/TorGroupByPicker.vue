@@ -705,7 +705,7 @@ function isRegistryGroup(groupKey: string): boolean {
         >
           <template v-if="!starOpen">
             <button
-              class="tgp-starbtn"
+              class="tgp-starbtn tor-hit"
               type="button"
               :data-testid="`${testid}-star`"
               @click="starOpen = true"
@@ -732,7 +732,7 @@ function isRegistryGroup(groupKey: string): boolean {
               @keydown.enter.prevent="saveStar"
             >
             <button
-              class="tgp-starsave"
+              class="tgp-starsave tor-hit"
               type="button"
               :disabled="starBusy || !starName.trim()"
               :data-testid="`${testid}-star-save`"
@@ -1201,6 +1201,13 @@ function isRegistryGroup(groupKey: string): boolean {
   .tgp-grow,
   .tgp-navrow {
     min-height: 44px;
+  }
+  /* THE STAR AND ITS SAVE wear the band (tor-hit in the template; openspec
+   * fix-touch-floors-rest, lot 3): the gallery is a scroller, so its last
+   * line gives the band the room the clip would take: the band reaches 9 px
+   * under the star's 26, the gallery padded 4 */
+  .tgp-gallery:has(.tgp-star) {
+    padding-bottom: 10px;
   }
 }
 .tgp-list {

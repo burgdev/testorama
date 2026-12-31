@@ -11,14 +11,19 @@ and `dev web types` once, at the end of each lot.
 
 - [ ] 0.1 The lane names its base on `main` and reads what moved there in the lot's files.
       Lot 1: base `b89e212c` (spec tip `0797b0e8`); nothing outside `openspec/` moved there.
+      Lot 3: base `45b6920d` (spec tip merged as `e21bf9f1`). Since `b89e212c` the lot's files
+      moved by lot 1 and the late-answers and tables trains: `touch-floors.e2e.ts` split, with the
+      helper `touchFloors.ts`; small moves in `TorFilter.vue`, `torFilter.spec.ts`, the guide.
 - [ ] 0.2 The lot's views are read once at the base by the floors' own walk (`readControls`,
       the 25 points): a short control that is not in the design's tables is named to the
       master before any code.
       Lot 1: three short controls outside the design table, cured and named to the master: a variable's
       rows, the unsaved-changes bar's verbs, the new popover's scope radios (`K-red-base*.log`).
+      Lot 3: every short control read at the base is one the design's lot 3 table names.
 - [ ] 0.3 The before side of the evidence pair, light and dark, at the lot's widths, its sums
       and commit in its log.
       Lot 1: `_work/shots/fix-touch-floors-rest/lot1/manifest.json`, 118 shots a side (`pair-before.log`).
+      Lot 3: `_work/shots/fix-touch-floors-rest/lot3/{before,after}/manifest.json`, 95 shots a side.
 - [ ] 0.4 The file count is taken again. More than ten stops the lot and goes to the master.
       Lot 1: 10 files outside `openspec/`.
 
@@ -78,27 +83,40 @@ The fix round (both records' F1 to F3, the UI's F2 to F7): `fix-red-tip.log` red
 
 ## 3. Lot 3: the filter chips
 
-- [ ] 3.1 K6, K7, K8, K9, K1 and D1 red at 390 and 820 with touch, and with a mouse for K6's
+- [x] 3.1 K6, K7, K8, K9, K1 and D1 red at 390 and 820 with touch, and with a mouse for K6's
       other half.
-- [ ] 3.2 `TorFilter`: under a finger the name and each value wear the band, a value's button
+      Done: 45 cells red at `45b6920d`, D1 and K6 with a mouse green there (`pair-before.log`); 88 green at the tip (`pair-after.log`).
+- [x] 3.2 `TorFilter`: under a finger the name and each value wear the band, a value's button
       fills its chip, the crosses in the bar are not drawn, the grips only in block fields, 44
       wide with `touch-action: none` (R6).
-- [ ] 3.3 `TorFilterValueStep`: "Remove condition", drawn under a coarse pointer alone; it
+      Done: `TorFilter.vue` and its copy of the vocabulary in `TorFilterLane.vue`; a condition's parts stand in one wrapper (`.tok-term`, `display: contents` with a mouse).
+- [x] 3.3 `TorFilterValueStep`: "Remove condition", drawn under a coarse pointer alone; it
       takes the condition out of the address, the list reads again, focus lands on the
-      filter's input.
-- [ ] 3.4 `TorFilterLane`: a group's block puts its verbs on a first line and its conditions
+      filter's input. Q1 is ruled (R6): removing takes two taps, and no fallback is built.
+      Done: the verb in `TorFilterValueStep.vue`, the removal in `TorFilter.vue`; K6 at 390 and 820, three unit cells.
+- [x] 3.4 `TorFilterLane`: a group's block puts its verbs on a first line and its conditions
       under them; Ungroup and an unparsed condition's cross stand 44 wide.
-- [ ] 3.5 The edited field's room (R7): its lines 20 px apart, 46 at one line, 134 at three
+      Done: the verbs on the first line, the opening bracket after them. A field with a group stands six lines and a field's height (the spec was silent).
+- [x] 3.5 The edited field's room (R7): its lines 20 px apart, 46 at one line, 134 at three
       and no scroll at 390; an empty field 32 at rest and focused.
-- [ ] 3.6 `TorFilterPicker` and `TorGroupByPicker`: the commit verb and every row banded; the
+      Done: K9; the empty field's input row loses its pull, or it paints the top border out (K9 reds without it).
+- [x] 3.6 `TorFilterPicker` and `TorGroupByPicker`: the commit verb and every row banded; the
       Group by card staged at 390 (Q5).
-- [ ] 3.7 `STYLEGUIDE.md`: "A11y floors" names the card's verb and the grip's rule.
+      Done: both pickers and the Group by card staged (`chips-picker-step`, `chips-groupby`, `chips-groupby-star`).
+- [x] 3.7 `STYLEGUIDE.md`: "A11y floors" names the card's verb and the grip's rule.
       `filter-field.e2e.ts` re-pins its cell of three conditions at 390 and 360;
       `torFilterBlocks.spec.ts` its cell of the grips: with a mouse as today, under a finger
       the bar's grips leave the accessibility tree and the dialog's stay.
-- [ ] 3.8 M8 and M9 red in K6 and K7; M10 red in K8; M11 red in K1 (J2); M12 red in K9; M19
+      Done: the guide, the two re-pins. The text search's clear keeps its glyph where it stood, off the compare bar's `/` hint (K1's own cell).
+- [x] 3.8 M8 and M9 red in K6 and K7; M10 red in K8; M11 red in K1 (J2); M12 red in K9; M19
       red in D1.
-- [ ] 3.9 The owed list loses the conditions on the board's filter sheets (K3).
+      Done: M8 to M12 and M19 red on the final source, restored by sum (`mutants/`).
+- [x] 3.9 The owed list loses the conditions on the board's filter sheets (K3).
+      Done: `touchFloors.ts`; the runs tab's `.torf-clear` left the owed list with them.
+
+Lot 3's start and gates (section 7 stays open for the other lots). Logs in
+`~/.tmp-ci/tfrest-impl-lot3-logs/`. 11 files outside `openspec/`: the design's 10 and the helper
+`touchFloors.ts`. The UI review is the reviewers'.
 
 ## 4. Lot 6: wide touch screens, the defects
 
@@ -137,18 +155,18 @@ The fix round (both records' F1 to F3, the UI's F2 to F7): `fix-red-tip.log` red
 
 - [ ] 6.1 K1, K2, K5, K11 and D1 red at 1024, 1180 and 1440 with touch, every wide page read
       with the rail expanded and collapsed.
-- [ ] 6.2 `App.vue`: the expanded toggle wears the square (R9). The mini form only on the owner's
-      word (Q8): before the lot opens the chosen road's text joins the design-system delta
-      (B with a MODIFIED `web-ui-shell`); with no word, C: the mini toggle stays 28, and it and the brand beside it (41 wide) stand on the owed list with the queue's change as their owner.
+- [ ] 6.2 `App.vue`: the expanded toggle wears the square and the mini toggle takes road A (R9,
+      Q8 ruled): its paint 3 px further right, its box x 50 to 94 and y 4 to 48, the topbar's left
+      padding 14 px wider in the mini rail.
 - [ ] 6.3 `TestRunTable`: the heads that sort banded, the head 46; `TorListRow` as a table
       row 45 under a finger; the link exempt only where its row is 44 or more (K2).
 - [ ] 6.4 `DashboardView`, `CasesView` (the room from 1024 up), `CaseOverview`,
       `MilestonesTable`, `ResultsTreeSidebar`, `CompareFilterBar`: the design's lot 5 table.
       `TorListRow` draws on many pages: the handoff names each view whose rows moved.
 - [ ] 6.5 K11 on Defects (its rows stand 45 only now) green.
-- [ ] 6.6 M15 red in K1 at 1024 with the rail expanded, and on road A or B in K1 (J2) with it
+- [ ] 6.6 M15 red in K1 at 1024 with the rail expanded, and in K1 (J2) with it
       collapsed; M16 red in K11; M19 red in D1.
-- [ ] 6.7 The owed list is empty (K3), but for the mini toggle and the brand if Q8 returns them.
+- [ ] 6.7 The owed list is empty (K3).
 
 ## 7. The gates of each lot
 

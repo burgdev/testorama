@@ -1039,11 +1039,11 @@ function pickerApplySaved(f: SavedFilter) {
 
 /** at is an ADDRESS now (fix-filter-blocks): a chip inside a bracket
  *  group opens the same popover, prefilled from its own token */
-const condWork = ref<{ key: string; op: Op; values: string[]; noValue: boolean; at: TermHop[] | null } | null>(null)
+const condWork = ref<{ key: string; op: Op; values: string[]; noValue: boolean; at: TermHop[] | null; spent?: boolean } | null>(null)
 const condValues = ref<{ value: string; count?: number }[]>([])
 const condLoading = ref(false)
 let cseq = 0
-const condAtKey = computed(() => (condWork.value?.at ? keyOf(condWork.value.at) : null))
+const condAtKey = computed(() => (condWork.value?.at && !condWork.value.spent ? keyOf(condWork.value.at) : null))
 
 async function openCondition(at: TermHop[] | null, key: string) {
   namedCard.value = null
@@ -1072,10 +1072,11 @@ async function openCondition(at: TermHop[] | null, key: string) {
 
 function commitCond() {
   const w = condWork.value
-  if (!w) return
+  if (!w || w.spent) return
   const chip = chipOf(w.key, w.op, w.values, w.noValue)
   if (!chip) {
-    if (w.at) removeTerms([w.at])
+    // nothing left of the condition: it goes by the card's own verb, which closes the card with it
+    removeCondition()
     return
   }
   if (w.at) {
@@ -1083,6 +1084,22 @@ function commitCond() {
   } else {
     addTerm(chip, nextConn.value)
   }
+}
+
+/** THE CARD'S VERB (openspec fix-touch-floors-rest, R6; the owner's ruling
+ *  Q1): under a finger the crosses in the chips are not drawn, and the card
+ *  takes the whole condition out: one `update:filter`, the card closed by
+ *  the Back button's own road, and the focus on the bar's input, where the
+ *  reader goes on. Removing takes two taps there: the card, then this verb.
+ *  THE CARD IS SPENT with its condition: the address now names the NEXT one,
+ *  and a popover card still takes taps while it fades */
+function removeCondition() {
+  const w = condWork.value
+  if (!w?.at || w.spent) return
+  w.spent = true
+  removeTerms([w.at])
+  closePopovers()
+  inputEl.value?.focus()
 }
 
 function condToggle(v: string, on: boolean) {
@@ -2000,7 +2017,7 @@ defineExpose({
     >
     <button
       v-if="filter"
-      class="torf-clear"
+      class="torf-clear tor-hit"
       type="button"
       aria-label="Clear the search"
       :data-testid="testid ? `${testid}-clear` : 'tor-filter-clear'"
@@ -2096,7 +2113,7 @@ defineExpose({
                   <!-- the named token: bookmark + name + scope glyph (§3.1) -->
                   <button
                     v-if="item.seg.named && !hiddenIds.has(item.id)"
-                    class="tok named"
+                    class="tok named tor-hit"
                     type="button"
                     :data-tok="item.id"
                     :aria-label="`${item.seg.named.name}, ${scopeWords(item.seg.named.scope)}`"
@@ -2156,7 +2173,7 @@ defineExpose({
                     >
                       <button
                         v-if="gripsOn"
-                        class="tok-grip"
+                        class="tok-grip tor-hit"
                         type="button"
                         :data-grip="`${term.ci}:${term.ti}`"
                         :data-rsql="tokenToRsql(term.t)"
@@ -2172,7 +2189,7 @@ defineExpose({
                         />
                       </button>
                       <button
-                        class="tok-xbtn grp-act"
+                        class="tok-xbtn grp-act tor-hit"
                         type="button"
                         data-testid="filter-ungroup"
                         :aria-label="`Ungroup (${toRsqlChains(term.t.group)})`"
@@ -2185,7 +2202,7 @@ defineExpose({
                         />
                       </button>
                       <button
-                        class="tok-xbtn"
+                        class="tok-xbtn tor-hit"
                         type="button"
                         :aria-label="`Remove group (${toRsqlChains(term.t.group)})`"
                         @click.stop="removeCoords([term])"
@@ -2232,7 +2249,7 @@ defineExpose({
                     >
                       <button
                         v-if="gripsOn"
-                        class="tok-grip"
+                        class="tok-grip tor-hit"
                         type="button"
                         :data-grip="`${term.ci}:${term.ti}`"
                         :data-rsql="term.t.raw"
@@ -2249,7 +2266,7 @@ defineExpose({
                       </button>
                       <span class="tok-text tor-mono">{{ term.t.raw }}</span>
                       <button
-                        class="tok-xbtn"
+                        class="tok-xbtn tor-hit"
                         type="button"
                         :aria-label="`Remove filter ${term.t.raw}`"
                         @click.stop="removeCoords([term])"
@@ -2260,10 +2277,13 @@ defineExpose({
                         />
                       </button>
                     </span>
-                    <template v-else-if="!item.seg.named && isChip(term.t) && !hiddenIds.has(item.id)">
+                    <span
+                      v-else-if="!item.seg.named && isChip(term.t) && !hiddenIds.has(item.id)"
+                      class="tok-term"
+                    >
                       <button
                         v-if="gripsOn"
-                        class="tok-grip"
+                        class="tok-grip tor-hit"
                         type="button"
                         :data-grip="`${term.ci}:${term.ti}`"
                         :data-rsql="tokenToRsql(term.t)"
@@ -2279,7 +2299,7 @@ defineExpose({
                         />
                       </button>
                       <button
-                        class="tok field"
+                        class="tok field tor-hit"
                         :class="{ unknown: !offered.has(term.t.key), dragging: dragFromKey === `${term.ci}:${term.ti}`, sel: selected.has(`${term.ci}:${term.ti}`) }"
                         type="button"
                         :data-tok="`${term.ci}:${term.ti}`"
@@ -2338,7 +2358,7 @@ defineExpose({
                         >
                         <button
                           v-else
-                          class="tok-editbtn tor-ring-inset"
+                          class="tok-editbtn tor-ring-inset tor-hit"
                           type="button"
                           :aria-label="`Edit value ${v} of ${term.t.key}`"
                           :title="closedVocab(term.t.key) ? `Pick ${term.t.key} values` : `Edit ${v}`"
@@ -2373,7 +2393,7 @@ defineExpose({
                           :size="12"
                         /></button>
                       </span>
-                    </template>
+                    </span>
                   </template>
 
                   <!-- the connector pill between items (toggles and/or); while a
@@ -2381,7 +2401,7 @@ defineExpose({
                the chain-boundary drop) -->
                   <template v-if="i < items.items.length - 1 && !dragZone && !hiddenIds.has(item.id) && !(items.items[i + 1] && hiddenIds.has(items.items[i + 1]!.id))">
                     <button
-                      class="tok conn"
+                      class="tok conn tor-hit"
                       :class="items.gaps[i]"
                       type="button"
                       :data-testid="`filter-conn-${i}`"
@@ -2416,7 +2436,7 @@ defineExpose({
                 <!-- the next-connector pill (how the next term attaches) -->
                 <button
                   v-if="items.items.length && editing"
-                  class="tok conn next"
+                  class="tok conn next tor-hit"
                   type="button"
                   data-testid="filter-next-conn"
                   :aria-label="nextConn === 'and'
@@ -2435,7 +2455,7 @@ defineExpose({
              open (the owner's +N regression, caught in the live pass) -->
                 <button
                   v-if="hiddenCount > 0 && !editing"
-                  class="tok more"
+                  class="tok more tor-hit"
                   type="button"
                   :aria-label="`${hiddenCount} more conditions, show all`"
                   data-testid="filter-overflow"
@@ -2457,7 +2477,7 @@ defineExpose({
               >
                 <span class="torf-wrapcount">{{ selected.size }} selected</span>
                 <button
-                  class="named-btn primary"
+                  class="named-btn tor-hit primary"
                   type="button"
                   :disabled="!wrapResult.rsql"
                   :title="wrapResult.rsql ? `Group to ${wrapResult.rsql}` : wrapResult.why"
@@ -2467,7 +2487,7 @@ defineExpose({
                   Group
                 </button>
                 <button
-                  class="named-btn"
+                  class="named-btn tor-hit"
                   type="button"
                   @click.stop="clearSelection"
                 >
@@ -2711,7 +2731,7 @@ defineExpose({
           </div>
           <template #footer>
             <button
-              class="named-btn"
+              class="named-btn tor-hit"
               type="button"
               @click="helpOpen = true"
             >
@@ -2723,7 +2743,7 @@ defineExpose({
              filters the way it does -->
             <span class="torf-dialog-order">AND (;) binds tighter than OR (,); parentheses group</span>
             <button
-              class="named-btn"
+              class="named-btn tor-hit"
               type="button"
               data-testid="filter-dialog-cancel"
               @click="dialogOpen = false"
@@ -2731,7 +2751,7 @@ defineExpose({
               Cancel
             </button>
             <button
-              class="named-btn primary"
+              class="named-btn tor-hit primary"
               type="button"
               data-testid="filter-dialog-apply"
               @click="applyDialog"
@@ -2791,10 +2811,12 @@ defineExpose({
           :selected="condWork.values"
           :no-value="condWork.noValue"
           :freeform="!closedVocab(condWork.key)"
+          removable
           @set-op="(o) => { condWork!.op = o; commitCond() }"
           @toggle="condToggle"
           @no-value="(on) => { condWork!.noValue = on; if (on) condWork!.values = []; commitCond() }"
           @add-free="(v) => condToggle(v, true)"
+          @remove="removeCondition"
           @back="closePopovers(); inputEl?.focus()"
         />
       </div>
@@ -2834,7 +2856,7 @@ defineExpose({
               v-for="opt in scopeOptions"
               :key="opt.value"
               type="button"
-              class="pop-segbtn"
+              class="pop-segbtn tor-hit"
               :class="{ on: saveScope === opt.value }"
               :disabled="opt.disabled"
               :title="opt.disabled ? opt.reason : undefined"
@@ -2868,7 +2890,7 @@ defineExpose({
           <span>Show as quick filter</span>
         </label>
         <button
-          class="pop-primary"
+          class="pop-primary tor-hit"
           type="button"
           :disabled="!saveName.trim() || !filter.trim() || saving"
           data-testid="filter-save-commit"
@@ -2900,7 +2922,7 @@ defineExpose({
 
         <template v-if="!namedEditingExpr">
           <button
-            class="named-btn"
+            class="named-btn tor-hit"
             type="button"
             data-testid="filter-named-edit"
             @click="namedEditingExpr = true"
@@ -2909,7 +2931,7 @@ defineExpose({
           </button>
           <div class="named-row">
             <button
-              class="named-btn"
+              class="named-btn tor-hit"
               type="button"
               @click="renaming = true; renameValue = namedCard.name"
             >
@@ -2936,7 +2958,7 @@ defineExpose({
                 v-for="opt in scopeOptions"
                 :key="opt.value"
                 type="button"
-                class="pop-segbtn"
+                class="pop-segbtn tor-hit"
                 :class="{ on: (namedCard.scope ?? 'project') === opt.value }"
                 :disabled="opt.disabled"
                 :title="opt.disabled ? opt.reason : undefined"
@@ -2954,7 +2976,7 @@ defineExpose({
             <span>Show as quick filter</span>
           </label>
           <button
-            class="named-btn danger"
+            class="named-btn tor-hit danger"
             type="button"
             data-testid="filter-named-remove"
             @click="removeNamed(items.items.find((i) => i.seg.named?.id === namedCard!.id)?.seg ?? { terms: [] })"
@@ -2976,7 +2998,7 @@ defineExpose({
           />
           <div class="named-row">
             <button
-              class="named-btn primary"
+              class="named-btn tor-hit primary"
               type="button"
               data-testid="filter-named-update"
               @click="updateNamedExpr"
@@ -2984,7 +3006,7 @@ defineExpose({
               Update "{{ namedCard.name }}"
             </button>
             <button
-              class="named-btn"
+              class="named-btn tor-hit"
               type="button"
               data-testid="filter-named-save-new"
               @click="saveNamedAsNew"
@@ -2992,7 +3014,7 @@ defineExpose({
               Save as new...
             </button>
             <button
-              class="named-btn"
+              class="named-btn tor-hit"
               type="button"
               @click="namedDraft = namedCard.filter"
             >
@@ -3010,7 +3032,8 @@ defineExpose({
  * Heights are DECLARED (box-sizing border-box), sizes set AFTER the
  * font:inherit reset — the and/or drift cannot return. */
 .torf-bar > *,
-.torf-tokens > * {
+.torf-tokens > *,
+.tok-term > * {
   height: var(--tor-filter-token-h);
   box-sizing: border-box;
   line-height: 1;
@@ -3077,9 +3100,17 @@ defineExpose({
 }
 /* FOCUS COSTS NO HEIGHT (openspec simplify-filter-field, R2): while the bar
  * wraps, the lane has no box of its own, so the conditions share the last
- * line with + and the input, and an empty lane takes no line at all */
+ * line with + and the input, and an empty lane takes no line at all.
+ * A CONDITION'S PARTS STAY TOGETHER (openspec fix-touch-floors-rest, lot 3):
+ * its grip, its name and its values are siblings (never nested interactive
+ * content) inside one wrapper (`.tok-term`), and a wrapping line could part
+ * them: a grip at the end of one line, its condition under it. The wrapper
+ * is nothing to a fine pointer either (display: contents: the parts are the
+ * lane's items, as today); under a coarse pointer, in a block field, where
+ * the grips are drawn and lines wrap, it is the one item that wraps (below) */
 .torf-bar.editing .torf-tokens,
-.torf-bar.block .torf-tokens {
+.torf-bar.block .torf-tokens,
+.tok-term {
   display: contents;
 }
 /* the editing overlay (§2.2): absolute over the 32px host slot.
@@ -3415,6 +3446,156 @@ defineExpose({
   .tok.add,
   .torf-action {
     min-width: 44px;
+  }
+}
+
+/* ── A CONDITION UNDER A FINGER (openspec fix-touch-floors-rest, R6 and
+ * R7; the owner's ruling Q1) ────────────────────────────────────────────
+ * The name and each value are the targets: each wears the band (tor-hit,
+ * base.css), a value's button fills its chip, and the crosses inside a
+ * condition's chips and a named filter's are NOT drawn (the card's Remove
+ * condition takes the condition out; a single value is unticked there, as
+ * today; removing takes two taps). An unparsed condition has no card and a
+ * group none either: their crosses stay, 44 wide by their box, and so does
+ * Ungroup. The grips are not drawn in the bar (its lane is one line at rest
+ * and its overlay a finger cannot hold): in the dialog and the other block
+ * fields they are drawn without a hover, 44 wide, with touch-action: none
+ * (without it the browser takes a finger's drag for a scroll and cancels it
+ * after one move). A group's block puts its verbs on a first line and its
+ * conditions under them. The lane (TorFilterLane) keeps its own copy of the
+ * token vocabulary, these rules with it.
+ *
+ * THE ROOM (R7): a field WITH conditions stands 7 px above the resting
+ * field and 7 below, so its first line does not move; its lines stand 20 px
+ * apart (a chip's band reaches 10 each way): 46 at one line, 134 at three,
+ * and no scroll at three in the bar layout. An EMPTY field has nothing to
+ * scroll: it keeps the resting 32, at rest and focused. A fine pointer sees
+ * none of this. */
+@media (pointer: coarse) {
+  /* the +N pill's band: the resting lane clips at 44 instead of 24 and
+   * gives the layout back its 24 (the bar stays 32) */
+  .torf-bar:not(.editing):not(.block) .torf-tokens {
+    height: 44px;
+    margin-block: -10px;
+  }
+  /* the crosses that are not drawn */
+  .tok.value > .tok-xbtn,
+  .tok.named .tok-x {
+    display: none;
+  }
+  .tok.named {
+    padding-inline: 6px;
+  }
+  .tok.value.emptyword {
+    padding-right: 8px;
+  }
+  /* a value's button fills its chip */
+  .tok.value:has(> .tok-editbtn) {
+    padding: 0;
+  }
+  .tok.value > .tok-editbtn {
+    height: 22px;
+    padding: 0 8px;
+  }
+  /* the crosses that stay: 44 wide by their box (the band gives the height) */
+  .tok.raw > .tok-xbtn,
+  .tok.grp > .tok-xbtn {
+    min-width: 44px;
+  }
+  /* the grips: never in the bar, always in a block field */
+  .torf-bar:not(.block) .tok-grip {
+    display: none;
+  }
+  .torf-bar.block .tok-grip {
+    min-width: 44px;
+    opacity: 1;
+    touch-action: none;
+  }
+  /* the room */
+  .torf-bar.editing,
+  .torf-bar.block {
+    --torf-room: 7px;
+    padding-block: calc(var(--tor-filter-pad-y) + var(--torf-room));
+    row-gap: 20px;
+    min-height: calc(var(--tor-control-h) + 2 * var(--torf-room));
+  }
+  .torf-bar.editing {
+    top: calc(var(--torf-room) * -1);
+    /* three lines: one field's height and two lines of 44 */
+    max-height: calc(var(--tor-control-h) + 2 * var(--torf-room) + 2 * 44px);
+  }
+  .torf-bar.block {
+    /* the block layout's five lines */
+    max-height: calc(var(--tor-control-h) + 2 * var(--torf-room) + 4 * 44px);
+  }
+  /* a group's block is the dialog's shape and brings its own box: a field with
+   * a group in it takes six lines and a field's height (its verbs a line, its
+   * padding and border a box), and the bar's overlay no longer covers the
+   * group's conditions with its input row (the lane's decision where the spec
+   * is silent: three conditions stand 134, a group stands taller) */
+  .torf-bar:is(.editing, .block):has(.tok.grp) {
+    max-height: calc(2 * var(--tor-control-h) + 2 * var(--torf-room) + 5 * 44px);
+  }
+  /* an empty field keeps the resting 32: it has nothing to scroll, so it
+   * does not clip (the + and the input's bands pass through its box) */
+  .torf-bar:is(.editing, .block):not(.active) {
+    padding-block: var(--tor-filter-pad-y);
+    min-height: var(--tor-control-h);
+    overflow: visible;
+  }
+  .torf-bar.editing:not(.active) {
+    top: 0;
+  }
+  /* nothing lies under the empty field's input row, and the field no longer
+   * clips: without its pull the row stays inside the border (pulled, its
+   * ground painted the top border out) */
+  .torf-bar.editing:not(.active) .inputrow {
+    height: var(--tor-filter-token-h);
+    margin-top: 0;
+    padding-top: 0;
+  }
+  /* a condition wraps whole in a block field, where its grip is drawn and
+   * must stay on its name's line (in the bar's overlay the grip is not drawn
+   * and the parts wrap as they do today: three conditions keep three lines) */
+  .torf-bar.block .tok-term {
+    display: inline-flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--tor-filter-gap);
+    row-gap: 20px;
+    height: auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+  /* a group's block: its verbs on a first line, its conditions under them
+   * (the closing bracket keeps a place at the right of the conditions). Its
+   * lane keeps the line's whole width: inline, the verbs (44 wide under a
+   * finger) squeezed it to a word a line */
+  .torf-bar:is(.editing, .block) .tok.grp {
+    flex-wrap: wrap;
+    max-width: 100%;
+    height: auto;
+    padding-block: 10px;
+    row-gap: 20px;
+  }
+  .torf-bar:is(.editing, .block) .tok.grp > .torf-lane {
+    flex: 1 1 calc(100% - 24px);
+  }
+  /* the card's forms: a line of two bands stands 52, and the commit verb
+   * keeps 8 px of the checkbox's band */
+  .torf-pop.save .pop-row {
+    min-height: 52px;
+  }
+  .pop-primary {
+    margin-block: 8px;
+  }
+  /* the text search's clear stands 44 wide, its height kept and its glyph
+   * where it stood: the 10 px each side lie outside the layout (grown into
+   * the field, it drew the glyph over the compare bar's `/` hint) */
+  .torf-clear {
+    min-width: 44px;
+    margin-inline: -10px;
   }
 }
 
