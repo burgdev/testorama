@@ -58,7 +58,7 @@ import { createHash } from 'node:crypto'
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, type Browser, type Page, type Route } from '@playwright/test'
-import { test, appReady, assertPickerKeepsPageInside } from './helpers'
+import { test, appReady, assertPickerKeepsPageInside, filterAtRest } from './helpers'
 
 const TIERS = [
   { name: '1440', width: 1440, height: 900, touch: false },
@@ -1099,6 +1099,8 @@ for (const [width, theme] of [
     await expect.soft(page.getByTestId('bulk-bar').getByTestId('bulk-all'), 'no select all in the bar').toHaveCount(0, SOON)
     await expect.soft(page.locator('input[type="checkbox"]:checked'), 'nothing stays selected').toHaveCount(0, SOON)
     await expect.soft(page.getByTestId('tor-pane-header-count').first(), 'no group scope').not.toContainText('group', SOON)
+    // dropped letters would select nothing too: the bar rests first
+    await filterAtRest(page)
     await page.keyboard.press('j')
     await page.keyboard.press('x')
     await expect.soft(page.getByText(/^[1-9]\d* selected$/), '`j` then `x` selects nothing').toHaveCount(0, SOON)

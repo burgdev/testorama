@@ -190,7 +190,7 @@ defineExpose({ chips, stamp, hidden, isFs, toggleFullscreen, poke })
          the shell's pill is zen's one exit, R1.3); the pill's corner
          stays free above 640 (R1.4: the trailing reserve) -->
     <button
-      class="bbtn icon"
+      class="bbtn icon tor-hit"
       type="button"
       data-testid="board-bare-fullscreen"
       :aria-label="isFs ? 'Exit browser fullscreen' : 'Enter browser fullscreen'"
@@ -341,5 +341,12 @@ defineExpose({ chips, stamp, hidden, isFs, toggleFullscreen, poke })
 .bbtn.icon {
   width: 26px;
   padding: 0;
+}
+/* under a finger (openspec fix-touch-floors-rest): 44 wide by its box; the
+ * height is the band's (tor-hit) */
+@media (pointer: coarse) {
+  .bbtn.icon {
+    min-width: 44px;
+  }
 }
 </style>

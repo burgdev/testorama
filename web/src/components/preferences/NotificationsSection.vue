@@ -16,7 +16,10 @@
  * column's word in `data-word`, `tor-cell-verbs`: two verbs, a last line
  * of their own). The verbs carry the floor (R3): the band on Mute, the
  * band and 44 wide on Delete, the band on Subscribe; the verbs' line has
- * the room the shared rule gives it.
+ * the room the shared rule gives it. From 1024 the table follows its own
+ * room too (openspec fix-settings-small-defects, R4, R6): the section's
+ * body names the container `tbl-room` (613 px wide in 452 at 1024), and
+ * base.css's third block draws the same rows while it has less than 664 px.
  */
 import { nextTick, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
@@ -281,6 +284,7 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
     <p
       v-if="loading"
       class="state"
+      aria-busy="true"
     >
       Loading subscriptions…
     </p>
@@ -320,7 +324,7 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
           :key="s.id"
         >
           <tr
-            :class="{ muted: s.muted }"
+            :class="{ muted: s.muted, 'tor-row-off': s.muted }"
             role="row"
           >
             <td
@@ -426,11 +430,15 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
 .card {
   min-width: 0;
 }
-/* the card's rows keep their rhythm inside the section's body */
+/* the card's rows keep their rhythm inside the section's body; the body is
+   the table's ROOM too (openspec fix-settings-small-defects, R4, R6): it
+   names the container `tbl-room`, and from 1024, while it has less than
+   664 px, base.css's third block draws the table as rows */
 .card :deep(.tor-section-body) {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
+  container: tbl-room / inline-size;
 }
 .hint {
   margin: 4px 0 0;
@@ -485,9 +493,9 @@ td {
   border-bottom: 1px solid var(--color-border-subtle);
   vertical-align: top;
 }
-tr.muted {
-  opacity: 0.5;
-}
+/* a muted subscription is quiet by its ink, never by opacity (openspec
+ * fix-settings-small-defects, R1): the row wears base.css's `tor-row-off`
+ * and its words take the muted ink; "Unmute" stays as live as "Mute" */
 .ev {
   font-size: var(--tor-text-xs);
 }

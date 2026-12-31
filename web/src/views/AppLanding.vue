@@ -79,7 +79,10 @@ onMounted(async () => {
 </script>
 
 <template>
-  <p class="landing">
+  <p
+    class="landing"
+    aria-busy="true"
+  >
     Opening…
   </p>
 </template>

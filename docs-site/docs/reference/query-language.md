@@ -228,6 +228,11 @@ severity (passed < no-results < unstable < failed), not the alphabet.
 Ordering by properties, membership sets, substrings or full-text
 fields is refused with `400 bad-order`; order by a built-in field.
 
+A test case's history (`/testcases/{id}/results`) defaults to
+`created:desc`, the test run's creation time. Unless the order names
+`seq`, the attempt's `start` and `seq` follow the named keys in the last
+key's direction, so by default a run's attempts read newest first.
+
 ## Filtered report datasets (`?dims=`)
 
 The report viewer's data files accept dimension filters over the

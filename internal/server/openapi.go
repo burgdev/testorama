@@ -229,7 +229,7 @@ func apiRoutes() []apiRoute {
 			Desc: "The synthesized per-result document (byte-identical to the report mount's data/test-results/{rid}.json — steps tree, stages, parameters, history, retries); ETag from the snapshot, If-None-Match answers 304",
 			Tags: []string{"reports"}, RespRef: "ResultDocument"},
 		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/results/{result}/attachments/{hash}", Summary: "Stream an attachment",
-			Desc: "Stream one result attachment's bytes (content-addressed, scoped to the named result; ETag = blob hash, immutable cache; strict inline allowlist — active types download, never execute). The read answers by cause: the bytes; an object the storage does not have (a frame its decoder rejects at the open, an unknown hash alike): the placeholder 404 report-attachment-unavailable; a storage that did not answer: 503 storage-slow with Retry-After (never a 500 for a slow storage)",
+			Desc: "Stream one result attachment's bytes (content-addressed, scoped to the named result; ETag = blob hash, immutable cache; strict inline allowlist — active types download, never execute). The read answers by cause: the bytes; an object the storage does not have (a frame its decoder rejects at the open, an unknown hash alike): the placeholder 404 report-attachment-unavailable; a storage that did not answer: 503 storage-slow with Retry-After (never a 500 for a slow storage); a file the cold storage would have to answer for while it is away (unset, unmounted or refusing): 503 storage-cold-unavailable, without Retry-After (mount the disk or restore the setting; nothing is flagged or lost)",
 			Tags: []string{"reports"}, Attachment: true},
 		// Run-level artifacts (openspec add-run-artifacts): the Allure-3
 		// globals plane — global errors + global attachments at the RUN
@@ -279,7 +279,8 @@ func apiRoutes() []apiRoute {
 		{Method: "GET", Path: "/api/v1/projects/{project}/testcases/{case}/results", Summary: "Get a case's result history",
 			Desc: "A case's result history (retry chains, flakiness): each attempt carries its labels, the owning run's public properties, and its attached defects {id, state} (the History tab's DFC badge seam, fix-defect-surfaces-2) — the report-v3 history-mode payload (dates, the union picker over labels+properties, quick filter chips)",
 			Tags: query, RespRef: "HistoryList",
-			Query: []apiParam{{"filter", "RSQL filter expression"}, {"limit", "page size"}, {"offset", "offset page"}, {"after", "keyset cursor"}}},
+			Query: []apiParam{{"filter", "RSQL filter expression"}, {"limit", "page size"}, {"offset", "offset page"}, {"after", "keyset cursor"},
+				{"order", "sort keys as field:dir, repeatable; default created:desc (created is the testRun's creation time): the newest testRun first and, within it, the newest attempt first. Unless seq is named, the attempt's start and seq, whichever is not named, follow in the last named key's direction; the id decides only a tie that remains. A cursor holds for the order it was built for"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/properties", Summary: "List run properties",
 			Desc: "Distinct testRun-property keys with value samples and run counts",
 			Tags: query, RespRef: "PropertyList"},
@@ -714,7 +715,7 @@ func apiRoutes() []apiRoute {
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/settings/filter-groups/{id}", Summary: "Delete a filter group",
 			Desc: "Delete a group (its filters keep existing, ungrouped)", Tags: settags, NoBody: true, Status: 204},
 		{Method: "GET", Path: "/api/v1/projects/{project}/settings/effective", Summary: "Get effective settings",
-			Desc: "Effective settings for the caller: user > project > global > built-in, every value stating its source", Tags: settags, RespRef: "EffectiveSettings"},
+			Desc: "Effective settings for the caller: the overlapping keys resolve user > project > space > org > built-in default (the instance's rows stand outside the list), every value stating its source. Beside the list, caseVersionLabel states the case version label in force for the project with its source: project, global (the instance's row, inherited) or default (off)", Tags: settags, RespRef: "EffectiveSettings"},
 		// The detection policy's two reads (openspec add-policy-picker, design
 		// §3): the policy merges FIELD BY FIELD with lists REPLACING over five
 		// planes, so the whole-value effective-settings read above does not
@@ -2455,10 +2456,16 @@ func buildSchemas() map[string]any {
 		}),
 		"FilterGroupBody": obj("", map[string]any{"name": str("group name"), "position": num("order")}),
 		"FilterGroupList": obj("", map[string]any{"data": arr(ref("FilterGroup"))}),
-		"EffectiveSettings": obj("", map[string]any{"data": arr(obj("", map[string]any{
-			"key": str(""), "value": map[string]any{"type": "object", "description": "JSON value (null when unset)"},
-			"source": str("user | project | global | default"),
-		}))}),
+		"EffectiveSettings": obj("", map[string]any{
+			"data": arr(obj("", map[string]any{
+				"key": str(""), "value": map[string]any{"type": "object", "description": "JSON value (null when unset)"},
+				"source": str("user | project | space | org | default"),
+			})),
+			"caseVersionLabel": obj("The case version label in force for the project (cases.version_label): the project's own row, else the instance's row, else off — the resolver that tags manual revisions, so a user, space or org row of that name never answers. Always present, with exactly these two members; the one instance setting this read states", map[string]any{
+				"value":  map[string]any{"type": "string", "nullable": true, "description": "the parsed key in force (label:<kind> or property:<key>); \"\" for off — no row on either plane, an empty row, or a stored text that is no valid key; null where the instance's row that applies is flagged secret (it still tags revisions; its text is stated to no reader)"},
+				"source": str("the plane that answered: project (the project's own row) | global (the instance's row, inherited — the plane the detection policy's read names instance and the web's Settings page calls global) | default (no row on either plane: off)"),
+			}, "value", "source"),
+		}, "data", "caseVersionLabel"),
 		// The detection policy's two reads (openspec add-policy-picker, design
 		// §3 — Zone S): the wire shapes mirror internal/triage's
 		// EffectiveFingerprintPolicy and internal/jsdetector's PolicyCandidate.

@@ -159,6 +159,63 @@ func TestPlanWrappers(t *testing.T) {
 	}
 }
 
+// TestPlanLane pins the lane workspaces' dispatch (openspec
+// lane-workspaces-workz, lot 2): each action reaches its recipe with every
+// argument its own element, `new` takes a base as its second, and each
+// refuses what the recipe cannot carry.
+func TestPlanLane(t *testing.T) {
+	cases := []struct {
+		name   string
+		args   []string
+		want   []string
+		wantEr string
+	}{
+		{name: "new", args: []string{"new", "add-x"}, want: []string{"lane-new", "add-x"}},
+		{name: "new with a base", args: []string{"new", "add-x", "abc123"}, want: []string{"lane-new", "add-x", "abc123"}},
+		{name: "new flags first", args: []string{"--quiet", "new", "add-x"}, want: []string{"lane-new", "add-x"}},
+		{name: "provision", args: []string{"provision", "/p/ws"}, want: []string{"lane-provision", "/p/ws"}},
+		{name: "release", args: []string{"release", "add-x"}, want: []string{"lane-release", "add-x"}},
+		{name: "show", args: []string{"show", "add-x"}, want: []string{"lane-show", "add-x"}},
+		{name: "no action", args: nil, wantEr: "lane: an action is required"},
+		{name: "unknown action", args: []string{"make", "add-x"}, wantEr: "lane: unknown action"},
+		{name: "new without a change", args: []string{"new"}, wantEr: "lane new: a change or a path is required"},
+		{name: "provision without a path", args: []string{"provision"}, wantEr: "lane provision: a change or a path is required"},
+		{name: "new with three arguments", args: []string{"new", "a", "b", "c"}, wantEr: "lane new: 2 argument(s) at most, got 3"},
+		{name: "release with two", args: []string{"release", "a", "b"}, wantEr: "lane release: 1 argument(s) at most, got 2"},
+		{name: "a path with a space", args: []string{"provision", "/a b"}, wantEr: "lane provision: argument \"/a b\" holds whitespace"},
+	}
+	for _, c := range cases {
+		var opts commonOpts
+		plan, err := planLane(c.args, &opts)
+		switch {
+		case c.wantEr != "":
+			if err == nil || !strings.Contains(err.Error(), c.wantEr) {
+				t.Errorf("%s: err = %v, want ~ %q", c.name, err, c.wantEr)
+			}
+		default:
+			if err != nil {
+				t.Errorf("%s: unexpected err %v", c.name, err)
+				continue
+			}
+			if !reflect.DeepEqual(plan.JustArgs, c.want) {
+				t.Errorf("%s: JustArgs = %v, want %v", c.name, plan.JustArgs, c.want)
+			}
+			if len(plan.Env) != 0 {
+				t.Errorf("%s: env = %v, want none", c.name, plan.Env)
+			}
+		}
+	}
+	var opts commonOpts
+	if _, err := planLane([]string{"--quiet", "show", "add-x"}, &opts); err != nil || !opts.Quiet {
+		t.Errorf("lane --quiet: quiet=%v err=%v", opts.Quiet, err)
+	}
+	for action, spec := range laneActions {
+		if spec.recipe != "lane-"+action {
+			t.Errorf("lane %s reaches recipe %q", action, spec.recipe)
+		}
+	}
+}
+
 func TestPlanRelease(t *testing.T) {
 	var opts commonOpts
 	plan, err := planRelease(nil, &opts)

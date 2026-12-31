@@ -20,11 +20,12 @@ on:
     # The ledger-only push (openspec
     # fix-micro-2026-12-24-ledger-push-battery): the master's ledger
     # rides most beats, often alone, and a push that changes only
-    # openspec/FOLLOWUPS.md starts none of the five main-tracking
-    # workflows (ci, docs, security, dogfood, docker) — GitHub skips a
-    # workflow only when EVERY changed file of the push matches the
-    # ignore list, so a landing pushed together with its ledger runs
-    # everything, as the landing law has it. The pull_request ignore
+    # openspec/FOLLOWUPS.md starts no workflow that tracks main: ci,
+    # security, dogfood and docker ignore that file, and docs and
+    # docs-screenshots run only for a page under docs-site/. GitHub skips a
+    # workflow on an ignore list only when EVERY changed file of the push
+    # matches it, so a landing pushed together with its ledger runs what a
+    # landing runs, as the landing law has it. The pull_request ignore
     # above is untouched.
     paths-ignore:
       - 'openspec/FOLLOWUPS.md'
@@ -477,7 +478,7 @@ jobs:
   # The Tier-3 non-Go-race tail on pushes to main, in two parallel jobs
   # beside the sharded Go race matrix above (openspec
   # fix-ci-split-release-tail): the journeys, dealt by playwright's
-  # --shard over four runners, and everything else the tail ran that is
+  # --shard over seven runners, and everything else the tail ran that is
   # not a journey file. The full web gates are the `web` job's and the
   # strict docs build and the skill-link check are `ci-checks`'s, on the
   # same commit. `just _ci-release-tail` keeps the whole serial sequence
@@ -492,8 +493,18 @@ jobs:
       JOURNEY_PORT: '889${{ matrix.shard }}'
     strategy:
       fail-fast: false
+      # Playwright deals WHOLE files here (fullyParallel: false), by cell
+      # count, so a count is chosen by its deal, not by division. The touch
+      # floors are two files (fix-micro-2026-12-30-test-infra-2): at seven,
+      # touch-floors-settings.e2e.ts stands alone on shard 6 and
+      # touch-floors.e2e.ts shares shard 7 with five small files (325, 213 and
+      # 260 cells on 2026-12-30); at six each shares a shard with five other
+      # files. The two ran 17.7 and 26.1 minutes side by side on one box (the
+      # one file ran about 35 minutes alone; CI run 52692233454). Read the
+      # deal with `playwright test --list --shard=i/N` before changing the
+      # count, and when either file grows; the port above takes one digit.
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -536,7 +547,7 @@ jobs:
         timeout-minutes: 10
         run: just web build
       - name: Run journey shard on its own seeded server
-        timeout-minutes: 45
+        timeout-minutes: 60
         env:
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ strategy.job-total }}

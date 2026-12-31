@@ -500,8 +500,15 @@ defineExpose({
             : relTime(row.mute!.createdAt)
       }}
     </td>
+    <!-- A CELL IS A TABLE CELL (openspec fix-tables-rest, R1; the house
+         method, TestRunGroupedList.vue's P1-A): the td declares no display,
+         the flex layout lives on the wrapper round the glyph, so the cell
+         ends on its row's line and the glyph stands on the row's line with
+         the title and the verb -->
     <td class="dstate">
-      <DefectStatusGlyph :status="status" />
+      <span class="dstate-in">
+        <DefectStatusGlyph :status="status" />
+      </span>
     </td>
     <td class="dact">
       <button
@@ -771,7 +778,12 @@ defineExpose({
 .reg .cat {
   color: var(--color-text-secondary);
 }
-.reg .dstate {
+/* THE STATUS CELL's wrapper (openspec fix-tables-rest, R1): the three flex
+ * declarations lived on the td, and a td styled display: flex is no table
+ * cell (TestRunGroupedList.vue, P1-A): it kept 25 of the row's 37 px and
+ * drew its hairline 12 px above the row's. The td is a cell again; the
+ * wrapper inside carries the layout */
+.reg .dstate-in {
   display: flex;
   align-items: center;
   gap: var(--tor-space-2);

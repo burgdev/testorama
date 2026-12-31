@@ -40,7 +40,12 @@
  * (R3, R5): the band on Mint token, on the dialogs' verbs and on the
  * "agent guide" link, which is a block of its own and gets 12 px under its
  * paragraph; the band and 44 wide on Revoke. A fine pointer keeps every
- * box.
+ * box. From 1024 the table follows its own room too (openspec
+ * fix-settings-small-defects, R4 to R6): the section's body names the
+ * container `tbl-room` (781 px wide in 452 at 1024), base.css's third block
+ * draws the same rows while it has less than 664 px, and this sheet's tier
+ * rules repeat under it. The Activity cell's three dates wrap between each
+ * other, with a gap, at every width (R5).
  */
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
@@ -241,6 +246,7 @@ function revokeCopy(t: PatToken): string {
     <p
       v-if="loading"
       class="state"
+      aria-busy="true"
     >
       Loading tokens…
     </p>
@@ -497,11 +503,15 @@ function revokeCopy(t: PatToken): string {
 .card {
   min-width: 0;
 }
-/* the card's rows keep their rhythm inside the section's body */
+/* the card's rows keep their rhythm inside the section's body; the body is
+   the table's ROOM too (openspec fix-settings-small-defects, R4, R6): it
+   names the container `tbl-room`, and from 1024, while it has less than
+   664 px, base.css's third block draws the table as rows */
 .card :deep(.tor-section-body) {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
+  container: tbl-room / inline-size;
 }
 .hint {
   margin: 4px 0 0;
@@ -619,6 +629,17 @@ td {
   white-space: nowrap;
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);
+}
+/* the three dates wrap BETWEEN each other, with a gap (openspec
+   fix-settings-small-defects, R5): the flow is a wrapping flex box at every
+   width, each date one item, so the dot never glues itself to the word
+   before it and Revoke stays in sight from 664 px of room. A date breaks
+   inside itself only where its lane is narrower than the date (a phone of
+   320, in the rows, where the cell wraps anywhere) */
+.flow {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--tor-space-1);
 }
 .rm {
   width: 36px;
@@ -764,6 +785,31 @@ td {
   .chips .scope {
     flex: none;
     margin: 0;
+  }
+}
+/* the same from 1024 where the card has less than 664 px of room (openspec
+   fix-settings-small-defects, R6): CSS cannot join a window's condition with
+   a container's, so the declarations repeat, as base.css's do; a unit cell
+   holds the two blocks equal (settingsTableRows.spec.ts) */
+@media (min-width: 1024px) {
+  @container tbl-room (width < 664px) {
+    .scopes {
+      max-width: none;
+    }
+    .tor-cell-fact > .chips,
+    .tor-cell-fact > .flow {
+      flex: 1 1 0;
+    }
+    .tor-cell-fact > .chips {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 2px 4px;
+    }
+    .chips .scope {
+      flex: none;
+      margin: 0;
+    }
   }
 }
 </style>

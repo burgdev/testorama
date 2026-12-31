@@ -52,7 +52,8 @@ hints in the bottom.
 - **dashboards** (`:dashboards`): the read-only boards screen: the
   project's boards, KPI tiles and sparklines. `enter` opens a board's
   widgets, `r` refreshes, `O` jumps to the board's web route (building
-  and editing boards is web-only).
+  and editing boards is web-only). A pass rate is rounded down to its
+  one decimal, as on the web: 100.0% means every test passed.
 
 ## Keyboard
 

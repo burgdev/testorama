@@ -767,14 +767,20 @@ func (p *tusPlane) finish(ctx context.Context, log *slog.Logger, ev tusd.HookEve
 	// spent, and retiring it keeps the declared-ref scan (late linking,
 	// tus resolveLinks) from re-resolving names the blob plane already
 	// owns. Idempotent — boot recovery re-feeds land as no-ops.
-	linked := map[string]map[string]bool{}
+	// The set keys on the ref's name AND source (openspec
+	// fix-attachments-swapped, design R6): the first file of a name to
+	// land retires its own ref alone, and a same-named ref whose file has
+	// not landed stays declared for the scan. An explicit resultFile link
+	// names no ref: its source is the file's base name, and it retires
+	// exactly that pair.
+	linked := ingest.LinkedRefs{}
 	for _, link := range links {
-		if p.insertAttachment(ctx, org, project, testRun, link.resultID, link.name, mime, size, hash, v.StoredSize, v.Registered) {
+		if p.insertAttachment(ctx, org, project, testRun, link.resultID, link.name, link.source, mime, size, hash, v.StoredSize, v.Registered) {
 			storedAny = true
 			if linked[link.resultID] == nil {
-				linked[link.resultID] = map[string]bool{}
+				linked[link.resultID] = map[ingest.AttRefKey]bool{}
 			}
-			linked[link.resultID][link.name] = true
+			linked[link.resultID][ingest.AttRefKey{Name: link.name, Source: link.source}] = true
 		}
 	}
 	if !storedAny {
@@ -819,10 +825,15 @@ func (p *tusPlane) finish(ctx context.Context, log *slog.Logger, ev tusd.HookEve
 		"hash", hash, "dedup", v.Registered, "results", len(links))
 }
 
-// attLinkTus is the resolved result linkage for one attachment.
+// attLinkTus is the resolved result linkage for one attachment: the
+// result, the ref's name and the ref's source as written — the identity
+// its attachment_sources row is keyed by (openspec fix-attachments-swapped,
+// design R1). An explicit resultFile names no ref: its source is the
+// file's base name.
 type attLinkTus struct {
 	resultID string
 	name     string
+	source   string
 }
 
 // resolveLinks finds the result rows an attachment belongs to: an explicit
@@ -843,7 +854,7 @@ func (p *tusPlane) resolveLinks(ctx context.Context, testRun, base, resultFile s
 			db.LatestResultIDByFilename(p.srv.db.Dialect)),
 			testRun, resultFile).Scan(&id)
 		if err == nil {
-			return []attLinkTus{{resultID: id, name: base}}
+			return []attLinkTus{{resultID: id, name: base, source: base}}
 		}
 		return nil // explicit declaration that does not resolve: no silent fallback
 	}
@@ -861,7 +872,7 @@ func (p *tusPlane) resolveLinks(ctx context.Context, testRun, base, resultFile s
 		}
 		for _, att := range decodeAttachmentRefs(refs) {
 			if path.Base(att.source) == base {
-				links = append(links, attLinkTus{resultID: id, name: att.name})
+				links = append(links, attLinkTus{resultID: id, name: att.name, source: att.source})
 			}
 		}
 	}
@@ -908,7 +919,15 @@ func decodeAttachmentRefs(refsJSON string) []attRef {
 // hash) — a default-stamped row would leave the owning org's blob
 // UNMARKED and the sweep would delete the LIVE foreign-org blob
 // (silent data loss), while the quota joins would miss the ledger row.
-func (p *tusPlane) insertAttachment(ctx context.Context, org, project, testRun, resultID, name, mime string,
+//
+// A REF KEEPS ITS FILE (openspec fix-attachments-swapped, design R1, R4):
+// the same transaction upserts the ref's source row in
+// attachment_sources, also when the attachments insert was a no-op — the
+// batch lane's commitAttachmentChunk writes the same statement. A ref
+// linked again moves to the bytes of its latest link. A ref without a
+// source, or one past ingest.AttRefKeyMax (the key's limit on Postgres,
+// one rule on both engines), writes no row.
+func (p *tusPlane) insertAttachment(ctx context.Context, org, project, testRun, resultID, name, source, mime string,
 	size int64, hash string, storedSize int64, dedup bool) bool {
 	now := nowMillis()
 	tx, terr := p.srv.db.Write.BeginTx(ctx, nil)
@@ -928,6 +947,14 @@ func (p *tusPlane) insertAttachment(ctx context.Context, org, project, testRun, 
 			// this mirror used to carry its own hand copy of the statement.
 			ierr = blobledger.Ref(ctx, tx, q, org, hash, size, storedSize, now)
 		}
+	}
+	if ierr == nil && source != "" && len(name)+len(source) <= ingest.AttRefKeyMax {
+		_, ierr = tx.ExecContext(ctx, q(`
+			INSERT INTO attachment_sources (org_id, testrun_id, result_id, name, source, hash, stored_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (result_id, name, source) DO UPDATE SET hash = excluded.hash, stored_at = excluded.stored_at
+			WHERE attachment_sources.hash <> excluded.hash`),
+			org, testRun, resultID, name, source, hash, now)
 	}
 	if ierr != nil {
 		_ = tx.Rollback()

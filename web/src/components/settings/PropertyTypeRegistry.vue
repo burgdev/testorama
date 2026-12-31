@@ -320,6 +320,7 @@ watch(
     <p
       v-if="loadingKeys && !keys.length"
       class="state"
+      aria-busy="true"
     >
       Loading the property registry…
     </p>
@@ -592,6 +593,7 @@ watch(
     <p
       v-if="loadingKinds && !kinds.length"
       class="state"
+      aria-busy="true"
     >
       Loading label kinds…
     </p>

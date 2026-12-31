@@ -14,15 +14,12 @@ title = "testorama gitleaks configuration"
 [extend]
 useDefault = true
 
-# No allowlist entries yet - the initial full-history scan was clean.
-# Template for future fixtures (exact path + reason, one per entry):
+# The initial full-history scan was clean; the allowlist entries below
+# were added since. Shape for a future fixture (exact path + reason, one
+# line each inside a [[allowlists]] block's paths):
 #
-# [allowlist]
-#   description = "test fixtures with deliberately fake credentials only"
-#   paths = [
-#     # OIDC e2e fixture: fake client secret, loopback IdP, never real
-#     '''^internal/auth/testdata/oidc_fake_secret\.txt$''',
-#   ]
+#   # OIDC e2e fixture: fake client secret, loopback IdP, never real
+#   '''^internal/auth/testdata/oidc_fake_secret\.txt$''',
 
 # The log-secrets law test (add-security-gates 6.5) and the demo/test
 # fixtures below carry deliberately fake placeholders or synthetic hex

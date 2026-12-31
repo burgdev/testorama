@@ -18,6 +18,29 @@ export function relTime(ms: number | undefined, now = Date.now()): string {
   return `${Math.floor(mo / 12)}y ago`
 }
 
+/** A COMING MOMENT READS FORWARD (openspec fix-settings-small-defects,
+ *  R9): "in" and the largest whole unit, cut and never rounded up, in
+ *  the units of `relTime` ("in 40s", "in 5m", "in 3h", "in 1d", "in
+ *  2mo", "in 1y"); a moment that has passed reads as `relTime` says
+ *  it, for the server lists ended sessions too. `relTime` keeps its
+ *  floor above: a clock a second ahead of the reader's must not read
+ *  "in 1s" in a list of runs. The full date rides the title. */
+export function relTimeUntil(ms: number | undefined, now = Date.now()): string {
+  if (!ms) return ''
+  if (ms <= now) return relTime(ms, now)
+  const s = Math.floor((ms - now) / 1000)
+  if (s < 60) return `in ${s}s`
+  const m = Math.floor(s / 60)
+  if (m < 60) return `in ${m}m`
+  const h = Math.floor(m / 60)
+  if (h < 24) return `in ${h}h`
+  const d = Math.floor(h / 24)
+  if (d < 30) return `in ${d}d`
+  const mo = Math.floor(d / 30)
+  if (mo < 12) return `in ${mo}mo`
+  return `in ${Math.floor(mo / 12)}y`
+}
+
 /** The DESIGN.md short date: "Nov 28" (month short, day without a
  *  leading zero) — the resurface dates and quiet-ledger lines read it;
  * never the long toLocaleDateString form in UI copy. */
