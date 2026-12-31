@@ -27,21 +27,21 @@ lands. The implementer never commits. `dev lint` and `dev web types` once, at th
 
 ## 2. Lot 2: the room (items 2, 5)
 
-- [ ] 2.1 C6, C7 and C9 red. Read on the page before any code: J1 and J2 with touch on the four
+- [x] 2.1 C6, C7 and C9 red. Read on the page before any code: J1 and J2 with touch on the four
       tables' rows at 1024 and 1180, at rest and with the confirm strip open; the bands of Defaults'
       segments with touch at 916, 1023 and 1096; the four tables at 1024 with the rail closed; the
       global Requirement sources at 1024 with touch. A project's Milestone sources is read at 641 and
       744 with touch (511 px of room at 641 against 518 needed); if it is cut, it comes back as a
       finding with its numbers, never a silent widening of R4.
-- [ ] 2.2 `base.css`: the third block, under the container's name (R4, R6); C8.
-- [ ] 2.3 The four hosts name their container (Milestone sources in the project scope alone); the tier rules of `MyTokens` and
+- [x] 2.2 `base.css`: the third block, under the container's name (R4, R6); C8.
+- [x] 2.3 The four hosts name their container (Milestone sources in the project scope alone); the tier rules of `MyTokens` and
       `LabelKindRegistry` repeat inside it.
-- [ ] 2.4 `MyTokens`: the dates wrap between each other, with a gap (R5).
-- [ ] 2.5 `DefaultsSection`: the row follows its section's room (R10), its head comment too.
-- [ ] 2.6 K14 at 1024 re-pinned as the design says; `touch-floors-settings.e2e.ts` whole.
-- [ ] 2.7 `STYLEGUIDE.md`, "A settings table that does not fit becomes rows": the four tables and
+- [x] 2.4 `MyTokens`: the dates wrap between each other, with a gap (R5).
+- [x] 2.5 `DefaultsSection`: the row follows its section's room (R10), its head comment too.
+- [x] 2.6 K14 at 1024 re-pinned as the design says; `touch-floors-settings.e2e.ts` whole.
+- [x] 2.7 `STYLEGUIDE.md`, "A settings table that does not fit becomes rows": the four tables and
       their room.
-- [ ] 2.8 M8 to M13 and M16. The handoff asks the master for the fold in "The coarse-pointer floor reaches
+- [x] 2.8 M8 to M13 and M16. The handoff asks the master for the fold in "The coarse-pointer floor reaches
       the named sites".
 
 ## 3. Lot 3: the expiry (item 4)
@@ -78,3 +78,37 @@ own `.ord` rule, as R2 names it); the strip
 "in a dialog" of the Evidence is the detector editor's delete ask, the one strip that stands
 in a dialog. Reported, not fixed: the detector editor's code tokens (its CodeMirror lines)
 read under 4.5:1 by axe in light (seven nodes, before and after alike).
+
+## Lot 2's note (2026-12-31, the implementer; the change stays open)
+
+Lot 2 was implemented on `main` `0d280b7e` (lot 1's landing; merged clean: of the
+lot's files only `base.css` and `STYLEGUIDE.md` had moved there, by lot 1). The
+figures were read again at the base and equal the design's, width by width
+(`~/.tmp-ci/settings-small-impl-lot2-logs/base/`): the four tables need 613 and
+633, 781 and 801, 600 and 660, 498 and 518, in rooms of 631, 452, 708 and 868;
+Defaults' column beside the label is 204, 228, 294, 302 and 506. The file count
+is ten (task 0.4). C6, C7 and C9 are red at the base and green at the tip; C8 is
+new and green at the tip; M8 to M13 and M16 are red in their cells, each restored
+by sum. K14 at 1024 is re-pinned: rows, the four offers on one line, each 22 tall
+and inside its row, J1 and J2 as before; 1180 and 1366 are unedited. The pair:
+98 shots a side, one recipe, one database, light and dark, under the clone's
+`_work/shots/fix-settings-small-defects/lot2/` with a manifest a side: 37 equal
+by sum, 7 more that differ in antialiasing alone, 54 that moved, each a table's
+rows, a date's line or a row of Defaults; the global Milestone sources at 1024
+and 1180, and My tokens at 1440 with a mouse, do not move.
+
+Where the spec was silent: the container stands on the box that holds the table
+(a `TorSection`'s body for My notifications and My tokens, Label kinds' card,
+Milestone sources' card by a bound class in the project scope alone) and on
+Defaults' own section for its rows (an unnamed container, no pointer rule left);
+what `MyTokens` and `LabelKindRegistry` add to the early tier repeats under the
+room with the same selectors; My tokens' flow is a wrapping flex box at every
+width, its gap `--tor-space-1`, so at 1023 the gap alone moves (the rows keep
+their heights) and a wrapped line begins with its dot.
+
+Reported, not fixed: the property keys table (the labels page's third table,
+`pt-registry`) is cut at 1024 under a finger, 650 wide in 512 with K14's staged
+keys, before and after alike (the registry's own cut hid it in K14's `over`); a
+project's Milestone sources with a finger from 641 to 647 stands 518 wide in 511
+to 517 (7 px past its box at 641, no verb cut, its first rule 522 tall), whole
+from 648 (Q5).

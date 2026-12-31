@@ -29,7 +29,11 @@
  * (`tor-cell-name`, `tor-cell-fact` with its column's word in `data-word`,
  * `tor-cell-verb` or `tor-cell-verbs`): a rule that can be edited has
  * several verbs, on a last line of their own; a global rule seen from a
- * project keeps its one verb, Hide, at the name's right.
+ * project keeps its one verb, Hide, at the name's right. From 1024 the
+ * table follows its own room too (openspec fix-settings-small-defects, R4,
+ * R6): in the project scope alone the card names the container `tbl-room`
+ * (498 px wide in 470 at 1024), and base.css's third block draws the same
+ * rows while the card has less than 664 px; the global table fits there.
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { NSelect } from 'naive-ui'
@@ -322,6 +326,7 @@ const templateHint = computed(() => {
 <template>
   <section
     class="card"
+    :class="{ 'follows-room': scope === 'project' }"
     aria-labelledby="ms-h"
     data-testid="ms-card"
   >
@@ -872,6 +877,15 @@ export default { name: 'MilestoneSourcesCard' }
   border-radius: var(--tor-radius-card);
   background: var(--color-bg-primary);
   padding: var(--tor-space-4) var(--tor-space-5);
+}
+/* the card is the table's ROOM in the project scope alone (openspec
+   fix-settings-small-defects, R4, R6): it names the container `tbl-room`,
+   and from 1024, while it has less than 664 px, base.css's third block
+   draws the table as rows (470 at 1024, where the rail comes back and a
+   rule stood 503 tall). The global table has one column and two verbs
+   fewer and fits there, so it names no container */
+.follows-room {
+  container: tbl-room / inline-size;
 }
 .head {
   display: flex;

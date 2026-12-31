@@ -116,6 +116,11 @@ const CHANNELS = [
   { id: 'testorama.chat', name: 'Team chat', eventTypes: ['defect.state_changed'] },
 ]
 /** one project detector with a draft: the editor (a dialog) opens on it and its Delete asks in a strip */
+/** My tokens: a short row and one with three scopes, two projects and three dates */
+const TOKENS = [
+  { id: 'pat-ci', name: 'ci-laptop', prefix: 'tor_9f3a', scopes: [], projects: [], revoked: false, created_by: 'reader', created_at: WRITTEN, key_version: 1 },
+  { id: 'pat-agent', name: 'release agent of the payments team', prefix: 'tor_17bc', scopes: ['read:*', 'defects:write', 'testruns:write'], projects: ['payments', 'checkout'], revoked: false, created_by: 'reader', created_at: WRITTEN - 40 * DAY, last_used_at: WRITTEN, expires_at: WRITTEN + 90 * DAY, key_version: 1 },
+]
 const DETECTOR = {
   id: 'det_01MB47D3T3CT0R0000000001',
   displayId: 'DET-7D3C',
@@ -157,8 +162,12 @@ async function stage(page: Page): Promise<void> {
   await page.route(/\/api\/v1\/config\/milestone-sources(\?|$)/, answer(GLOBAL_RULES))
   await page.route(/\/api\/v1\/projects\/[^/]+\/milestones\/sources(\?|$)/, answer(PROJECT_RULES))
   await page.route(/\/api\/v1\/projects\/[^/]+\/settings\/label-kinds(\?|$)/, answer(KINDS))
+  // the property keys card answers empty: its rows would be the world's, and
+  // the cells and the pair read the stage alone (the registry is the table read)
+  await page.route(/\/api\/v1\/projects\/[^/]+\/property-keys(\?|$)/, answer([]))
   await page.route(/\/api\/v1\/me\/notifications\/channels(\?|$)/, answer(CHANNELS))
   await page.route(/\/api\/v1\/me\/notifications(\?|$)/, answer(SUBS))
+  await page.route(/\/api\/v1\/me\/tokens(\?|$)/, answer(TOKENS))
   await page.route(/\/api\/v1\/projects\/[^/]+\/settings\/filter-groups(\?|$)/, answer(GROUPS))
   await page.route(/\/api\/v1\/projects\/[^/]+\/filters(\?|$)/, answer(FILTERS))
   await page.route(/\/api\/v1\/projects\/[^/]+\/detectors(\/[^?]*)?(\?|$)/, (route) => {
@@ -639,4 +648,289 @@ for (const size of SIZES) {
       }
     }
   })
+}
+
+// ── lot 2: the room ─────────────────────────────────────────────────────
+
+const tokens = (p: Page, theme: Theme) => open(p, theme, '/preferences/tokens', p.getByTestId('pat-revoke-pat-ci'))
+const defaults = (p: Page, theme: Theme) => open(p, theme, '/preferences/defaults', p.getByTestId('pref-grouping'))
+
+/** the room under which the four tables are rows (R4) */
+const LINE = 664
+
+const POINTERS = [
+  { pointer: 'mouse', touch: false },
+  { pointer: 'touch', touch: true },
+] as const
+
+/** one of the four tables that follow their own room */
+interface RoomTable {
+  name: string
+  open: (p: Page, theme: Theme) => Promise<void>
+  table: string
+}
+
+const ROOM_TABLES: readonly RoomTable[] = [
+  { name: 'notifications', open: notifications, table: '#main table:has([data-testid^="notif-delete-"])' },
+  { name: 'tokens', open: tokens, table: '#main table:has([data-testid^="pat-revoke-"])' },
+  { name: 'labels', open: labels, table: '#main table:has([data-testid="lk-row"])' },
+  { name: 'milestones', open: milestones, table: '#main [data-testid="ms-table"]' },
+]
+
+/** a table against the box that holds it */
+async function readRoom(table: Locator) {
+  return table.evaluate((t) => {
+    const box = t.parentElement!
+    const s = getComputedStyle(box)
+    const room = box.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)
+    const left = box.getBoundingClientRect().left + box.clientLeft + parseFloat(s.paddingLeft)
+    const head = t.querySelector('thead')!
+    const rows = [...t.querySelectorAll(':scope > tbody > tr')]
+    const wordless: string[] = []
+    for (const td of t.querySelectorAll(':scope > tbody > tr > td.tor-cell-fact:not(:empty)')) {
+      const word = td.getAttribute('data-word') ?? ''
+      const drawn = getComputedStyle(td, '::before').content
+      if (!word || !drawn.startsWith(`"${word}"`)) wordless.push(`${word || '(no word)'}: ${drawn}`)
+    }
+    return {
+      room: Math.round(room * 10) / 10,
+      wide: Math.round(t.getBoundingClientRect().width * 10) / 10,
+      form: `${getComputedStyle(t).display} / ${rows[0] ? getComputedStyle(rows[0]).display : 'no row'}`,
+      head: `${getComputedStyle(head).display} ${head.getBoundingClientRect().height > 2 ? 'in view' : 'clipped'}`,
+      heads: head.querySelectorAll('th').length,
+      rows: rows.length,
+      /** the verbs that end outside the box */
+      out: [...t.querySelectorAll('button')]
+        .filter((b) => b.checkVisibility())
+        .filter((b) => {
+          const r = b.getBoundingClientRect()
+          return r.right > left + room + 0.5 || r.left < left - 0.5
+        })
+        .map((b) => b.getAttribute('aria-label') ?? b.textContent!.trim()),
+      verbs: t.querySelectorAll('button').length,
+      wordless,
+    }
+  })
+}
+
+/** the window's new width, the layout settled */
+async function widen(page: Page, width: number, height = 1000): Promise<void> {
+  await page.setViewportSize({ width, height })
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  await page.waitForTimeout(150)
+}
+
+/** no wider than its room, every verb inside; under the line rows with their
+ *  words and roles, from the line a table with its head row */
+async function fits(table: Locator, what: string): Promise<Awaited<ReturnType<typeof readRoom>>> {
+  const read = await readRoom(table)
+  expect(read.verbs, `${what}: the table holds its verbs`).toBeGreaterThan(0)
+  expect.soft(read.wide, `${what}: the table (${read.wide}) is no wider than its room (${read.room})`).toBeLessThanOrEqual(read.room + 0.5)
+  expect.soft(read.out, `${what}: no verb ends outside the room`).toEqual([])
+  if (read.room < LINE) {
+    expect.soft(read.form, `${what}: under ${LINE} px of room (${read.room}) the table is rows`).toBe('block / flex')
+    expect.soft(read.wordless, `${what}: each value has its column's word`).toEqual([])
+    await expect.soft(table, `${what}: the table keeps its role`).toHaveAttribute('role', 'table')
+    await expect.soft(table.getByRole('columnheader'), `${what}: the column heads by role`).toHaveCount(read.heads, { timeout: 1_000 })
+    await expect.soft(table.getByRole('row'), `${what}: the rows by role`).toHaveCount(read.rows + 1, { timeout: 1_000 })
+  } else {
+    expect.soft(read.form, `${what}: from ${LINE} px of room (${read.room}) a table`).toBe('table / table-row')
+    expect.soft(read.head, `${what}: the head row in view`).toBe('table-header-group in view')
+  }
+  return read
+}
+
+/** runs in the page: every date of My tokens' Activity cells, its lines, and
+ *  the gap that parts it from the one before it on the same line */
+function readDates(): { dates: number; broken: string[]; glued: string[] } {
+  const broken: string[] = []
+  const glued: string[] = []
+  let dates = 0
+  for (const cell of document.querySelectorAll('#main td[data-word="Activity"]')) {
+    const spans = [...cell.querySelectorAll('span[title], span:not(:has(span))')]
+    let before: DOMRect | undefined
+    for (const span of spans) {
+      dates++
+      const range = document.createRange()
+      range.selectNodeContents(span)
+      const boxes = [...range.getClientRects()].filter((r) => r.width > 1)
+      const said = span.textContent!.trim()
+      if (new Set(boxes.map((r) => Math.round(r.top))).size > 1) broken.push(said)
+      const first = boxes[0]!
+      if (before && Math.abs(before.top - first.top) < 2 && first.left - before.right < 3.5) glued.push(`${said}: ${Math.round((first.left - before.right) * 10) / 10}`)
+      before = boxes[boxes.length - 1]
+    }
+  }
+  return { dates, broken, glued }
+}
+
+/** whether a tap at the control's centre is the control's, the page not
+ *  scrolled sideways to bring it into view */
+const answersAtCentre = (control: Locator): Promise<boolean> =>
+  control.evaluate((el) => {
+    el.scrollIntoView({ block: 'center', inline: 'nearest' })
+    for (let a: Element | null = el.parentElement; a; a = a.parentElement) a.scrollLeft = 0
+    const r = el.getBoundingClientRect()
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+    return !!hit && (hit === el || el.contains(hit))
+  })
+
+/** runs in the page: the grouping switch and the rows of Defaults */
+function readDefaults() {
+  const seg = document.querySelector<HTMLElement>('[data-testid="pref-grouping"]')!
+  return {
+    section: Math.round(document.querySelector('.defaults')!.getBoundingClientRect().width * 10) / 10,
+    switchWide: Math.round(seg.getBoundingClientRect().width),
+    labels: [...seg.querySelectorAll('button')].map((b) => {
+      const range = document.createRange()
+      range.selectNodeContents(b)
+      const lines = new Set([...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1).map((r) => Math.round(r.top))).size
+      return `${b.textContent!.trim()}: ${lines === 1 && b.scrollWidth <= b.clientWidth ? 'whole' : 'cut'}`
+    }),
+    rows: [...document.querySelectorAll('.defaults .setting-row')].map((row) => {
+      const label = row.querySelector('.setting-label')!.getBoundingClientRect()
+      const control = row.querySelector('.setting-control')!.getBoundingClientRect()
+      return control.left >= label.right - 1 ? 'beside' : control.top >= label.bottom - 1 ? 'stacked' : 'neither'
+    }),
+  }
+}
+
+for (const { pointer, touch } of POINTERS) {
+  test.describe(`settings-defects lot 2 with ${pointer}`, () => {
+    test.use({ viewport: { width: 1024, height: 1000 }, hasTouch: touch, isMobile: touch, timezoneId: 'UTC', locale: 'en-US' })
+
+    for (const t of ROOM_TABLES) {
+      test(`C6 settings-defects ${t.name} ${pointer}: the table follows its own room`, async ({ page, clean }) => {
+        await t.open(page, 'light')
+        const table = page.locator(t.table)
+        // the window grows px for px with the box from 1024 to past every line
+        const first = await readRoom(table)
+        const line = 1024 + LINE - Math.round(first.room)
+        for (const width of [1024, line - 1, line, 1180, 1280, 1440]) {
+          await widen(page, width)
+          const read = await fits(table, `C6 ${t.name} ${pointer} ${width}`)
+          if (width === line - 1 || width === line) expect.soft(Math.round(read.room), `C6 ${t.name} ${width}: 1 px ${width === line ? 'at' : 'under'} the line`).toBe(width === line ? LINE : LINE - 1)
+        }
+        clean(`C6 ${t.name} ${pointer}`)
+      })
+    }
+
+    test(`C6 settings-defects gmilestones ${pointer}: the global Milestone sources stays a table`, async ({ page, clean }) => {
+      await gmilestones(page, 'light')
+      const table = page.locator('#main [data-testid="ms-table"]')
+      for (const width of [1024, 1180]) {
+        await widen(page, width)
+        const read = await readRoom(table)
+        const what = `C6 gmilestones ${pointer} ${width}`
+        expect.soft(read.form, `${what}: a table`).toBe('table / table-row')
+        expect.soft(read.wide, `${what}: no wider than its room (${read.room})`).toBeLessThanOrEqual(read.room + 0.5)
+        expect.soft(read.out, `${what}: no verb ends outside the room`).toEqual([])
+      }
+      clean(`C6 gmilestones ${pointer}`)
+    })
+
+    test(`C7 settings-defects ${pointer}: My tokens at 1280, Revoke answers and no date is broken`, async ({ page, clean }) => {
+      await tokens(page, 'light')
+      await widen(page, 1280)
+      for (const id of ['pat-ci', 'pat-agent']) {
+        expect.soft(await answersAtCentre(page.getByTestId(`pat-revoke-${id}`)), `C7 ${pointer} 1280: ${id}'s Revoke answers at its centre`).toBe(true)
+      }
+      const read = await page.evaluate(readDates)
+      expect(read.dates, 'C7: the two tokens have their four dates').toBe(4)
+      expect.soft(read.broken, `C7 ${pointer} 1280: no date is broken`).toEqual([])
+      expect.soft(read.glued, `C7 ${pointer} 1280: a gap parts each date from the one before it`).toEqual([])
+      clean(`C7 ${pointer} 1280`)
+    })
+
+    test(`C9 settings-defects ${pointer}: Defaults follows its section's room`, async ({ page, clean }) => {
+      await defaults(page, 'light')
+      for (const width of [820, 915, 916, 1023, 1024, 1095, 1096, 1440]) {
+        await widen(page, width)
+        const read = await page.evaluate(readDefaults)
+        const what = `C9 ${pointer} ${width} (section ${read.section})`
+        const beside = [916, 1023, 1096, 1440].includes(width)
+        expect.soft(read.switchWide, `${what}: the grouping switch is 300 wide`).toBe(300)
+        expect.soft(read.labels, `${what}: both its labels are whole`).toEqual(['Project default: whole', 'Remember my choice: whole'])
+        expect.soft(read.rows, `${what}: every row ${beside ? 'beside' : 'over'} its control`).toEqual(read.rows.map(() => (beside ? 'beside' : 'stacked')))
+        expect(read.rows.length, 'C9: the rows of Defaults').toBe(7)
+      }
+      clean(`C9 ${pointer}`)
+    })
+  })
+}
+
+test.describe('settings-defects lot 2 on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, timezoneId: 'UTC', locale: 'en-US' })
+
+  test('C7 settings-defects touch: My tokens at 390, no date is broken', async ({ page, clean }) => {
+    await tokens(page, 'light')
+    const read = await page.evaluate(readDates)
+    expect(read.dates, 'C7: the two tokens have their four dates').toBe(4)
+    expect.soft(read.broken, 'C7 touch 390: no date is broken').toEqual([])
+    expect.soft(read.glued, 'C7 touch 390: a gap parts each date from the one before it').toEqual([])
+    clean('C7 390')
+  })
+})
+
+// ── the evidence pair, lot 2 ────────────────────────────────────────────
+
+interface RoomShot {
+  name: string
+  open: (p: Page, theme: Theme) => Promise<void>
+  subject: string
+  widths: readonly number[]
+  pointers: readonly ('mouse' | 'touch')[]
+  reads: (p: Page, subject: Locator) => Promise<Record<string, unknown>>
+}
+
+const tableReads = async (_: Page, subject: Locator): Promise<Record<string, unknown>> => {
+  const { room, wide, form, out } = await readRoom(subject)
+  const rows = await subject.locator(':scope > tbody > tr').evaluateAll((trs) => trs.map((tr) => Math.round(tr.getBoundingClientRect().height)))
+  return { room, table: wide, form, out, rows }
+}
+
+const BOTH = ['mouse', 'touch'] as const
+const ROOM_SHOTS: readonly RoomShot[] = [
+  ...ROOM_TABLES.map((t) => ({ name: t.name, open: t.open, subject: t.table, widths: [1024, 1180, 1280, 1440], pointers: BOTH, reads: tableReads })),
+  // My tokens besides on phones and tablets, with touch (1023 must not move)
+  { name: 'tokens', open: tokens, subject: ROOM_TABLES[1]!.table, widths: [320, 360, 390, 820, 1023], pointers: ['touch'], reads: tableReads },
+  // the global Milestone sources must not move
+  { name: 'gmilestones', open: gmilestones, subject: '#main [data-testid="ms-table"]', widths: [1024, 1180], pointers: BOTH, reads: tableReads },
+  { name: 'defaults', open: defaults, subject: '#main .defaults', widths: [820, 1023, 1024, 1440], pointers: BOTH, reads: (p) => p.evaluate(readDefaults) },
+]
+
+for (const shot of ROOM_SHOTS) {
+  for (const width of shot.widths) {
+    for (const pointer of shot.pointers) {
+      test.describe(`settings-defects @pair lot2 ${shot.name} ${pointer} ${width}`, () => {
+        test.use({ viewport: { width, height: 1400 }, hasTouch: pointer === 'touch', isMobile: pointer === 'touch', timezoneId: 'UTC', locale: 'en-US' })
+
+        for (const theme of THEMES) {
+          test(`@pair lot2 ${shot.name} ${theme} ${pointer} ${width}`, async ({ page, clean }) => {
+            test.skip(!SHOTS, 'shoots only for the evidence pair')
+            await shot.open(page, theme)
+            const subject = page.locator(shot.subject)
+            // centred in the main region, whole on both sides (a tall table kept
+            // its last row under the foot with `nearest`; `scrollIntoView`
+            // scrolled the DOCUMENT too where the page is taller than the
+            // window, and moved the shell), never scrolled sideways: a cut verb
+            // stays cut
+            await page.evaluate((selector) => {
+              const el = document.querySelector(selector)!
+              const main = document.getElementById('main')!
+              const r = el.getBoundingClientRect()
+              const m = main.getBoundingClientRect()
+              main.scrollTop += r.top - m.top - Math.max(0, (main.clientHeight - r.height) / 2)
+              for (let a: Element | null = el.parentElement; a; a = a.parentElement) a.scrollLeft = 0
+              window.scrollTo(0, 0)
+            }, shot.subject)
+            await page.waitForTimeout(300)
+            const reads = await shot.reads(page, subject)
+            await record(page, `lot2-${shot.name}-${width}-${pointer}-${theme}.png`, reads)
+            clean(`@pair lot2 ${shot.name} ${theme} ${pointer} ${width}`)
+          })
+        }
+      })
+    }
+  }
 }
