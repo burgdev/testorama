@@ -13,7 +13,7 @@ commits. `dev lint` and `dev web types` once, at the end of each lot.
 - [ ] 0.2 The lot's figures are read again at the base. One that differs from the design in kind, or by
       more than 2 px, goes to the master before any code.
 - [ ] 0.3 The before side of the evidence, on arrival, its sums and commit in its log.
-- [ ] 0.4 The file count is taken again. More than ten stops the lot and goes to the master.
+- [ ] 0.4 The file count is taken again. More than ten stops the lot and goes to the master; the one exception is lot 1 at eleven: the second OpenAPI file is a generated copy of the first (the master's ruling of 2026-12-31, in the spec review's record).
 
 ## 1. Lot 1: the empty tree and the base menu (items 1, 2)
 

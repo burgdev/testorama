@@ -44,7 +44,7 @@ written. Eight stand; one (the report's tab strip) is no defect on `main` and re
 - **One contract change**: `GET …/tree` at the root answers 200 with no children where it
   answered 404 `tree-node-not-found`. A named node and an unknown test run still answer 404.
 - No migration, no new route, no new field, no new control, no new token.
-- Four lots, ten files or fewer each; the order and the shared files are in `design.md`.
+- Four lots: ten files or fewer each, save lot 1 at eleven (its second OpenAPI file is a generated copy of the first); the order and the shared files are in `design.md`.
 
 ## Not in this change
 
