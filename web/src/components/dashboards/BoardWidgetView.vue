@@ -138,6 +138,7 @@ onScopeDispose(() => theme.set(prevMode))
     <p
       v-if="store.projects[project]?.loading"
       class="bw-state"
+      aria-busy="true"
     >
       Loading widget…
     </p>

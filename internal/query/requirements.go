@@ -25,6 +25,7 @@ import (
 	"github.com/burgdev/testorama/internal/ingest"
 	"github.com/burgdev/testorama/internal/model"
 	"github.com/burgdev/testorama/internal/template"
+	"github.com/burgdev/testorama/internal/units"
 )
 
 // Requirement item + coverage -------------------------------------------------
@@ -911,7 +912,8 @@ func (s *Service) RequirementMatrix(ctx context.Context, org, project string, o 
 
 // WriteRequirementMatrixCSV streams the matrix as CSV: one row per
 // requirement, one column per testRun (cell "p/t"; empty when the run has
-// no linked-case results), coverage columns last.
+// no linked-case results), coverage columns last; coverage_pct is one
+// decimal, rounded down (openspec fix-rounding-csv-tui).
 func (s *Service) WriteRequirementMatrixCSV(ctx context.Context, w io.Writer, org, project string, o ListOpts) (int, *ingest.APIError) {
 	m, aerr := s.RequirementMatrix(ctx, org, project, o)
 	if aerr != nil {
@@ -934,7 +936,8 @@ func (s *Service) WriteRequirementMatrixCSV(ctx context.Context, w io.Writer, or
 		if it.CoveragePct == nil {
 			row = append(row, "")
 		} else {
-			row = append(row, strconv.FormatFloat(it.CoveragePct.(float64), 'f', 1, 64))
+			// rounded down: "100.0" only when every linked case passed
+			row = append(row, units.RateTenth(float64(it.Passed)/float64(it.Cases)))
 		}
 		for _, run := range m.Runs {
 			if c, ok := m.Cells[it.ID][run.ID]; ok {

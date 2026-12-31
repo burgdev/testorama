@@ -71,6 +71,16 @@ type Attachment struct {
 	DeletedAt *int64
 }
 
+type AttachmentSource struct {
+	OrgID     string
+	TestrunID string
+	ResultID  string
+	Name      string
+	Source    string
+	Hash      string
+	StoredAt  int64
+}
+
 type AuditLog struct {
 	ID        string
 	OrgID     string

@@ -1,30 +1,98 @@
 /**
  * One column head (openspec refine-shell-and-tables, UX24, R6; the delta
- * "A column head has one form").
+ * "A column head has one form"; openspec fix-tables-rest, R2 and R5; the
+ * deltas "A column head stands on its cells' side" and "The registry's
+ * table row keeps every cell on its line").
  *
  *   J4    at 1440 each head of Test runs, Test runs grouped, the projects
- *         table, Storage and the wide Defects table computes the size, weight,
- *         colour, case and tracking of the Milestones table's heads, its sort
- *         control included, and the head keeps the height it had before the
- *         form (the base's, pinned below)
+ *         table, Storage, the wide Defects table and a dashboard widget in
+ *         its table form computes the size, weight, colour, case and
+ *         tracking of the Milestones table's heads, its sort control
+ *         included, and the head keeps the height it had before the form
+ *         (the base's, pinned below). THE SIDES: each head that shows a word
+ *         computes the text alignment of the cell under it (the row's cells
+ *         read in order, row headers included; the grouped list read on a
+ *         run row and on the group head; a column the row's cells do not
+ *         reach is passed over). THE CELL: on the Defects host the Status
+ *         cell is a table cell ending on its row's line, its glyph centred
+ *         on the row's line (the title's or the verb's).
  *
- * Reads only: no API write. The projects table's list form and the registry's
- * table view are picked by their own controls, in the context's own browser.
+ * THE ONE API WRITE is the sixth host's: a scratch board (one verdict-trend
+ * widget in its table form) that leaves nothing behind (the law of
+ * web/tests/visual/dashboardsTooltip.vis.ts): deleted by name before the
+ * create, in J4's `finally` and in an `afterEach`. Every other read is a
+ * page visit. The projects table's list form and the registry's table view
+ * are picked by their own controls, in the context's own browser.
  */
 import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { test, expect, appReady } from './helpers'
-import type { Locator, Page } from '@playwright/test'
+import type { APIRequestContext, Locator, Page } from '@playwright/test'
+
+// ── THE SCRATCH BOARD (the widget host's; dashboardsTooltip.vis.ts's law) ──
+
+const BOARD_NAME = 'j4-table-heads-scratch'
+/** the board of this test's own; an `afterEach` and J4's `finally` forget it */
+let boardId: string | null = null
+
+/** delete every board of our scratch NAME (by name, then by its id: the
+ *  API deletes by id, the leak is known by name) */
+async function deleteBoardByName(request: APIRequestContext): Promise<void> {
+  boardId = null
+  const list = (await (await request.get('/api/v1/projects/demo/dashboards')).json()) as { data?: Array<{ id: string; name: string }> }
+  for (const b of list.data ?? []) {
+    if (b.name === BOARD_NAME) await request.delete(`/api/v1/projects/demo/dashboards/${b.id}`)
+  }
+}
+
+/** the scratch board, made once per test: one verdict-trend widget, the
+ *  table form, 24 columns wide (the design's measured widget). The board
+ *  of our NAME goes FIRST (a crashed predecessor's leak is cleaned before
+ *  the create) */
+async function ensureBoard(request: APIRequestContext): Promise<string> {
+  if (boardId) return boardId
+  await deleteBoardByName(request)
+  const doc = {
+    version: 2,
+    name: BOARD_NAME,
+    widgets: [
+      {
+        id: 'w1',
+        type: 'verdict-trend',
+        title: 'Verdict trend',
+        gridPos: { x: 0, y: 0, w: 24, h: 9 },
+        query: { source: 'runs' },
+        display: { form: 'table' },
+      },
+    ],
+  }
+  const res = await request.post('/api/v1/projects/demo/dashboards', { data: { name: BOARD_NAME, doc } })
+  expect(res.ok(), 'the scratch board is created').toBeTruthy()
+  const created = (await res.json()) as { data?: { id?: string } }
+  boardId = created.data?.id ?? null
+  expect(boardId, 'the scratch board has an id').toBeTruthy()
+  return boardId!
+}
+
+test.afterEach(async ({ request }) => {
+  // a timed-out test abandons its body: the hook carries the cleanup
+  await deleteBoardByName(request)
+})
 
 interface Host {
   name: string
   slug: string
   /** opens the host's table form; returns its thead */
-  open: (page: Page) => Promise<Locator>
+  open: (page: Page, request: APIRequestContext) => Promise<Locator>
   /** the head's height at 1440, as it stood before the form */
   height: number
+  /** the body rows THE SIDES read, each a selector under the table: the
+   *  first row, and a grouped list's run row and group head */
+  rows: string[]
+  /** THE CELL, where a host owes it: the registry's Status cell */
+  cell?: (thead: Locator) => Promise<StatusCell | null>
 }
 
 const HOSTS: Host[] = [
@@ -39,6 +107,8 @@ const HOSTS: Host[] = [
       return page.locator('[data-testid="testrun-table"] thead')
     },
     height: 36.5,
+    // the window's first data row (the spacer rows carry one spanning cell)
+    rows: ['tbody.vwin tr[data-testrun]'],
   },
   {
     name: 'Test runs grouped',
@@ -54,6 +124,7 @@ const HOSTS: Host[] = [
       return grouped.locator('thead')
     },
     height: 36.5,
+    rows: ['tbody tr.ghead', 'tbody tr.grow'],
   },
   {
     name: 'the projects table',
@@ -74,6 +145,7 @@ const HOSTS: Host[] = [
       return page.locator('table.ptable thead')
     },
     height: 36.5,
+    rows: ['tbody tr'],
   },
   {
     name: 'Storage',
@@ -85,6 +157,7 @@ const HOSTS: Host[] = [
       return page.locator('.table-pane thead')
     },
     height: 36,
+    rows: ['tbody tr'],
   },
   {
     name: 'the wide Defects table',
@@ -104,6 +177,23 @@ const HOSTS: Host[] = [
       return page.locator('[data-testid="registry-table"] thead')
     },
     height: 35,
+    rows: ['tbody tr'],
+    cell: (thead) => readStatusCell(thead),
+  },
+  {
+    name: 'a dashboard widget, the table form',
+    slug: 'widget',
+    open: async (page, request) => {
+      const id = await ensureBoard(request)
+      await page.goto(`/projects/demo/dashboards/${id}`)
+      await appReady(page)
+      const wrap = page.locator(`[data-testid="widget-table-w1"]`)
+      // the table form at every width: below 640 three columns stay
+      await expect(wrap.locator('tbody tr').first()).toBeVisible()
+      return wrap.locator('thead')
+    },
+    height: 23.5,
+    rows: ['tbody tr'],
   },
 ]
 
@@ -126,18 +216,21 @@ const PROPS: Array<[keyof Form, string]> = [
  *  its computed form; `word` is '' for a cell that shows none */
 function readHeads(thead: Locator) {
   return thead.evaluate((el) => {
+    // the ground the words stand on: the nearest painted ancestor
+    const groundOf = (el: Element): string => {
+      let ground: Element | null = el
+      let bg = 'rgba(0, 0, 0, 0)'
+      while (ground && /^rgba\(.*, 0\)$|^transparent$/.test(bg)) {
+        bg = getComputedStyle(ground).backgroundColor
+        ground = ground.parentElement
+      }
+      return bg
+    }
     const out: Array<{ word: string; control: boolean; form: Record<string, string>; fg: string; bg: string }> = []
     for (const th of Array.from(el.querySelectorAll('th'))) {
       const parts: Element[] = [th, ...Array.from(th.querySelectorAll('button'))]
       for (const part of parts) {
         const s = getComputedStyle(part)
-        // the ground the words stand on: the nearest painted ancestor
-        let ground: Element | null = part
-        let bg = 'rgba(0, 0, 0, 0)'
-        while (ground && /^rgba\(.*, 0\)$|^transparent$/.test(bg)) {
-          bg = getComputedStyle(ground).backgroundColor
-          ground = ground.parentElement
-        }
         const seen = Array.from(part.childNodes)
           .filter((n) => !(n instanceof Element && /(^|\s)(visually-hidden|tor-sr)(\s|$)/.test(n.getAttribute('class') ?? '')))
           .map((n) => n.textContent ?? '')
@@ -154,12 +247,123 @@ function readHeads(thead: Locator) {
             tracking: s.letterSpacing,
           },
           fg: s.color,
-          bg,
+          bg: groundOf(part),
         })
       }
     }
     return out
   })
+}
+
+interface Side {
+  /** the head's word, '' when it shows none */
+  word: string
+  /** the head's computed text alignment (start reads as left, end as right) */
+  head: string
+  /** the cell's, or null when the row's cells do not reach that column */
+  cell: string | null
+}
+
+/** THE SIDES (fix-tables-rest, R2): every head of a thead against the side of
+ *  the cell under it on one body row. The row's cells are read in order, row
+ *  headers included; a cell that spans columns is its first column's alone,
+ *  so a column it covers is passed over (null). `start` reads as `left` and
+ *  `end` as `right`: the interface is ltr. null when the row is not there */
+function readSides(thead: Locator, rowSelector: string) {
+  return thead.evaluate(
+    (el, sel) => {
+      const side = (s: string) => (s === 'start' ? 'left' : s === 'end' ? 'right' : s)
+      const table = el.closest('table')
+      const row = table?.querySelector(sel)
+      if (!row) return null
+      const byCol = new Map<number, Element>()
+      let col = 0
+      for (const cell of Array.from(row.children)) {
+        if (!/^(TD|TH)$/.test(cell.tagName)) continue
+        const span = (cell as HTMLTableCellElement).colSpan
+        if (span === 1) byCol.set(col, cell)
+        col += span
+      }
+      const shown = (el: Element) =>
+        Array.from(el.childNodes)
+          .filter((n) => !(n instanceof Element && /(^|\s)(visually-hidden|tor-sr)(\s|$)/.test(n.getAttribute('class') ?? '')))
+          .map((n) => n.textContent ?? '')
+          .join('')
+          .trim()
+      return Array.from(el.querySelectorAll('th')).map((th, i) => {
+        const cell = byCol.get(i)
+        return { word: shown(th), head: side(getComputedStyle(th).textAlign), cell: cell ? side(getComputedStyle(cell).textAlign) : null }
+      })
+    },
+    rowSelector,
+  )
+}
+
+interface StatusCell {
+  display: string
+  /** the Status cell's bottom edge against its row's other cells': the
+   *  greatest gap, px */
+  bottomGap: number | null
+  /** the glyph's centre against the row's line: the title's, and the verb's
+   *  where the row carries one (null); px */
+  glyphTitle: number | null
+  glyphVerb: number | null
+}
+
+/** THE CELL (fix-tables-rest, R1; web-ui-defects "The registry's table row
+ *  keeps every cell on its line"): on the registry's first body row, the
+ *  Status cell's display, its bottom edge against every other cell's, and its
+ *  glyph's centre against the title's line and the verb's. null when the
+ *  table stands not (the narrow tiers) */
+function readStatusCell(thead: Locator): Promise<StatusCell | null> {
+  return thead.evaluate((el) => {
+    const table = el.closest('table')
+    const row = table?.querySelector('tbody tr')
+    const cell = row?.querySelector(':scope > td.dstate') as HTMLElement | null
+    if (!row || !cell) return null
+    const others = Array.from(row.querySelectorAll(':scope > td')).filter((c) => c !== cell)
+    const box = (e: Element) => e.getBoundingClientRect()
+    const centre = (e: Element) => {
+      const r = box(e)
+      return r.top + r.height / 2
+    }
+    const glyph = cell.querySelector('.glyph')
+    const title = row.querySelector('.dname')
+    const verb = row.querySelector('.dact .verb')
+    return {
+      display: getComputedStyle(cell).display,
+      bottomGap: others.length ? Math.max(...others.map((c) => Math.abs(box(c).bottom - box(cell).bottom))) : null,
+      glyphTitle: glyph && title ? Math.abs(centre(glyph) - centre(title)) : null,
+      glyphVerb: glyph && verb ? Math.abs(centre(glyph) - centre(verb)) : null,
+    }
+  })
+}
+
+/** the data-chosen inks of a table: every glyph and status label it shows,
+ *  with their computed colour, their ground and the WCAG ratio between them
+ *  (a tone or a verdict picks the colour; the ratio is the handoff's) */
+async function readInks(thead: Locator) {
+  const inks = await thead.evaluate((el) => {
+    const table = el.closest('table')!
+    const groundOf = (el: Element): string => {
+      let ground: Element | null = el
+      let bg = 'rgba(0, 0, 0, 0)'
+      while (ground && /^rgba\(.*, 0\)$|^transparent$/.test(bg)) {
+        bg = getComputedStyle(ground).backgroundColor
+        ground = ground.parentElement
+      }
+      return bg
+    }
+    const out: Array<{ el: string; fg: string; bg: string }> = []
+    for (const n of Array.from(table.querySelectorAll('.glyph, .statepill, .tor-status-label'))) {
+      const r = n.getBoundingClientRect()
+      if (r.width === 0 || r.height === 0) continue
+      const s = getComputedStyle(n)
+      out.push({ el: `${n.tagName.toLowerCase()}.${(n.getAttribute('class') ?? '').trim().split(/\s+/).join('.')}`, fg: s.color, bg: groundOf(n) })
+    }
+    return out
+  })
+  return inks.map((i) => ({ ...i, contrast: contrast(i.fg, i.bg) }))
 }
 
 async function milestonesHead(page: Page): Promise<Form> {
@@ -173,40 +377,65 @@ async function milestonesHead(page: Page): Promise<Form> {
   })
 }
 
-test('J4: at 1440 the heads of the five tables read the Milestones head, and keep their height', async ({ page, clean }) => {
+test('J4: at 1440 the heads of the six tables read the Milestones head, keep their height and stand on their cells’ side; the registry’s Status cell sits on its row’s line', async ({ page, request, clean }) => {
   const reference = await milestonesHead(page)
   expect(reference, 'the reference head is the sentence case, unspaced one').toMatchObject({
     weight: '500',
     transform: 'none',
     tracking: 'normal',
   })
-  for (const host of HOSTS) {
-    const thead = await host.open(page)
-    await expect(thead).toBeVisible()
-    const heads = await readHeads(thead)
-    expect(heads.filter((h) => h.word).length, `${host.name}: heads with words`).toBeGreaterThan(3)
-    for (const head of heads) {
-      const where = `${host.name}, ${head.control ? 'the control of ' : ''}"${head.word}"`
-      for (const [key, label] of PROPS) {
-        expect.soft(head.form[key], `${where}: ${label}`).toBe(reference[key])
+  try {
+    for (const host of HOSTS) {
+      const thead = await host.open(page, request)
+      await expect(thead).toBeVisible()
+      const heads = await readHeads(thead)
+      expect(heads.filter((h) => h.word).length, `${host.name}: heads with words`).toBeGreaterThan(3)
+      for (const head of heads) {
+        const where = `${host.name}, ${head.control ? 'the control of ' : ''}"${head.word}"`
+        for (const [key, label] of PROPS) {
+          expect.soft(head.form[key], `${where}: ${label}`).toBe(reference[key])
+        }
+      }
+      const box = await thead.boundingBox()
+      expect.soft(box!.height, `${host.name}: the head's height`).toBeCloseTo(host.height, 1)
+      for (const rowSelector of host.rows) {
+        const sides = await readSides(thead, rowSelector)
+        expect(sides, `${host.name}: the row "${rowSelector}" is read`).not.toBeNull()
+        expect(sides!.some((s) => s.cell !== null), `${host.name}: the row "${rowSelector}" reaches a column`).toBeTruthy()
+        for (const s of sides!) {
+          if (!s.word || s.cell === null) continue
+          expect.soft(s.head, `${host.name}, "${s.word}" over the row "${rowSelector}": the head stands on its cells' side`).toBe(s.cell)
+        }
+      }
+      if (host.cell) {
+        const cell = await host.cell(thead)
+        expect(cell, `${host.name}: the Status cell is read`).not.toBeNull()
+        expect.soft(cell!.display, `${host.name}: the Status cell is a table cell`).toBe('table-cell')
+        expect.soft(cell!.bottomGap, `${host.name}: the Status cell's bottom edge stands on its row's line`).toBeLessThanOrEqual(0.5)
+        expect
+          .soft(Math.min(cell!.glyphTitle ?? Infinity, cell!.glyphVerb ?? Infinity), `${host.name}: the Status glyph's centre stands on the row's line (the title's or the verb's)`)
+          .toBeLessThanOrEqual(0.5)
       }
     }
-    const box = await thead.boundingBox()
-    expect.soft(box!.height, `${host.name}: the head's height`).toBeCloseTo(host.height, 1)
+  } finally {
+    await deleteBoardByName(request)
   }
-  clean('one column head on five tables')
+  clean('one column head on six tables, their sides and the registry\'s Status cell')
 })
 
-// ── THE EVIDENCE PAIR (A18): the five hosts and the reference shot on the
+// ── THE EVIDENCE PAIR (A18): the six hosts and the reference shot on the
 // base's build and on the tip's, over one world. Run on request only:
 //   TOR_SHOTS_DIR=<dir> TOR_SHOTS_SIDE=before|after TOR_SHOTS_COMMIT=<sha>
 //   TOR_SHOTS_NOW=<epoch ms> ... --grep "heads pair"
-// It asserts nothing: the base answers it too.
+// It asserts nothing: the base answers it too. Four widths (fix-tables-rest
+// R6): 1024 is the narrowest tier where the registry's and the runs' heads
+// stand; the manifest carries each head's form and ratio, the sides, the
+// Status cell, the data-chosen inks and axe, per shot.
 
-test('table heads pair (evidence): the five hosts and Milestones, at three widths in two themes', async ({ page }) => {
+test('table heads pair (evidence): the six hosts and Milestones, at four widths in two themes', async ({ page, request }) => {
   const dir = process.env.TOR_SHOTS_DIR
   test.skip(!dir, 'the evidence pair is shot on request (TOR_SHOTS_DIR)')
-  test.setTimeout(600_000)
+  test.setTimeout(900_000)
   const side = process.env.TOR_SHOTS_SIDE ?? 'after'
   mkdirSync(join(dir!, side), { recursive: true })
   await page.clock.setFixedTime(Number(process.env.TOR_SHOTS_NOW ?? Date.now()))
@@ -225,8 +454,9 @@ test('table heads pair (evidence): the five hosts and Milestones, at three width
       return p.locator('[data-testid="milestones-table"] thead')
     },
     height: 0,
+    rows: ['tbody tr'],
   }
-  for (const width of [1440, 820, 390]) {
+  for (const width of [1440, 1024, 820, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
     for (const theme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
@@ -237,7 +467,7 @@ test('table heads pair (evidence): the five hosts and Milestones, at three width
         await page.evaluate(() => {
           for (const k of Object.keys(localStorage)) if (/projects_view|prefs/i.test(k)) localStorage.removeItem(k)
         })
-        const thead = await host.open(page)
+        const thead = await host.open(page, request)
         await page.evaluate(() => document.fonts.ready)
         await page.mouse.move(0, 0)
         await page.waitForTimeout(1500)
@@ -255,6 +485,8 @@ test('table heads pair (evidence): the five hosts and Milestones, at three width
         const axe = await new AxeBuilder({ page }).analyze()
         const shown = await thead.isVisible()
         const heads = shown ? await readHeads(thead) : []
+        const sides: Array<{ row: string; sides: Side[] | null }> = []
+        for (const rowSelector of host.rows) sides.push({ row: rowSelector, sides: shown ? await readSides(thead, rowSelector) : null })
         shots.push({
           file: `${side}/${file}`,
           sha256: createHash('sha256').update(png).digest('hex'),
@@ -263,6 +495,9 @@ test('table heads pair (evidence): the five hosts and Milestones, at three width
           heads: heads
             .filter((h) => h.word)
             .map((h) => ({ word: h.word, control: h.control, ...h.form, bg: h.bg, contrast: contrast(h.fg, h.bg) })),
+          sides,
+          cell: shown && host.cell ? await host.cell(thead) : null,
+          inks: shown ? await readInks(thead) : [],
         })
       }
     }

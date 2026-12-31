@@ -142,6 +142,28 @@ demo what="" runs="1" non_clean="":
 help:
     @just --list
 
+# The lane workspaces (openspec lane-workspaces-workz): the master alone
+# makes them, through scripts/lane-workspace.sh, the only caller of workz
+# and of the Paseo CLI in the repository. `dev lane <new | provision |
+# release | show>` reaches these four. Each is one line to the script: nothing
+# of them is evaluated as the justfile loads, so they load and run outside
+# a workspace like every other recipe.
+[group('setup')]
+lane-new change base="origin/main":
+    @bash scripts/lane-workspace.sh new "{{ change }}" "{{ base }}"
+
+[group('setup')]
+lane-provision path:
+    @bash scripts/lane-workspace.sh provision "{{ path }}"
+
+[group('setup')]
+lane-release change:
+    @bash scripts/lane-workspace.sh release "{{ change }}"
+
+[group('setup')]
+lane-show change:
+    @bash scripts/lane-workspace.sh show "{{ change }}"
+
 # (internal) release-flavor build — dispatcher: just build [dev|release]
 [group('build')]
 _build-release:
@@ -1908,12 +1930,16 @@ _demo-clean:
 #      for the new tag (labels come from the GitHub API — export
 #      GITHUB_TOKEN first), then scripts/changelog-prerelease.py applies
 #      the prerelease lifecycle: a prerelease cut keeps its section with
-#      an auto pre-release note under the header; the stable cut folds
-#      all same-version prerelease sections into it (union of entries,
-#      dedup by PR number — the long-run changelog shows stable sections
-#      only). A domain changelog with no matching PRs is not written, and
-#      an existing one that renders empty is removed — untouched domains
-#      stay out of the repo until their first PR.
+#      an auto pre-release note under the header, and puts every EARLIER
+#      prerelease section back as its own tag holds it (`restore`: the
+#      render prints pull-request-matched commits alone, so a
+#      pre-release's hand-worded lines live in the tagged file alone —
+#      the alpha.8 confirmation's D2, fix-release-notes-keep-alphas); the
+#      stable cut folds all same-version prerelease sections into it
+#      (union of entries, dedup by PR number — the long-run changelog shows
+#      stable sections only). A domain changelog with no matching PRs is not
+#      written, and an existing one that renders empty is removed —
+#      untouched domains stay out of the repo until their first PR.
 #   3. warns when BREAKING-labeled PRs are merged below the chosen level
 #      (bump rules: 0.x → breaking means MINOR; 1.0+ → MAJOR)
 #   4. commits "Release <tag>" + creates the annotated tag — and NEVER
@@ -2052,6 +2078,18 @@ _release-cut *args:
     fi
     python3 scripts/changelog-prerelease.py fold --file CHANGELOG.md \
         ${fold_args[@]+"${fold_args[@]}"}
+
+    # A pre-release cut keeps every EARLIER pre-release section as its own tag
+    # holds it (openspec fix-release-notes-keep-alphas, the alpha.8
+    # confirmation's D2): the render above prints pull-request-matched commits
+    # alone, so a pre-release's hand-worded lines live in the tagged file and
+    # would vanish here. The section being cut stays as rendered (its tag does
+    # not exist yet). The stable cut's fold drops the prerelease sections by
+    # design: no restore there. A missing tag stops the cut before the commit.
+    if [ -n "$pre" ]; then
+        python3 scripts/changelog-prerelease.py restore --file CHANGELOG.md \
+            --except "${next#v}"
+    fi
 
     # Per-domain changelogs: each config filters to its domain:X label.
     # A render with no version sections (no matching PRs ever) leaves the
@@ -2319,7 +2357,13 @@ dogfood-clean:
 # catchup battery. Layer 5: the parity-pair chore. Docs:
 # DEVELOPMENT.md.
 
-journey_port := env_var_or_default("JOURNEY_PORT", "8891")
+# The journey port: JOURNEY_PORT, else the lane workspace's port block
+# (scripts/lane-port.sh reads the managed block of .env.local; openspec
+# lane-workspaces-workz), else 8891. The fallback to 8891 sits INSIDE the
+# shell call: just evaluates this variable as the justfile loads, for EVERY
+# recipe, and a non-zero exit there fails them all, outside a workspace and
+# in CI included.
+journey_port := env_var_or_default("JOURNEY_PORT", shell("bash scripts/lane-port.sh 2>/dev/null || echo 8891"))
 journey_base := "http://127.0.0.1:" + journey_port
 # The scratch world's directory, relative to the repo root. journey-shards
 # gives each shard its own (with its own JOURNEY_PORT).
@@ -2384,7 +2428,7 @@ _journey-serve:
 # Playwright deps live in web/package.json (@playwright/test);
 # browsers: `cd web && pnpm exec playwright install chromium` once.
 # ARGS pass to playwright after the gate's own file filter: ci.yaml's
-# `journeys` matrix runs `just journey --shard=N/4`, one scratch server
+# `journeys` matrix runs `just journey --shard=N/7`, one scratch server
 # and seed per shard (openspec fix-ci-split-release-tail). A file name
 # passed here does NOT narrow the run (playwright ORs positional
 # filters, so the gate's own filter still takes every file): narrow
@@ -2458,11 +2502,14 @@ journey-clean: _journey-stop
 # every run present. A LANE THAT NEEDS A FRESH WORLD (a migration, a fixture
 # change, a change to what ingest or triage stores) applies nothing: `just
 # journey-clean`, then the journey recipe seeds as always. The script's
-# header holds the key and the age bound.
+# header holds the key and the age bound. The port is journey_port, handed
+# to the script as JOURNEY_PORT: the script has its own default (8891), which
+# would otherwise bind a workspace's `make` outside its block (openspec
+# lane-workspaces-workz).
 [doc('a seeded journey world, made once and copied into clones: make | apply <clone>')]
 [group('verify')]
 journey-world-seed *args:
-    @bash scripts/journey-world-seed.sh {{ args }}
+    @JOURNEY_PORT={{ journey_port }} bash scripts/journey-world-seed.sh {{ args }}
 
 # Journey files on N servers and N worlds at once (openspec
 # improve-lane-resources): `just journey-shards 3 touch-floors.e2e.ts`. N is

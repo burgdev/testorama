@@ -472,6 +472,7 @@ const label = computed(() =>
           <p
             v-if="loading"
             class="mst-note"
+            aria-busy="true"
           >
             Loading milestones…
           </p>

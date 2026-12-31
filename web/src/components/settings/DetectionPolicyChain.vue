@@ -365,6 +365,7 @@ const sentence = computed(() => policySentence(props.view, props.candidates, plu
       <p
         v-else-if="primaryPluginChecking"
         class="dpc-note"
+        :aria-busy="candidatesState === 'loading' || undefined"
         data-testid="detection-policy-primary-plugin"
       >
         {{ primaryPluginChecking }}

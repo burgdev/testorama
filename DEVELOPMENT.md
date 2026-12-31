@@ -109,7 +109,7 @@ Layered gates, each seeing what the others cannot:
 | Build badge | `just web build` stamp | stale embedded dist served as fresh (sidenav footer + About on Settings, Global scope, Server) |
 | Parity pairs | `just parity-capture` | OUR report vs the vendored AWESOME report, same seeded run (review evidence, not a gate) |
 | Saturated run | `just test-saturated` | Tier 1 under one busy loop per core for the whole run; a test red only there is a load-class defect of the test (the rig runs on the shared box only). Tier 2 and Tier 3 instead promise green on a quiet box with a race slot held at `RACE_P`, and make no promise under the rig |
-| CI PR/release matrix | `.github/workflows/ci.yaml` & `release.yml` (`_ci-checks`, `_test-tier2-sweep`, `_test-tier2-heavy`, `_test-tier2-server`, `_ci-merge-cover`) | On 2-vCPU GitHub runners, the race-slot rule fixes `RACE_P=1` and `RACE_SLOTS=1` per runner. Rather than serializing ~140–240 min of Tier 2 onto one runner, CI shards Tier 2 across parallel 2-vCPU legs (6 LPT sweep shards via `scripts/go-sweep-shard.sh`, 1 runner per `scripts/test-heavy.txt` row, 4 `internal/server` shards via `SERVER_SHARD_INDEX` at `SERVER_SHARD_PARALLEL=2` after `just web build`, `ci-checks`, and `web`) and merges all shard profiles into `go-coverage-profile` in the `ci` gate job; pushes to `main` keep full `internal/server` (`TESTORAMA_SKIP_SLOW=0`) plus the Tier-3 tail in two jobs: `journeys` (`just journey --shard=N/4`, four runners, each with its own scratch server and seed) and `e2e-dogfood` (`just e2e`, `just dogfood-loop`, `just journey-viewer-cookie`); the web gates and the docs build are the `web` and `ci-checks` jobs'. The `ci` gate requires every other job, `web-security` included. `ci.yaml` cancels superseded runs, pushes to `main` included (a superseded commit on `main` shows a failed `ci` job and no green run: that is the cancellation, not a red tree; the demo and a release cut read the EXACT commit's green run; after three landings without a completed green battery on `main` the next push waits for one, the cure of a red battery excepted); `release.yml` tag runs are never cancelled. `scripts/ci-fast-path.sh` skips Go/web matrices on ledger/brief/docs-only PR `synchronize` pushes ONLY when the previous head's latest `ci.yaml` run concluded `success` (failing closed otherwise) while keeping `ci-checks` (strict docs build) active. Local single-box `just check` and `just release` stay unchanged |
+| CI PR/release matrix | `.github/workflows/ci.yaml` & `release.yml` (`_ci-checks`, `_test-tier2-sweep`, `_test-tier2-heavy`, `_test-tier2-server`, `_ci-merge-cover`) | On 2-vCPU GitHub runners, the race-slot rule fixes `RACE_P=1` and `RACE_SLOTS=1` per runner. Rather than serializing ~140–240 min of Tier 2 onto one runner, CI shards Tier 2 across parallel 2-vCPU legs (6 LPT sweep shards via `scripts/go-sweep-shard.sh`, 1 runner per `scripts/test-heavy.txt` row, 4 `internal/server` shards via `SERVER_SHARD_INDEX` at `SERVER_SHARD_PARALLEL=2` after `just web build`, `ci-checks`, and `web`) and merges all shard profiles into `go-coverage-profile` in the `ci` gate job; pushes to `main` keep full `internal/server` (`TESTORAMA_SKIP_SLOW=0`) plus the Tier-3 tail in two jobs: `journeys` (`just journey --shard=N/7`, seven runners, each with its own scratch server and seed) and `e2e-dogfood` (`just e2e`, `just dogfood-loop`, `just journey-viewer-cookie`); the web gates and the docs build are the `web` and `ci-checks` jobs'. The `ci` gate requires every other job, `web-security` included. `ci.yaml` cancels superseded runs, pushes to `main` included (a superseded commit on `main` shows a failed `ci` job and no green run: that is the cancellation, not a red tree; the demo and a release cut read the EXACT commit's green run; after three landings without a completed green battery on `main` the next push waits for one, the cure of a red battery excepted); `release.yml` tag runs are never cancelled. `scripts/ci-fast-path.sh` skips Go/web matrices on ledger/brief/docs-only PR `synchronize` pushes ONLY when the previous head's latest `ci.yaml` run concluded `success` (failing closed otherwise) while keeping `ci-checks` (strict docs build) active. Local single-box `just check` and `just release` stay unchanged |
 
 The [test strategy](https://burgdev.github.io/testorama/developers/test-strategy/)
 is the law these gates are written by: the tiers and what each may
@@ -259,6 +259,157 @@ killed one left, and `just journey-clean` refuses while a run is going.
 Ports 8901 up (`JOURNEY_SHARD_PORT`). Logs and artifacts go to
 `$TMPDIR/journey-shards/<run>/`. Not for evidence pairs: the shards would
 share one shots directory.
+
+### The lane workspaces
+
+A lane works in a workspace: a Paseo worktree workspace on the change's own
+branch, provisioned by one command, `just lane-new <change>`, with the shared
+install linked, the two seeds copied in and a block of ports of its own
+(openspec lane-workspaces-workz). A workspace is not a clone: it lives
+until its change lands, and nothing it starts sits on another lane's port.
+
+**A block of ten ports.** workz gives each workspace the lowest free block
+of ten from the repository's base port, 8960 (`.workz.toml`, which workz
+reads from the main checkout alone: a copy in a worktree is ignored), records
+it in its registry (`workz status`, `workz preview`) and writes it into the
+managed block of the workspace's `.env.local`, between two markers:
+
+```
+# >>> workz managed — do not edit between these markers >>>
+PORT=8960
+PORT_END=8969
+...
+# <<< workz managed <<<
+```
+
+`scripts/lane-port.sh` prints the block's first port (`--end`: its last;
+`--next`: its second), reading that block alone: a `PORT=` line outside the
+markers is not trusted, and outside a workspace the script prints nothing.
+The justfile's `journey_port` is `JOURNEY_PORT`, else the block's first port,
+else 8891, so `just journey`, `just visual`, `just scale` and `just
+journey-world-seed` bind the workspace's port with no variable, and `just
+journey-shards` binds from the block's second port, lowering N to the ports
+the block holds with a line saying so. Outside a workspace the defaults are
+8891 and 8901, as before.
+
+| Port | Who holds it |
+| --- | --- |
+| 8670 | the demo |
+| 8891 | the journey server, outside a workspace |
+| 8901 up | the shards, outside a workspace |
+| 8903 | the DAST server |
+| 8951 to 8959 | CI's Postgres and S3 leg |
+| 8960 up | the lane workspaces' blocks, ten each |
+| 9130 to 9149, 9180 to 9199 | the evidence pairs' bands |
+| 9221 and 9222 | the viewer-cookie world |
+
+Seventeen blocks fit below the evidence pairs' bands; a workspace whose block
+would end above 9129 is refused by its provisioning and named for `just
+lane-release`. The allocator reads its registry and no
+listener (measured: it handed out a block over a live server), so
+`scripts/wait-own-server.sh` stays the guard of every serve, and
+`JOURNEY_PORT` still overrides the block.
+
+**Two ignores.** A workspace's `web/node_modules` is a link to the shared
+install, and its `.env.local` is workz's record of its block: both are
+ignored, `node_modules` without a trailing slash (so a link is ignored too)
+and `/.env.local`.
+
+**The owner's one command that reaches lane servers.** `workz reap --all`
+kills every listener in every allocated block, the lanes' servers included:
+it is the owner's alone. The repository's scripts and recipes never call
+`workz reap`, `workz doctor`, `workz run` or `workz start`, and never
+`workz sync` without `--no-install`.
+
+**The command.** `scripts/lane-workspace.sh` is the only caller of workz and
+of the Paseo CLI in the repository, and the master alone runs it: `just
+lane-new <change> [<base>]` (`dev lane new`), `just lane-provision <path>`,
+`just lane-release <change>` and `just lane-show <change>`, four recipes of
+the `setup` group that are each one line to the script. A lane never makes a
+workspace (the rule against a nested worktree stands), and the master's
+brief names the workspace where it used to describe a clone's layout.
+
+`new` checks first and makes nothing on a refusal, naming the cure: workz,
+the Paseo CLI, git and python3 on PATH; the shared install
+(`TESTORAMA_SHARED_WEB_MODULES`, else the first tree in `git worktree list`
+whose `web/node_modules` is a real directory holding a type check); an
+`.workz.toml` with an `[isolation]` section at the main checkout (until the
+owner's checkout is fast-forwarded, this refusal is the one met: the cure is
+that fast-forward); no local branch and no worktree of the name (Paseo
+would cut `<change>-1` from the old branch; the cures are `just
+lane-provision <path>` for a live workspace and the branch's removal for a
+dead one). Then it asks Paseo for a worktree workspace on `<change>` cut
+from `<base>` (`origin/main` by default; name it as a remote ref, as
+`refs/heads/<name>` or as a commit, since Paseo resolves a bare branch name
+remote-first and the read-back resolves it as git does; Paseo fetches it
+first and takes the cached ref when the fetch fails), reads the branch and
+HEAD back (the base resolved after the create: another branch or commit
+ends non-zero, naming
+the workspace and `paseo workspace archive <id>`), and provisions. When the
+Paseo CLI itself fails, nothing of the provisioning runs.
+
+`provision <path>` runs five steps, each once: the port block (`workz sync
+--isolated --no-install --json <path>`, from the main checkout; a block that
+ends above 9129 is refused and names `just lane-release`; a port of the
+block that already has a listener is named in one line and nothing is
+signalled); the link (`web/node_modules` to the shared install, where the
+workspace has none: a link is left as it is, a real directory is a private
+install and is left alone); the type check's seed and the journey world's
+snapshot (`scripts/web-types-seed.sh apply` and
+`scripts/journey-world-seed.sh apply`, run from the script's tree into the
+workspace; a refusal is one line and never a failure); and the record,
+`_work/lane.json`, naming the change, the workspace id (read from Paseo by
+the path), the path, the first and the last port, the shared install and
+the moment. A step that fails ends the command non-zero, names the step, the
+workspace id, the path and `just lane-provision <path>`, prints no success
+line and leaves the workspace as it is. Run twice, provision changes nothing
+that is there. `_work/` is ignored, so the workspace's `git status --short`
+prints nothing.
+
+The streams: stdout is one line on success (the workspace made or released,
+its id, its path, its ports and the base's commit); stderr carries every
+note, warning and failure.
+
+**The flow.** The master runs `just lane-new <change>` from its own
+worktree (ten seconds is the aim; the base's commit is in the line, since
+Paseo may have cut from the cached ref) and dispatches the lane with the
+workspace id (`create_agent({ workspaceId, initialPrompt, settings: { modeId:
+"auto" } })`), or runs it in that workspace; the lane's cwd is the worktree,
+where `just`, `./devtool` and the recipes read the port block through
+`scripts/lane-port.sh`. The lot's logs, the evidence pair's manifest and
+shots and the mutants' records live under the workspace's `_work/`; the
+implementer is parked there until the change lands (A7) and never commits,
+stashes, fetches, prunes, deletes or checks out a branch there, nor makes
+another worktree. Reviewers read `_work` and the tree through `git
+--no-optional-locks -C <path>` and build nothing.
+
+**The landing.** The master commits by pathspec in the workspace, on
+`<change>`. The read by zone runs there when the merged tree is the tested
+tip, else in a landing workspace made by the same command (`just lane-new
+<change>-landing <commit>`), provisioned the same way. The landing train
+makes the type seed there (`web-types-seed.sh make`, in the lanes' layout,
+so one seed serves every workspace) and, when the newest snapshot is older
+than half the age bound, remakes the world after the landing's own journeys
+(`just journey-clean`, then `just journey-world-seed make`, since `make`
+refuses a tree that holds a world and the provisioning put one there). A
+workspace never installs: its build is `dev web bundle`, its check `dev web
+types`.
+
+Then, in order: the master copies out the evidence the ledger or the pull
+request names (Paseo's archive removes `_work/` with the tree, unasked);
+`archive_workspace(<id>)` (Paseo refuses on uncommitted files or a running
+agent: the master reads the warning and never forces past an uncommitted
+file); then `just lane-release <change>`, for the lot's workspace and the
+landing's. The release reads the path and the branch from workz's registry
+(this repository's entry, keyed `<repository>/<branch slug>`), refuses while
+the path exists or a worktree on disk has the branch checked out, runs
+`workz done --no-reap --no-compose-down --force <change>` from the main
+checkout, reads the registry again (non-zero while the entry stands), and
+deletes the local branch when its tip is an ancestor of `origin/main`, else
+keeps and names it (a squash merge leaves the tip outside `origin/main`:
+there the merged pull request is the proof). A second `sync` keeps a
+workspace's block, so `lane-provision` alone moves none: the workspace that
+took a block above the ceiling is archived, released and made anew.
 
 ### Database dialect floor
 
@@ -445,9 +596,14 @@ The order, each step before the next:
    `deploy/helm/`, and the release workflow's `tag-guard` refuses a tag
    the chart does not name — before any other job spends a minute (the
    alpha.5 cut's first run failed there: the chart still named alpha.3).
-2. **The cut**: `just release cut <level> [--pre <channel>]` (the local
+2. **The quiet-box run is green** — before the cut: `just scale quiet-box`
+   green on a quiet box, turbo off, the log named; or the owner's waiver
+   in the ledger (the journey battery's strict form is owed by hand before
+   a release — `openspec/specs/journey-battery`, "The quiet-box run"; the
+   alpha.8 confirmation's D1 found the step on no list).
+3. **The cut**: `just release cut <level> [--pre <channel>]` (the local
    half, below) prepares the release commit and the tag, never pushed.
-3. **The push** publishes both (the remote half, below).
+4. **The push** publishes both (the remote half, below).
 
 ## Labels — the three axes
 
@@ -683,7 +839,11 @@ What it does:
 2. `git-cliff --tag vX.Y.Z -o` regenerates **CHANGELOG.md** and every
    non-empty **changelogs/\*.md** for the new tag (the level is explicit;
    git-cliff's auto-bump is not used). Empty domain renders leave no
-   file.
+   file. At a pre-release cut, `scripts/changelog-prerelease.py restore`
+   then puts every earlier pre-release section of CHANGELOG.md back as its
+   own tag holds it, byte for byte: the render prints pull-request-matched
+   commits alone, and a pre-release's hand-worded lines live in the tagged
+   file (below, "Changelog lifecycle").
 3. **Breaking gate:** lists PRs labeled `BREAKING` merged since the last
    tag (`gh pr list`). If the chosen level is below what breaking changes
    require, it prints the list and asks for confirmation. Without a
@@ -764,8 +924,13 @@ older releases forever — `scripts/changelog-prerelease.py` (run by the
 recipe) applies the lifecycle rules instead:
 
 - **prerelease cut:** keep the target version's prerelease sections
-  (with the note); fold away prerelease sections of every other
-  version (their entries already live in the released stable sections),
+  (with the note) and put every earlier one back as its own tag holds it
+  (`changelog-prerelease.py restore`, byte for byte: the render prints
+  pull-request-matched commits alone, so a pre-release's notes paragraph
+  and its hand-worded lines live in the tagged file — without the step
+  they vanished at the next cut, the alpha.8 confirmation's D2); fold
+  away prerelease sections of every other version
+  (their entries already live in the released stable sections),
 - **stable cut:** fold **all** same-version prerelease sections into the
   single `## [X.Y.Z]` section — union of entries, deduplicated by PR
   number — and drop the prerelease sections and their notes. The
@@ -780,9 +945,10 @@ byte-for-byte and include every RC-era PR.
 top-level `token` of a mint answer (deprecated since `v0.1.0-alpha.3` in
 favour of `data.token`) is removed at the first release cut on or after
 2027-02-15, and that cut's notes must restate the removal — its
-announcement lives in the alpha.3 notes alone, a prerelease's notes do not
-survive the fold (its entries do), and the changelog is re-rendered whole
-at every cut.
+announcement lives in the alpha.3 notes alone, a prerelease's notes do
+not survive the stable fold (its entries do; at every later pre-release
+cut its section stands as its tag holds it), and the changelog is
+re-rendered whole at every cut.
 
 ## What CI publishes — the remote half
 

@@ -22,6 +22,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1050,5 +1051,398 @@ func TestTusRetiresDeclaredRefs(t *testing.T) {
 	}
 	waitFor(t, 10*time.Second, "batch lane retires the declared ref", func() bool {
 		return declaredRefCount(t, e, batchRes.TestRunID, "retire-batch.log") == 0
+	})
+}
+
+// --- fix-attachments-swapped: the tus writer's cells (the storage delta) ------
+// A REF KEEPS ITS FILE (design R1, R4, R6): the tus completion upserts the
+// linked ref's row in attachment_sources (result, name, source → hash) in
+// the transaction that links, retires a ref by its name AND its source,
+// and an explicit resultFile — which names no ref — writes the pair
+// (base name, base name). A ref past the storage bound links and keeps no
+// source (design R1's second limit). Every cell runs on both engines: the
+// upsert's statement must hold on Postgres as on SQLite, and the bound is
+// the key's limit there. The batch lane's twins stand in
+// internal/ingest/attachment_sources_test.go.
+
+// seedResultWithRefs uploads a live testRun + one result JSON that DECLARES
+// the given attachment refs (name, source, type) and answers the run id
+// with the result's file name — the name the explicit resultFile lane
+// resolves a result by (a JSON-posted result is filed under its uuid).
+func seedResultWithRefs(t *testing.T, e *env, refs ...[3]string) (runID, resultFile string) {
+	t.Helper()
+	sum := sha256.Sum256([]byte(refs[0][1]))
+	uuid := "5c1f0a2e-" + hex.EncodeToString(sum[:2]) + "-4ccc-9003-" + hex.EncodeToString(sum[2:8])
+	resultFile = uuid + "-result.json"
+	status, _, body := postJSON(t, e, "/api/v1/projects/ci/testruns",
+		map[string]any{"external_ref": "attsrc-" + uuid})
+	if status != http.StatusCreated {
+		t.Fatalf("create testRun = %d: %v", status, body)
+	}
+	runID, _ = body["id"].(string)
+	atts := make([]map[string]any, 0, len(refs))
+	for _, r := range refs {
+		atts = append(atts, map[string]any{"name": r[0], "source": r[1], "type": r[2]})
+	}
+	status, _, body = postJSON(t, e, "/api/v1/projects/ci/testruns/"+runID+"/results", map[string]any{
+		"uuid": uuid, "name": "attachment sources " + uuid, "status": "passed", "stage": "finished",
+		"start": time.Now().UnixMilli() - 1000, "stop": time.Now().UnixMilli(),
+		"attachments": atts,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("post result = %d: %v", status, body)
+	}
+	return runID, resultFile
+}
+
+// onBothTusEngines runs a cell's body over the full server on SQLite and
+// over a disposable Postgres (newPGEnv, which skips loudly without docker).
+func onBothTusEngines(t *testing.T, body func(t *testing.T, e *env)) {
+	t.Helper()
+	t.Run("sqlite", func(t *testing.T) { body(t, newEnv(t, nil)) })
+	t.Run("postgres", func(t *testing.T) { body(t, newPGEnv(t)) })
+}
+
+// tusStore creation-with-uploads one attachment into the run under
+// filename and answers its content hash; resultFile, when not empty, is
+// the explicit result linkage (the CLI's single-ref road).
+func tusStore(t *testing.T, e *env, runID, filename string, content []byte, resultFile string) string {
+	t.Helper()
+	meta := [][2]string{{"filename", filename}}
+	if resultFile != "" {
+		meta = append(meta, [2]string{"resultfile", resultFile})
+	}
+	tc := tusClient{base: mustURL(t, e.ts.URL), http: e.client}
+	tc.create(t, tusMount("ci", runID), int64(len(content)), tusMeta(meta...), content)
+	sum := sha256.Sum256(content)
+	return hex.EncodeToString(sum[:])
+}
+
+// tusStoredCount answers how many links the tus lane has stored into the
+// run: the audit log's tus.upload_stored rows naming the run, one per
+// landed link (a deduped attachments row included). Durable, and written
+// after the link's retirement, so the count is the completion's.
+func tusStoredCount(t *testing.T, e *env, runID string) int {
+	t.Helper()
+	return countEnvRows(t, e, e.dbh.Rebind(
+		`SELECT COUNT(*) FROM audit_log WHERE action = 'tus.upload_stored' AND new_value LIKE ?`), "%"+runID+"%")
+}
+
+// tusRejections answers how many tus completions the run rejected for the
+// reason. The outbox row is read as TEXT (the writer binds JSON bytes,
+// which this SQLite driver stores as a BLOB no LIKE matches).
+func tusRejections(t *testing.T, e *env, runID, reason string) int {
+	t.Helper()
+	return countEnvRows(t, e, e.dbh.Rebind(
+		`SELECT COUNT(*) FROM event_outbox
+		 WHERE testrun_id = ? AND event_type = 'tus.upload_rejected' AND CAST(payload AS TEXT) LIKE ?`),
+		runID, "%"+reason+"%")
+}
+
+// countEnvRows runs one COUNT(*) query over the env's DB.
+func countEnvRows(t *testing.T, e *env, q string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := e.dbh.Read.QueryRow(q, args...).Scan(&n); err != nil {
+		t.Fatalf("count: %v (%s)", err, q)
+	}
+	return n
+}
+
+// waitForTusStored waits until the tus lane has stored want links into the
+// run, or a completion was rejected (no-result-references: a declared ref
+// is missing; attachment-row-error: the link's transaction failed) — the
+// failures the cells then name.
+func waitForTusStored(t *testing.T, e *env, runID string, want int) {
+	t.Helper()
+	rejected := func() bool {
+		return tusRejections(t, e, runID, "no-result-references") > 0 ||
+			tusRejections(t, e, runID, "attachment-row-error") > 0
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if tusStoredCount(t, e, runID) >= want || rejected() {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatalf("timed out: %d of %d links stored by tus, no completion rejected", tusStoredCount(t, e, runID), want)
+}
+
+// declaredRefOf answers how many refs with the source the run's results
+// still declare.
+func declaredRefOf(t *testing.T, e *env, runID, source string) int {
+	t.Helper()
+	return countEnvRows(t, e, e.dbh.Rebind(
+		`SELECT COUNT(*) FROM test_results WHERE testrun_id = ? AND attachments_json LIKE ?`),
+		runID, `%"source":"`+source+`"%`)
+}
+
+// declaredRefTotal answers how many refs the run's results still declare.
+func declaredRefTotal(t *testing.T, e *env, runID string) int {
+	t.Helper()
+	rows, err := e.dbh.Read.Query(e.dbh.Rebind(
+		`SELECT attachments_json FROM test_results WHERE testrun_id = ?`), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		var refs string
+		if err := rows.Scan(&refs); err != nil {
+			t.Fatal(err)
+		}
+		n += strings.Count(refs, `"source"`)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("declared refs: %v", err)
+	}
+	return n
+}
+
+// attSourceRowsOf answers the run's attachment_sources rows as
+// "resultFile|name|source|hash", sorted.
+func attSourceRowsOf(t *testing.T, e *env, runID string) []string {
+	t.Helper()
+	rows, err := e.dbh.Read.Query(e.dbh.Rebind(
+		`SELECT r.filename, x.name, x.source, x.hash FROM attachment_sources x
+		 JOIN test_results r ON r.id = x.result_id
+		 WHERE x.testrun_id = ? ORDER BY r.filename, x.name, x.source`), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var f, n, src, h string
+		if err := rows.Scan(&f, &n, &src, &h); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, f+"|"+n+"|"+src+"|"+h)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// attachmentsOf answers the run's attachments rows as "name|hash", sorted.
+func attachmentsOf(t *testing.T, e *env, runID string) []string {
+	t.Helper()
+	rows, err := e.dbh.Read.Query(e.dbh.Rebind(
+		`SELECT name, hash FROM attachments WHERE testrun_id = ? AND deleted_at IS NULL ORDER BY name, hash`), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var n, h string
+		if err := rows.Scan(&n, &h); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, n+"|"+h)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// blobRefcountOf answers a hash's ledger refcount in the env's org.
+func blobRefcountOf(t *testing.T, e *env, hash string) int64 {
+	t.Helper()
+	var rc int64
+	if err := e.dbh.Read.QueryRow(e.dbh.Rebind(
+		`SELECT refcount FROM blobs WHERE org_id = ? AND hash = ?`), model.DefaultOrgID, hash).Scan(&rc); err != nil {
+		t.Fatalf("ledger row of %s…: %v", hash[:12], err)
+	}
+	return rc
+}
+
+// wantStrings fails the test naming both sides when they differ; both
+// sides are compared as sets (a row's place under a hash order is not
+// the cell's to know).
+func wantStrings(t *testing.T, what string, got, want []string) {
+	t.Helper()
+	g, w := slices.Clone(got), slices.Clone(want)
+	slices.Sort(g)
+	slices.Sort(w)
+	if !slices.Equal(g, w) {
+		t.Errorf("%s:\n got  %v\n want %v", what, g, w)
+	}
+}
+
+// waitForNoDeclaredRef waits until the tus lane has retired every declared
+// ref of the run (the retirement follows the store, off-request).
+func waitForNoDeclaredRef(t *testing.T, e *env, runID string) {
+	t.Helper()
+	waitFor(t, 10*time.Second, "no declared ref is left", func() bool {
+		return declaredRefTotal(t, e, runID) == 0
+	})
+}
+
+// TestTusAttachmentSourceTwoFilesUnderOneName (storage delta, "Two files
+// under one name" and "Two refs of one name, two arrivals", by tus;
+// design R6): a result declares two refs of one name under two sources
+// and the two files arrive by tus, one after the other. The first arrival
+// retires its own ref alone; the second links: two attachments rows, each
+// ref's source its own hash, no completion rejected with
+// no-result-references. M2's tus twin (insertAttachment upserts no source
+// row) and M6 (retirement by name) are red here.
+func TestTusAttachmentSourceTwoFilesUnderOneName(t *testing.T) {
+	onBothTusEngines(t, func(t *testing.T, e *env) {
+		runID, resultFile := seedResultWithRefs(t, e,
+			[3]string{"notes.md", "a-note.txt", "text/plain"},
+			[3]string{"notes.md", "b-note.txt", "text/plain"})
+		a, b := []byte("the step's own note"), []byte("the result's own note")
+
+		hashA := tusStore(t, e, runID, "a-note.txt", a, "")
+		waitForTusStored(t, e, runID, 1)
+		waitFor(t, 10*time.Second, "the first arrival retires its own ref", func() bool {
+			return declaredRefTotal(t, e, runID) <= 1
+		})
+		if n := declaredRefTotal(t, e, runID); n != 1 {
+			t.Fatalf("declared refs after the first arrival = %d, want 1 (a ref is retired by its name AND its source: the second stays declared)", n)
+		}
+
+		hashB := tusStore(t, e, runID, "b-note.txt", b, "")
+		waitForTusStored(t, e, runID, 2)
+		if n := tusRejections(t, e, runID, "no-result-references"); n != 0 {
+			t.Errorf("completions rejected with no-result-references = %d, want 0 (the second file must link)", n)
+		}
+		wantStrings(t, "attachments rows", attachmentsOf(t, e, runID), []string{"notes.md|" + hashA, "notes.md|" + hashB})
+		wantStrings(t, "the refs' sources", attSourceRowsOf(t, e, runID), []string{
+			resultFile + "|notes.md|a-note.txt|" + hashA,
+			resultFile + "|notes.md|b-note.txt|" + hashB})
+		waitForNoDeclaredRef(t, e, runID)
+	})
+}
+
+// TestTusAttachmentSourceOneContentUnderTwoSources ("One content under two
+// sources", by tus): two refs of one name, two files of the same bytes —
+// one attachments row, its blob counted once, and both sources naming its
+// hash. M2's tus twin red.
+func TestTusAttachmentSourceOneContentUnderTwoSources(t *testing.T) {
+	onBothTusEngines(t, func(t *testing.T, e *env) {
+		runID, resultFile := seedResultWithRefs(t, e,
+			[3]string{"notes.md", "twin-1.txt", "text/plain"},
+			[3]string{"notes.md", "twin-2.txt", "text/plain"})
+		note := []byte("the same note twice")
+
+		h := tusStore(t, e, runID, "twin-1.txt", note, "")
+		waitForTusStored(t, e, runID, 1)
+		tusStore(t, e, runID, "twin-2.txt", note, "")
+		waitForTusStored(t, e, runID, 2)
+		if n := tusRejections(t, e, runID, "no-result-references"); n != 0 {
+			t.Errorf("completions rejected with no-result-references = %d, want 0", n)
+		}
+		wantStrings(t, "attachments rows", attachmentsOf(t, e, runID), []string{"notes.md|" + h})
+		if rc := blobRefcountOf(t, e, h); rc != 1 {
+			t.Errorf("the blob's ledger refcount = %d, want 1 (counted once)", rc)
+		}
+		wantStrings(t, "the refs' sources", attSourceRowsOf(t, e, runID), []string{
+			resultFile + "|notes.md|twin-1.txt|" + h,
+			resultFile + "|notes.md|twin-2.txt|" + h})
+		waitForNoDeclaredRef(t, e, runID)
+	})
+}
+
+// TestTusAttachmentSourceLinkedAgainToOtherBytes ("A ref linked again to
+// other bytes", by tus; design R1, R4, R6): an explicit resultFile names
+// no ref — its source is the file's base name. Uploaded twice under one
+// name, first with bytes new to the run and then with bytes the run
+// already holds, the source names the bytes of the latest link and each
+// link's attachments row stands. The explicit link retires nothing it
+// does not name: a same-named ref under another source stays declared and
+// links when its own file arrives by the scan.
+func TestTusAttachmentSourceLinkedAgainToOtherBytes(t *testing.T) {
+	onBothTusEngines(t, func(t *testing.T, e *env) {
+		runID, resultFile := seedResultWithRefs(t, e,
+			[3]string{"report.txt", "report.txt", "text/plain"},
+			[3]string{"report.txt", "other-report.txt", "text/plain"},
+			[3]string{"seed.log", "seed.txt", "text/plain"})
+		const seed, report, other = "|seed.log|seed.txt|", "|report.txt|report.txt|", "|report.txt|other-report.txt|"
+		seen := []byte("bytes the run holds under another name")
+
+		hashSeen := tusStore(t, e, runID, "seed.txt", seen, "")
+		waitForTusStored(t, e, runID, 1)
+		// The explicit link names the pair (report.txt, report.txt).
+		hashFresh := tusStore(t, e, runID, "report.txt", []byte("the report, its first landing"), resultFile)
+		waitForTusStored(t, e, runID, 2)
+		// Three refs were declared; the seed's link retired one. The explicit
+		// link retires the ref it names alone: ONE stays declared.
+		waitFor(t, 10*time.Second, "the explicit link retires the ref it names", func() bool {
+			return declaredRefTotal(t, e, runID) <= 1
+		})
+		if n := declaredRefTotal(t, e, runID); n != 1 {
+			t.Fatalf("declared refs after the explicit link = %d, want 1 (it retires the ref it names alone: the same-named ref under another source stays declared)", n)
+		}
+		if n := declaredRefOf(t, e, runID, "other-report.txt"); n != 1 {
+			t.Fatalf("declared refs of other-report.txt after the explicit link = %d, want 1 (the explicit link retires nothing it does not name)", n)
+		}
+		wantStrings(t, "sources after the first explicit link", attSourceRowsOf(t, e, runID), []string{
+			resultFile + report + hashFresh, resultFile + seed + hashSeen})
+
+		// Linked again, with bytes the run has seen before: the source moves.
+		tusStore(t, e, runID, "report.txt", seen, resultFile)
+		waitForTusStored(t, e, runID, 3)
+		wantStrings(t, "sources after the second explicit link", attSourceRowsOf(t, e, runID), []string{
+			resultFile + report + hashSeen, resultFile + seed + hashSeen})
+		wantStrings(t, "attachments rows (each link's bytes stand)", attachmentsOf(t, e, runID), []string{
+			"report.txt|" + hashFresh, "report.txt|" + hashSeen, "seed.log|" + hashSeen})
+
+		// The same-named ref under another source links when its own file arrives.
+		otherNote := []byte("the other report")
+		hashOther := tusStore(t, e, runID, "other-report.txt", otherNote, "")
+		waitForTusStored(t, e, runID, 4)
+		if n := tusRejections(t, e, runID, "no-result-references"); n != 0 {
+			t.Errorf("completions rejected with no-result-references = %d, want 0 (the ref stayed declared)", n)
+		}
+		wantStrings(t, "sources after the scan link", attSourceRowsOf(t, e, runID), []string{
+			resultFile + other + hashOther, resultFile + report + hashSeen, resultFile + seed + hashSeen})
+		wantStrings(t, "attachments rows", attachmentsOf(t, e, runID), []string{
+			"report.txt|" + hashFresh, "report.txt|" + hashOther, "report.txt|" + hashSeen, "seed.log|" + hashSeen})
+		waitForNoDeclaredRef(t, e, runID)
+	})
+}
+
+// pastTheBoundSource is a ref's source 3 kB long under the short base name
+// note.txt, INCOMPRESSIBLE (the hex of successive digests): with the bound
+// dropped, Postgres refuses its index row — a compressible source would be
+// TOASTed into the key and the refusal would not show.
+func pastTheBoundSource() string {
+	var b strings.Builder
+	for i := 0; b.Len() < 3000; i++ {
+		sum := sha256.Sum256([]byte(strconv.Itoa(i)))
+		b.WriteString(hex.EncodeToString(sum[:]))
+	}
+	return b.String()[:3000] + "/note.txt"
+}
+
+// TestTusAttachmentRefPastTheStorageBoundLinks (design R1's second named
+// limit; lot 1's code review, the ruling on the key's length): a ref
+// whose name and source together exceed attRefKeyMax bytes links by tus —
+// the attachments row, attachment.stored, the ref retired — and no source
+// names it. Green at the base and at the tip; M12 (the bound dropped)
+// reds on both engines: on Postgres the index row is refused and the link
+// fails, on SQLite a row lands.
+func TestTusAttachmentRefPastTheStorageBoundLinks(t *testing.T) {
+	onBothTusEngines(t, func(t *testing.T, e *env) {
+		// The source is 3 kB under a short base name: the tus upload is
+		// named by the base, the ref as written is not.
+		longSource := pastTheBoundSource()
+		runID, _ := seedResultWithRefs(t, e, [3]string{"notes.md", longSource, "text/plain"})
+		note := []byte("a note under a ref past the storage bound")
+		h := tusStore(t, e, runID, "note.txt", note, "")
+		waitForTusStored(t, e, runID, 1)
+		if n := tusRejections(t, e, runID, "attachment-row-error"); n != 0 {
+			t.Errorf("completions rejected with attachment-row-error = %d, want 0 (a ref past the bound links as at the base: the key's size is bounded)", n)
+		}
+		wantStrings(t, "attachments rows", attachmentsOf(t, e, runID), []string{"notes.md|" + h})
+		wantStrings(t, "the refs' sources (none past the bound)", attSourceRowsOf(t, e, runID), nil)
+		waitForNoDeclaredRef(t, e, runID)
 	})
 }

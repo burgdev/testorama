@@ -5,8 +5,11 @@
 package query
 
 import (
+	"bytes"
 	"context"
+	"encoding/csv"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/burgdev/testorama/internal/db"
@@ -281,6 +284,60 @@ func TestRequirementMatrix(t *testing.T) {
 	// not the raw result rows — the seeded aggregate still says passed.
 	if it := m.Requirements[0]; it.Cases != 1 || it.Passed != 1 || it.CoveragePct.(float64) != 100 {
 		t.Fatalf("rollup: %+v", it)
+	}
+}
+
+// TestRequirementMatrixCSVCoverageRoundsDown (openspec fix-rounding-csv-tui):
+// the matrix CSV's coverage_pct is rounded down to its one decimal, so
+// "100.0" means every linked case passed. 1,999 of 2,000 cases read 99.9,
+// 1,999 of 1,999 read 100.0, and a requirement with no case stays empty.
+func TestRequirementMatrixCSVCoverageRoundsDown(t *testing.T) {
+	t.Parallel()
+	s := newReqTestService(t)
+	seedReqProject(t, s)
+	ctx := context.Background()
+	exec := func(query string) {
+		t.Helper()
+		if _, err := s.db.Write.ExecContext(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, key := range []string{"S001", "S002", "S003"} {
+		if _, aerr := s.CreateRequirement(ctx, model.DefaultOrgID, "proj", "t", key, "", "", model.RequirementActive, ""); aerr != nil {
+			t.Fatal(aerr.Message)
+		}
+	}
+	// 2,000 cases, the last one failed; S001 links them all, S002 the
+	// 1,999 that passed.
+	const seq = `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) `
+	exec(seq + `INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_testrun_id, first_seen_at)
+		SELECT 'rc' || i, 'proj', 'hi:rc' || i, 'history-id', 'suite.rc' || i, 'rc' || i, '', 1 FROM n`)
+	exec(seq + `INSERT INTO case_aggregates (case_id, project_id, current_status, last_seen)
+		SELECT 'rc' || i, 'proj', CASE WHEN i = 2000 THEN 'failed' ELSE 'passed' END, 5 FROM n`)
+	exec(`INSERT INTO requirement_links (requirement_id, case_id, project_id, source, created_at)
+		SELECT q.id, c.id, 'proj', 'manual', 1 FROM requirements q JOIN test_cases c ON c.id LIKE 'rc%'
+		WHERE q.key = 'S001' OR (q.key = 'S002' AND c.id <> 'rc2000')`)
+
+	var buf bytes.Buffer
+	if _, aerr := s.WriteRequirementMatrixCSV(ctx, &buf, model.DefaultOrgID, "proj", ListOpts{}); aerr != nil {
+		t.Fatal(aerr.Message)
+	}
+	recs, err := csv.NewReader(&buf).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, rec := range recs[1:] {
+		got[rec[0]] = strings.Join(rec[3:6], ",") // cases,passed,coverage_pct
+	}
+	for key, want := range map[string]string{
+		"S001": "2000,1999,99.9",
+		"S002": "1999,1999,100.0",
+		"S003": "0,0,",
+	} {
+		if got[key] != want {
+			t.Errorf("%s: cases,passed,coverage_pct = %q, want %q", key, got[key], want)
+		}
 	}
 }
 

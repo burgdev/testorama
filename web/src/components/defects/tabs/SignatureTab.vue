@@ -603,6 +603,7 @@ const splitPhrase = computed(
               <p
                 v-if="claimsLoading && !claims.length"
                 class="knote"
+                aria-busy="true"
               >
                 Loading claims…
               </p>
@@ -992,7 +993,7 @@ const splitPhrase = computed(
             >
               <span class="split-rid tor-mono">{{ shortId('result', o.resultId) }}</span>
               <button
-                class="split-x"
+                class="split-x tor-hit"
                 type="button"
                 :data-testid="`split-pin-remove-${o.resultId}`"
                 :aria-label="`Remove ${shortId('result', o.resultId)} from the split set`"
@@ -1604,6 +1605,19 @@ const splitPhrase = computed(
 }
 /* fix-touch-floors, lot 3 */
 @media (pointer: coarse) {
+  /* openspec fix-touch-floors-rest: the split strip's cross stands 44
+   * wide with its band, the strip's lines 22 apart */
+  .split-x {
+    min-width: 44px;
+  }
+  /* the cross's box is its own room: two chips to a line at 390 */
+  .split-rows li {
+    gap: 0;
+    padding-right: 0;
+  }
+  .split-rows {
+    row-gap: 22px;
+  }
   .pat-toggle {
     min-height: 44px;
   }

@@ -17,7 +17,7 @@ vi.mock('@/api/client', () => ({
   ApiError: class extends Error {},
 }))
 
-const { lastRunCells, lastRunCountLine, lastRunLabels, lastRunTitle, lastRunWindow, fittedCount, runAttempts, runIdentityOf } = await import('@/lib/lastRuns')
+const { lastRunCells, lastRunCountLine, lastRunLabels, lastRunTitle, lastRunWindow, fittedCount, runAttempts, runIdentityOf, latestAttempt, newerAttempt, newestFirst } = await import('@/lib/lastRuns')
 const LastRunsStrip = (await import('@/components/analytics/LastRunsStrip.vue')).default
 
 // the strip's cells are ROUTER-LINKS whose targets carry route.query
@@ -460,6 +460,38 @@ describe('pure: runAttempts (the one grouping the strip and the case page\u2019s
   it('the strip\u2019s cells are the same pick, the same order and the same retry count', () => {
     const history = [at('a1', 'run_A', 1, 1), at('a2', 'run_A', 2, 2), at('b', 'run_B', 9, 1)]
     expect(lastRunCells(history).map((c) => [c.entry.id, c.retries])).toEqual(runAttempts(history).map((g) => [g.latest.id, g.earlier.length]))
+  })
+})
+
+// ══ openspec fix-late-answers-and-order item 1, lot 3: THE RULE ══════════
+
+describe('pure: the start-time rule, exported beside runAttempts (fix-late-answers-and-order item 1)', () => {
+  const at = (id: string, startMs: number, seq: number) => historyItem({ id, startMs, seq, testrun: run('run_A', 'A') })
+
+  it('latestAttempt picks the attempt that started last, whatever order the rows arrive in; one instant ties by the greater seq', () => {
+    const older = at('older', 1, 1)
+    const newer = at('newer', 5, 2)
+    // the wire older first (the server's old default): the newer is still the latest
+    expect(latestAttempt([older, newer])?.id).toBe('newer')
+    expect(latestAttempt([newer, older])?.id).toBe('newer')
+    // the start decides over the seq: a later start with a smaller seq is the later attempt
+    expect(latestAttempt([at('late', 9, 1), at('early', 1, 7)])?.id).toBe('late')
+    // one instant: the greater ingest seq is the later attempt
+    expect(latestAttempt([at('a', 5, 2), at('b', 5, 3)])?.id).toBe('b')
+    // a tie on both keys: the rule decides nothing, the wire's first stands
+    expect(latestAttempt([at('a', 5, 3), at('b', 5, 3)])?.id).toBe('a')
+    expect(latestAttempt([])).toBeUndefined()
+    expect(newerAttempt(newer, older)).toBe(true)
+    expect(newerAttempt(older, newer)).toBe(false)
+    expect(newerAttempt(older, older)).toBe(false)
+  })
+
+  it('newestFirst orders a run\u2019s attempts newest first by the rule, so [0] is the latestAttempt', () => {
+    const sorted = [at('older', 1, 1), at('newest', 9, 3), at('tie', 5, 4), at('middle', 5, 2)].sort(newestFirst)
+    expect(sorted.map((h) => h.id)).toEqual(['newest', 'tie', 'middle', 'older'])
+    expect(sorted[0]).toBe(latestAttempt(sorted))
+    // the rule, not the input: the same list in the other order sorts the same
+    expect([...sorted].reverse().sort(newestFirst).map((h) => h.id)).toEqual(['newest', 'tie', 'middle', 'older'])
   })
 })
 

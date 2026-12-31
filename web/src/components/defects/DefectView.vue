@@ -128,6 +128,11 @@ const props = defineProps<{
   pagerText: string
   pagerIndex: number
   rowCount: number
+  /** THE HELD PLACE (openspec fix-late-answers-and-order, item 4): the
+   *  host's pager sums two reads and one is still out. It states no number
+   *  (`pagerText` is empty) and keeps the room of the one it will show, so
+   *  the answer moves no arrow. Unset, an empty text is only empty */
+  pagerHeld?: boolean
   /** the host's list has not answered: a suggestion or a mute the address
    *  names is not known yet */
   unread?: boolean
@@ -1347,6 +1352,7 @@ function openStandalone() {
         <template v-if="kind !== 'defect' || detail">
           <span
             class="rp-pager-pos tor-nums"
+            :class="{ 'is-held': pagerHeld }"
             data-testid="defect-pager-pos"
           >{{ pagerText }}</span>
           <button
@@ -2042,6 +2048,14 @@ function openStandalone() {
   color: var(--color-text-muted);
   margin-right: 4px;
   white-space: nowrap;
+}
+/* THE HELD PLACE (openspec fix-late-answers-and-order, item 4): while
+ * the host's pager sums two reads it states no number and keeps the room
+ * of the position it will show, by the position's own glyphs ("0 / 0": a
+ * digit a side, tabular) hidden, never a width guessed in ch */
+.rp-pager-pos.is-held::before {
+  content: '0 / 0';
+  visibility: hidden;
 }
 .rp-iconbtn {
   display: inline-flex;

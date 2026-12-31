@@ -87,8 +87,10 @@ const law = computed(() =>
         Driving defect
       </h3>
       <p class="m-sentence">
+        <!-- openspec fix-touch-floors-rest: a control on a line of its own,
+             so it wears the band (the test case link above is in a sentence) -->
         <button
-          class="m-link"
+          class="m-link tor-hit"
           type="button"
           title="Open the driving defect"
           @click="emit('open-defect', mute.defectId!)"

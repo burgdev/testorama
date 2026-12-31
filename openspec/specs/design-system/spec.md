@@ -3241,7 +3241,7 @@ column, the column's word before its whole value; several verbs on a last
 line of their own; a confirm question on a full line. The head row SHALL
 be hidden from the eye alone: the table, its rows, cells and column
 heads keep their roles, written in the markup. The column's word SHALL be drawn and not spoken: a cell's accessible name is its value alone. One shared rule SHALL carry the layout. Above
-those widths they stay tables, their rows at least 45 px tall under a
+those widths they stay tables while their room holds them ("A Settings table follows its own room"), their rows at least 45 px tall under a
 coarse pointer. The layout follows the width, the floor the pointer.
 
 TOUCH HOVER STICK IS PREVENTED BY POINTER MEDIA (openspec
@@ -4794,6 +4794,15 @@ read: a verb and its object in sentence case, ended by the ellipsis character, i
 the dot says live, and a part that waits is not live. The progress of a list's walk, in its
 count line or under its rows ("loading 25 of 60"), keeps its words.
 
+The `aria-busy` SHALL be on the line's own element or on a region above it that waits for
+the same part, and SHALL hold only while that part waits: an element that outlives the
+wait, to show an answer or a failure, SHALL NOT stay busy. A line in a popover, a sheet or
+a dialog is a loading line like any other, and so is a button's word while it loads more
+of a list ("Loading more…"). These are not loading lines: a button's word for any other
+action of its own ("Saving…", "Refreshing…"), a verb that opens a further step ("Merge…"),
+the mark of a shortened text, a `title` or `placeholder` attribute, an option's label in a
+select, a line hidden from assistive technology, and a redirect that reads nothing.
+
 #### Scenario: A small part of a page
 - **WHEN** the defect's run timeline has not answered
 - **THEN** its section reads "Loading the run timeline…"; the same words in lower case red
@@ -4804,20 +4813,35 @@ count line or under its rows ("loading 25 of 60"), keeps its words.
 - **THEN** the note reads "Gathering the case runs…" and no live dot stands before it; the dot
   back reds the scan
 
+#### Scenario: A line anywhere in the app
+- **WHEN** a settings section, a preferences section or a popover has not had its answer
+- **THEN** its loading line is on or under a busy element; the attribute dropped reds the
+  scan, which names the file
+
+#### Scenario: A note that outlives the wait
+- **WHEN** a detection policy's candidates read is pending, and then fails
+- **THEN** the row that says it is being checked is busy and a built-in window's row is
+  not; after the failure neither is; a static attribute reds the cell
+
+#### Scenario: The projects list fails under Virtual projects
+- **WHEN** the projects read fails while the section's "Loading projects" line stands
+- **THEN** the line is not busy; a static attribute reds the cell
+
 ### Requirement: A column head has one form
 
 A table's column heads SHALL be sentence case at `--tor-text-xs`, weight 500, in
 `--color-text-muted`, with no letter-spacing, a sortable head's control included. The
 head's padding, its band and its sort control are the host's. The rule reaches Test runs
-flat and grouped, the projects table, Storage and the wide Defects table, which join the
-tables that already wear it. The compare pages' own tables (`ParamVariantTable`'s
-`.pvt-h`, `CompareModeView`'s `.cmv-pdelta-table th`), under the report's type scale, are
+flat and grouped, the projects table, Storage, the wide Defects table and the dashboards'
+table widget (`WidgetRenderer`'s `.wtable th`), which join the tables that already wear
+it. The compare pages' own tables (`ParamVariantTable`'s `.pvt-h`,
+`CompareModeView`'s `.cmv-pdelta-table th`), under the report's type scale, are
 not under this rule: they are UX24's returned item, after `fix-touch-floors` lot 2.
 
-#### Scenario: Five tables beside Milestones
+#### Scenario: Six tables beside Milestones
 
-- **WHEN** Test runs, Test runs grouped, the projects table, Storage and the wide Defects
-  table render at 1440
+- **WHEN** Test runs, Test runs grouped, the projects table, Storage, the wide Defects
+  table and a dashboard widget in its table form render at 1440
 - **THEN** each visible head computes the size, weight, colour, case and tracking of the
   Milestones table's heads, and no head's height moves
 
@@ -4850,4 +4874,92 @@ statuses under this rule.
 - **WHEN** a milestone has no measured test case
 - **THEN** its verdict reads "no case data" beside the hollow neutral mark, not in the
   colour of "unknown"
+
+### Requirement: A column head stands on its cells' side
+
+In a table whose number cells are right-aligned, the head of such a column SHALL be
+right-aligned too: it takes the cells' class, and the host's `th.num` rule says so. A
+sortable head's control SHALL move whole: its word and its mark end at the values' edge.
+A head over left-aligned cells SHALL stay left. The rule reaches the wide Defects
+table's Count and Cases heads and Test runs grouped's Duration head; in a grouped list a
+group head's cell of a number column SHALL stand on the same side as the run rows' cells
+under it. The rule reaches the tables under the form above; the compare pages' own tables are not under it: `ParamVariantTable`'s Duration head (`.pvt-h-dur`) stands left over its right-aligned cells today, UX24's returned item, a small change of their own.
+
+#### Scenario: The three heads and the dash
+
+- **WHEN** the wide Defects table and Test runs grouped render at 1440
+- **THEN** the Count, Cases and Duration heads compute the text alignment of the cells
+  under them, and the group head's Duration cell that of the run rows' cells
+
+### Requirement: An off row is quiet by its ink
+
+A row of a Settings or Preferences table that is off, muted or hidden SHALL say so by a word and
+by its ink: its name, its values and its column words SHALL wear `--color-text-muted`, and nothing
+in the row SHALL be dimmed by opacity. Every text of the row SHALL read at least 4.5:1 in both
+themes, under the pointer too. Its verbs, icons and chips SHALL keep the ink and the ground they
+have in a live row. One shared rule SHALL carry this for My notifications, Requirement sources at
+both scopes and Milestone sources; a hidden kind in Label kinds SHALL wear the same ink on its key
+and its display name. A row that is being saved or dragged, and a disabled control, keep their
+own rules.
+
+#### Scenario: A muted subscription
+- **WHEN** Preferences, Notifications shows a muted subscription at 1440, and at 390 with touch
+  on, in either theme
+- **THEN** each of its words reads at least 4.5:1 (the column's word read 2.04:1 in light), and
+  "Unmute" has the ink and the ground of "Mute"; an opacity of 0.5 back on the row reds the cell
+
+#### Scenario: A source or a rule that is off
+- **WHEN** Requirement sources, at either scope, or Milestone sources holds an entry that is off
+- **THEN** its name wears the muted ink, a live entry's does not, and "Off" and Delete are as live
+  as in any other row
+
+#### Scenario: A hidden kind under the pointer
+- **WHEN** the pointer rests on the display name of a hidden kind in Label kinds
+- **THEN** the name reads at least 4.5:1 on its hover fill; the muted ink kept there reads 4.09:1
+  in light and reds the cell
+
+### Requirement: A Settings table follows its own room
+
+From 1024 up My notifications, My tokens, Label kinds and a project's Milestone sources SHALL be
+drawn as rows while the box that holds them is narrower than 664 px, in the row layout they have at
+640 and below, with its roles, words and floors; from 664 px of room they SHALL be tables.
+From 1024 up no column and no verb of the four SHALL be cut, with a mouse or under a finger. A value
+that cannot break (a project's id of 40 characters) MAY still widen a table; the page then scrolls to
+its verb. In My tokens the dates of the Activity column SHALL wrap between each other, and a gap
+SHALL part each from the next; a date SHALL break inside itself only where its lane is narrower than
+the date (a phone of 320). The declarations of the row layout SHALL be the same in each place they stand.
+
+#### Scenario: A laptop at 1024
+- **WHEN** the four tables render at 1024
+- **THEN** each is rows, no wider than its box, and every verb stands inside it (My tokens stood
+  329 px past it, with both Revokes out of sight); the container's name dropped from a host reds
+  the cell for that table
+
+#### Scenario: The global Milestone sources at 1024
+- **WHEN** the global Milestone sources renders at 1024 and at 1180, with a mouse and with touch on
+- **THEN** it stays a table and is not cut; the container's name on both scopes reds the cell
+
+#### Scenario: My tokens at 1280
+- **WHEN** My tokens renders at 1280 with a token of three scopes, two projects and three dates
+- **THEN** it is a table, Revoke answers at its centre, and no date is broken; the dates kept on one
+  line red the cell
+
+#### Scenario: My tokens on a phone
+- **WHEN** My tokens renders at 390 with touch on, with the same token
+- **THEN** each of its three dates stands whole on one line (the last stood on two)
+
+#### Scenario: Under a finger at the line
+- **WHEN** Label kinds renders with touch on and 663 px of room, and then with 664
+- **THEN** it is rows, then a table, and is cut in neither
+
+### Requirement: The confirm strip carries its own ground
+
+`ConsequenceStrip` in its amber tone SHALL paint an opaque ground, mixed from the amber and
+`--color-bg-primary`, so that its sentence, its own or one its host puts in the slot, reads at
+least 4.5:1 in both themes on whatever surface the strip stands. The plain tone keeps its ground.
+
+#### Scenario: A question on the page's ground
+- **WHEN** Delete is pressed on a global requirement source, in the light theme
+- **THEN** the sentence reads at least 4.5:1 (it read 4.38:1), as it does for a project's source,
+  whose table stands on a card; the translucent wash back reds the cell
 

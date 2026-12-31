@@ -9,11 +9,16 @@
  * lot 4, R3 and R4): as `AppearanceSection` does it. Each segment wears
  * `tor-hit`, the house's 44 px band; the clip box let the bands through
  * and the end segments carry the corners it rounded; a label keeps one
- * line (a segment MAY widen to keep it). The grouping switch needs 300 px
- * on one line and the control column is narrower than that from 641 up to
- * a wide window (204 at 820, 228 at 1024), so under a coarse pointer the
- * row takes its phone form (the label over its control) at every width;
- * below 360 that switch alone gives up side padding. A fine pointer keeps
+ * line (a segment MAY widen to keep it). A ROW FOLLOWS ITS SECTION'S ROOM,
+ * whatever the pointer (openspec fix-settings-small-defects, R10): the
+ * grouping switch needs 300 px on one line and the control column has it
+ * from 524 px of section ((524 - 24) x 3/5); under that the row takes its
+ * phone form (the label over its control), at 820 and from 1024 to 1095,
+ * where the second rail comes back (204 and 228 beside the label). THE
+ * LAYOUT FOLLOWS THE WIDTH, THE FLOOR THE POINTER: the rule lot 4 kept for
+ * a finger alone stacked every row with 868 px of room at 1440, and with a
+ * mouse the rows stood beside a switch that cut both its labels.
+ * Below 360 that switch alone gives up side padding. A fine pointer keeps
  * every box.
  */
 import { computed } from 'vue'
@@ -245,6 +250,9 @@ const dashCount = computed(() => Object.keys(dashboards.value.value).length)
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
+  /* the section is its rows' container: a row follows the section's room
+   * (the rule at the end) */
+  container-type: inline-size;
 }
 .section-desc {
   margin: 0 0 var(--tor-space-2);
@@ -310,10 +318,14 @@ const dashCount = computed(() => Object.keys(dashboards.value.value).length)
     padding: 0 clamp(var(--tor-space-1-5), calc((100vw - 296px) / 4), var(--tor-space-4));
   }
 }
-/* the row's phone form (its label over its control) at every width: the
-   control column beside the label is narrower than the grouping switch up
-   to a window of about 1100, and one form for a finger needs no new tier */
-@media (pointer: coarse) {
+/* a row follows its SECTION's room, whatever the pointer (openspec
+   fix-settings-small-defects, R10): under 524 px the label stands over its
+   control, as at 640 and below; from 524 the control column reaches the
+   grouping switch's 300 ((524 - 24) x 3/5) and the rows stand beside their
+   label under a finger as with a mouse. The layout follows the width, the
+   floor the pointer: the rule touch-floors-settings kept for a finger
+   alone stacked every row with 868 px of room at 1440 */
+@container (width < 524px) {
   .rows :deep(.setting-row) {
     grid-template-columns: 1fr;
     gap: var(--tor-space-3);

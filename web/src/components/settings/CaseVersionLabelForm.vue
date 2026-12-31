@@ -37,13 +37,23 @@
  * of round 1, item 2: a gate held only when the write is enqueued let a
  * key typed meanwhile be written).
  *
- * THE UNREAD GLOBAL VALUE (openspec fix-version-label-scope-view): only the
- * instance plane may read the global row. A refused or failed read is
- * unknown, never "not set": it seeds nothing, so the Manual switch writes
- * nothing until a value is picked. On the global tab Off then saves nothing
- * and says why.
+ * THE PROJECT SCOPE READS THE EFFECTIVE ANSWER (openspec
+ * effective-version-label, W1 to W5): the project's effective-settings read
+ * carries `caseVersionLabel`, the label in force with its source — `project`
+ * gives the project's stored value, `global` the inherited one, `default`
+ * neither — so a reader without instance rights reads the value the server
+ * applies to every manual revision. The instance plane's read is asked there
+ * under an override alone, for the chain's global row. A value that is not
+ * stated is unknown, never "not set": a null (the instance row is flagged
+ * secret), a refused or failed read, an answer without the field. It seeds
+ * nothing, so the Manual switch writes nothing until a value is picked; the
+ * global layer states the phrase, never the built-in default. Every read is
+ * keyed to its ask (the standing rule of fix-late-answers-and-order): a
+ * former project's late answer or failure moves nothing. The Global tab keeps
+ * the instance read: on it, Off with an unread value saves nothing and says
+ * why.
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, ApiError } from '@/api/client'
 import { failText } from '@/lib/errorText'
 import TorPaneHeader from '@/components/ui/TorPaneHeader.vue'
@@ -172,8 +182,9 @@ const layers = computed<InheritLayer[]>(() => {
       set: projectRaw.value !== null,
       value: '',
       display: displayValue(projectRaw.value),
-      // Manual with nothing picked: the preview keeps the inherited answer
-      inheritsWhenEmpty: unknown.value,
+      // Manual with nothing stored yet (nothing picked, a write in flight or
+      // refused): the inherited answer is still the one in force
+      inheritsWhenEmpty: !hasStored.value,
     })
   }
   return chain
@@ -192,43 +203,134 @@ function unwrapGlobal(raw: string | undefined): string | null {
   }
 }
 
+/** the project's effective-settings read, for the label (openspec
+ *  effective-version-label, F1): always present, with two members. `value` is
+ *  the parsed key, '' for off, or null where the instance row that applies is
+ *  flagged secret (it still tags revisions; its text is stated to no reader);
+ *  `source` names the plane that answered */
+interface CaseVersionLabelRead {
+  value: string | null
+  source: 'project' | 'global' | 'default'
+}
+const SOURCES: ReadonlySet<string> = new Set(['project', 'global', 'default'])
+/** a well-formed answer: null is the instance row's alone (F1) */
+function isAnswer(field: unknown): field is CaseVersionLabelRead {
+  if (typeof field !== 'object' || field === null) return false
+  const { value, source } = field as { value?: unknown; source?: unknown }
+  if (typeof source !== 'string' || !SOURCES.has(source)) return false
+  return typeof value === 'string' || (value === null && source === 'global')
+}
+
+/** the ask's key (the standing rule of fix-late-answers-and-order, W5): every
+ *  load raises the sequence, and an answer or a failure lands only while both
+ *  the sequence and the project are still the form's */
+let askSeq = 0
+/** false once unmounted: a project switch REMOUNTS the form (SettingsView keys it by project) */
+let alive = true
+onBeforeUnmount(() => {
+  alive = false
+})
+const UNSEEN = 'not visible to this role'
+const UNREAD = 'could not be read'
+function phrase(err: unknown): string {
+  return err instanceof ApiError && err.status === 403 ? UNSEEN : UNREAD
+}
+
+/** the instance's settings read: the Global tab's own (W6), and at the
+ *  project scope the chain's global row under an override (W2) */
+async function readInstance(current: () => boolean): Promise<void> {
+  try {
+    const res = await api<{ data?: { name: string; value?: string }[] }>('/api/v1/settings')
+    if (!current()) return
+    const row = res.data?.find((e) => e.name === SETTING_KEY)
+    globalRaw.value = row && row.value !== undefined ? unwrapGlobal(row.value) : null
+    globalUnread.value = ''
+  } catch (err) {
+    if (!current()) return
+    globalRaw.value = null // the admin plane is unreadable to project editors
+    globalUnread.value = phrase(err)
+  }
+}
+
+/** the project scope's read (W1): the label in force and its source from the
+ *  effective answer, one answer that cannot disagree with itself. `project`
+ *  gives the project's stored value and asks the instance read for the
+ *  chain's global row (W2); `global` the inherited one, a null reading as
+ *  unknown (S4); `default` neither. An answer without the field, a refusal
+ *  or a failure is unknown, never unset (W4, W5): a seed ask states the
+ *  phrase in the global layer (its values were cleared when it was asked) and
+ *  a re-read keeps what stood; the two failures speak the toast a failed
+ *  project read speaks */
+async function readProject(project: string, current: () => boolean, seed: boolean): Promise<void> {
+  let answer: CaseVersionLabelRead | null = null
+  let unread = ''
+  try {
+    const res = await api<{ caseVersionLabel?: unknown }>(`/api/v1/projects/${encodeURIComponent(project)}/settings/effective`)
+    const field = res?.caseVersionLabel
+    if (isAnswer(field)) answer = field
+    else unread = UNREAD
+  } catch (err) {
+    if (!current()) return
+    toast.error(failText('The version label setting did not load', err))
+    unread = phrase(err)
+  }
+  if (!current()) return
+  if (!answer) {
+    if (seed) globalUnread.value = unread
+    return
+  }
+  globalUnread.value = ''
+  if (answer.source === 'project') {
+    projectRaw.value = answer.value
+    await readInstance(current)
+    if (!current()) return
+  } else {
+    projectRaw.value = null
+    if (answer.source === 'global' && answer.value === null) globalUnread.value = UNSEEN
+    globalRaw.value = answer.source === 'global' ? answer.value : null
+  }
+  if (seed) qualified.value = projectRaw.value ?? ''
+}
+
+/** the Global tab's read (W6): the instance's settings, as before */
+async function readGlobal(current: () => boolean, seed: boolean): Promise<void> {
+  await readInstance(current)
+  if (!current()) return
+  projectRaw.value = null
+  if (seed) qualified.value = globalRaw.value ?? ''
+}
+
 /** `seed` (the mount, a project change): the editor takes the stored
  *  value and the Manual flag resets; after a write the planes are read
  *  again WITHOUT the skeleton and WITHOUT touching the editor (a key
  *  the user is typing into is never replaced under them) */
 async function load(seed = true) {
+  const project = props.project
+  const seq = ++askSeq
+  const current = (): boolean => alive && seq === askSeq && project === props.project
   if (seed) {
     loading.value = true
     manualDraft.value = false
+    if (isProject.value) {
+      // a newly chosen project starts empty: the former project's values go
+      // now, and its late answer or failure moves nothing
+      projectRaw.value = null
+      globalRaw.value = null
+      globalUnread.value = ''
+      qualified.value = ''
+    }
   }
   try {
-    const glob = api<{ data?: { name: string; value?: string }[] }>('/api/v1/settings')
-      .then((res) => {
-        const row = res.data?.find((e) => e.name === SETTING_KEY)
-        globalRaw.value = row && row.value !== undefined ? unwrapGlobal(row.value) : null
-        globalUnread.value = ''
-      })
-      .catch((err) => {
-        globalRaw.value = null // the admin plane is unreadable to project editors
-        globalUnread.value = err instanceof ApiError && err.status === 403 ? 'not visible to this role' : 'could not be read'
-      })
-    let proj: Promise<void> = Promise.resolve()
-    if (isProject.value && props.project) {
-      proj = api<{ data?: { key: string; value?: unknown }[] }>(
-        `/api/v1/projects/${encodeURIComponent(props.project)}/settings`,
-      ).then((res) => {
-        const row = res.data?.find((e) => e.key === SETTING_KEY)
-        projectRaw.value = row ? (typeof row.value === 'string' ? row.value : '') : null
-      })
+    if (isProject.value) {
+      if (project) await readProject(project, current, seed)
     } else {
-      projectRaw.value = null
+      await readGlobal(current, seed)
     }
-    await Promise.all([glob, proj])
-    if (seed) qualified.value = (isProject.value ? projectRaw.value : globalRaw.value) ?? ''
   } catch (err) {
     toast.error(failText('The version label setting did not load', err))
   } finally {
-    loading.value = false
+    // a former ask never ends a newer one's skeleton
+    if (current()) loading.value = false
   }
 }
 
@@ -335,6 +437,7 @@ function onMode(m: InheritMode) {
     <p
       v-if="loading"
       class="state"
+      aria-busy="true"
     >
       Loading…
     </p>

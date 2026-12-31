@@ -303,3 +303,275 @@ func TestResetAndTagIgnoreHiddenRuns(t *testing.T) {
 		t.Fatalf("reset sourceAt = %d, want the visible run's time %d", view.SourceAt, 1700000901000)
 	}
 }
+
+// --- the effective version label (openspec effective-version-label) -------------
+//
+// The resolver (caseVersionLabelTx) answers the revision's tag AND the
+// project's effective read: C1 to C5 pin its answer through the read
+// (Service.CaseVersionLabel) and through the revision a manual edit
+// writes next, so the read can never state a label the server does not
+// apply.
+
+// seedDescTagSources lands one visible result whose run carries the
+// property app_version=3.1.0 and, on the result, the label epic=Checkout:
+// the two address spaces a qualified key reads (property: | label:).
+func seedDescTagSources(t *testing.T, s *Service, caseID string) {
+	t.Helper()
+	seedDescResult(t, s, caseID, "run-tag", 1700000000000, 1700000001000, "")
+	ctx := context.Background()
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO testrun_properties (testrun_id, key, value, source) VALUES ('run-tag', 'app_version', '3.1.0', 'file')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO label_values (project_id, kind, value) VALUES ('proj', 'epic', 'Checkout')`); err != nil {
+		t.Fatal(err)
+	}
+	var lvID, rid int64
+	if err := s.db.Read.QueryRowContext(ctx,
+		`SELECT id FROM label_values WHERE project_id = 'proj' AND kind = 'epic' AND value = 'Checkout'`).Scan(&lvID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.db.Read.QueryRowContext(ctx,
+		`SELECT rid FROM test_results WHERE case_id = ?`, caseID).Scan(&rid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO result_labels (result_rid, label_id) VALUES (?, ?)`, rid, lvID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// setInstanceSetting writes the instance's row of the label's name as the
+// storage holds it: the stored text (plain or JSON-quoted) and the flag.
+func setInstanceSetting(t *testing.T, s *Service, stored string, secret bool) {
+	t.Helper()
+	flag := 0
+	if secret {
+		flag = 1
+	}
+	if _, err := s.db.Write.ExecContext(context.Background(),
+		`INSERT INTO settings (name, value, secret, updated_at, updated_by) VALUES (?, ?, ?, 1, 'test')
+		 ON CONFLICT(name) DO UPDATE SET value = excluded.value, secret = excluded.secret`,
+		model.CaseVersionLabelKey, stored, flag); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// readCaseVersionLabel is the project's effective read of the label.
+func readCaseVersionLabel(t *testing.T, s *Service) CaseVersionLabelView {
+	t.Helper()
+	v, aerr := s.CaseVersionLabel(context.Background(), "proj")
+	if aerr != nil {
+		t.Fatalf("CaseVersionLabel: %d %s", aerr.Status, aerr.Message)
+	}
+	return v
+}
+
+// labelValue renders the view's value as the tables spell it: the
+// string, or nil for the null of a flagged row.
+func labelValue(v CaseVersionLabelView) any {
+	if v.Value == nil {
+		return nil
+	}
+	return *v.Value
+}
+
+// C1: the resolver's answer for every line of F1's table, an instance row
+// stored plain and stored JSON-quoted alike; and in each case a revision
+// written next carries the tag that answer implies. Mutants: the project's
+// "" taken as no row (the project's off lines keep an instance row
+// standing, so a fall-through would answer it); the read given its own
+// walk that skips the JSON-quoted form.
+func TestCaseVersionLabelResolverTable(t *testing.T) {
+	const noRow = "\x00no row"
+	cases := []struct {
+		name       string
+		project    any    // nil: no project row; else the value setProjectSetting stores (JSON)
+		instance   string // noRow: no instance row; else the stored text
+		secret     bool
+		wantValue  any // the string, or nil for null
+		wantSource string
+		wantTag    string
+	}{
+		{"the project's label kind", "label:epic", noRow, false, "label:epic", "project", "Checkout"},
+		{"the project's property", "property:app_version", noRow, false, "property:app_version", "project", "3.1.0"},
+		{"the project's off over an instance key", "", "label:epic", false, "", "project", ""},
+		{"the project's text that is no key over an instance key", "not a key", "label:epic", false, "", "project", ""},
+		{"the instance's key, stored plain", nil, "property:app_version", false, "property:app_version", "global", "3.1.0"},
+		{"the instance's key, stored JSON-quoted", nil, `"label:epic"`, false, "label:epic", "global", "Checkout"},
+		{"the instance's empty row", nil, `""`, false, "", "global", ""},
+		{"the instance's text that is no key", nil, "not a key", false, "", "global", ""},
+		{"the instance's flagged row over a text that is no key", nil, "not a key", true, "", "global", ""},
+		{"the instance's flagged row over a key", nil, "property:app_version", true, nil, "global", "3.1.0"},
+		{"no row on either plane", nil, noRow, false, "", "default", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newReqTestService(t)
+			caseID := seedDescCase(t, s)
+			seedDescTagSources(t, s, caseID)
+			if tc.project != nil {
+				setProjectSetting(t, s, model.CaseVersionLabelKey, tc.project)
+			}
+			if tc.instance != noRow {
+				setInstanceSetting(t, s, tc.instance, tc.secret)
+			}
+			v := readCaseVersionLabel(t, s)
+			if got := labelValue(v); got != tc.wantValue || v.Source != tc.wantSource {
+				t.Fatalf("CaseVersionLabel = {%v %s}, want {%v %s}", got, v.Source, tc.wantValue, tc.wantSource)
+			}
+			rev, aerr := s.SetCaseDescription(context.Background(), "org_00000000000000000000000001", "proj", caseID, "user:t", "Manual")
+			if aerr != nil {
+				t.Fatalf("SetCaseDescription: %d %s", aerr.Status, aerr.Message)
+			}
+			if rev.Tag != tc.wantTag {
+				t.Fatalf("revision tag = %q, want %q (the tag the answer implies)", rev.Tag, tc.wantTag)
+			}
+		})
+	}
+}
+
+// C2: a user preference and a space row named cases.version_label move
+// nothing: the label asks two planes, never the list's. Mutant: the key
+// added to overlappingKeys and the read taken from the list (the user's
+// row would answer first).
+func TestCaseVersionLabelIgnoresUserAndSpaceRows(t *testing.T) {
+	s := newReqTestService(t)
+	caseID := seedDescCase(t, s)
+	seedDescTagSources(t, s, caseID)
+	ctx := context.Background()
+	// The caller's preference: an open store that accepts the name.
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO user_prefs (principal, key, value, updated_at, updated_by) VALUES ('user:x', ?, '"property:pref"', 1, 'test')`,
+		model.CaseVersionLabelKey); err != nil {
+		t.Fatal(err)
+	}
+	// The project's space: a space row of the same name.
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO spaces (id, name, created_at) VALUES ('spc_00000000000000000000000001', 'A space', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Write.ExecContext(ctx,
+		`UPDATE projects SET space_id = 'spc_00000000000000000000000001' WHERE id = 'proj'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO space_settings (space_id, key, value, updated_at, updated_by) VALUES ('spc_00000000000000000000000001', ?, '"label:space"', 1, 'test')`,
+		model.CaseVersionLabelKey); err != nil {
+		t.Fatal(err)
+	}
+	setInstanceSetting(t, s, "property:app_version", false)
+	v := readCaseVersionLabel(t, s)
+	if labelValue(v) != "property:app_version" || v.Source != "global" {
+		t.Fatalf("CaseVersionLabel = {%v %s}, want {property:app_version global}: a user or space row of the name moved it",
+			labelValue(v), v.Source)
+	}
+	rev, aerr := s.SetCaseDescription(ctx, "org_00000000000000000000000001", "proj", caseID, "user:x", "Manual")
+	if aerr != nil {
+		t.Fatalf("SetCaseDescription: %d %s", aerr.Status, aerr.Message)
+	}
+	if rev.Tag != "3.1.0" {
+		t.Fatalf("revision tag = %q, want 3.1.0 (the instance's key, never the preference's)", rev.Tag)
+	}
+}
+
+// C3: an instance row holding a marker text that is no key answers "",
+// global; the marker is nowhere in the body. Mutant: the stored text sent
+// when the parse fails.
+func TestCaseVersionLabelInstanceTextThatIsNoKeyIsOff(t *testing.T) {
+	s := newReqTestService(t)
+	caseID := seedDescCase(t, s)
+	seedDescTagSources(t, s, caseID)
+	const marker = "marker-not-a-version-key"
+	setInstanceSetting(t, s, marker, false)
+	v := readCaseVersionLabel(t, s)
+	if labelValue(v) != "" || v.Source != "global" {
+		t.Fatalf("CaseVersionLabel = {%v %s}, want {\"\" global}: a text that is no key reads as off", labelValue(v), v.Source)
+	}
+	body, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(body), marker) {
+		t.Fatalf("the stored text reached the body: %s", body)
+	}
+	rev, aerr := s.SetCaseDescription(context.Background(), "org_00000000000000000000000001", "proj", caseID, "user:t", "Manual")
+	if aerr != nil {
+		t.Fatalf("SetCaseDescription: %d %s", aerr.Status, aerr.Message)
+	}
+	if rev.Tag != "" {
+		t.Fatalf("revision tag = %q, want untagged (the row is no key)", rev.Tag)
+	}
+}
+
+// C4: a secret row answers null, global, its key nowhere in the body, the
+// revision tagged; the same row with a text that is no key answers "",
+// global, the text nowhere, the revision untagged. Mutants: the flag not
+// read; a flagged text that is no key answered null.
+func TestCaseVersionLabelSecretRowIsNotStated(t *testing.T) {
+	s := newReqTestService(t)
+	caseID := seedDescCase(t, s)
+	seedDescTagSources(t, s, caseID)
+	ctx := context.Background()
+	edit := func(text string) *CaseRevisionItem {
+		t.Helper()
+		rev, aerr := s.SetCaseDescription(ctx, "org_00000000000000000000000001", "proj", caseID, "user:t", text)
+		if aerr != nil {
+			t.Fatalf("SetCaseDescription: %d %s", aerr.Status, aerr.Message)
+		}
+		return rev
+	}
+	setInstanceSetting(t, s, "property:app_version", true)
+	v := readCaseVersionLabel(t, s)
+	if v.Value != nil || v.Source != "global" {
+		t.Fatalf("CaseVersionLabel = {%v %s}, want {null global}: a flagged row is write-only", labelValue(v), v.Source)
+	}
+	body, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(body), "app_version") {
+		t.Fatalf("the flagged row's key reached the body: %s", body)
+	}
+	if rev := edit("Manual"); rev.Tag != "3.1.0" {
+		t.Fatalf("revision tag = %q, want 3.1.0 (the flagged row's key still tags the revision)", rev.Tag)
+	}
+	// The same flag over a text that is no key: the parse comes first —
+	// off, its text nowhere, the revision untagged.
+	const marker = "flagged-marker-not-a-key"
+	setInstanceSetting(t, s, marker, true)
+	v = readCaseVersionLabel(t, s)
+	if labelValue(v) != "" || v.Source != "global" {
+		t.Fatalf("CaseVersionLabel = {%v %s}, want {\"\" global}: a flagged text that is no key is off", labelValue(v), v.Source)
+	}
+	body, _ = json.Marshal(v)
+	if strings.Contains(string(body), marker) {
+		t.Fatalf("the flagged text reached the body: %s", body)
+	}
+	if rev := edit("Manual again"); rev.Tag != "" {
+		t.Fatalf("revision tag = %q, want untagged (a flagged text that is no key is off)", rev.Tag)
+	}
+}
+
+// C5: a project string that is no key answers "", project; the edit
+// succeeds. Mutant: the parse error returned (the read would fail and
+// the edit with it).
+func TestCaseVersionLabelProjectTextThatIsNoKeyIsOff(t *testing.T) {
+	s := newReqTestService(t)
+	caseID := seedDescCase(t, s)
+	seedDescTagSources(t, s, caseID)
+	setInstanceSetting(t, s, "label:epic", false) // a fall-through would answer it
+	setProjectSetting(t, s, model.CaseVersionLabelKey, "not a key")
+	v := readCaseVersionLabel(t, s)
+	if labelValue(v) != "" || v.Source != "project" {
+		t.Fatalf("CaseVersionLabel = {%v %s}, want {\"\" project}: a corrupt project value is the project's off", labelValue(v), v.Source)
+	}
+	rev, aerr := s.SetCaseDescription(context.Background(), "org_00000000000000000000000001", "proj", caseID, "user:t", "Manual")
+	if aerr != nil {
+		t.Fatalf("SetCaseDescription on a corrupt project value: %d %s (the edit must succeed)", aerr.Status, aerr.Message)
+	}
+	if rev.Tag != "" {
+		t.Fatalf("revision tag = %q, want untagged (the project's corrupt value is off)", rev.Tag)
+	}
+}

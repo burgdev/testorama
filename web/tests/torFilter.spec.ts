@@ -23,6 +23,7 @@ import { createTrackedMount } from './helpers/trackedMount'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createPinia, setActivePinia } from 'pinia'
+import { useFilterEditStore } from '@/stores/filterEdit'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import TorFilter from '@/components/filter/TorFilter.vue'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
@@ -199,6 +200,14 @@ describe('TorFilter chip flows', () => {
     await doc().get('[data-testid="filter-no-value"]').setValue(true)
     await doc().get('[data-testid="filter-value-commit"]').trigger('click')
     expect(w.emitted('update:filter')!.at(-1)).toEqual(["verdict==''"])
+  })
+
+  it('a double-quoted value typed in is committed without its quote marks (fix-filter-and-tree-addresses)', async () => {
+    const w = await mountFilter('')
+    const input = w.get('[data-testid="filter-input"]')
+    await input.setValue('name=="x"')
+    await input.trigger('keydown', { key: 'Enter' })
+    expect(w.emitted('update:filter')).toEqual([['name==x']])
   })
 
   it('raw RSQL typing still works (Enter commits, chains join)', async () => {
@@ -674,6 +683,36 @@ describe('fix-filter-round-2 laws', () => {
     await flushPromises()
     await new Promise((r) => setTimeout(r, 480))
     expect(bar.classes()).not.toContain('editing')
+    w.unmount()
+  })
+
+  it('fix-registry-key-race: the bar yields its keys the moment the focus leaves it; only its editing state keeps the 160 ms grace', async () => {
+    const w = await mountFilter('verdict==failed')
+    const input = w.get('[data-testid="filter-input"]')
+    const store = useFilterEditStore()
+    expect(store.hasKeys, "at rest the keys are the page's").toBe(false)
+    await input.trigger('focusin')
+    expect(store.editing, 'the focused bar is editing').toBe(true)
+    expect(store.hasKeys, 'and has the keys').toBe(true)
+    // Escape's road, as the browser reports it: the input blurs and the
+    // focus falls to the page (focusout with no destination). The keys go
+    // with it AT ONCE; the editing state alone lingers the grace
+    await input.trigger('focusout')
+    expect(store.hasKeys, "the keys are the page's at once").toBe(false)
+    expect(store.editing, 'the editing state lingers the grace').toBe(true)
+    await new Promise((r) => setTimeout(r, 200))
+    expect(store.editing, 'and rests after it').toBe(false)
+
+    // a panel of the bar keeps the keys with the focus in ITS DOM, which
+    // lies outside the root: the fact is not the focus alone
+    await input.trigger('focusin')
+    await openPicker(w)
+    const panel = doc().get('[data-testid="filter-picker"]')
+    expect(w.element.contains(panel.element)).toBe(false)
+    input.element.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: panel.element }))
+    await flushPromises()
+    expect(store.hasKeys, 'an open panel has the keys').toBe(true)
+    expect(store.editing).toBe(true)
     w.unmount()
   })
 

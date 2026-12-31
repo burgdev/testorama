@@ -13,6 +13,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { useFilterEditStore } from '@/stores/filterEdit'
 
 const apiMock = vi.fn()
 vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
@@ -222,6 +223,35 @@ describe('the registry filter beside the search', () => {
     expect(routerReplace).toHaveBeenCalled()
     const last = routerReplace.mock.calls.at(-1)![0] as { query: Record<string, string> }
     expect(last.query.filter).toBe('status==known')
+    w.unmount()
+  })
+
+  it('fix-registry-key-race: in the bar\u2019s 160 ms grace the letters are live — Escape, then j at once, moves the walk', async () => {
+    const w = await mountDefects()
+    const lane = w.findComponent(RegistryLane)
+    const input = lane.get('[data-testid="filter-input"]')
+    const rows = lane.findAll('[data-row-id]')
+    expect(rows.length).toBeGreaterThan(1)
+    // the walk stands on the first row (its open verb heard the focus)
+    await rows[0]!.get('.dopen').trigger('focus')
+    const store = useFilterEditStore()
+    ;(input.element as HTMLInputElement).focus()
+    await input.trigger('focusin')
+    expect(store.editing, 'the focused bar is editing').toBe(true)
+    expect(lane.vm.overlayOpen(), 'and has the keys').toBe(true)
+    // Escape's road: the input blurs and the focus falls to the page (the
+    // browser reports it as a focusout with no destination). The editing
+    // state lingers its grace; the keys go with the focus
+    await input.trigger('keydown', { key: 'Escape' })
+    await input.trigger('focusout')
+    expect(document.activeElement).not.toBe(input.element)
+    expect(store.editing, 'the editing state lingers the grace').toBe(true)
+    expect(lane.vm.overlayOpen(), 'the grace is no overlay').toBe(false)
+    // j at once, as the page hears it: the surface binding is live
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }))
+    await flushPromises()
+    const held = document.activeElement?.closest('[data-row-id]')?.getAttribute('data-row-id') ?? null
+    expect(held, 'j lands on the row after the cursor\u2019s').toBe(rows[1]!.attributes('data-row-id'))
     w.unmount()
   })
 })

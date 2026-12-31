@@ -6,7 +6,11 @@
 // package server: no production file is touched.
 package server
 
-import "github.com/burgdev/testorama/internal/auth"
+import (
+	"time"
+
+	"github.com/burgdev/testorama/internal/auth"
+)
 
 var (
 	// OpenEnvDB opens a test environment's SQLite database: a copy of the
@@ -42,7 +46,21 @@ var (
 	// ServeUINotBuilt is the build notice's handler: a binary that carries
 	// the bundle never routes to it (openspec add-page-titles, its title).
 	ServeUINotBuilt = (*Server).serveUINotBuilt
+	// SetColdLogClock moves the error writer's minute for a cell (openspec
+	// fix-cold-read-503, R5): the clock the writer's cold storage line is
+	// rated against (nil: time.Now again). The cell that reads the minute
+	// is server_test's (it_cold_test.go, S4); the field is this package's.
+	SetColdLogClock = setColdLogClock
 )
+
+// setColdLogClock is SetColdLogClock's body: the unexported field is this
+// package's alone.
+func setColdLogClock(s *Server, now func() time.Time) {
+	if now == nil {
+		now = time.Now
+	}
+	s.coldLine.now = now
+}
 
 // swapOIDCProvider is SwapOIDCProvider's body: the unexported field is
 // this package's alone.

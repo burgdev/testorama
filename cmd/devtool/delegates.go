@@ -36,6 +36,64 @@ func runSetup(ctx context.Context, args []string) error {
 	return (runRecipePlan{JustArgs: []string{"setup"}}).run(ctx, opts, "setup")
 }
 
+// --- lane --------------------------------------------------------------------
+
+// laneActions maps `dev lane <action>` to its just recipe and the number of
+// arguments after it (openspec lane-workspaces-workz, lot 2): the script
+// behind them, scripts/lane-workspace.sh, is the only caller of workz and
+// of the Paseo CLI in the repository, and the master's alone.
+var laneActions = map[string]struct {
+	recipe   string
+	min, max int
+}{
+	"new":       {recipe: "lane-new", min: 1, max: 2},
+	"provision": {recipe: "lane-provision", min: 1, max: 1},
+	"release":   {recipe: "lane-release", min: 1, max: 1},
+	"show":      {recipe: "lane-show", min: 1, max: 1},
+}
+
+// planLane maps `dev lane <action> <args>` to `just lane-<action> <args>`:
+// each argument its own argv element. The recipes substitute their
+// arguments into one shell line, so an argument holding whitespace is
+// refused here rather than split there (the audit-sheets ruling).
+func planLane(args []string, opts *commonOpts) (runRecipePlan, error) {
+	fs := newFlagSet("dev lane")
+	rest, err := parseCommon(fs, "lane", args, opts)
+	if err != nil {
+		return runRecipePlan{}, err
+	}
+	if len(rest) == 0 {
+		return runRecipePlan{}, usageErrf("lane: an action is required (new | provision | release | show)")
+	}
+	action := rest[0]
+	spec, ok := laneActions[action]
+	if !ok {
+		return runRecipePlan{}, usageErrf("lane: unknown action %q (new | provision | release | show)", action)
+	}
+	rest = rest[1:]
+	switch {
+	case len(rest) < spec.min:
+		return runRecipePlan{}, usageErrf("lane %s: a change or a path is required", action)
+	case len(rest) > spec.max:
+		return runRecipePlan{}, usageErrf("lane %s: %d argument(s) at most, got %d", action, spec.max, len(rest))
+	}
+	for _, a := range rest {
+		if strings.ContainsAny(a, " \t\n") {
+			return runRecipePlan{}, usageErrf("lane %s: argument %q holds whitespace (the recipe hands it to one shell line: pass it as its own word)", action, a)
+		}
+	}
+	return runRecipePlan{JustArgs: append([]string{spec.recipe}, rest...)}, nil
+}
+
+func runLane(ctx context.Context, args []string) error {
+	var opts commonOpts
+	plan, err := planLane(args, &opts)
+	if err != nil {
+		return err
+	}
+	return plan.run(ctx, opts, "lane")
+}
+
 // --- check ------------------------------------------------------------------
 
 // planCheck maps `dev check` flags → the just tier. fast goes to the

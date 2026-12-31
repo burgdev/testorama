@@ -56,11 +56,14 @@ run at once and every finished one is archived each beat.
   (a comment, a doc line, a citation, a message string; no logic, no
   assertion) carries its exact patch, which the master applies at the
   landing and names in the commit, with no fix round.
-- **A9 Reviewers verify by mutation**: the lane's logged gates are
-  read; focused tests and the risky mutants run on the shared caches;
-  whole suites and the cold lint run once, at the quiet-window
-  committed-tree check. The lane's logged type check is one of the
-  gates read; a handoff without it is returned.
+- **A9 One build per lot, the reviewer reads** (the owner's ruling of
+  2026-12-28): the reviewer READS the implementer's build, pair and
+  logs, installs and builds nothing, and asks the implementer for any
+  proof that reading cannot give. The mutants are the implementer's,
+  their logs the reviewer's. Whole suites and the cold lint run once,
+  at the quiet-window committed-tree check; the lander is the
+  independent run. The lane's logged type check is one of the gates
+  read; a handoff without it is returned.
 - **A10 Code and UI reviews in parallel** on the same commit; one fix
   round answers both.
 - **A11 The compile slot**: the heavy gates (`testf`, lint, build, web

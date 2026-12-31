@@ -10,44 +10,71 @@ and `dev web types` once, at the end of each lot.
 ## 0. The start of each lot
 
 - [ ] 0.1 The lane names its base on `main` and reads what moved there in the lot's files.
+      Lot 1: base `b89e212c` (spec tip `0797b0e8`); nothing outside `openspec/` moved there.
 - [ ] 0.2 The lot's views are read once at the base by the floors' own walk (`readControls`,
       the 25 points): a short control that is not in the design's tables is named to the
       master before any code.
+      Lot 1: three short controls outside the design table, cured and named to the master: a variable's
+      rows, the unsaved-changes bar's verbs, the new popover's scope radios (`K-red-base*.log`).
 - [ ] 0.3 The before side of the evidence pair, light and dark, at the lot's widths, its sums
       and commit in its log.
+      Lot 1: `_work/shots/fix-touch-floors-rest/lot1/manifest.json`, 118 shots a side (`pair-before.log`).
 - [ ] 0.4 The file count is taken again. More than ten stops the lot and goes to the master.
+      Lot 1: 10 files outside `openspec/`.
 
 ## 1. Lot 1: the boards, read
 
-- [ ] 1.1 K1, K2, K3 and D1 red on the board, its More sheet and menu, Manage, the new
+- [x] 1.1 K1, K2, K3 and D1 red on the board, its More sheet and menu, Manage, the new
       popover, the delete question, the filter bar with its three sheets, the bare header, zen,
       focus and the empty board, at 390 and 820.
-- [ ] 1.2 `base.css`: the rows of every dropdown menu stand 44 under a coarse pointer (R5);
+      Done: `K-red-base-final.log`, `K-late-red-base.log`; D1 green at base (`D1-green-base-2.log`).
+- [x] 1.2 `base.css`: the rows of every dropdown menu stand 44 under a coarse pointer (R5);
       `.n-dropdown-option` joins the sweep's `CONTROLS`, so J1 and J2 read them (K2).
-- [ ] 1.3 The strip, More, Manage, the templates, the popovers and the filter bar wear their
+      Done: `base.css`, with a height cap so a menu scrolls (`Mscroll.log`); `K-green.log`.
+- [x] 1.3 The strip, More, Manage, the templates, the popovers and the filter bar wear their
       cures (the design's lot 1 table). At 390 the Filter sheet gives its two chips 2 px, inside
       the sheet or by its offset (Q9): they answer 44.
-- [ ] 1.4 `STYLEGUIDE.md`: "A11y floors" names the menu's rows and a sheet's room over its
+      Done: `K-green.log`, `journey-touch-floors.log`.
+- [x] 1.4 `STYLEGUIDE.md`: "A11y floors" names the menu's rows and a sheet's room over its
       own trigger.
-- [ ] 1.5 The owed list loses the dashboards' entries and gains the conditions on the board's
+      Done: `web/STYLEGUIDE.md`, "A11y floors".
+- [x] 1.5 The owed list loses the dashboards' entries and gains the conditions on the board's
       filter sheets, owed by lot 3 (K3).
-- [ ] 1.6 M1 red in K1 (a tab's menu without the band); M2 red in K1 only through K2's new
+      Done: `journey-touch-floors.log` (J1 reds on a stale entry).
+- [x] 1.6 M1 red in K1 (a tab's menu without the band); M2 red in K1 only through K2's new
       control; M19 red in D1.
+      Done: `M1.log`, `M2.log` (`M2b.log`: green without the new control), `M19.log`.
 
 ## 2. Lot 2: the Test runs tab and the three controls
 
-- [ ] 2.1 Staged on the wire: retries on the first rows, properties past the line's cut, a
+- [x] 2.1 Staged on the wire: retries on the first rows, properties past the line's cut, a
       branch; the split strip by a real hand-off from the compare view (Q4), not by markup.
-- [ ] 2.2 K4 red at 390, 820 and 1024 with touch and at 820, 1180 and 1366 with a mouse, where the layout moves too; K5, K1 and K3 red at 390 and 820 with touch; K4 read at 1440 and D1 there with a mouse.
-- [ ] 2.3 `RunsSurface` is a container; its tool line wraps at 767 px or less (R2).
-- [ ] 2.4 `RunsRow`: the row in lines, the name whole, the band on the row's link, the caret
+      Done: Staged in `touch-floors.e2e.ts` (`stageRuns`, `openSplit`); the strip by the compare view's bulk split.
+- [x] 2.2 K4 red at 390, 820 and 1024 with touch and at 820, 1180 and 1366 with a mouse, where the layout moves too; K5, K1 and K3 red at 390 and 820 with touch; K4 read at 1440 and D1 there with a mouse.
+      Done: Red at `b89e212c`: `pair-before.log` (37 failed; the 8 light cells that pass are K4 at 1440, D1, the confidence link at 390, already whole, and the control-free properties popover).
+- [x] 2.3 `RunsSurface` is a container; its tool line wraps at 767 px or less (R2).
+      Done: `pair-after.log` (87 passed).
+- [x] 2.4 `RunsRow`: the row in lines, the name whole, the band on the row's link, the caret
       44 wide, the retry count 13 px under the row's top (R3), the attempts wrapping.
-- [ ] 2.5 `RunsGroupHeader`: the head in lines, the id a 44 px box whose line is 1 px taller
+      Done: `pair-after.log`; 1440 mouse in D1.
+- [x] 2.5 `RunsGroupHeader`: the head in lines, the id a 44 px box whose line is 1 px taller
       at 390, the properties' verb, the head not sticky in a narrow pane.
-- [ ] 2.6 `SignatureTab`, `DefectHeader` and `MuteOverview`: the split strip's cross 44 wide,
+      Done: `pair-after.log`; `vitest.log` (the M8 sibling pins).
+- [x] 2.6 `SignatureTab`, `DefectHeader` and `MuteOverview`: the split strip's cross 44 wide,
       the confidence link and the driving defect's link banded (22 and 11 px between lines).
-- [ ] 2.7 The owed list loses `fix-touch-floors-defect-runs`' entries (K3).
-- [ ] 2.8 M3, M4 and M5 red in K4; M6 red in K1 (J2) at 390; M7 red in K1; M19 red in D1.
+      Done: `pair-after.log` (split-strip, confidence, mute-driven).
+- [x] 2.7 The owed list loses `fix-touch-floors-defect-runs`' entries (K3).
+      Done: `pair-after.log`; `.torf-clear` is lot 3's and joins the owed list under lot 3.
+- [x] 2.8 M3, M4 and M5 red in K4; M6 red in K1 (J1) at 390; M7 red in K1; M19 red in D1.
+      Done: `mutants/M3.log` to `M7.log` and `M19.log`, each red, sources restored by sum.
+
+Lot 2's start and gates (the shared tasks of sections 0 and 7 stay open for the other lots).
+Logs in `~/.tmp-ci/tfrest-impl-lot2-logs/`. Base `b89e212c`, the commit the design measured.
+7 files and this one. Found outside the design's tables: with the split strip open, the pattern
+editor's "Regex helper" answers 34 px tall at 390 and 42 at 820, at the base too. The before and
+after pair: `_work/shots/refine-shell-and-tables/lot2/`. The UI review is the reviewers'.
+The fix round (both records' F1 to F3, the UI's F2 to F7): `fix-red-tip.log` red at `0d532960`,
+`pair-after.log` 101 green, `mutants/MF1`, `MF2`, `MF3` and `M3` to `M6`, `M19` again (`run-*.log`).
 
 ## 3. Lot 3: the filter chips
 

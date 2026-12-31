@@ -154,7 +154,24 @@ adds files and edits no shared one.
   waits for its own read only: a slow card holds its own box and the
   page around it is drawn. Where a part is too small for a shape it shows
   one line, a verb and its object in sentence case ended by `…`, on an
-  `aria-busy` element, without a live dot.
+  `aria-busy` element or under one that waits for the same part, busy only while
+  it waits, without a live dot.
+  **The report's head on a run switch** (openspec
+  fix-late-answers-and-order, item 3) waits as at a first load: whatever
+  names the run reads the run of the address alone (`currentRun`), never
+  the former run's detail kept for the no-flicker law, so until the new
+  run's read lands the head shows its short id alone: no verdict chip, no
+  lifecycle word or live dot, no fact line (its room held), no hidden,
+  pinned or finished-by tag, no build or commit chip, no milestone control;
+  the actions menu offers no Keep forever, Hide or Unhide verb and opens
+  no dialog of the former run; the Meta tab shows its skeleton and says
+  nothing; the external report's card, menu entry and links stand down (the
+  status read is asked again for the new run). A switch whose read fails is
+  the error state, never the former run. Under the same law a number that
+  sums two reads waits for both (the report's defect pager states no
+  position until both feeds have landed or failed, its place held and both
+  verbs still), and a failed read is the error state with Retry, or one
+  note with Retry under the rows that did land, never an empty state.
 - **The list row**: `.tor-row-on` for activation, hover = background
   only, hairline separators, no zebra. A row that navigates carries
   `action="none"` ids inside it (the row is the link).
@@ -443,12 +460,27 @@ Every table's column head is sentence case at `--tor-text-xs`, weight 500, in
   licenses it. The law reads selectors, so it cannot see a head named by a
   class alone.
 - Not yet on it: compare's own tables (`ParamVariantTable`'s `.pvt-h`,
-  `CompareModeView`'s `.cmv-pdelta-table th`), under the report's type scale,
-  and the dashboards' table widget (`WidgetRenderer`'s `.wtable th`, weight
-  600).
+  `CompareModeView`'s `.cmv-pdelta-table th`), under the report's type scale.
+  The dashboards' table widget (`WidgetRenderer`'s `.wtable th`) joined at
+  500 (openspec fix-tables-rest).
+- **A number head stands on its cells' side.** A head over right-aligned
+  cells is right-aligned too: it takes the cells' class (`num`), and the
+  host's `th.num` rule says so. A sortable head's control moves whole: its
+  word and its mark end at the values' edge. A head over left-aligned cells
+  stays left. In a grouped list a group head's cell of a number column stands
+  on the same side as the run rows' cells under it. The wide Defects table's
+  Count and Cases heads and Test runs grouped's Duration head wear it
+  (openspec fix-tables-rest). Compare's own tables are not under it
+  (`ParamVariantTable`'s Duration head stands left over its right-aligned
+  cells today).
 
 `journey/table-heads.e2e.ts` reads Test runs, flat and grouped, the projects
-table, Storage and the wide Defects table against the Milestones head.
+table, Storage, the wide Defects table and a dashboard widget in its table
+form against the Milestones head; each head's side against its cells' (the
+grouped list on a run row and on its group head); and, on the Defects table,
+that the Status cell is a table cell ending on its row's line, its glyph on
+the row's line (the flex layout lives on a wrapper inside the cell,
+`RegistryRow`'s `.dstate-in`: a `td` styled `display: flex` is no cell).
 
 ## A list is one tab stop
 
@@ -499,8 +531,9 @@ key, whatever it holds. The arrows walk inside it. The walk is
 - The ellipsis character `…`, never `...`; loading reads "Loading…".
 - Errors say what happened and what to do next (`errorText`).
 - Counts use `.tor-nums` + `toLocaleString()`; times use `relTime`
-  with the absolute time in `title`; ids use `TorEntityId` /
-  `shortId`, nothing else; facts join through `TorMetaLine`.
+  (a coming moment `relTimeUntil`) with the absolute time in `title`;
+  ids use `TorEntityId` / `shortId`, nothing else; facts join through
+  `TorMetaLine`.
 - No toast for copy, ever.
 
 ## Motion
@@ -621,6 +654,60 @@ section for the living FLIP / expand / reveal demos.
   (base.css). A verb inside
   the name's line that may wrap under the name carries its own room under
   the coarse pointer (Label kinds' pencil and name).
+- **A cut table follows its own room** (openspec fix-settings-small-defects,
+  R4 to R6): from 1024 the rail comes back and the pane is narrower than
+  at 1023, so the four tables that were cut there (My notifications, My
+  tokens, Label kinds and a project's Milestone sources) take the phone's
+  rows again while the box that holds the table has less than 664 px. The
+  opt-in is the container's NAME, `tbl-room` (`container: tbl-room /
+  inline-size` on that box: a `TorSection`'s body, Label kinds' card,
+  Milestone sources' card in the project scope alone; the global table
+  fits there and names none), never a new marker. CSS cannot join a
+  window's condition with a container's, so the row layout stands a THIRD
+  time in `base.css` (`@media (min-width: 1024px)` around
+  `@container tbl-room (width < 664px)`), on the same marker, and what
+  `MyTokens` and `LabelKindRegistry` add to their own tier rules repeats
+  with it; a unit cell holds the blocks equal (`settingsTableRows.spec.ts`).
+  The early tier's block of 641 to 1023 (Label kinds' offers beside
+  "Hidden") is not repeated: these are the phone's rows, each fact on its
+  own line. The window's two lines (640, 1023) stay as they are. In My
+  tokens the three dates of the Activity column wrap BETWEEN each other,
+  with a gap, at every width (the flow is a wrapping flex box); a date
+  breaks inside itself only where its lane is narrower than the date (a
+  phone of 320).
+- **A row of Defaults follows its section's room** (the same change, R10):
+  under 524 px of section the label stands over its control, as at 640 and
+  below; from 524 the control column reaches the grouping switch's 300
+  ((524 - 24) x 3/5) and the rows stand beside their label, with a mouse as
+  under a finger. The layout follows the width, the floor the pointer: no
+  row stacks by the pointer alone.
+- **An off row is quiet by its ink, never by its opacity** (openspec
+  fix-settings-small-defects, R1 to R3): a row of a Settings or Preferences
+  table that is off, muted or hidden says so by a word ("Unmute", "Off",
+  "hidden") and by its ink, never by `opacity`. The row wears base.css's
+  marker `tor-row-off` beside the class its own table reads (`muted`,
+  `disabled`, `off`), and its name and its values (the cells `tor-cell-name`
+  and `tor-cell-fact`; its order number by Milestone sources' own `.ord`
+  rule in every row) take `--color-text-muted`: 5.19:1 or more in either
+  theme, under the pointer too. Its verbs, icons and chips keep the ink and
+  the ground they have in a
+  live row ("Unmute" is as live as "Mute"; a whole row at 0.5 read 2.47:1
+  in light). The marker carries the weight alone: it repeats itself, as the
+  rows marker does, and outranks the tables' scoped `.meta`, `.scope` and
+  `.upd` (no `!important`). Label kinds' hidden kind keeps `dim` and says
+  the same ink on its key and its display name, which carry inks of their
+  own; the display name is a button, and under the pointer it takes
+  `--color-text-secondary` on its hover fill (muted reads 4.09:1 there).
+  Kept: the opacity of a row being saved or dragged, which lasts a moment,
+  and that of a disabled control. Two chips wear the ink of their fill
+  (L21): the filter chip's remove in Filter groups and Label kinds'
+  "draft" chip take `--color-text-secondary` (they read 4.50 and 4.36 in
+  light); "draft" is told from "default" by its words and its stronger
+  border, never by a test status's colour. The confirm strip
+  (`ConsequenceStrip`, amber tone) paints an OPAQUE ground,
+  `--tor-diff-text` at 10% mixed into `--color-bg-primary`, in place of the
+  translucent wash, so its sentence, its own or a host's, reads 4.84:1
+  wherever the strip stands (4.38:1 on the page's ground before).
 - **Where a box may grow** (the same change, R4): a control keeps its
   painted box, the band grows the hit. Four places in Settings take a
   44 px box because they hold a line with controls or stand in a grid
@@ -636,6 +723,14 @@ section for the living FLIP / expand / reveal demos.
   stands 45 under a coarse pointer (`styleguide/TorListRow.md`); no host
   sets a row's height. A link whose whole row opens the same page owes
   no floor of its own: the row is the target.
+- **A dropdown's row is a control** (openspec fix-touch-floors-rest):
+  under a coarse pointer every `NDropdown` row stands 44 by base.css's one
+  rule (no component sizes its own), and a menu taller than half the screen
+  scrolls (a menu opens on one side of its anchor). **A sheet opens clear of its own trigger's band**: where the
+  popover engine sets a panel closer than the band reaches, the panel takes
+  a margin of `--tor-space-2` under a coarse pointer
+  (`.tor-pop:has(> .<its content>)`; it stands in place of the engine's own 6px margin, so
+  the gap is 8).
 - **A band near an edge hangs from one side**: what a scroll container
   reaches above its first row cannot be scrolled to. Where a centred 44
   would reach out of a scroller, into the row above or under the next

@@ -18,6 +18,13 @@
  * answers here are the server's own envelopes, verbatim.
  *
  * Mutant: the chip's line replaced by a literal reds both legs.
+ *
+ * THE COLD STORAGE AWAY (openspec fix-cold-read-503, W1; the web-ui-reports
+ * letter's scenario "The app's attachment view while the cold storage is
+ * away"): a third kind, the one error writer's 503 storage-cold-unavailable
+ * (no Retry-After), in the same table, and its own leg: the line exact, the
+ * Retry offered and working once the root is back. Still no client code
+ * change. Mutants: the line made a literal; Retry hidden for a 503.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
@@ -65,6 +72,7 @@ const { ApiError } = await import('@/api/client')
 const AttachmentChip = (await import('@/components/report/AttachmentChip.vue')).default
 const { ImageDiff } = await import('@allurereport/web-components/core')
 const { PreactIsland } = await import('@/lib/preactIsland')
+import type { ApiError as ApiErrorT } from '@/api/client'
 import type { ViewerAttachmentLink } from '@/api/types'
 import { LateAttachmentChart } from '@/components/late/parts'
 
@@ -74,7 +82,7 @@ beforeAll(async () => {
   await LateAttachmentChart.preload()
 })
 
-/** the server's two answers, verbatim (the writer's envelope; the placeholder's four keys) */
+/** the server's answers, verbatim (the writer's envelopes; the placeholder's four keys) */
 const SLOW = new ApiError(
   503,
   'storage-slow',
@@ -87,6 +95,18 @@ const PLACEHOLDER = new ApiError(
   'the attachment blob is pruned or missing from storage',
   'report data references it as a placeholder (missed); retention removed the underlying object',
 )
+/** the cold root away (openspec fix-cold-read-503, R3): the one error writer's own envelope, no Retry-After */
+const COLD = new ApiError(
+  503,
+  'storage-cold-unavailable',
+  'the cold storage that holds older files is not available right now; the request was not served',
+  'try again once it is back; if this lasts, tell whoever runs this Testorama: the cold storage is unset, not mounted or wrong',
+)
+const BY_KIND: ReadonlyArray<[string, ApiErrorT]> = [
+  ['a 503 storage-slow (a storage that did not answer)', SLOW],
+  ['the placeholder 404 report-attachment-unavailable (an absent object)', PLACEHOLDER],
+  ['a 503 storage-cold-unavailable (the cold storage away)', COLD],
+]
 
 const link: ViewerAttachmentLink = {
   id: 'hash1',
@@ -117,10 +137,7 @@ afterEach(() => {
 })
 
 describe('the attachment chip\'s line by kind', () => {
-  it.each([
-    ['a 503 storage-slow (a storage that did not answer)', SLOW, 'Failed to load attachment: the object storage did not answer within its budget (server); the request was not served'],
-    ['the placeholder 404 report-attachment-unavailable (an absent object)', PLACEHOLDER, 'Failed to load attachment: the attachment blob is pruned or missing from storage'],
-  ])('reads the standing line over the server\'s own message under %s', async (_kind, thrown, line) => {
+  it.each(BY_KIND)('reads the standing line over the server\'s own message under %s', async (_kind, thrown) => {
     apiBlobMock.mockRejectedValue(thrown)
     const w = mountChip()
     await openChip(w)
@@ -128,9 +145,11 @@ describe('the attachment chip\'s line by kind', () => {
     expect(alert.exists(), 'the failed load renders the error state, never a blank frame').toBe(true)
     expect(alert.attributes('role')).toBe('alert')
     // EXACT: the standing line over the server's message by kind — never a literal
-    expect(alert.text()).toBe(line)
-    // the two kinds are told apart by the server's words alone
-    expect(alert.text()).not.toBe(thrown === SLOW ? 'Failed to load attachment: the attachment blob is pruned or missing from storage' : 'Failed to load attachment: the object storage did not answer within its budget (server); the request was not served')
+    expect(alert.text()).toBe('Failed to load attachment: ' + thrown.message)
+    // the kinds are told apart by the server's words alone: no other kind's message reads here
+    for (const [, other] of BY_KIND) {
+      if (other !== thrown) expect(alert.text()).not.toContain(other.message)
+    }
     w.unmount()
   })
 })
@@ -154,6 +173,33 @@ async function press(w: Awaited<ReturnType<typeof chipFor>>, selector: string) {
   await flushPromises()
 }
 const retryButton = (w: Awaited<ReturnType<typeof chipFor>>) => w.find('[data-testid="att-retry"]')
+
+describe('the cold storage away (W1, openspec fix-cold-read-503)', () => {
+
+  // W1 (openspec fix-cold-read-503, R8; the web-ui-reports letter's
+  // scenario "The app's attachment view while the cold storage is away"): NO client code
+  // changes — the chip's line is the standing one over the 503's message, and Retry is
+  // offered for it (every status but 404) and works once the root is back. Mutants: the
+  // line made a literal (reds the leg above and this one's exact line); Retry hidden for
+  // a 503 (reds the Retry leg).
+  it('under the 503 storage-cold-unavailable the line is exact and Retry asks again and shows the file (W1)', async () => {
+    // the text chip: one read per press (the html chip reads twice: its text and its frame)
+    apiBlobMock.mockRejectedValueOnce(COLD).mockResolvedValue(textBlob('the file, once the cold root is back\n'))
+    const w = await chipFor(log)
+    await press(w, '[data-testid="att-chip-text"]')
+    const alert = w.find('[data-testid="att-preview-text"] .att-text-err')
+    expect(alert.exists(), 'the failed load renders the error state').toBe(true)
+    expect(alert.attributes('role')).toBe('alert')
+    expect(alert.text()).toBe('Failed to load attachment: the cold storage that holds older files is not available right now; the request was not served')
+    expect(alert.text()).not.toContain('pruned or missing')
+    expect(retryButton(w).exists(), 'Retry is offered under the cold 503').toBe(true)
+    await press(w, '[data-testid="att-retry"]')
+    expect(apiBlobMock, 'Retry asks again').toHaveBeenCalledTimes(2)
+    expect(w.find('[data-testid="att-preview-text"] .att-text-err').exists(), 'the line is gone once the file answered').toBe(false)
+    expect(w.find('[data-testid="att-preview-text"]').text(), 'the file shows').toContain('the file, once the cold root is back')
+    w.unmount()
+  })
+})
 
 describe('a failed read is asked again (P23)', () => {
   it('Retry asks again after a 503 and shows the attachment', async () => {

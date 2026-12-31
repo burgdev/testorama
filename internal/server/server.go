@@ -254,6 +254,10 @@ type Server struct {
 	ingestWG     ingestGroup
 	ingestBudget time.Duration // [ingest] batch_timeout
 	storageRetry time.Duration // the gate's inflight_wait, the Retry-After of a storage-slow answer
+	// The error writer's minute for the cold storage line (openspec
+	// fix-cold-read-503, R5): at most one ERROR line a minute per process,
+	// with the cause. The ingest's slowWarnState is the precedent.
+	coldLine minuteGate
 
 	// The access recorder (openspec add-access-aware-retention, design
 	// §2.4): one per process, the in-memory touched set of the last reads
@@ -1148,6 +1152,21 @@ func (s *Server) writeErr(w http.ResponseWriter, err error) {
 		// answers carry the three stages (ingest.StorageSlowError); this is
 		// every other route's.
 		apiErr = storageSlowAnswer(err, s.storageRetry, storage.WriteVerdict(err))
+	case coldAway(err):
+		// THE COLD ROOT AWAY (openspec fix-cold-read-503, R1 to R5): a request
+		// the cold storage would have to answer for while that root is unset,
+		// unmounted or refusing is never the opaque 500 — one writer classifies,
+		// so every road ending here gets the answer. The verdicts come first:
+		// a slow cold S3 carries both kinds and keeps its storage-slow with its
+		// Retry-After (waiting cures that one). The condition is logged at ERROR
+		// with its cause, once a minute (R5): a disk that drops out at noon is
+		// heard of before the nightly sweep, and a script reading forty old
+		// files writes one line, not forty. A caller who left is not this
+		// condition (coldAway), keeps the default below and never uses the minute.
+		if s.coldLine.allow() {
+			s.log.Error(coldUnavailableLine, "err", err.Error())
+		}
+		apiErr = coldUnavailableAnswer()
 	default:
 		// Opaque 500 with a correlation id: the real error (driver/SQL/path
 		// text included) is logged internally, never leaked (spec 02).
@@ -1174,6 +1193,73 @@ func (s *Server) writeErr(w http.ResponseWriter, err error) {
 // itoa keeps the hot error path free of a fmt import cycle-of-thought;
 // strconv is the honest spelling.
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// minuteGate lets one line a minute through (openspec fix-cold-read-503,
+// R5: the writer's cold storage line is logged at most once a minute, not
+// once per read and not never — a disk that drops out at noon must be
+// heard of before the nightly sweep). now is the clock (nil: time.Now; a
+// cell moves it through the package's test bridge).
+type minuteGate struct {
+	mu  sync.Mutex
+	now func() time.Time
+	at  time.Time // the last line's time; zero: none yet
+}
+
+// allow reports whether a line may be written now, and remembers it if so.
+func (g *minuteGate) allow() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	now := time.Now()
+	if g.now != nil {
+		now = g.now()
+	}
+	if !g.at.IsZero() && now.Sub(g.at) < time.Minute {
+		return false
+	}
+	g.at = now
+	return true
+}
+
+// coldUnavailableMessage, coldUnavailableGuidance and coldUnavailableLine are
+// the one error writer's words for the cold root away (openspec
+// fix-cold-read-503, R3 and R5). The message carries the whole fact: the
+// app's attachment line shows the message alone, never the guidance, and
+// "that holds older files" explains the term to a reader who never heard
+// it. It promises no file's safety: while the root is away, an object that
+// is in neither root gets the same answer (absent cannot tell the two
+// apart). The cause never reaches the answer; it goes to the line.
+const (
+	coldUnavailableMessage  = "the cold storage that holds older files is not available right now; the request was not served"
+	coldUnavailableGuidance = "try again once it is back; if this lasts, tell whoever runs this Testorama: the cold storage is unset, not mounted or wrong"
+	coldUnavailableLine     = "storage: the cold storage is away: a request that needed it was not served"
+)
+
+// coldAway reports whether err is the cold root's own answer to a request it
+// could not serve: storage.ErrColdUnavailable whose cause is not the
+// caller's ended request (R2). A departure (context.Canceled,
+// context.DeadlineExceeded) wrapped by the second look, the marker's look or
+// the manual delete's listing is not an outage: the S3's verdict answers the
+// caller's own context error bare, and the storage never shows its own
+// timeout as one, so nothing else is let through.
+func coldAway(err error) bool {
+	return errors.Is(err, storage.ErrColdUnavailable) &&
+		!errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
+}
+
+// coldUnavailableAnswer is the error writer's envelope for the cold root
+// away (R3, R4): the 503, the code, the two sentences, no RetryAfterSeconds
+// — someone has to mount a disk or repair a setting, and a number of
+// seconds would be invented; a client obeying it would knock every two
+// seconds for hours. The storage-slow answer keeps its header. No
+// correlation id: there is nothing to look up that the line does not say.
+func coldUnavailableAnswer() *ingest.APIError {
+	return &ingest.APIError{
+		Status:   http.StatusServiceUnavailable,
+		Code:     "storage-cold-unavailable",
+		Message:  coldUnavailableMessage,
+		Guidance: coldUnavailableGuidance,
+	}
+}
 
 // storageSlowAnswer is the error writer's storage-slow envelope (openspec
 // add-storage-backpressure, design section 3): a write's verdict the 429, a

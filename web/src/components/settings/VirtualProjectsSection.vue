@@ -289,6 +289,7 @@ onMounted(() => {
     <p
       v-if="!editingId && !projectsReady"
       class="muted"
+      :aria-busy="!projects.errorCopy || undefined"
       data-testid="vp-projects-loading"
     >
       Loading projects: the space picker and member list unlock when they land.
@@ -390,6 +391,7 @@ onMounted(() => {
     <p
       v-if="loading && !vps.length"
       class="muted"
+      aria-busy="true"
     >
       Loading virtual projects…
     </p>

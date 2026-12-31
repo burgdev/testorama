@@ -27,12 +27,20 @@
  * wrap inside ONE wrapper (`tor-cell-chips`): a second line starts under
  * the first chip, never under the word.
  *
+ * FROM 1024 THE TABLE FOLLOWS ITS OWN ROOM (openspec
+ * fix-settings-small-defects, R4, R6): the card names the container
+ * `tbl-room` (600 px wide in 512 at 1024), base.css's third block draws the
+ * phone's rows while it has less than 664 px, and this sheet's tier rules
+ * repeat under them; the early tier's block of 641 to 1023 (the offers
+ * beside "Hidden") is not repeated there.
+ *
  * UNDER A COARSE POINTER (the lot's floors): the arrows, the pencil and
  * Reset stand 44 WIDE with their height kept (W); the kinds' name line
  * takes the shared rule's 44; the offers and "visible" keep their 22 px
  * boxes and wear the house's band (`tor-hit`), two lines of them 22 px
- * apart (the shared rule's room, at every width: from 1024 the offers cell
- * is then a real table cell, so its row grows with its lines); Reload stands
+ * apart (the shared rule's room, at every width: from 1024, where the
+ * table stays a table, the offers cell is then a real table cell, so its
+ * row grows with its lines); Reload stands
  * 44 wide. Nothing moves under a fine pointer.
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
@@ -292,6 +300,7 @@ async function onDrop(i: number) {
     <p
       v-if="loading && !kinds.length"
       class="state"
+      aria-busy="true"
     >
       Loading label kinds…
     </p>
@@ -530,10 +539,14 @@ async function onDrop(i: number) {
 </template>
 
 <style scoped>
+/* the card is the table's ROOM (openspec fix-settings-small-defects, R4,
+   R6): it names the container `tbl-room`, and from 1024, while it has less
+   than 664 px, base.css's third block draws the table as rows */
 .registry {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
+  container: tbl-room / inline-size;
 }
 .card-head {
   display: flex;
@@ -596,9 +609,19 @@ tr[draggable='true']:active,
 li[draggable='true']:active {
   cursor: grabbing;
 }
+/* a hidden kind is quiet by its ink, never by opacity (openspec
+ * fix-settings-small-defects, R1): its key and its display name take the
+ * muted ink; the red "hidden" says the state, and every verb stays as live
+ * as a live kind's */
 tr.dim .kind,
 tr.dim .displayname {
-  opacity: 0.5;
+  color: var(--color-text-muted);
+}
+/* the display name is a button: under the pointer it rests on its hover
+ * fill, where the muted ink reads 4.09:1 in light, and takes the fill's
+ * tier, the secondary ink (R3; 5.50:1) */
+tr.dim .displayname:hover {
+  color: var(--color-text-secondary);
 }
 .ord {
   white-space: nowrap;
@@ -682,12 +705,15 @@ tr.dim .displayname {
   color: var(--color-intent-primary-text);
 }
 /* draft is a PENDING state, not a failure (critic round 1, finding 6):
- * quiet slate (the skipped role) — never the salmon failure hue, which
- * stays reserved for data. */
+ * never the salmon failure hue, which stays reserved for data. Its chip
+ * wears the fill's ink tier (L21: secondary on a control fill; the skipped
+ * status's slate read 4.36:1 in light, openspec fix-settings-small-defects,
+ * R11) and is told from "default" by its words and its stronger border
+ * ("draft · found 1mo ago"), never by a test status's colour */
 .status.draft {
   border-color: var(--color-border-strong, var(--color-border-default));
   background: var(--color-control-bg);
-  color: var(--color-status-skipped-text, var(--color-text-secondary));
+  color: var(--color-text-secondary);
 }
 /* above the tiers the offers cell is the flex box it always was (an anonymous
  * cell wraps it, and its chips' line sat by the row's baseline: a real cell
@@ -764,6 +790,20 @@ tr.dim .displayname {
     margin-left: -5px;
   }
 }
+/* the same from 1024 where the card has less than 664 px of room (openspec
+   fix-settings-small-defects, R6): CSS cannot join a window's condition with
+   a container's, so the declarations repeat, as base.css's do; a unit cell
+   holds the two blocks equal (settingsTableRows.spec.ts) */
+@media (min-width: 1024px) {
+  @container tbl-room (width < 664px) {
+    .tbl.tor-tbl-rows.tor-tbl-rows-early .kind {
+      margin-right: 0;
+    }
+    .tbl.tor-tbl-rows.tor-tbl-rows-early .displayname {
+      margin-left: -5px;
+    }
+  }
+}
 
 /* the floor's widths (openspec fix-touch-floors-settings, lot 2): under a
  * coarse pointer an icon-only verb stands 44 WIDE with its height kept
@@ -783,9 +823,11 @@ tr.dim .displayname {
     margin-block: 10px;
   }
 }
-/* above the tiers under a coarse pointer the offers cell is a REAL cell: as a
- * flex box it stands inside an anonymous one, where the shared row's 45 px is
- * a hard height, and two lines of chips ran out of their row into the next */
+/* where the table STAYS a table from 1024 (664 px of room or more) under a
+ * coarse pointer the offers cell is a REAL cell: as a flex box it stands
+ * inside an anonymous one, where the shared row's 45 px is a hard height, and
+ * two lines of chips ran out of their row into the next; in a narrower room the
+ * table is rows and the shared rule's block wins by weight */
 @media (pointer: coarse) and (min-width: 1024px) {
   .offers {
     display: table-cell;
