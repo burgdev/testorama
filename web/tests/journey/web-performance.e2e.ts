@@ -894,6 +894,8 @@ test.describe('a view\'s own files are asked for with the document', () => {
 const CHART_ENGINE = '_echarts_instance_'
 /** a string only the markdown renderer's file holds (a rule name of its parser) */
 const MARKDOWN_RENDERER = 'balance_pairs'
+/** a line only the filter syntax help's file carries */
+const FILTER_HELP = 'Built-in fields:'
 
 /** every script the page is answered with, by its path, with its text */
 function scriptsOf(page: Page) {
@@ -1000,6 +1002,37 @@ test.describe('the late parts', () => {
     await expect(page.getByTestId('att-preview-md').frameLocator('iframe').locator('body')).toContainText('Export notes')
     await expect(page.getByTestId('att-preview-md').locator('.md-text')).not.toHaveClass(/sizing/)
     expect(renderer.length, 'the renderer is asked once').toBe(1)
+  })
+
+  // openspec fix-ci-journey-shards-and-cases-budget: the help is no part of a
+  // first visit (the Test cases view's budget has no room for it)
+  test('the filter syntax help is asked for when first opened; a failed fetch offers Retry', async ({ page }) => {
+    await page.setViewportSize(SIZE)
+    let refuse = true
+    let asked = 0
+    await page.route('**/*.js', async (route) => {
+      const response = await route.fetch()
+      const body = await response.text()
+      if (!body.includes(FILTER_HELP)) return route.fulfill({ response, body })
+      asked++
+      if (refuse) return route.abort()
+      await route.fulfill({ response, body })
+    })
+    const quiet = quietNetwork(page)
+    await page.goto(`${HOME}/testcases`)
+    await expect(page.locator('[data-case-row]').first()).toBeVisible()
+    await quiet()
+    expect(asked, 'a first visit does not ask for the help').toBe(0)
+
+    await page.getByTestId('filter-add').click()
+    await page.getByTestId('filter-picker-help').click()
+    const failed = page.locator('.late-failed')
+    await expect(failed.getByRole('alert')).toHaveText('The filter syntax help did not load')
+    refuse = false
+    await failed.getByRole('button', { name: 'Retry' }).click()
+    await expect(page.getByTestId('filter-help-dialog')).toBeVisible()
+    await expect(failed).toHaveCount(0)
+    expect(asked, 'asked at the open and again by Retry').toBe(2)
   })
 
   test('a chart attachment: the engine is asked once, the rows under it stand, a failed fetch offers Retry', async ({ page }) => {

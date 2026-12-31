@@ -250,6 +250,11 @@ let world: World
 let two: Lot2
 let three: Lot3
 let dash: Dash
+// DEALT BY CELLS (openspec fix-ci-journey-shards-and-cases-budget): the file
+// is too long for one CI shard, so --shard cuts it into chunks, each on a
+// server of its own. A cell stands on beforeAll's seed and on its own steps,
+// never on a cell before it
+test.describe.configure({ mode: 'parallel' })
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(180_000)
   const request = await playwright.request.newContext({ baseURL: BASE })
