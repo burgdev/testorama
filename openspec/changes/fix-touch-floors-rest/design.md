@@ -217,7 +217,7 @@ answers 42, a Manage row's menu 41, a tab's ⋯ 29 (its menu is the tab's contex
 | `CaseOverview`: a row of Needs attention | 36 tall | X |
 | `MilestonesTable`: a count's link | 8x19 | B |
 | `ResultsTreeSidebar`: the level verbs | 24 tall, hit 35 | their line 48 |
-| `CompareFilterBar`: its chips at 1180 | 24 tall, hit 41 | 4 px more under them |
+| `CompareFilterBar`: its chips at 1180 | 24 tall, hit 41 | 4 px more under them and 4 over them |
 
 ### Lot 6, the defects, from 1024 up
 

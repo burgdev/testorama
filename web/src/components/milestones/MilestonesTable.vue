@@ -513,7 +513,7 @@ function openDefectsLabel(n: number): string {
             <td class="tor-nums">
               <a
                 v-if="m.runCount"
-                class="runlink"
+                class="runlink tor-hit"
                 :href="runsHref(m)"
               >{{ m.runCount }}</a>
               <span

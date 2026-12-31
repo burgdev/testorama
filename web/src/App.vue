@@ -910,9 +910,12 @@ async function onUserMenu(key: string) {
                between the logo and the project switcher row — never a
                bare glyph floating inside the rail. The double chevron
                points where the action goes (« collapses leftward, »
-               expands rightward). -->
+               expands rightward). THE HOUSE SQUARE (openspec
+               fix-touch-floors-rest, lot 5, R9): under a finger the
+               toggle answers over a centred 44 px square (tor-hit-square)
+               with the rail expanded; collapsed, road A below -->
           <button
-            class="collapse-toggle"
+            class="collapse-toggle tor-hit-square"
             type="button"
             :aria-expanded="!navCollapsed"
             :aria-label="navCollapsed ? 'Expand the navigation' : 'Collapse to icons'"
@@ -1975,6 +1978,33 @@ async function onUserMenu(key: string) {
    * must never paint the same — accent-border is the app's hover-border
    * token (the keyed chip, the signin chip, the card hovers) */
   border-color: var(--color-accent-border);
+}
+/* THE TOGGLE UNDER A FINGER, FROM 1024 UP (openspec fix-touch-floors-rest,
+   lot 5, R9; the owner's ruling of 2026-12-30 on Q8: "Do the changes u
+   recommend."). Expanded: the house square centred on the paint of 28
+   (tor-hit-square, base.css), no rule of its own: nothing stands within
+   44 of it on any wide page (the root crumb's box begins 4 px past it).
+   Collapsed, ROAD A, the trail gives room: a centred square would take 5
+   of the brand's 25 points, so the paint stands 3 px further right than a
+   fine pointer's, its target hangs from x 50 to 94 and y 4 to 48 (the paint
+   at the target's top-left, in 0 and 12), the whole gap between the
+   brand's square (ending at 50) and the root crumb; the topbar's left
+   padding grows the same 14 px, so the trail starts at 94 (80 today). No
+   glyph of the rail moves, and the bar stays 48 tall (measured on the 32
+   wide pages at 1024, 1180 and 1440: the spec's `toggle8.log`). Below 1024
+   the toggle is hidden, as today; with a fine pointer nothing moves */
+@media (pointer: coarse) and (min-width: 1024px) {
+  .sidenav.mini .collapse-toggle {
+    left: calc(100% - 5px);
+  }
+  .sidenav.mini .collapse-toggle::before {
+    /* from the paint's PADDING box (26, inside its 1 px border): -1 and
+     * -17 reach x 50 to 94, -13 and -5 reach y 4 to 48 */
+    inset: -13px -17px -5px -1px;
+  }
+  .shell.mini-nav .topbar {
+    padding-left: calc(var(--tor-space-6) + 14px);
+  }
 }
 
 /* the NARROW tier (≤1023, Block 0 R1 / owner decision D2 — was 860:

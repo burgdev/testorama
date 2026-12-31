@@ -16,7 +16,8 @@
  * as useVirtualList's estimate): the ONE-LINE height, --tor-row-height
  * (34 at the root, 32 inside .tor-type-v1), for `as="tr"` in a List
  * table at 1024 and up (dense reads the compact height token when the
- * ladder grows one; today it has none, so dense reads the same); the
+ * ladder grows one; today it has none, so dense reads the same; under a
+ * coarse pointer the table row stands 45, the floor's own arithmetic); the
  * TWO-LINE height, a 36px floor with a measured pitch of 38px: the
  * List tables' narrow forms (Test runs' and Milestones', with
  * `separated`; the case row wore it in lane A2's round 0 and moved to
@@ -401,11 +402,18 @@ const cls = computed(() => ({
  * fix-touch-floors R7), by the share its stretched link gets: the box is
  * 45, one more than the floor, because a row wears a 1px hairline (this
  * primitive's `separated`, or its host's own) and the link starts inside
- * it. The tall variant keeps its own floors and the table row its
- * table's height */
+ * it. The tall variant keeps its own floors. THE TABLE ROW STANDS 45 TOO
+ * (openspec fix-touch-floors-rest, lot 5): the wide tables' rows on Test
+ * runs, Projects, Storage and Defects, whose links answered 19 and whose
+ * controls hung past the 34 px row; the cells are real table cells, so a
+ * row still grows to its tallest content */
 @media (pointer: coarse) {
   .tor-list-row:not(.tor-list-row-tall):not(.tor-list-row-tr) {
     min-height: 45px;
+  }
+  .tor-list-row-tr,
+  .tor-list-row-tr.is-dense {
+    height: 45px;
   }
 }
 </style>

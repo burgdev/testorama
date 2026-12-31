@@ -48,6 +48,7 @@ import {
   boom,
   signInPlane,
   coarse,
+  collapsedRail,
   tapBand,
   sweepCell,
   type World,
@@ -55,6 +56,7 @@ import {
   type Lot3,
   type Dash,
   type Pin,
+  type Size,
   type View,
 } from './touchFloors'
 
@@ -111,6 +113,8 @@ const PINS: Pin[] = [
   { view: 'toast', sel: '.toast-close', w: 16, h: 25 },
   { view: 'zen', sel: '.tor-zen-pill', h: 32 },
   // lot 2, read at c42c8784; a control that now stands 44 wide pins its height
+  // (a pin read on a phone or a tablet is that tier's alone: the wide tier's
+  // boxes are lot 5's, below — fix-touch-floors-rest)
   { view: 'report', sel: '.rp-search-tags', h: 24 },
   { view: 'report', sel: '.tree-menu-btn', h: 30, width: 820 },
   { view: 'report', sel: '.tree-rail-btn', h: 24, width: 820 },
@@ -121,10 +125,13 @@ const PINS: Pin[] = [
   { view: 'report-switcher-filtered', sel: '.rs-mini:not(.rs-scope)', h: 20 },
   { view: 'report-switcher-filtered', sel: '.rs-filter-x', w: 22, h: 22 },
   { view: 'report-switcher-failed', sel: '.rs-mini:not(.rs-scope)', h: 20 },
-  { view: 'history', sel: 'button.fchip', h: 24.8 },
-  { view: 'history', sel: '.hkp-btn', h: 24.8 },
+  { view: 'history', sel: 'button.fchip', h: 24.8, width: 390 },
+  { view: 'history', sel: 'button.fchip', h: 24.8, width: 820 },
+  { view: 'history', sel: '.hkp-btn', h: 24.8, width: 390 },
+  { view: 'history', sel: '.hkp-btn', h: 24.8, width: 820 },
   { view: 'history', sel: '.cmp-btn', w: 24, h: 24 },
-  { view: 'history', sel: 'a.row-link', h: 18 },
+  { view: 'history', sel: 'a.row-link', h: 18, width: 390 },
+  { view: 'history', sel: 'a.row-link', h: 18, width: 820 },
   { view: 'history-many-defects', sel: '.row-defects-more', h: 18 },
   { view: 'history-many-defects', sel: '.tor-eid-chip', h: 18 },
   { view: 'id-card', sel: '.tor-ec-open', h: 21 },
@@ -138,12 +145,17 @@ const PINS: Pin[] = [
   { view: 'compare-history', sel: '.msw-btn', h: 28 },
   { view: 'compare-history', sel: '.bt-trigger', h: 28 },
   { view: 'compare-history', sel: '.cmv-viewmode-btn', h: 24 },
-  { view: 'compare-history', sel: '.cmv-hist-run', h: 19.5 },
+  { view: 'compare-history', sel: '.cmv-hist-run', h: 19.5, width: 390 },
+  { view: 'compare-history', sel: '.cmv-hist-run', h: 19.5, width: 820 },
   { view: 'compare-history', sel: '.ph-pager-btn', h: 24 },
   // lot 3, read at 561b6a24; a row that stands 44 tall of its own is not
-  // pinned, and an icon that now stands 44 wide pins its height
-  { view: 'milestones', sel: '.runlink', h: 16.2 },
-  { view: 'milestones', sel: '.iconbtn.exp', h: 24 },
+  // pinned, and an icon that now stands 44 wide pins its height (the two
+  // verbs and links of the narrow rows are the narrow tiers': the wide
+  // table's run link is lot 5's, below)
+  { view: 'milestones', sel: '.runlink', h: 16.2, width: 390 },
+  { view: 'milestones', sel: '.runlink', h: 16.2, width: 820 },
+  { view: 'milestones', sel: '.iconbtn.exp', h: 24, width: 390 },
+  { view: 'milestones', sel: '.iconbtn.exp', h: 24, width: 820 },
   { view: 'milestones', sel: '.menu-trigger', h: 24 },
   { view: 'milestones-census', sel: 'button.chip', h: 19 },
   { view: 'milestones-census', sel: '.casename', h: 18 },
@@ -162,8 +174,10 @@ const PINS: Pin[] = [
   { view: 'case-links', sel: '.lt-typebtn', h: 22 },
   { view: 'case-links', sel: '.lt-btn', h: 28 },
   { view: 'case-links', sel: '.lt-iconbtn', h: 26 },
-  { view: 'defect-overview', sel: '.ov-signature-link', h: 22.4 },
-  { view: 'defect-overview', sel: '.ov-issue-link', h: 23.2 },
+  { view: 'defect-overview', sel: '.ov-signature-link', h: 22.4, width: 390 },
+  { view: 'defect-overview', sel: '.ov-signature-link', h: 22.4, width: 820 },
+  { view: 'defect-overview', sel: '.ov-issue-link', h: 23.2, width: 390 },
+  { view: 'defect-overview', sel: '.ov-issue-link', h: 23.2, width: 820 },
   { view: 'defect-overview', sel: '.info-history-item', h: 24, width: 820 },
   { view: 'defect-testcases', sel: '.dunlink', h: 20 },
   { view: 'defect-testcases', sel: '[data-testid="cases-mute-cases"]', h: 28 },
@@ -174,7 +188,8 @@ const PINS: Pin[] = [
   { view: 'defect-composer', sel: 'button.btn', h: 30 },
   { view: 'defect-pattern', sel: '.rxh-toggle', h: 24 },
   { view: 'defect-pattern', sel: '.crc-segbtn', h: 26 },
-  { view: 'suggestion', sel: '.s-open', h: 22.4 },
+  { view: 'suggestion', sel: '.s-open', h: 22.4, width: 390 },
+  { view: 'suggestion', sel: '.s-open', h: 22.4, width: 820 },
   { view: 'testruns', sel: '.vt-btn', h: 26, width: 820 },
   { view: 'testruns', sel: 'button.csv', h: 32, width: 820 },
   { view: 'testcases', sel: '.quiet-toggle', h: 32, width: 820 },
@@ -190,9 +205,11 @@ const PINS: Pin[] = [
   { view: 'defect-twins', sel: '.kcopy', h: 22 },
   { view: 'defect-twins', sel: '.tcheck input', w: 13, h: 13 },
   { view: 'defect-pattern-checked', sel: '.svp-merge', h: 24 },
-  { view: 'defect-activity-failed', sel: '.a-more', h: 24.8 },
+  { view: 'defect-activity-failed', sel: '.a-more', h: 24.8, width: 390 },
+  { view: 'defect-activity-failed', sel: '.a-more', h: 24.8, width: 820 },
   { view: 'defect-notice', sel: '.notice-x', w: 26, h: 18 },
-  { view: 'suggestion-confirm', sel: '.strip-link', h: 20.8 },
+  { view: 'suggestion-confirm', sel: '.strip-link', h: 20.8, width: 390 },
+  { view: 'suggestion-confirm', sel: '.strip-link', h: 20.8, width: 820 },
   // fix-touch-floors-rest, lot 3, read at 45b6920d (main's tip, the design's
   // b89e212c for the chips): a banded chip keeps its paint, a control that
   // stands 44 wide pins its height (the block field's grip, the text search's
@@ -211,6 +228,21 @@ const PINS: Pin[] = [
   { view: 'chips-groupby', sel: '.tgp-starbtn', h: 26 },
   { view: 'chips-groupby-star', sel: '.tgp-starsave', h: 26 },
   { view: 'runs-nomatch', sel: '.torf-clear', h: 24 },
+  // fix-touch-floors-rest, lot 5, read at 229e114d on the wide tier with
+  // touch: a banded control keeps its paint; the toggle's paint of 28 in
+  // both states of the rail; the wide table's own run link (the narrow
+  // rows' is 16.2). A box that is the cure (the tables' rows and heads,
+  // a card's trend link, a Needs-attention row) is not pinned
+  { view: 'testruns', sel: '.collapse-toggle', w: 28, h: 28, width: 1024 },
+  { view: 'testruns', sel: '.collapse-toggle', w: 28, h: 28, width: 1180 },
+  { view: 'testruns', sel: '.collapse-toggle', w: 28, h: 28, width: 1440 },
+  { view: 'projects', sel: '.vt-btn', h: 26, width: 1024 },
+  { view: 'testruns', sel: 'th.sortable button', h: 19.5, width: 1024 },
+  { view: 'milestones', sel: '.runlink', h: 18.9, width: 1024 },
+  { view: 'milestones', sel: '.runlink', h: 18.9, width: 1180 },
+  { view: 'milestones', sel: '.runlink', h: 18.9, width: 1440 },
+  { view: 'report', sel: '.tree-rail-btn', h: 24, width: 1024 },
+  { view: 'testcases', sel: '.rp-qbtn', h: 26, width: 1024 },
 ]
 
 let world: World
@@ -325,7 +357,9 @@ const VIEWS: View[] = [
   },
   { name: 'signin-off', open: (p) => visit(p, '/login', p.getByText('Continue as anonymous')) },
   { name: 'new-project', open: openNewProject, scope: '[data-testid="project-create-dialog"]' },
-  { name: 'sort-testruns', open: openRunSort, scope: '[data-tor-layer]' },
+  // the one sort control is the narrow tiers' (below 1024 ONE control replaces
+  // the table's heads; from 1024 the heads themselves are the controls)
+  { name: 'sort-testruns', widths: [390, 820], open: openRunSort, scope: '[data-tor-layer]' },
   { name: 'sort-defects', open: openDefectSort, scope: '[data-tor-layer]' },
   { name: 'toast', open: openToast, scope: '.toast-region', staged: true },
   { name: 'zen', open: (p) => visit(p, `${HOME}/dashboards/${world.board}?zen=1`, p.getByTestId('tor-zen-exit')), scope: '[data-testid="tor-zen-exit"]' },
@@ -3578,6 +3612,628 @@ test.describe('the editor, a mouse', () => {
       await expect(page.getByTestId('builder-actions-w1')).toBeHidden()
       await expect(page.getByTestId('grid-item-w1').getByRole('button', { name: /^Actions for/ })).toHaveCount(0)
       clean('D1 editor')
+    })
+  }
+})
+
+
+// ── fix-touch-floors-rest, lot 5: the wide tier, 1024 and up ──────────────
+// THE SHELL AND THE LISTS under a finger on a wide screen (design, lot 5's
+// table): the rail's collapse toggle (expanded: the house square on its
+// paint of 28; collapsed: road A, the owner's ruling of 2026-12-30: the
+// paint 3 px further right, its target x 50 to 94 and y 4 to 48, the
+// topbar's trail 14 px further right, no glyph of the rail moving); the wide
+// tables' rows (45) and sorting heads (46); the Projects cards' view icons
+// and trend links; the Test cases bar's room from 1024 up; the case page's
+// Needs-attention rows; the Milestones table's run links; the report tree's
+// level verbs; the compare bar's chips. K1 reads EVERY wide page with the
+// rail expanded and with it collapsed; the controls lots 3, 4 and 6 still
+// owe stand on the owed list under their names until their lots land (K3).
+
+/** the wide tier's screens (design "How it was measured"): a tablet held
+ *  sideways, a tablet upright, a touch laptop */
+const WIDE: Size[] = [
+  { width: 1024, height: 768 },
+  { width: 1180, height: 820 },
+  { width: 1440, height: 900 },
+]
+const WIDE_WIDTHS = WIDE.map((s) => s.width)
+
+const openProjectList = async (page: Page): Promise<void> => {
+  await visit(page, '/projects', page.getByTestId('projects-view-list'))
+  await page.getByTestId('projects-view-list').click()
+  await expect(page.locator('tr.prow').first()).toBeVisible()
+  await settle(page, 300)
+}
+const openDefectsTable = async (page: Page): Promise<void> => {
+  await visit(page, `${HOME}/defects`, page.locator('button.ov-table'))
+  await page.locator('button.ov-table').click()
+  await expect(page.getByTestId('registry-table')).toBeVisible()
+  await settle(page, 400)
+}
+
+const LOT5_VIEWS: View[] = [
+  // Projects as a list: the table, each row a TorListRow as="tr"
+  { name: 'projects-list', widths: WIDE_WIDTHS, open: openProjectList },
+  { name: 'testruns-grouped', widths: WIDE_WIDTHS, open: (p) => visit(p, `${RUNS}?group=branch`, p.locator('table tbody tr').first()) },
+  // the Defects registry in its table form ("Show the table"): its rows
+  // stand 45 from this lot; its heads, checkboxes and verbs are lot 6's
+  { name: 'defects-table', widths: WIDE_WIDTHS, open: openDefectsTable },
+]
+VIEWS.push(...LOT5_VIEWS)
+
+/** a defect page's quiet "updated" line dwells 6 s and moves what lies
+ *  under it: with it "Change state" reads 43, without it the detail tabs do
+ *  (both lot 6's), and it comes on some loads and not on others: the wide
+ *  tier reads a defect page once the line is gone (lot 6's own cells wait
+ *  it out the same way) */
+const quietLineGone = async (page: Page): Promise<void> => {
+  const line = page.getByTestId('defect-updated-line')
+  const shown = await line.waitFor({ state: 'visible', timeout: 4_000 }).then(
+    () => true,
+    () => false,
+  )
+  if (shown) await expect(line, 'the quiet line dwells and goes').toHaveCount(0, { timeout: 12_000 })
+}
+/** the view as the wide tier opens it; `defect-changed` is the line's own */
+const stilled = (view: View): View =>
+  view.name === 'defect-changed'
+    ? view
+    : {
+        ...view,
+        open: async (page) => {
+          await view.open(page)
+          if (await page.getByTestId('defect-view').count()) await quietLineGone(page)
+        },
+      }
+
+for (const size of WIDE) {
+  test.describe(`touch floors at ${size.width}, a finger on a wide screen`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+    // a page heavy under a finger (the pattern editor) reads longer than a phone's
+    test.setTimeout(90_000)
+
+    // K1 and K2 on every wide page, the rail expanded and collapsed
+    for (const rail of ['expanded', 'mini'] as const) {
+      for (const view of VIEWS) {
+        if (view.widths && !view.widths.includes(size.width)) continue
+        for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+          test(`J1 J2 @pair ${rail === 'mini' ? 'mini ' : ''}${view.name} ${theme} ${size.width}`, async ({ page, clean }) => {
+            await sweepCell(page, clean, stilled(rail === 'mini' ? { ...view, rail } : view), theme, size, PINS)
+            // the pages inside the shell show the mini rail; the sign-in plane and the
+            // standalone report have no rail at all
+            if (rail === 'mini' && (await page.locator('nav.sidenav').count())) await expect(page.locator('nav.sidenav'), 'the rail is the mini one').toHaveClass(/\bmini\b/)
+          })
+        }
+      }
+    }
+  })
+}
+
+/** runs in the page: the toggle's target, walked from its paint's centre
+ *  (the floor's own measure), as the box a tap answers in (its edges
+ *  inclusive); and its paint */
+function readToggle(): { box: number[]; paint: number[] } {
+  const el = document.querySelector<HTMLElement>('[data-testid="nav-collapse-toggle"]')!
+  const r = el.getBoundingClientRect()
+  const cx = Math.round(r.left + r.width / 2)
+  const cy = Math.round(r.top + r.height / 2)
+  const own = (x: number, y: number): boolean => {
+    const h = document.elementFromPoint(x, y)
+    return !!h && (h === el || el.contains(h))
+  }
+  const walk = (dx: number, dy: number): number => {
+    let n = 0
+    while (n < 60 && own(cx + dx * (n + 1), cy + dy * (n + 1))) n++
+    return n
+  }
+  const l = walk(-1, 0)
+  const rt = walk(1, 0)
+  const u = walk(0, -1)
+  const d = walk(0, 1)
+  return { box: [cx - l, cy - u, cx + rt, cy + d], paint: [Math.round(r.left), Math.round(r.top), Math.round(r.right - 1), Math.round(r.bottom - 1)] }
+}
+
+const navOf = (page: Page): Locator => page.locator('nav.sidenav')
+const isMini = async (page: Page): Promise<boolean> => ((await navOf(page).getAttribute('class')) ?? '').split(/\s+/).includes('mini')
+/** a tap 1 px inside one edge of a box ([-1,0] left, [1,0] right, [0,-1]
+ *  top, [0,1] bottom), on the box's middle line */
+const edgePoint = (box: number[], edge: readonly [number, number]): [number, number] => {
+  const [x0, y0, x1, y1] = box as [number, number, number, number]
+  return [edge[0] < 0 ? x0 + 1 : edge[0] > 0 ? x1 - 1 : Math.round((x0 + x1) / 2), edge[1] < 0 ? y0 + 1 : edge[1] > 0 ? y1 - 1 : Math.round((y0 + y1) / 2)]
+}
+const EDGES = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const
+
+for (const size of WIDE) {
+  test.describe(`the rail's toggle at ${size.width}, a finger`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    // K5: a tap 1 px inside each edge of the toggle's target, outside its
+    // paint, flips the rail; the target is 44 by 44 in both states. A tap
+    // at the paint's centre restores the state between the taps
+    test(`K5 ${size.width}: a tap 1 px inside each edge of the toggle's square flips the rail`, async ({ page, clean }) => {
+      test.setTimeout(90_000)
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await visit(page, RUNS, page.locator('table tbody tr'))
+      await coarse(page)
+      expect(await isMini(page), 'the rail starts expanded').toBe(false)
+      const read = () => page.evaluate(readToggle)
+      const tapCentre = async (): Promise<void> => {
+        const [x0, y0, x1, y1] = (await read()).box as [number, number, number, number]
+        await page.touchscreen.tap(Math.round((x0 + x1) / 2), Math.round((y0 + y1) / 2))
+      }
+      const ensure = async (mini: boolean): Promise<void> => {
+        if ((await isMini(page)) !== mini) await tapCentre()
+        await expect.poll(() => isMini(page), `the rail is ${mini ? 'the mini one' : 'expanded'}`).toBe(mini)
+        // the rail's flip is instant under reduced motion; this page polls,
+        // so no network idle is waited for
+        await page.waitForTimeout(250)
+      }
+      type Read = Awaited<ReturnType<typeof readToggle>>
+      const square = (t: Read, name: string, from: number[], paint: number[]): void => {
+        const [x0, y0, x1, y1] = t.box as [number, number, number, number]
+        expect({ from: [x0, y0], w: x1 - x0 + 1, h: y1 - y0 + 1 }, `${name}: the target`).toEqual({ from, w: 44, h: 44 })
+        expect(t.paint, `${name}: the paint`).toEqual(paint)
+      }
+      // the expanded toggle: the square centred on its paint of 28, which
+      // straddles the rail's divider (219, the rail's 220 less its border):
+      // the paint 205 to 232 and 16 to 43, the square 197 to 240 and 8 to 51
+      square(await read(), 'the expanded toggle', [197, 8], [205, 16, 232, 43])
+      for (const edge of EDGES) {
+        await ensure(false)
+        const t = await read()
+        const [x, y] = edgePoint(t.box, edge)
+        expect(x < t.paint[0]! || x > t.paint[2]! || y < t.paint[1]! || y > t.paint[3]!, `the point ${x},${y} lies outside the paint ${t.paint.join(',')}`).toBe(true)
+        await page.touchscreen.tap(x, y)
+        await expect.poll(() => isMini(page), `a tap at ${edge.join(',')} collapses the rail`).toBe(true)
+      }
+      // the mini toggle (road A): the paint 3 px right of a fine pointer's,
+      // the target from x 50 to 94 and y 4 to 48
+      square(await read(), 'the mini toggle', [50, 4], [50, 16, 77, 43])
+      // the mini target's LEFT edge is the paint's own (road A hangs right):
+      // the square's proof is its other three edges
+      for (const edge of EDGES.filter((e) => e[0] !== -1)) {
+        await ensure(true)
+        const t = await read()
+        const [x, y] = edgePoint(t.box, edge)
+        expect(x < t.paint[0]! || x > t.paint[2]! || y < t.paint[1]! || y > t.paint[3]!, `the point ${x},${y} lies outside the paint ${t.paint.join(',')}`).toBe(true)
+        await page.touchscreen.tap(x, y)
+        await expect.poll(() => isMini(page), `a tap at ${edge.join(',')} expands the rail`).toBe(false)
+      }
+      // and its left edge: 1 px inside the target is the paint's first column
+      await ensure(true)
+      const left = edgePoint((await read()).box, [-1, 0])
+      await page.touchscreen.tap(left[0], left[1])
+      await expect.poll(() => isMini(page), 'a tap 1 px inside the left edge expands the rail').toBe(false)
+      clean(`K5 ${size.width}`)
+    })
+  })
+}
+
+/** runs in the page: the pitch of a wide table: its body rows' heights
+ *  (the window's spacer rows left out: one cell spanning the columns), its
+ *  sorting heads' heights, and where each head's words stand in their cell */
+function readTablePitch(sel: string): { rows: number[]; heads: number[]; words: number[] } {
+  const table = document.querySelector<HTMLElement>(sel)!
+  const h = (e: Element): number => Math.round(e.getBoundingClientRect().height * 2) / 2
+  const rows = [...table.querySelectorAll<HTMLElement>('tbody tr')].filter((r) => r.querySelectorAll('td,th').length > 1 && r.getBoundingClientRect().height > 0)
+  // the middle of each head's first words, from its cell's top
+  const words = [...table.querySelectorAll<HTMLElement>('thead th')].flatMap((th) => {
+    const walk = document.createTreeWalker(th, NodeFilter.SHOW_TEXT)
+    let node = walk.nextNode()
+    while (node && !node.textContent?.trim()) node = walk.nextNode()
+    if (!node) return []
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const q = range.getBoundingClientRect()
+    return [(q.top + q.bottom) / 2 - th.getBoundingClientRect().top]
+  })
+  return { rows: rows.map(h), heads: [...table.querySelectorAll<HTMLElement>('thead th.sortable')].map(h), words }
+}
+
+/** the wide tables K11 reads: the body rows (45 from this lot); the
+ *  sorting heads (46) are Test runs' alone here (the Defects table's heads
+ *  are lot 6's) */
+const K11_TABLES = [
+  { view: 'testruns', sel: '[data-testid="testrun-table"]', heads: true },
+  { view: 'testruns-grouped', sel: 'table', heads: false },
+  { view: 'projects-list', sel: 'table', heads: false },
+  { view: 'storage', sel: 'table', heads: false },
+  { view: 'defects-table', sel: '[data-testid="registry-table"]', heads: false },
+] as const
+
+for (const size of WIDE) {
+  test.describe(`the wide tables at ${size.width}, a finger`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+      test(`K11 @pair tables ${theme} ${size.width}`, async ({ page, clean }) => {
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        await pinClock(page)
+        for (const t of K11_TABLES) {
+          const view = VIEWS.find((v) => v.name === t.view)!
+          await view.open(page)
+          await coarse(page)
+          // THE SHOT COMES FIRST
+          const table = await keep(page, `k11-${t.view}-${theme}-${size.width}`)
+          const read = await page.evaluate(readTablePitch, t.sel)
+          if (PAIRS) table([], { pitch: read })
+          clean(`K11 ${t.view}`)
+          if (theme === 'dark') continue
+          expect(read.rows.length, `${t.view}: the table draws body rows`).toBeGreaterThan(0)
+          expect.soft(read.rows.filter((h) => h < 45).map((h) => `a row ${h} tall`), `K11 ${size.width} ${t.view}: a body row under 45`).toEqual([])
+          if (t.heads) {
+            expect(read.heads.length, `${t.view}: the table draws sorting heads`).toBeGreaterThan(0)
+            expect.soft(read.heads.filter((h) => h < 45.5).map((h) => `a head ${h} tall`), `K11 ${size.width} ${t.view}: a sorting head under 46`).toEqual([])
+            // the heads that sort and the plain ones keep one line of words
+            expect(read.words.length, `${t.view}: the heads have words`).toBeGreaterThan(read.heads.length)
+            expect.soft(Math.max(...read.words) - Math.min(...read.words), `K11 ${size.width} ${t.view}: the heads' words off one line: ${read.words.join(', ')}`).toBeLessThanOrEqual(1)
+          }
+        }
+      })
+    }
+  })
+}
+
+// fix-touch-floors-rest, lot 5: the compare bar's middle, the card's curve in
+// its link, and the rows the lot reaches past the views its tables name
+
+/** runs in the page: the compare bar's field and its chips (all their
+ *  lines, as one block): whether the two share a line, and how far their
+ *  middles stand apart */
+function readCompareBar(): { shared: boolean; off: number } {
+  const field = document.querySelector('.cfb-field')!.getBoundingClientRect()
+  const chips = [...document.querySelectorAll('.cfb-chip')].map((c) => c.getBoundingClientRect())
+  const top = Math.min(...chips.map((c) => c.top))
+  const bottom = Math.max(...chips.map((c) => c.bottom))
+  return { shared: top < field.bottom && bottom > field.top, off: Math.abs((top + bottom) / 2 - (field.top + field.bottom) / 2) }
+}
+
+for (const size of WIDE) {
+  test.describe(`the compare bar at ${size.width}, a finger`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const rail of ['expanded', 'mini'] as const) {
+      for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+        test(`J1 @pair bar ${rail} ${theme} ${size.width}: the compare bar's field and chips share a middle`, async ({ page, clean }) => {
+          test.setTimeout(90_000)
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await pinClock(page)
+          if (rail === 'mini') await collapsedRail(page)
+          const read: Record<string, ReturnType<typeof readCompareBar>> = {}
+          for (const name of ['compare', 'compare-run', 'compare-history']) {
+            await VIEWS.find((v) => v.name === name)!.open(page)
+            await coarse(page)
+            await expect(page.locator('.cfb-chip').first()).toBeVisible()
+            const table = await keep(page, `bar-${rail}-${name}-${theme}-${size.width}`)
+            read[name] = await page.evaluate(readCompareBar)
+            if (PAIRS) table([], { bar: read[name] })
+          }
+          clean(`J1 bar ${size.width}`)
+          const shared = Object.entries(read).filter(([, r]) => r.shared)
+          expect(shared.length, 'a view where the field and the chips share a line').toBeGreaterThan(0)
+          expect.soft(shared.filter(([, r]) => r.off > 0.5).map(([name, r]) => `${name}: ${r.off} px off`), `J1 ${size.width} ${rail}: the chips off the field's middle`).toEqual([])
+        })
+      }
+    }
+  })
+}
+
+/** runs in the page: each card's trend link: its height, how far the
+ *  curve's middle stands from its own, and the width the curve leaves */
+function readTrendLinks(): { h: number; off: number; narrower: number }[] {
+  return [...document.querySelectorAll<HTMLElement>('.pc-trend-link')].map((link) => {
+    const a = link.getBoundingClientRect()
+    const s = link.querySelector('.pc-trend')!.getBoundingClientRect()
+    return { h: a.height, off: Math.abs((s.top + s.bottom) / 2 - (a.top + a.bottom) / 2), narrower: a.width - s.width }
+  })
+}
+
+// the rows the lot's two rules reach past the views its tables name: the
+// Milestones census (a TorListRow as="tr", at every tier) and the narrow
+// tiers' Overview sheet (CaseOverview's Needs-attention rows)
+const REACHED = [
+  { name: 'census', sel: '.census-table tbody tr', floor: 45, widths: [390, 820, 1024], open: openCensus },
+  {
+    name: 'overview-sheet',
+    sel: '.attn-row',
+    floor: 44,
+    widths: [390, 820],
+    open: async (page: Page): Promise<void> => {
+      await visit(page, `${HOME}/testcases`, page.locator('.tor-list-row'))
+      await page.getByTestId('cases-overview-btn').click()
+      await expect(page.locator('.attn-row').first()).toBeVisible()
+      await settle(page, 400)
+    },
+  },
+]
+
+for (const size of [...WIDTHS, ...WIDE]) {
+  test.describe(`what lot 5 moves at ${size.width}, a finger`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+      // the cards, and their curves, are the wide tier's (below it the Projects
+      // page is the list)
+      if (WIDE_WIDTHS.includes(size.width)) {
+        test(`J1 @pair curve ${theme} ${size.width}: the Projects card's curve stands in the middle of its link`, async ({ page, clean }) => {
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await pinClock(page)
+          await visit(page, '/projects', page.locator('.pc-trend-link'))
+          await coarse(page)
+          const table = await keep(page, `curve-projects-${theme}-${size.width}`)
+          const read = await page.evaluate(readTrendLinks)
+          if (PAIRS) table([], { links: read })
+          clean(`J1 curve ${size.width}`)
+          expect(read.length, 'the cards draw their curves').toBeGreaterThan(0)
+          expect.soft(read.filter((l) => l.off > 0.5 || l.h !== 44 || Math.abs(l.narrower) > 0.5), `J1 ${size.width}: a curve off its link's middle, a link not 44 tall, or a curve narrower than its link`).toEqual([])
+        })
+      }
+
+      for (const reached of REACHED.filter((r) => r.widths.includes(size.width))) {
+        test(`J1 @pair reached ${reached.name} ${theme} ${size.width}`, async ({ page, clean }) => {
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await pinClock(page)
+          await reached.open(page)
+          await coarse(page)
+          await page.locator(reached.sel).first().evaluate((el) => el.scrollIntoView({ block: 'center' }))
+          await settle(page, 300)
+          const table = await keep(page, `reached-${reached.name}-${theme}-${size.width}`)
+          const heights = await page.locator(reached.sel).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height * 2) / 2))
+          if (PAIRS) table([], { heights })
+          clean(`J1 reached ${reached.name} ${size.width}`)
+          expect(heights.length, `${reached.name}: rows are drawn`).toBeGreaterThan(0)
+          expect.soft(heights.filter((h) => h < reached.floor), `J1 ${size.width} ${reached.name}: a row under ${reached.floor}`).toEqual([])
+        })
+      }
+    }
+  })
+}
+
+// K2, lot 5's reading: a link is exempt by its row only where a tap on the
+// row opens the same page AND the row stands 44 or more. The wide Test runs
+// table: each row's own click opens the report its link opens; a row made
+// 40 tall at runtime leaves its link a reading under the floor (a row whose
+// content stands taller than 40 keeps its link exempt: the law reads the
+// row, not the style)
+test.describe('the measure on a table row, a finger at 1024', () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true })
+
+  test('K2 1024: a table row\'s link is exempt by its row only while the row stands 44 or more', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await visit(page, RUNS, page.locator('[data-testid="testrun-table"] tbody tr a.ref').first())
+    await coarse(page)
+    const SEL = 'tr[data-testrun] a.ref'
+    /** the rows' heights by their run's ref (the sweep names a link by its words) */
+    const rowHeights = (): Promise<Record<string, number>> =>
+      page.evaluate(() => {
+        const table = document.querySelector('[data-testid="testrun-table"]')!
+        return Object.fromEntries([...table.querySelectorAll('tbody tr[data-testrun]')].map((tr) => [tr.querySelector('a.ref')!.textContent!.trim(), Math.round(tr.getBoundingClientRect().height)]))
+      })
+    /** each run link with its own row's height and the sweep's verdict on it */
+    const read = async (): Promise<{ link: string; row: number; exempt: boolean; short: boolean }[]> => {
+      const heights = await rowHeights()
+      const readings = await page.evaluate(readControls, { sel: SEL, scope: '[data-testid="testrun-table"]', owed: [], pins: [] })
+      return readings.map((r) => {
+        const link = /^a\.tor-mono\.ref "(.*)"$/.exec(r.name)![1]!
+        return { link, row: heights[link]!, exempt: r.exempt === 'its row opens the same page', short: r.hitH < 44 }
+      })
+    }
+    const rows = page.locator('[data-testid="testrun-table"] tbody tr[data-testrun]')
+    const tall = await read()
+    expect(tall.length, 'the table draws its run links').toBeGreaterThan(2)
+    expect.soft(tall.filter((r) => r.row < 45).map((r) => `${r.link}: a row ${r.row} tall`), 'the rows under a finger').toEqual([])
+    expect.soft(tall.filter((r) => !r.exempt).map((r) => `${r.link} (${r.row})`), 'a link of a row 45 tall is exempt by it').toEqual([])
+    // every row 40 tall at runtime: a link is exempt exactly while its row
+    // still stands 44 or more, and reads under the floor otherwise
+    await rows.evaluateAll((els) => els.forEach((r) => r.setAttribute('style', 'height: 40px')))
+    const low = await read()
+    expect(low.filter((r) => r.row < 44).length, 'rows fell to 40').toBeGreaterThan(0)
+    expect.soft(
+      low.filter((r) => r.exempt !== r.row >= 44 || (r.row < 44 && !r.short)).map((r) => `${r.link}: row ${r.row}, exempt ${r.exempt}, short ${r.short}`),
+      'exempt exactly while the row stands 44 or more, and short otherwise',
+    ).toEqual([])
+    await rows.evaluateAll((els) => els.forEach((r) => r.removeAttribute('style')))
+    const again = await read()
+    expect.soft(again.filter((r) => r.row < 45 || !r.exempt).map((r) => `${r.link}: row ${r.row}, exempt ${r.exempt}`), 'whole again').toEqual([])
+  })
+})
+
+/** runs in the page: under a mouse, the sizes of what the lot's rules size
+ *  (the shell's toggle and bar, the tables' heads and rows, the cards' icons
+ *  and links, the Test cases bar, the case page's rows, the Milestones links,
+ *  the tree's rail, the compare bar), the shell's two edges, and every band
+ *  drawn. THE SIZES ARE THE DATA'S NOT: each selector lists its DISTINCT
+ *  sizes (no row counts, no ids), by height, and by width too only where the
+ *  width is the control's own (WIDE_FIXED): a column, a card or an age is as
+ *  wide as the world's words */
+function readWideBoxes(arg: { parts: string[]; fixed: string[] }): { bands: string[]; boxes: string[] } {
+  const seen = (q: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(q)].filter((e) => e.checkVisibility() && e.getBoundingClientRect().width > 1)
+  const half = (n: number): number => Math.round(n * 2) / 2
+  const boxes = arg.parts.flatMap((part) => {
+    const sizes = seen(part).map((e) => {
+      const r = e.getBoundingClientRect()
+      return arg.fixed.includes(part) ? `${Math.round(r.width)}x${half(r.height)}` : `${half(r.height)}`
+    })
+    return sizes.length ? [`${part} ${[...new Set(sizes)].sort().join(' ')}`] : []
+  })
+  // the shell's two edges under a mouse: the toggle's paint, the trail's start
+  const toggle = document.querySelector('.collapse-toggle')!.getBoundingClientRect()
+  const crumb = document.querySelector('nav.crumbs')!.getBoundingClientRect()
+  const bar = getComputedStyle(document.querySelector('.topbar')!)
+  boxes.push(`shell toggle x ${Math.round(toggle.left)} y ${Math.round(toggle.top)}, crumb x ${Math.round(crumb.left)}, bar padding-left ${bar.paddingLeft}`)
+  const bands = seen('*')
+    .filter((el) => {
+      const b = getComputedStyle(el, '::before')
+      return b.content !== 'none' && b.position === 'absolute' && b.height === '44px'
+    })
+    .map((el) => `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}`)
+  return { bands, boxes }
+}
+
+/** what the lot's rules size, and which of those have a width of their own */
+const WIDE_PARTS = ['.collapse-toggle', '.brand', '.topbar', 'nav.crumbs', '.viewtoggle', '.vt-btn', '.pc-trend-link', '.tor-list-row-tr', 'th.sortable', 'th.sortable button', '.attn-row', '.runlink', '.tree-rail', '.tree-rail-btn', '.cfb', '.cfb-chips', '.cfb-chip', '.quick-scroll', '.rp-qbtn', '.controls', '.tor-filter-bar-search', '.tor-filter-bar-quick']
+const WIDE_FIXED = ['.collapse-toggle', '.viewtoggle', '.vt-btn']
+
+/** the lot's views under a mouse at 1440 (D1): the wide pages whose controls
+ *  the lot's rules size, the rail expanded, then collapsed */
+const D1_WIDE = ['testruns', 'projects', 'projects-list', 'storage', 'milestones', 'testcases', 'testcase', 'report', 'compare', 'defects'] as const
+
+/** read at 229e114d with a mouse at 1440 (TOR_TF_DUMP writes them) */
+const WIDE_BOXES_AT_1440: Record<string, string[]> = {
+  testruns: [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 28',
+    '.viewtoggle 71x28',
+    '.vt-btn 34x26 35x26',
+    '.tor-list-row-tr 34 35',
+    'th.sortable 36.5',
+    'th.sortable button 19.5',
+    '.tor-filter-bar-search 32',
+    '.tor-filter-bar-quick 24',
+    'shell toggle x 205 y 16, crumb x 244, bar padding-left 24px',
+  ],
+  projects: [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 27',
+    '.viewtoggle 71x28',
+    '.vt-btn 34x26 35x26',
+    '.pc-trend-link 32',
+    'shell toggle x 205 y 16, crumb x 244, bar padding-left 24px',
+  ],
+  'projects-list': [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 27',
+    '.viewtoggle 71x28',
+    '.vt-btn 34x26 35x26',
+    '.tor-list-row-tr 42 43',
+    'shell toggle x 205 y 16, crumb x 244, bar padding-left 24px',
+  ],
+  storage: [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 27',
+    '.tor-list-row-tr 35.5 36',
+    'shell toggle x 205 y 16, crumb x 244, bar padding-left 24px',
+  ],
+  milestones: [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 28',
+    '.tor-list-row-tr 54',
+    '.runlink 19',
+    'shell toggle x 205 y 16, crumb x 244, bar padding-left 24px',
+  ],
+  testcases: [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 28',
+    '.attn-row 36',
+    '.quick-scroll 26',
+    '.rp-qbtn 26',
+    '.controls 145',
+    '.tor-filter-bar-search 32',
+    '.tor-filter-bar-quick 54',
+    'shell toggle x 205 y 16, crumb x 244, bar padding-left 24px',
+  ],
+  testcase: [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 28',
+    'shell toggle x 205 y 16, crumb x 244, bar padding-left 24px',
+  ],
+  report: [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 28',
+    '.attn-row 44',
+    '.tree-rail 24',
+    '.tree-rail-btn 24',
+    '.rp-qbtn 26',
+    '.tor-filter-bar-search 32',
+    '.tor-filter-bar-quick 56',
+    'shell toggle x 205 y 16, crumb x 244, bar padding-left 24px',
+  ],
+  compare: [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 28',
+    '.cfb 40',
+    '.cfb-chips 24',
+    '.cfb-chip 24',
+    'shell toggle x 205 y 16, crumb x 244, bar padding-left 24px',
+  ],
+  defects: [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 28',
+    '.tor-filter-bar-search 32',
+    '.tor-filter-bar-quick 32',
+    'shell toggle x 205 y 16, crumb x 244, bar padding-left 24px',
+  ],
+  mini: [
+    '.collapse-toggle 28x28',
+    '.brand 36',
+    '.topbar 48',
+    'nav.crumbs 28',
+    '.viewtoggle 71x28',
+    '.vt-btn 34x26 35x26',
+    '.tor-list-row-tr 34 35',
+    'th.sortable 36.5',
+    'th.sortable button 19.5',
+    '.tor-filter-bar-search 32',
+    '.tor-filter-bar-quick 24',
+    'shell toggle x 47 y 16, crumb x 80, bar padding-left 24px',
+  ],
+}
+
+test.describe('the wide tier, a mouse at 1440', () => {
+  for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+    test(`D1 @pair wide 1440${theme === 'dark' ? ' dark' : ''}: no band is drawn and no box differs`, async ({ page, clean }) => {
+      test.setTimeout(300_000)
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      await pinClock(page)
+      const read: Record<string, string[]> = {}
+      const bands: string[] = []
+      for (const name of D1_WIDE) {
+        const view = VIEWS.find((v) => v.name === name)!
+        await page.unrouteAll({ behavior: 'wait' })
+        await view.open(page)
+        expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)
+        if (PAIRS) await page.evaluate(pinStamp)
+        const table = await keep(page, `d1-wide-${name}-${theme}-1440`)
+        if (PAIRS) table([], await page.evaluate(readInk, CONTROLS))
+        const found = await page.evaluate(readWideBoxes, { parts: WIDE_PARTS, fixed: WIDE_FIXED })
+        read[name] = found.boxes
+        bands.push(...found.bands.map((b) => `${name}: ${b}`))
+      }
+      // the mini rail under a mouse: the toggle's paint at 47, the trail at 80 (today's)
+      await visit(page, RUNS, page.locator('table tbody tr'))
+      await page.getByTestId('nav-collapse-toggle').click()
+      await expect(page.locator('nav.sidenav')).toHaveClass(/\bmini\b/)
+      await settle(page, 200)
+      const table = PAIRS ? await keep(page, `d1-wide-mini-${theme}-1440`) : null
+      const mini = await page.evaluate(readWideBoxes, { parts: WIDE_PARTS, fixed: WIDE_FIXED })
+      if (table && PAIRS) table([], await page.evaluate(readInk, CONTROLS))
+      read.mini = mini.boxes
+      bands.push(...mini.bands.map((b) => `mini: ${b}`))
+      if (DUMP) appendFileSync(DUMP, JSON.stringify({ d1wide: read }) + '\n')
+      expect.soft(bands, 'a 44 px band under a fine pointer').toEqual([])
+      expect.soft(read, 'a box that moved under a mouse').toEqual(WIDE_BOXES_AT_1440)
+      clean('D1 wide')
     })
   }
 })
