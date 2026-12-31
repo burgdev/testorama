@@ -127,13 +127,13 @@ state.
 
 ### The lane caches
 
-Many clones of this repository are built on one machine. The rules below
-keep them from repeating each other's work and from crowding each other
-out.
+Many trees of this repository (lane workspaces and clones) are built on one
+machine. The rules below keep them from repeating each other's work and from
+crowding each other out.
 
 **One set of compiled Go packages.** The devtool adds `-trimpath` to
-every command's `GOFLAGS`, so Go's cache key no longer holds the clone's
-directory and a new clone reuses what another has compiled. Calling
+every command's `GOFLAGS`, so Go's cache key no longer holds the tree's
+directory and a new tree reuses what another has compiled. Calling
 `just` directly, export it yourself: `GOFLAGS="-p=4 -trimpath"`. A
 `GOFLAGS` that already says `-trimpath=false` is left as it is. The
 cache fills once, and once more after each Go upgrade. Under the flag
@@ -163,7 +163,7 @@ started it.
 
 **The type check is incremental.** `pnpm run check` and the first half of
 `pnpm run build` are `web/scripts/type-check.mjs`: `vue-tsc -b` with its
-cache in the clone (`web/*.tsbuildinfo`, git-ignored, never in a shared
+cache in the tree (`web/*.tsbuildinfo`, git-ignored, never in a shared
 `node_modules`). `vue-tsc` alone trusts file times and can pass a broken
 tree, so the script looks first: when anything a project reads changed
 after the last green check started (by its change time, which `cp -p` and
@@ -181,13 +181,13 @@ caches and checks everything. Every check ends with one `type-check:
 verdict:` line: reused or full, its time and its peak memory.
 
 `dev web types` (`just web types`) is the type check alone, through the
-web gate and with no install, so it works in a clone whose `node_modules`
-is a link. Run the check through these or `pnpm run`, never `vue-tsc` by
-hand: a direct run skips the guard. A lane's script needs neither
-`--force`, which discards the cache, nor `rm -rf node_modules/.tmp`, which
-holds no cache of ours and reaches into every clone's install through the
-link. `--force` belongs to the landing's committed-tree check and to the
-seed.
+web gate and with no install, so it works in a tree (a clone's or a lane
+workspace's) whose `node_modules` is a link. Run the check through these or
+`pnpm run`, never `vue-tsc` by hand: a direct run skips the guard. A lane's
+script needs neither `--force`, which discards the cache, nor `rm -rf
+node_modules/.tmp`, which holds no cache of ours and reaches into every
+tree's install through the link. `--force` belongs to the landing's
+committed-tree check and to the seed.
 
 **Types are checked once per lane.** A commit that is checked is not
 checked again by everyone who builds it:
@@ -196,7 +196,7 @@ checked again by everyone who builds it:
 | --- | --- |
 | the implementer, once before the handoff and after each fix round | `dev web types`, its log named in the handoff; a handoff without it is returned |
 | a reviewer, an evidence pair, a journey rebuild of that commit | the bundle alone: `dev web bundle` |
-| the lander, on the merged tree | the check from the implementer's caches (`apply <clone> <from>`, then `dev web types`) |
+| the lander, on the merged tree | the check from the implementer's caches (`apply <tree> <from>`, then `dev web types`) |
 | the seed's `make`, once per landing train | the full check with `--force` |
 | CI's web job | its check |
 
@@ -205,23 +205,23 @@ run build:bundle` (`vite build` and nothing else), embeds the app and
 builds `bin/testorama`, through the web gate and with no install.
 `dev web build` still installs and checks. The evidence-pair builds (the
 four scripts and the viewer-cookie recipe's `capture-before`) call `pnpm
-exec vite build` themselves, because the before clone they
-build may predate the `build:bundle` script; in such a clone, do the same
+exec vite build` themselves, because the before tree they
+build may predate the `build:bundle` script; in such a tree, do the same
 by hand, under the web gate. A green bundle says nothing about types.
 
-**One clone layout.** A lane's clone is `$TMPDIR/<name>` itself, its
-`web/node_modules` a link to the worktree's. A cache is only good for one
-path from `web/` to the real `node_modules`, so clones of one layout share
-one seed.
+**One layout, one seed.** A cache is only good for one path from `web/` to
+the real `node_modules`, so trees of one layout share one seed. Lane
+workspaces have one layout (`web/node_modules` a link to the shared
+install); a clone elsewhere is another layout, with its own seed or none.
 
-**A new clone starts from a seed, a landing from the implementer's
+**A new tree starts from a seed, a landing from the implementer's
 caches.** `scripts/web-types-seed.sh` has two verbs:
 
 | Verb | Who and when | What it does |
 | --- | --- | --- |
-| `make` | the lander, once per landing train, in a clone of that layout at the landed commit | refuses a tree with changes under `web/`, runs the forced check, and only when it is green replaces the seed |
-| `apply <clone>` | whoever creates a clone, once `web/node_modules` is in place | copies the seed's caches in with their times at the epoch, so the first check compares contents with them; keeps a cache that is there |
-| `apply <clone> <from>` | the lander, before its type check; `<from>` is the implementer's clone | the same with `<from>`'s caches, or the seed where it has none; adds nothing beside caches another checker or configuration made |
+| `make` | the lander, once per landing train, in a landing workspace at the landed commit | refuses a tree with changes under `web/`, runs the forced check, and only when it is green replaces the seed |
+| `apply <tree>` | whoever creates a tree (`just lane-new` for a workspace), once `web/node_modules` is in place | copies the seed's caches in with their times at the epoch, so the first check compares contents with them; keeps a cache that is there |
+| `apply <tree> <from>` | the lander, before its type check; `<from>` is the implementer's tree | the same with `<from>`'s caches, or the seed where it has none; adds nothing beside caches another checker or configuration made |
 
 Seeds live under `$TMPDIR/testorama-web-types-seed/`
 (`TESTORAMA_WEB_TYPES_SEED_DIR` names another directory), one per path to
@@ -231,15 +231,16 @@ changed source file costs that file and what imports it. A stale seed is
 slower, never wrong; with no seed `apply` says why and succeeds.
 
 **A journey world can be copied too.** `just journey-world-seed make`
-seeds one world in a clone that has none and keeps its database and blobs;
-`just journey-world-seed apply <clone>` copies them into that clone's
+seeds one world in a tree that has none and keeps its database and blobs;
+`just journey-world-seed apply <tree>` copies them into that tree's
 `.journey/`, and the next journey recipe finds every run present. The
-snapshot is keyed by the clone's two seed scripts, the fixtures they
+snapshot is keyed by the tree's two seed scripts, the fixtures they
 upload, the migrations, the test plugin and the serve recipe, and is
 refused when any of them differs or when it is more than 24 hours old (the
 seed's runs and milestones age with it). **A lane that needs a fresh
 world** (a migration, a fixture change, a change to what ingest or triage
-stores) applies nothing: `just journey-clean`, then the journey recipe
+stores) applies nothing, and in a workspace, which is provisioned with the
+snapshot, drops it: `just journey-clean`, then the journey recipe
 seeds as always. The key refuses the first two by itself; it cannot see
 the third. Snapshots live under `$TMPDIR/testorama-journey-world-seed/`
 (`TESTORAMA_JOURNEY_WORLD_SEED_DIR`).
@@ -254,7 +255,7 @@ and it lowers N and says so. With at least N files each shard runs whole
 files, dealt largest first. With fewer, the cells of a file are split, so a
 cell that relies on an earlier cell of its file can red at a cut
 (`JOURNEY_SHARDS_SPLIT=file` keeps files whole and lowers N to the file
-count). One run at a time goes in a clone; the next run stops the servers a
+count). One run at a time goes in a tree; the next run stops the servers a
 killed one left, and `just journey-clean` refuses while a run is going.
 Ports 8901 up (`JOURNEY_SHARD_PORT`). Logs and artifacts go to
 `$TMPDIR/journey-shards/<run>/`. Not for evidence pairs: the shards would
@@ -327,7 +328,7 @@ lane-new <change> [<base>]` (`dev lane new`), `just lane-provision <path>`,
 `just lane-release <change>` and `just lane-show <change>`, four recipes of
 the `setup` group that are each one line to the script. A lane never makes a
 workspace (the rule against a nested worktree stands), and the master's
-brief names the workspace where it used to describe a clone's layout.
+brief names the workspace.
 
 `new` checks first and makes nothing on a refusal, naming the cure: workz,
 the Paseo CLI, git and python3 on PATH; the shared install

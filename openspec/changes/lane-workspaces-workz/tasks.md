@@ -174,6 +174,22 @@ command. Zone: the four lane skills, `AGENTS.md`, `DEVELOPMENT.md`.
       caches" name a tree (a clone's or a workspace's).
 - [ ] 3.6 The gates of the lot; the vocabulary gate over the skills.
 
+The pilot's note (tasks 2.8 to 2.10; the readings are the design's section
+2.5):
+
+- 2.8: the real `just lane-new` took 6.5 s by its own line (about 7 s
+  wall). `paseo workspace create` inside it was not timed: still owed.
+- 2.9: one entry of `paseo workspace ls --json --background` is shown; the
+  fields of `paseo workspace create --json` were not captured: still owed
+  by the next `lane-new`.
+- 2.10: what `workz sync` printed was not captured; the owner's checkout
+  holds no env file, so it copied none.
+- The type seed: none for this clone, so the first check is full.
+- Queue line: the allocator reads no listener (the design's risk 1; this
+  block came with a server on 8961). A lane whose block holds another's
+  listener passes over it with `JOURNEY_PORT` (the shards:
+  `JOURNEY_SHARD_PORT`) and kills nothing.
+
 ## 4. The switch (the master's, outside the tree)
 
 - [ ] 4.1 `gen-impl.sh` calls `just lane-new <change>` and the brief
