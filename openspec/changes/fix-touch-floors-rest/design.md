@@ -136,7 +136,6 @@ screen answers `fine` and keeps today's forms. The change adds no `any-pointer` 
 answers 42, a Manage row's menu 41, a tab's ⋯ 29 (its menu is the tab's context menu, set at the tap point by openMenu); at rest 44. "Opens clear" is a sheet's alone.
 
 ## The measured table
-
 ### Lot 1, the boards (390 and 820; the same from 1024 up)
 
 | Control | Box today | Cure and target |
@@ -154,7 +153,6 @@ answers 42, a Manage row's menu 41, a tab's ⋯ 29 (its menu is the tab's contex
 | `DashboardRuntime`: Show all widgets | 121x26 | B |
 | `DashboardBoardView`: an empty board's verb | 78x21 | B |
 | `base.css`: the rows of every dropdown menu | 34 tall | X |
-
 ### Lot 2, the Test runs tab and the three controls
 
 | Control | Box today | Cure and target |
@@ -232,6 +230,7 @@ answers 42, a Manage row's menu 41, a tab's ⋯ 29 (its menu is the tab's contex
 | `RegistryLane`: Zen; the keyboard help | 32x32 i | W; not drawn, R10 |
 | `RegistryLane`: the table's heads and its select-all | 39 to 79 x 20; 20x19 i | B; X, 44 wide |
 | `RegistryRow` in the table: the checkbox; the title; Confirm, Demute | 20x19 i; 255 to 360 x 19; 65x24 | X, 44 wide; B; B |
+| `DefectView.vue`: the detail tabs | 44x44 by their role, answering 43 once the quiet "updated" line is gone: the strip's scroller (43 tall) clips the tab's 44th row, the lower half of its 2 px underline; with the line present the strip sits on a half pixel and the walk read 44 by rounding | the scroller 1 px of bottom padding given back as margin, under `(pointer: coarse)`; 44. Cost: under a finger the active tab's underline is its own 2 px accent (the clip cut it to 1 over the strip's grey); a mouse sees nothing |
 
 ## What it costs
 

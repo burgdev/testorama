@@ -573,6 +573,12 @@ function inertBands(arg: { sel: string }): string[] {
 
 /** what this change does not cure, each with its owner (design: "Returned").
  *  A selector that matches a control that passes reds J1 */
+/** fix-touch-floors-rest, lot 6's wide pages (1024 and up), read whole with
+ *  the rail expanded and collapsed: the names the owed list reads (K3) */
+export const LOT6_PAGES = ['w-defects', 'w-defects-table', 'w-defect', 'w-defect-picker', 'w-defect-cases', 'w-report'] as const
+/** the same page with the rail collapsed (the `nav_collapsed` pref) */
+export const miniRail = (name: string): string => `${name}-mini`
+
 const OWED: { sel: string; owner: string; at: string[] }[] = [
   // NOT READ by the `split-strip` view (its scope is the strip), and owed by
   // the queue: with the strip open the pattern editor's "Regex helper"
@@ -588,7 +594,21 @@ const OWED: { sel: string; owner: string; at: string[] }[] = [
   })),
   // at 390 the sheet's + and input answer 44 already
   ...['.tok.add', 'input.torf-input'].map((sel) => ({ sel, owner: 'fix-touch-floors-rest lot 3', at: ['dash-filter-sheet@820'] })),
+  // fix-touch-floors-rest, lot 6: what lot 5 still owes on the wide defect
+  // pages at 1024 and up, the rail expanded and collapsed (K3). The collapse
+  // toggle answers 28 by 28 in both states of the rail (R9 is lot 5's); the
+  // brand beside it is an icon alone in the mini rail and answers 41 wide;
+  // the report tree's level verbs answer 35 tall at 1024 and 1180. The scoped
+  // views (the Change-state menu, the Test cases' right bar) read the rail's
+  // controls nowhere. The compare bar's chip "All" (lot 5's, 24 tall) answers
+  // 41 or 45 by sub-pixel rounding at 1024 with the rail collapsed and at
+  // 1180: a flicker no owed entry can hold (it reds the moment the chip
+  // passes), so lot 6 reads no compare page; lot 5 cures the chip
+  ...[...LOT6_PAGES, ...LOT6_PAGES.map(miniRail)].map((at) => ({ sel: '.collapse-toggle', owner: 'fix-touch-floors-rest lot 5', at: [at] })),
+  ...LOT6_PAGES.map((p) => ({ sel: 'a.brand', owner: 'fix-touch-floors-rest lot 5', at: [miniRail(p)] })),
+  { sel: '.tree-rail-btn', owner: 'fix-touch-floors-rest lot 5', at: ['w-report@1024', 'w-report@1180', 'w-report-mini@1024', 'w-report-mini@1180'] },
 ]
+
 
 /** K7's debts: a view whose sideways scroll is another lot's file. Its cell
  *  is `fixme` until the owner cures the file and takes the entry off; the
@@ -799,7 +819,7 @@ export function readInk(sel: string): string[] {
 /** one view's J1, J2 and J3 cell at one width and theme: both journey files
  *  declare it (`J1 J2 @pair <view> <theme> <width>`), each over its own
  *  views and pins */
-export async function sweepCell(page: Page, clean: FetchAssert, view: View, theme: 'light' | 'dark', size: (typeof WIDTHS)[number], pins: Pin[]): Promise<void> {
+export async function sweepCell(page: Page, clean: FetchAssert, view: View, theme: 'light' | 'dark', size: { width: number; height: number }, pins: Pin[]): Promise<void> {
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
   await pinClock(page)
   await view.open(page)

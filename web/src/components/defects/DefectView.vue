@@ -2122,6 +2122,23 @@ function openStandalone() {
   padding: 0;
   border-bottom: 0;
 }
+/* THE STRIP LETS ITS TAB THROUGH (openspec fix-touch-floors-rest, lot 6;
+ * the master's ruling of 2026-12-30): under a finger a tab stands 44 with
+ * margin-bottom -1px, so its 44th row, the lower half of its 2px underline,
+ * hangs past the scroller's 43px box and is clipped: the strip's own 1px
+ * rule answered there, and the tab read 43 (44 only while the quiet
+ * "updated" line put the strip on a half pixel). The scroller takes 1px of
+ * padding at the bottom and gives it back as margin (the clip law, STYLEGUIDE
+ * "A11y floors"): the row's box is the same, the tab's 44 rows are its own.
+ * The cost, deliberate: under a finger the active tab's underline is its own
+ * 2px accent, where the clip cut it to 1px over the strip's grey. A fine
+ * pointer keeps today's strip byte for byte (D1) */
+@media (pointer: coarse) {
+  .dtabs-row > .tabs {
+    padding-bottom: 1px;
+    margin-bottom: -1px;
+  }
+}
 /* Q4: the More trigger wears the tab's anatomy; it reads selected while
  * the active tab is among its items */
 .tabs-more {

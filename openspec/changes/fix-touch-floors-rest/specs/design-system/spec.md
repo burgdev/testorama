@@ -97,7 +97,8 @@ column, the column's word before its whole value; several verbs on a last
 line of their own; a confirm question on a full line. The head row SHALL
 be hidden from the eye alone: the table, its rows, cells and column
 heads keep their roles, written in the markup. The column's word SHALL be drawn and not spoken: a cell's accessible name is its value alone. One shared rule SHALL carry the layout. Above
-those widths they stay tables, their rows at least 45 px tall under a
+those widths they stay tables while their room holds them ("A Settings
+table follows its own room"), their rows at least 45 px tall under a
 coarse pointer. The layout follows the width, the floor the pointer.
 
 TOUCH HOVER STICK IS PREVENTED BY POINTER MEDIA (openspec

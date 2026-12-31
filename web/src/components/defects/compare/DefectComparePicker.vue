@@ -181,7 +181,7 @@ const vsDisabledReason = computed(() => {
       </p>
       <button
         type="button"
-        class="cpick-x"
+        class="cpick-x tor-hit"
         aria-label="Close the compare picker"
         data-testid="defect-compare-picker-close"
         @click="emit('close')"
@@ -252,7 +252,7 @@ const vsDisabledReason = computed(() => {
           v-for="d in dots"
           :key="d.run.testrunId"
           type="button"
-          class="cpick-dot"
+          class="cpick-dot tor-hit"
           :class="[`tone-${d.tone}`, { active: d.active }]"
           :aria-pressed="d.active"
           :title="d.label"
@@ -271,20 +271,20 @@ const vsDisabledReason = computed(() => {
       <!-- the three grammar links (reuse: every landing is a link) -->
       <div class="cpick-verbs">
         <router-link
-          class="btn primary"
+          class="btn tor-hit primary"
           :to="unifiedTarget!"
           data-testid="compare-open-unified"
           title="The run-pairing page: every changed result between the two runs"
         >Compare</router-link>
         <router-link
-          class="btn ghost"
+          class="btn tor-hit ghost"
           :to="dualTarget!"
           data-testid="compare-open-dual"
           title="The same pairing with both runs' details in two columns"
         >Side by side</router-link>
         <router-link
           v-if="vsTarget"
-          class="btn ghost"
+          class="btn tor-hit ghost"
           :to="vsTarget"
           data-testid="compare-open-vs"
           title="This defect's newest occurrence in each picked run, as one pair"
@@ -293,7 +293,7 @@ const vsDisabledReason = computed(() => {
              verb EXPOSES its reason (X6: title is not read reliably) -->
         <button
           v-else
-          class="btn ghost"
+          class="btn tor-hit ghost"
           type="button"
           disabled
           aria-describedby="compare-vs-reason"
@@ -312,7 +312,7 @@ const vsDisabledReason = computed(() => {
     <!-- the defect's own compare surface (landed D4): the star pairing
          of every occurrence over time; the header Compare link's home -->
     <router-link
-      class="cpick-all"
+      class="cpick-all tor-hit"
       :to="{ name: 'defect-compare', params: { ...projectParams(project), defectId } }"
       data-testid="compare-open-defect-view"
     >All occurrences over time<span
@@ -371,6 +371,30 @@ const vsDisabledReason = computed(() => {
 .cpick-x:hover {
   background: var(--color-control-bg-hover);
   color: var(--color-text-primary);
+}
+/* THE PICKER UNDER A FINGER (openspec fix-touch-floors-rest, lot 6): the
+ * cross and the dots are icons alone and stand 44 WIDE by their box, their
+ * height kept; the dots wrap, 22px between their lines (a 22px dot's band
+ * reaches 11 over and under it, and the strip's own margin gives the lines
+ * above and below the same room); the three verbs and All occurrences wear
+ * the band, the verbs' line 8px over and under (28px paint), the footer link
+ * 12px (21px). The picker's own gap stays the token's */
+@media (pointer: coarse) {
+  .cpick-x,
+  .cpick-dot {
+    min-width: 44px;
+  }
+  .cpick-dots {
+    flex-wrap: wrap;
+    gap: 22px 0;
+    margin-block: 11px;
+  }
+  .cpick-verbs {
+    margin-block: 8px;
+  }
+  .cpick-all {
+    margin-block: 12px;
+  }
 }
 .cpick-empty {
   margin: 0;

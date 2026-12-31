@@ -9,16 +9,21 @@ and `dev web types` once, at the end of each lot.
 
 ## 0. The start of each lot
 
-- [ ] 0.1 The lane names its base on `main` and reads what moved there in the lot's files.
+- [x] 0.1 The lane names its base on `main` and reads what moved there in the lot's files.
       Lot 1: base `b89e212c` (spec tip `0797b0e8`); nothing outside `openspec/` moved there.
-- [ ] 0.2 The lot's views are read once at the base by the floors' own walk (`readControls`,
+- [x] 0.2 The lot's views are read once at the base by the floors' own walk (`readControls`,
       the 25 points): a short control that is not in the design's tables is named to the
       master before any code.
       Lot 1: three short controls outside the design table, cured and named to the master: a variable's
       rows, the unsaved-changes bar's verbs, the new popover's scope radios (`K-red-base*.log`).
-- [ ] 0.3 The before side of the evidence pair, light and dark, at the lot's widths, its sums
+      Lot 6: every short control on the lot's pages is the design's table's, bar the detail tabs, which
+      read 43 once the quiet "updated" line is gone (the strip's scroller clips the tab's 44th row);
+      cured under a finger and ruled by the master (`red-base.log`, `probe/strip.log`).
+- [x] 0.3 The before side of the evidence pair, light and dark, at the lot's widths, its sums
       and commit in its log.
       Lot 1: `_work/shots/fix-touch-floors-rest/lot1/manifest.json`, 118 shots a side (`pair-before.log`).
+      Lot 6: `_work/shots/fix-touch-floors-rest/lot6/{before,after}/manifest.json` (`pair-before.log`,
+      `pair-after.log`).
 - [ ] 0.4 The file count is taken again. More than ten stops the lot and goes to the master.
       Lot 1: 10 files outside `openspec/`.
 
@@ -102,20 +107,36 @@ The fix round (both records' F1 to F3, the UI's F2 to F7): `fix-red-tip.log` red
 
 ## 4. Lot 6: wide touch screens, the defects
 
-- [ ] 4.1 K12, K5, K1, K3 and D1 red at 1024, 1180 and 1440 with touch, the rail expanded and
+- [x] 4.1 K12, K5, K1, K3 and D1 red at 1024, 1180 and 1440 with touch, the rail expanded and
       collapsed.
-- [ ] 4.2 `detail-chrome.css`: the right bar's icons 44 wide, the bar 46 tall; the report's
+- [x] 4.2 `detail-chrome.css`: the right bar's icons 44 wide, the bar 46 tall; the report's
       and the Test cases' right bar shot too.
-- [ ] 4.3 `DefectHeader`: the way back, the compare caret, Change state, the rename pencil
+- [x] 4.3 `DefectHeader`: the way back, the compare caret, Change state, the rename pencil
       with 2 px more from the "2×" link when the rail is collapsed.
-- [ ] 4.4 `DefectComparePicker`: the cross, the dots (wrapping, 22 px between lines), the three
+- [x] 4.4 `DefectComparePicker`: the cross, the dots (wrapping, 22 px between lines), the three
       verbs, All occurrences.
-- [ ] 4.5 `RegistryLane`: the table's heads banded, the select-all 44 wide, the keyboard help
+- [x] 4.5 `RegistryLane`: the table's heads banded, the select-all 44 wide, the keyboard help
       not drawn under a finger (R10); `RegistryRow`: the checkbox 44 wide, the title banded,
       Confirm and Demute banded; `OverviewTab`: the test's link a 44 px box;
       `DefectsOverview`: Show the table banded.
-- [ ] 4.6 The owed list holds lot 5's entries alone (K3).
-- [ ] 4.7 M17 and M18 red in K12; M19 red in D1.
+- [x] 4.6 The owed list holds lot 5's entries alone (K3).
+- [x] 4.7 M17 and M18 red in K12; M19 red in D1.
+
+Lot 6's start and gates. Logs in `~/.tmp-ci/tfrest-impl-lot6-logs/`. Base `45b6920d` (main, the
+design's `b89e212c` plus lots 1 and 2 and `fix-tables-rest`). 10 files outside `openspec/` (the eight
+of the zone, `DefectView.vue` included, the cells file and the helper). Red at the base on the final
+recipe: `pair-before.log`, 48 failed and 65 passed (the passes: the owed list's, the scoped views',
+D1 and K12's other half; the first plain run `red-base.log` read 40 and 22). Green at the tip:
+`pair-after.log` 113 passed; the whole file once on a fresh world `journey-whole-run2.log`, 387
+passed and 1 red on lot 1's board at a page load, alone twice (`dash-var-again.log`). The mutants:
+`mutants/M17`, `M18`, `M19` and the lane's (`Mtab` by the master's ruling, `Mbar`, `Mrow`, `Mth`,
+`Mpicker`, `Mcase`, `Mpencil`, `Mstate`), each red on the final source, each restored by the zone's
+sums. The pair: `_work/shots/fix-touch-floors-rest/lot6/{before,after}/`, 132 shots a side, the rail
+expanded and collapsed. Two cures beyond the design's letter, both for the reviews: the detail tabs'
+43 (the strip's clip, cured under a finger by the master's ruling; its row for the design's table is
+in the handoff) and the pencil's 4 px (the design's 2 left the point taken). The lot does not read
+the compare page: its bar's chip "All" (lot 5's) answers 41 or 45 by rounding, a flicker no owed
+entry holds; the design's K3 line on it returns to the master.
 
 ## 5. Lot 4: the board's editor
 

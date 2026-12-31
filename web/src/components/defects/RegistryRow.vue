@@ -459,7 +459,7 @@ defineExpose({
     <td class="dtitle">
       <button
         ref="openBtn"
-        class="dopen tor-ring-inset"
+        class="dopen tor-ring-inset tor-hit"
         type="button"
         aria-keyshortcuts="Enter"
         :tabindex="stop ? 0 : -1"
@@ -513,7 +513,7 @@ defineExpose({
     <td class="dact">
       <button
         v-if="primaryVerb"
-        class="verb"
+        class="verb tor-hit"
         type="button"
         :tabindex="stop ? undefined : -1"
         :disabled="acting === row.id"
@@ -816,6 +816,30 @@ defineExpose({
 .verb:disabled {
   opacity: 0.5;
   cursor: default;
+}
+/* THE TABLE ROW UNDER A FINGER (openspec fix-touch-floors-rest, lot 6): the
+ * title carries the band (the row itself takes no tap), so do Confirm and
+ * Demute, and the row gives the bands their room, as this file always has,
+ * through its cells' padding (L30's CSS arm: the row's height is the
+ * primitive's; the host sets none, so no height floor of its own lives
+ * here): the cells keep 10px over and under their content (6 today), the checkbox's cell 13
+ * and no side padding, so a row with its checkbox stands 45 and a mute's row
+ * (no checkbox: its verb's 24 with the room) stands 44. The checkbox's label
+ * stands 44 wide with the 13px box centred in it; the band gives it 44 tall.
+ * Lot 5 stands the rows 45 through TorListRow; then this room changes
+ * nothing (45 is its number) */
+@media (pointer: coarse) {
+  .reg-tr td {
+    padding-block: 10px;
+  }
+  .reg-tr td:has(> label.tor-hit-box) {
+    padding-block: 13px;
+    padding-inline: 0;
+  }
+  .reg-tr td > label.tor-hit-box {
+    justify-content: center;
+    min-width: 44px;
+  }
 }
 
 /* ── the LIST row (R5) on TorListRow (add-ui-page-anatomy task 2.B):
