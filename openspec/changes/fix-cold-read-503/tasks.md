@@ -36,12 +36,19 @@ through lot 2.
 
 ## 2. Lot 2: the two routes that fold (after lot 1 lands)
 
-- [ ] 2.1 L1 and L2 on the base: red with the two 404s, their bytes recorded.
-- [ ] 2.2 The comment's file by cause (R9). L1 to L4; M14, M16, M17.
-- [ ] 2.3 The run file by cause (R9, R10). L1 to L4; M14 to M17.
-- [ ] 2.4 Both descriptions in the API reference; `dev openapi`; the dated docs
+Lot 2 was implemented on the lane's tree over `feac5c43` (main with lot 1
+landed; 2026-12-31; the handoff `handoff-impl-fix-cold-read-503-lot2.md` under
+the master's records): L1, L2 and L4 red on the base with the two 404s and L3
+green there, as designed; all four green at the tip; M14 to M18 (Go) and M12,
+M13 and M20 (web) red with restores; the pair shot on one recipe (the W3 cell
+on both builds) with the two API reference pages before and after.
+
+- [x] 2.1 L1 and L2 on the base: red with the two 404s, their bytes recorded.
+- [x] 2.2 The comment's file by cause (R9). L1 to L4; M14, M16, M17.
+- [x] 2.3 The run file by cause (R9, R10). L1 to L4; M14 to M17.
+- [x] 2.4 Both descriptions in the API reference; `dev openapi`; the dated docs
   copy. A2; M18.
-- [ ] 2.5 W3 (M12, M13, M20) and the evidence pair of lot 2. W3 is green on the
+- [x] 2.5 W3 (M12, M13, M20) and the evidence pair of lot 2. W3 is green on the
   base; its proof is the mutants.
 
 ## 3. The gates, each lot

@@ -185,9 +185,9 @@ func ingestGlobalsSameBatchPin(t *testing.T, s *Service) {
 		`SELECT id FROM run_artifacts WHERE testrun_id = ? AND name = 'ci-stdout.log'`), res.TestRunID).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	body, ct, _, _, inline, aerr := s.RunArtifactBody(context.Background(), model.DefaultOrgID, "gproj", res.TestRunID, id)
-	if aerr != nil || inline {
-		t.Fatalf("RunArtifactBody: %v inline=%v", aerr, inline)
+	body, ct, _, _, inline, berr := s.RunArtifactBody(context.Background(), model.DefaultOrgID, "gproj", res.TestRunID, id)
+	if berr != nil || inline {
+		t.Fatalf("RunArtifactBody: %v inline=%v", berr, inline)
 	}
 	defer func() { _ = body.Close() }()
 	if ct != "text/plain" {
@@ -607,9 +607,9 @@ func TestRuneBoundaryCuts(t *testing.T) {
 	if aerr != nil {
 		t.Fatalf("add stdout: %d %s", aerr.Status, aerr.Message)
 	}
-	body2, _, _, _, inline, aerr := s.RunArtifactBody(ctx, model.DefaultOrgID, "gproj", run, v2.ID)
-	if aerr != nil || !inline {
-		t.Fatalf("RunArtifactBody: %v inline=%v", aerr, inline)
+	body2, _, _, _, inline, berr := s.RunArtifactBody(ctx, model.DefaultOrgID, "gproj", run, v2.ID)
+	if berr != nil || !inline {
+		t.Fatalf("RunArtifactBody: %v inline=%v", berr, inline)
 	}
 	defer func() { _ = body2.Close() }()
 	raw2, _ := io.ReadAll(body2)

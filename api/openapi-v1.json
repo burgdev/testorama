@@ -28701,7 +28701,7 @@
     },
     "/api/v1/projects/{project}/testcases/{case}/comments/{id}/attachments/{hash}": {
       "get": {
-        "description": "Stream one comment attachment's bytes from the blob store (content-addressed, immutable)",
+        "description": "Stream one comment attachment's bytes from the blob store (content-addressed, immutable). The read answers by cause: the bytes; an object the storage does not have (a frame its decoder rejects at the open alike): 404 comment-attachment-unavailable; a storage that did not answer: 503 storage-slow with Retry-After (never a 500 for a slow storage); a file the cold storage would have to answer for while it is away (unset, unmounted or refusing): 503 storage-cold-unavailable, without Retry-After (mount the disk or restore the setting; nothing is flagged or lost)",
         "parameters": [
           {
             "in": "path",
@@ -30181,7 +30181,7 @@
     },
     "/api/v1/projects/{project}/testruns/{testRun}/artifacts/{id}": {
       "get": {
-        "description": "Serve one run artifact's full body: the stored capped text verbatim for stdout/stderr/error; the blob stream for attachments under the attachment serving policy (ETag = blob hash; strict inline allowlist)",
+        "description": "Serve one run artifact's full body: the stored capped text verbatim for stdout/stderr/error; the blob stream for attachments under the attachment serving policy (ETag = blob hash; strict inline allowlist). An attachment's read answers by cause: the bytes; bytes that never landed, or an object the storage does not have (a frame its decoder rejects at the open alike): 404 run-artifact-unavailable; a storage that did not answer: 503 storage-slow with Retry-After (never a 500 for a slow storage); a file the cold storage would have to answer for while it is away (unset, unmounted or refusing): 503 storage-cold-unavailable, without Retry-After (mount the disk or restore the setting; nothing is flagged or lost)",
         "parameters": [
           {
             "in": "path",
