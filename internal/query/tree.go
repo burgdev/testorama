@@ -786,23 +786,24 @@ func (s *Service) ResultsTree(ctx context.Context, org, project, testRun string,
 		for _, it := range items {
 			trows = append(trows, treeRow{item: it})
 		}
-		// A node that matches nothing under the current (filtered) set is
-		// a miss — the classic law, mirrored: a defect id owning no row
-		// (or an empty root) answers the same 404 so the client refetches
-		// from the root when its filter moves.
-		found := len(node) == 0 && len(trows) > 0
-		if !found && len(node) == 1 {
+		// A NAMED node that matches nothing under the current (filtered)
+		// set is a miss — the classic law, mirrored: a defect id owning no
+		// row answers 404 so the client refetches from the root when its
+		// filter moves. The ROOT always answers: with no row it is the
+		// empty level (fix-reader-visible-defects R1).
+		if len(node) == 1 {
+			found := false
 			for _, r := range trows {
 				if l := links[r.item.ID]; l.defectID == node[0] {
 					found = true
 					break
 				}
 			}
-		}
-		if !found {
-			return nil, &ingest.APIError{Status: 404, Code: "tree-node-not-found",
-				Message:  fmt.Sprintf("node %q matches no results under the defect grouping with this filter", o.Node),
-				Guidance: "refetch the root without ?node= when the filter changes"}
+			if !found {
+				return nil, &ingest.APIError{Status: 404, Code: "tree-node-not-found",
+					Message:  fmt.Sprintf("node %q matches no results under the defect grouping with this filter", o.Node),
+					Guidance: "refetch the root without ?node= when the filter changes"}
+			}
 		}
 		res, gerr := defectGroupTree(trows, links, node, o.Limit)
 		if gerr != nil {
@@ -876,10 +877,12 @@ func (s *Service) ResultsTree(ctx context.Context, org, project, testRun string,
 		trows = append(trows, tr)
 	}
 
-	// A node that matches nothing under the current (filtered) set is a
-	// miss: the client refetches from the root when its filter moves.
+	// A NAMED node that matches nothing under the current (filtered) set is
+	// a miss: the client refetches from the root when its filter moves.
 	// The match rides EFFECTIVE PATHS (the unknown-skip law) — the node
-	// is a chain of real group values, so a prefix test is exact.
+	// is a chain of real group values, so a prefix test is exact. The
+	// ROOT always answers: with no row it is the empty level
+	// (fix-reader-visible-defects R1).
 	hasPrefix := func(vals []string) bool {
 		for i, nv := range node {
 			if vals[i] != nv {
@@ -888,13 +891,13 @@ func (s *Service) ResultsTree(ctx context.Context, org, project, testRun string,
 		}
 		return true
 	}
-	found := false
+	found := len(node) == 0
 	for _, r := range trows {
-		p := r.effPath()
-		if len(p) >= len(node) && hasPrefix(p) {
-			found = true
+		if found {
 			break
 		}
+		p := r.effPath()
+		found = len(p) >= len(node) && hasPrefix(p)
 	}
 	if !found {
 		return nil, &ingest.APIError{Status: 404, Code: "tree-node-not-found",

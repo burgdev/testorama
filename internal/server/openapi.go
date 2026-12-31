@@ -212,7 +212,7 @@ func apiRoutes() []apiRoute {
 				{"order", "sort keys"}, {"format", "json (default) or csv"},
 				{"fields", "opt-in extra item fields (comma list): parameters adds each result's parameter pairs to the item (fix-compare-unified, the matrix compare rail)"}}},
 		{Method: "GET", Path: "/api/v1/projects/{project}/testruns/{testRun}/results/tree", Summary: "Get the results tree",
-			Desc: "Grouped results tree: one lazy level per request (?node= expands a prior path), per-node counts + verdict mix; the V3-E defect mode (?group=defect or group_by=defect) groups results under their confirmed defect (title + wire state ride the node's meta; defectless results stay root leaves — never a synthetic bucket), defaulting from the report_tree_group effective setting (OFF by default)",
+			Desc: "Grouped results tree: one lazy level per request (?node= expands a prior path), per-node counts + verdict mix; the V3-E defect mode (?group=defect or group_by=defect) groups results under their confirmed defect (title + wire state ride the node's meta; defectless results stay root leaves — never a synthetic bucket), defaulting from the report_tree_group effective setting (OFF by default). The root always answers 200: where nothing matches it is the empty level (no children, results 0). A named node that matches nothing answers 404 tree-node-not-found",
 			Tags: query, RespRef: "ResultsTree",
 			Query: []apiParam{{"group_by", "suite | behaviors | package | file | defect | any label key (e.g. severity, owner)"},
 				{"group", "tree group mode: defect | none — overrides the report_tree_group setting default (user > project > space > org > none)"},

@@ -21,7 +21,7 @@
  * ?mode=dual (the C6 law). The legacy URLs redirect in (CompareEntry
  * for ?left/?right links; /defects/:id/compare for defect links).
  */
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowReactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { isSafeQueryKey } from '@/lib/chromeFlags'
 import { api } from '@/api/client'
@@ -396,9 +396,13 @@ let walkSeq = 0
 let moreSeq = 0
 /** the walk that stands: its project, defect and pinned base */
 let walkKey = ''
-/** every row a walk of this view has read: a new walk starts at page 1, so a
- *  base picked from a later page is not on it */
-const readRows = new Map<string, { row: CaseRunRow; caseName: string }>()
+/** every row a walk of this view has read for ONE project and defect
+ *  (fix-reader-visible-defects R6): a new walk starts at page 1, so a base
+ *  picked from a later page is not on it. Shallow reactive: the base menu is
+ *  computed from it */
+const readRows = shallowReactive(new Map<string, { row: CaseRunRow; caseName: string }>())
+/** whose rows those are */
+let readFor = ''
 /** the pages this walk asked by itself (the bounded auto-walk, below) */
 let autoWalks = 0
 
@@ -455,6 +459,9 @@ async function loadWalk() {
   const my = ++walkSeq
   walkLoading.value = true
   walkError.value = ''
+  const defectKey = `${project.value}:${defectParam.value}`
+  if (defectKey !== readFor) readRows.clear()
+  readFor = defectKey
   // a second read of the same walk keeps what stands (R1)
   const key = `${project.value}:${defectParam.value}:${baseParam.value}`
   if (key !== walkKey) resetWalk()
@@ -510,6 +517,16 @@ const rowByRid = computed(() => {
 /** a side of the pair: a loaded row, else the one an earlier walk read */
 const rowOf = (rid: string) => rowByRid.value.get(rid) ?? readRows.get(rid)?.row
 const caseNameAt = (rid: string) => caseNameOf(groups.value, rid) || (readRows.get(rid)?.caseName ?? '')
+/** the base menu's entries (fix-reader-visible-defects R4, R5): every match
+ *  read for the open defect, those of the loaded pages and those of its
+ *  earlier walks, each once, newest first; nothing from memory while the walk
+ *  is unread */
+const baseOptions = computed(() => {
+  const loaded = groups.value.flatMap((g) => g.runs.map((row) => ({ row, caseName: g.caseName })))
+  const held = new Set(loaded.map((o) => o.row.rid))
+  const earlier = delta.value ? [...readRows.values()].filter((o) => !held.has(o.row.rid)) : []
+  return [...loaded, ...earlier].filter((o) => o.row.match).sort((a, b) => b.row.at - a.row.at)
+})
 
 // --- mode activation ---------------------------------------------------------------------
 
@@ -1445,18 +1462,18 @@ const baseMeta = computed(() => {
                     <span class="cmv-baseopt-meta">default</span>
                   </button>
                   <button
-                    v-for="r in [...allRows].filter((x) => x.match).sort((a, b) => b.at - a.at)"
-                    :key="r.rid"
+                    v-for="o in baseOptions"
+                    :key="o.row.rid"
                     type="button"
                     class="cmv-baseopt tor-ring-inset"
-                    :class="{ on: r.rid === baseRid }"
-                    :data-testid="`cmp-base-${r.rid}`"
-                    @click="setBase(r.rid)"
+                    :class="{ on: o.row.rid === baseRid }"
+                    :data-testid="`cmp-base-${o.row.rid}`"
+                    @click="setBase(o.row.rid)"
                   >
-                    <span class="cmv-baseopt-main">{{ caseNameOf(groups, r.rid) || r.rid }}</span>
+                    <span class="cmv-baseopt-main">{{ o.caseName || o.row.rid }}</span>
                     <span class="cmv-baseopt-meta tor-nums">
-                      <span class="tor-mono">{{ shortId('run', r.testrunId) }}</span>
-                      {{ relTime(r.at) }}
+                      <span class="tor-mono">{{ shortId('run', o.row.testrunId) }}</span>
+                      {{ relTime(o.row.at) }}
                     </span>
                   </button>
                 </template>

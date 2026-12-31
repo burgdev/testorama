@@ -17,12 +17,12 @@ commits. `dev lint` and `dev web types` once, at the end of each lot.
 
 ## 1. Lot 1: the empty tree and the base menu (items 1, 2)
 
-- [ ] 1.1 C1 red; the root exempt from both checks (R1); the three pins on a named node untouched.
-- [ ] 1.2 C2, C3 and C4 red; the note's two words (R2); the open groups kept (R3).
-- [ ] 1.3 C5 and C6 red; the union (R4), nothing from memory while the walk is unread (R5), the memory
+- [x] 1.1 C1 red; the root exempt from both checks (R1); the three pins on a named node untouched.
+- [x] 1.2 C2, C3 and C4 red; the note's two words (R2); the open groups kept (R3).
+- [x] 1.3 C5 and C6 red; the union (R4), nothing from memory while the walk is unread (R5), the memory
       keyed by project and defect (R6); J1 to J3 of `compare-base.e2e.ts` green.
-- [ ] 1.4 M1 to M10 and M24. The TUI is opened once on a run with no result and its words named in the handoff.
-- [ ] 1.5 The root's route description in `internal/server/openapi.go` (R1); `api/openapi-v1.json`
+- [x] 1.4 M1 to M10 and M24. The TUI is opened once on a run with no result and its words named in the handoff.
+- [x] 1.5 The root's route description in `internal/server/openapi.go` (R1); `api/openapi-v1.json`
       regenerated (`dev openapi`) and `docs-site/static/openapi-specs/2026-11-09.json` recut from it.
 
 ## 2. Lot 2: the Overview and the link's word (items 3, 4)

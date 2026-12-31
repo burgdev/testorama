@@ -575,6 +575,115 @@ describe('live tree merge: a seeder streams batches while the tree renders', () 
   })
 })
 
+// ── openspec fix-reader-visible-defects, R2 and R3: a root with no row ──
+
+describe('a root with no row (fix-reader-visible-defects)', () => {
+  const UNFILTERED = 'No results in this test run.'
+  const FILTERED = 'No results match: clear a filter or the search.'
+  const note = (w: VueWrapper) => w.find('.tree-note')
+  const isOpen = (path: string) => useTreeStateStore().isExpanded(`${PROJECT}/${TESTRUN}/suite`, path)
+  const leaves = () => [...document.querySelectorAll('.tree-rows .trow')].map((el) => el.textContent ?? '')
+  const settle = async () => {
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+  }
+  const setFilter = async (w: VueWrapper, filter: string) => {
+    await w.setProps({ filter } as never)
+    await settle()
+  }
+  /** the reader opens each group by its row */
+  const openGroups = async (names: string[], props: Record<string, unknown> = {}) => {
+    const w = await mountSidebar(props)
+    for (const name of names) {
+      await w.find(`[data-testid="tree-node-${name}"]`).trigger('click')
+      await settle()
+      expect(expandedOf(name)).toBe('true')
+    }
+    return w
+  }
+
+  it('no filter and no result: the note says the run has none, and no alert stands', async () => {
+    server.groups = []
+    const w = await mountSidebar()
+    expect(note(w).text()).toBe(UNFILTERED)
+    expect(w.find('.tree-error').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('a FAILED first read keeps its alert and claims no empty run', async () => {
+    apiMock.mockImplementation((url: string | URL) =>
+      String(url).includes('/results/tree') ? Promise.reject(new Error('server unreachable')) : Promise.resolve({ data: {} }),
+    )
+    const w = await mountSidebar()
+    expect(w.find('.tree-error').text()).toBe('server unreachable')
+    expect(note(w).exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('a FILTER move to nothing closes no open group, nor does a wave behind it: they come back with their rows', async () => {
+    const w = await openGroups(['Web', 'Auth'])
+    const kept = server.groups
+    server.groups = []
+    await setFilter(w, 'flaky==true')
+    expect(leaves()).toEqual([])
+    expect([isOpen('g:Web'), isOpen('g:Web/g:Auth')], 'the filter move').toEqual([true, true])
+    expect(note(w).text()).toBe(FILTERED)
+    await settleWave(w)
+    expect([isOpen('g:Web'), isOpen('g:Web/g:Auth')], 'a wave on the empty root').toEqual([true, true])
+
+    server.groups = kept
+    await setFilter(w, '')
+    expect([expandedOf('Web'), expandedOf('Auth')]).toEqual(['true', 'true'])
+    expect(leaves().some((t) => t.includes('login_page'))).toBe(true)
+    w.unmount()
+  })
+
+  it('a wave that EMPTIES the root under a filter closes no open group', async () => {
+    const w = await openGroups(['Web', 'Auth'], { filter: 'status==passed' })
+    const kept = server.groups
+    server.groups = []
+    await settleWave(w)
+    expect(leaves()).toEqual([])
+    expect([isOpen('g:Web'), isOpen('g:Web/g:Auth')], 'the wave that empties the root').toEqual([true, true])
+    expect(note(w).text()).toBe(FILTERED)
+
+    server.groups = kept
+    await settleWave(w)
+    expect([expandedOf('Web'), expandedOf('Auth')]).toEqual(['true', 'true'])
+    expect(leaves().some((t) => t.includes('login_page'))).toBe(true)
+    w.unmount()
+  })
+
+  it('while the read without the filter is out, the note still speaks of the filtered read', async () => {
+    const w = await mountSidebar()
+    server.groups = []
+    await setFilter(w, 'flaky==true')
+    expect(note(w).text()).toBe(FILTERED)
+    apiMock.mockImplementation(() => new Promise(() => {}))
+    await setFilter(w, '')
+    expect(note(w).text()).toBe(FILTERED)
+    w.unmount()
+  })
+
+  it('under a filter, a wave that answers with rows still prunes the group it dropped', async () => {
+    const w = await openGroups(['Web', 'Api'], { filter: 'status==passed' })
+    server.groups = server.groups.filter((g) => g.name !== 'Api')
+    await settleWave(w)
+    expect(expandedOf('Api')).toBeUndefined()
+    expect([isOpen('g:Web'), isOpen('g:Api')]).toEqual([true, false])
+    w.unmount()
+  })
+
+  it('under a filter, a FILTER move that answers with rows still prunes the group it dropped', async () => {
+    const w = await openGroups(['Web', 'Api'])
+    server.groups = server.groups.filter((g) => g.name !== 'Api')
+    await setFilter(w, 'status==passed')
+    expect([isOpen('g:Web'), isOpen('g:Api')]).toEqual([true, false])
+    w.unmount()
+  })
+})
+
 // ── the FULL chain: SSE frame → live store → settle → refresh (view) ──
 
 const VIEW_RUN = {

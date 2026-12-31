@@ -18,15 +18,17 @@
  * J1, settled: the defect compare as it opens: the oldest occurrence is the
  * base.
  * J2: the newest occurrence set as base, its walk held: the rail loads with no
- * row of the former base, the base trigger and its menu name no base; the
- * answer lands the new base.
+ * row of the former base, the base trigger and its menu name no base, the menu
+ * lists no run of the former walk; the answer lands the new base.
  *
  * THE SECOND FIXTURE: `zz-compare-base-pages`: one run of 52 tests failing with
  * one message (two pages of the walk, 50 cases each), and a later run in which
  * the first of them passed.
  *
  * J3: the base picked from page 2, the new walk's page 2 held: the pair stands
- * from what the view has read, its documents asked under their own run. Its
+ * from what the view has read, its documents asked under their own run, and the
+ * base menu lists every base it has read, each once, in date order, the new one
+ * marked (openspec fix-reader-visible-defects, C5). Its
  * shots are taken with a page of the walk still out, the state that shows
  * the rail's own two axe findings (RAIL_OWN_AXE, below): they name those
  * and assert every other finding absent.
@@ -229,6 +231,10 @@ const soft = expect.configure({ soft: true, timeout: 4_000 })
 
 const shortRun = (id: string) => `RUN-${id.slice(-7).toUpperCase()}`
 
+/** the base menu's entries, top to bottom (the menu open) */
+const baseEntries = (page: Page) =>
+  page.locator('.cmv-basemenu button').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid') ?? ''))
+
 /** the defect compare as it opens, its pair drawn */
 async function openCompare(page: Page): Promise<void> {
   await page.goto(`/projects/${PROJECT}/compare/defect?defect=${world.defect}`)
@@ -300,6 +306,7 @@ for (const p of POSES) {
       await soft(trigger.locator('.bt-meta'), `${where}: nor a default`).toHaveCount(0)
       await trigger.click()
       await soft(page.getByTestId('cmp-base-oldest'), `${where}: the menu marks none`).not.toHaveClass(/\bon\b/)
+      await soft(page.locator('.cmv-basemenu button'), `${where}: and lists no run of the former walk`).toHaveCount(1)
       await shot(page, `arrival-menu-${p.tag}`)
       await page.keyboard.press('Escape')
       await soft(page.getByTestId('cmp-base-menu')).toBeHidden()
@@ -336,6 +343,11 @@ for (const p of POSES) {
       )
       const trigger = page.getByTestId('cmp-base-trigger')
       await trigger.click()
+      // the menu at rest, both pages in: Oldest, then every occurrence by date
+      const atRest = await baseEntries(page)
+      expect(atRest.length, `${where}: the whole walk is listed at rest`).toBe(CASES + 1)
+      const at = atRest.indexOf(`cmp-base-${later.rid}`)
+      expect(at, `${where}: the later base is one of them`).toBeGreaterThan(0)
       await page.getByTestId(`cmp-base-${later.rid}`).click()
       await expect(page, `${where}: the address names the new base`).toHaveURL(new RegExp(`base=${later.rid}`))
       await expect(page.getByTestId('cmp-base-menu')).toBeHidden()
@@ -350,10 +362,21 @@ for (const p of POSES) {
       await soft(page.locator('.cmv-pairline-chip.muted').first(), `${where}: its test`).toHaveText(later.caseName)
       expect.soft(asked.filter((a) => a.includes('/testruns//')), `${where}: no document under no run`).toEqual([])
       await trigger.click()
+      // both sides of a pair scroll to the later base's place: the nearest
+      // entry by date that this menu does list
+      const now = new Set(await baseEntries(page))
+      const beside = [...atRest.slice(at + 1), ...atRest.slice(0, at).reverse()].find((id) => now.has(id))!
+      await page.getByTestId(beside).evaluate((el) => el.scrollIntoView({ block: 'center' }))
       await shot(page, `later-base-menu-${p.tag}`, true)
+      await soft.poll(() => baseEntries(page), { message: `${where}: the menu lists every base read, each once, by date` }).toEqual(atRest)
+      await soft(page.getByTestId(`cmp-base-${later.rid}`), `${where}: the new base is marked`).toHaveClass(/\bon\b/)
+      await soft(page.locator('.cmv-basemenu button.on'), `${where}: and it alone`).toHaveCount(1)
+      release()
+      // the held page lands: its rows are not listed a second time
+      await soft(page.getByTestId('crg-more-row')).toHaveCount(0)
+      await soft.poll(() => baseEntries(page), { message: `${where}: with page 2 in` }).toEqual(atRest)
       await page.keyboard.press('Escape')
       await soft(page.getByTestId('cmp-base-menu')).toBeHidden()
-      release()
       clean(where)
     })
 

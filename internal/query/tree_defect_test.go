@@ -360,3 +360,64 @@ func TestTreeDefectFilterLeavesGroupsBehind(t *testing.T) {
 		t.Errorf("filtered results = %d, want 1", res.Results)
 	}
 }
+
+// TestTreeRootAlwaysAnswers (openspec fix-reader-visible-defects, R1):
+// the ROOT with no matching row is an empty level, never the named
+// node's 404 — by suite and by defect, under a filter that matches
+// nothing and over a testrun with no result at all.
+func TestTreeRootAlwaysAnswers(t *testing.T) {
+	t.Parallel()
+	s := dgSeed(t)
+	ctx := context.Background()
+	must := func(q string, args ...any) {
+		t.Helper()
+		if _, err := s.db.Write.ExecContext(ctx, s.db.Rebind(q), args...); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	must(`INSERT INTO testruns (id, project_id, external_ref, lifecycle, created_at, finished_at, verdict)
+		VALUES ('run-clean', 'dgt', 'ref-clean', 'finished', 1, 2, 'passed')`)
+	for i := 1; i <= 8; i++ {
+		caseID, resID := fmt.Sprintf("case-clean-%d", i), fmt.Sprintf("res-clean-%d", i)
+		must(`INSERT INTO test_cases (id, project_id, stable_key, key_kind, full_name, name, first_seen_testrun_id, first_seen_at)
+			VALUES (?, 'dgt', ?, 'full-name-hash', ?, ?, 'run-clean', 1)`, caseID, "sk-"+caseID, "fn-"+caseID, caseID)
+		must(`INSERT INTO test_results (rid, id, testrun_id, project_id, case_id, filename, seq, status, name, full_name, created_at)
+			VALUES (abs(random()), ?, 'run-clean', 'dgt', ?, 'f.json', ?, 'passed', ?, ?, 1)`, resID, caseID, i, "t"+resID, "fn"+resID)
+	}
+	must(`INSERT INTO testruns (id, project_id, external_ref, lifecycle, created_at, verdict)
+		VALUES ('run-empty', 'dgt', 'ref-empty', 'live', 1, 'unknown')`)
+
+	groupings := []struct {
+		name   string
+		opts   TreeOpts
+		levels string
+	}{
+		{"suite", TreeOpts{GroupBy: "suite"}, "[parentSuite suite subSuite]"},
+		{"defect", TreeOpts{Group: "defect"}, "[defect]"},
+	}
+	roots := []struct{ name, run, filter string }{
+		{"a filter that matches nothing", "run-clean", "flaky==true"},
+		{"a run with no result", "run-empty", ""},
+	}
+	for _, g := range groupings {
+		for _, r := range roots {
+			t.Run(g.name+"/"+r.name, func(t *testing.T) {
+				opts := g.opts
+				opts.Filter = r.filter
+				res, aerr := s.ResultsTree(ctx, model.DefaultOrgID, "dgt", r.run, opts)
+				if aerr != nil {
+					t.Fatalf("root = %d %s (%s), want the empty level", aerr.Status, aerr.Code, aerr.Message)
+				}
+				if res.Children == nil || len(res.Children) != 0 {
+					t.Errorf("children = %#v, want an empty list", res.Children)
+				}
+				if res.Results != 0 || res.TotalChildren != 0 || res.Truncated || res.Node != "" {
+					t.Errorf("envelope = %+v, want the empty root", res)
+				}
+				if got := fmt.Sprint(res.Levels); got != g.levels {
+					t.Errorf("levels = %s, want %s", got, g.levels)
+				}
+			})
+		}
+	}
+}

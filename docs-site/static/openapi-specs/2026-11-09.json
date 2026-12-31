@@ -31780,7 +31780,7 @@
     },
     "/api/v1/projects/{project}/testruns/{testRun}/results/tree": {
       "get": {
-        "description": "Grouped results tree: one lazy level per request (?node= expands a prior path), per-node counts + verdict mix; the V3-E defect mode (?group=defect or group_by=defect) groups results under their confirmed defect (title + wire state ride the node's meta; defectless results stay root leaves — never a synthetic bucket), defaulting from the report_tree_group effective setting (OFF by default)",
+        "description": "Grouped results tree: one lazy level per request (?node= expands a prior path), per-node counts + verdict mix; the V3-E defect mode (?group=defect or group_by=defect) groups results under their confirmed defect (title + wire state ride the node's meta; defectless results stay root leaves — never a synthetic bucket), defaulting from the report_tree_group effective setting (OFF by default). The root always answers 200: where nothing matches it is the empty level (no children, results 0). A named node that matches nothing answers 404 tree-node-not-found",
         "parameters": [
           {
             "in": "path",

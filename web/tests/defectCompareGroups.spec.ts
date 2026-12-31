@@ -1005,6 +1005,8 @@ describe('Set as base walks anew (fix-late-answers-and-order, item 7)', () => {
   const meta = (w: VueWrapper) => w.find('[data-testid="cmp-base-trigger"] .bt-meta')
   const option = (tid: string) => document.querySelector<HTMLElement>(`[data-testid="${tid}"]`)!
   const rows = (w: VueWrapper) => w.findAll('[data-testid^="crg-run-"]')
+  /** the base menu's entries, top to bottom */
+  const listed = () => [...document.querySelectorAll('.cmv-basemenu button')].map((b) => b.getAttribute('data-testid'))
   const strip = (w: VueWrapper) => w.find('[data-testid="compare-filter-bar"] .cfb-chips').text()
 
   it('a page out under the former base: the new walk is asked, the former rows go, the late page lands nowhere', async () => {
@@ -1039,6 +1041,7 @@ describe('Set as base walks anew (fix-late-answers-and-order, item 7)', () => {
       expect(value(w), 'the trigger names no base').toBe('')
       expect(meta(w).exists(), 'nor a default').toBe(false)
       expect(option('cmp-base-oldest').classList, 'the menu marks none').not.toContain('on')
+      expect(listed(), 'the menu lists no run of the former walk').toEqual(['cmp-base-oldest'])
     }
     unread()
     releaseLate()
@@ -1121,6 +1124,33 @@ describe('Set as base walks anew (fix-late-answers-and-order, item 7)', () => {
     expect(value(w)).toBe('RUN-EEEEEEE')
     expect(w.find('[data-testid="pair-header"] .ph-statuses [title^="Base:"]').attributes('title')).toBe('Base: broken')
     expect(w.find('.cmv-pairline-chip.muted').text(), 'the base test is named').toBe('test_issue_2')
+    w.unmount()
+  })
+
+  // openspec fix-reader-visible-defects, R4 and R6: the menu lists what was
+  // read for THIS defect
+  it('the menu keeps what an earlier walk of the defect read, and lists none of it under another defect', async () => {
+    const other: CaseRunGroup = groupOf([{ ...late, rid: 'cr-other', testrunId: runId('FFFFFFF') }])
+    const w = await open((params) =>
+      // the new base's walk answers with one row the first walk did not hold
+      Promise.resolve(params.base
+        ? envelope([groupOf([late])], { base: { rid: 'cr-fail2', resolved: 'explicit' } })
+        : envelope([sketchGroup()], { base: { rid: 'cr-base', resolved: 'oldest' } })),
+    )
+    const healthy = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string, o?: unknown) => {
+      if (path.endsWith('/defects/d2/case-runs')) return Promise.resolve(envelope([other], { base: { rid: 'cr-other', resolved: 'oldest' } }))
+      if (path.endsWith('/defects/d2')) return Promise.resolve(detailBody)
+      return healthy(path, o)
+    })
+    await w.find('[data-testid="cmp-base-trigger"]').trigger('click')
+    option('cmp-base-cr-fail2').click()
+    await settle()
+    expect(listed(), 'both walks, newest first').toEqual(['cmp-base-oldest', 'cmp-base-cr-base', 'cmp-base-cr-fail2', 'cmp-base-cr-late'])
+
+    route.query = { defect: 'd2' }
+    await settle()
+    expect(listed(), 'the other defect alone').toEqual(['cmp-base-oldest', 'cmp-base-cr-other'])
     w.unmount()
   })
 
