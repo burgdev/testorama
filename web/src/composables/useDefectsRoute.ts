@@ -30,8 +30,10 @@
  * pressed" would read Total over a filtered list).
  *
  * State is the source the view reads (refs, initialized from a deep
- * link once at setup); every write mirrors into the query, keeping the
- * other non-empty keys and dropping empties.
+ * link at setup; the LIST's keys are read from the address again when
+ * the project changes, since the view is kept and the switcher drops the
+ * query); every write mirrors into the query, keeping the other non-empty
+ * keys and dropping empties.
  *
  * S4 (add-design-system): the composable ADOPTS the shared law —
  * `useSelectionRoute` owns the ?s=/?m= side-row channels (its
@@ -161,29 +163,20 @@ export function useDefectsRoute() {
 
   const project = computed(() => (route.params.project as string) ?? '')
 
-  // --- initial state: a deep link wins (read once, like the old view);
-  //     the LEGACY lane/lifecycle keys migrate into the chip set ------
-  const chips = ref<Set<StatusChip>>(parseStatus(route.query.status))
-  if (!chips.value.size) {
-    // legacy ?life=closed (the retired open/closed pill)
-    if (route.query.life === 'closed') chips.value = new Set(['closed'])
-    // legacy ?tab=queue|mutes (the retired lanes)
-    else if (route.query.tab === 'queue') chips.value = new Set(['queue'])
-    else if (route.query.tab === 'mutes') chips.value = new Set(['muted'])
-  }
-  const q = ref(typeof route.query.q === 'string' ? route.query.q : '')
+  // --- the list's keys, as the address names them ----------------------
+  const chips = ref<Set<StatusChip>>(new Set())
+  const q = ref('')
   /** the structured filter (fix-defects-surfaces task 2): ?filter=
    * speaks the defect grammar (lib/filterContexts' defects context,
    * the /defects list's RSQL registry) — replace-written like q, a
    * filter change is not a new place */
-  const filter = ref(typeof route.query.filter === 'string' ? route.query.filter : '')
-  const initialSort = parseSort(route.query.sort)
-  const sortKey = ref<RegistrySortKey>(initialSort?.key ?? 'updated')
-  const sortDir = ref<RegistrySortDir>(initialSort?.dir ?? 'desc')
+  const filter = ref('')
+  const sortKey = ref<RegistrySortKey>('updated')
+  const sortDir = ref<RegistrySortDir>('desc')
   /** the registry's grouping (D9): the URL's, replace-written like a
    *  filter change; None (the default) drops the key, so a reload keeps
    *  the grouping and a cleared one leaves no stale value */
-  const groupBy = ref<string>(parseGroupBy(route.query.group_by))
+  const groupBy = ref('')
   /** the detail pane's tab (the view consumes; ?tab= replace-writes).
    *  Since U1 the key means ONLY this: a legacy lane value never selects
    *  a detail tab (it migrated into the chips above) and a v1 detail
@@ -192,11 +185,41 @@ export function useDefectsRoute() {
   /** registry category filter (R6's quick row: Category ▾ writes
    *  ?cat=; the client-side pass over the loaded rows — suggestions
    *  carry a category too, mutes honestly drop out) */
-  const cat = ref(typeof route.query.cat === 'string' ? route.query.cat : '')
+  const cat = ref('')
   /** the Override quick filter (R6): ?match=override narrows the list
    *  to rows matching through a human pattern override — the ONLY
    *  value the key carries (absent/anything else = off) */
-  const match = ref(route.query.match === 'override' ? 'override' : '')
+  const match = ref('')
+
+  /** every list key from the address: a deep link wins at setup, and at a
+   *  project switch the new project's address does (the selection keys and
+   *  the detail tab follow the route on their own). The LEGACY
+   *  lane/lifecycle keys migrate into the chip set */
+  function readListKeys() {
+    const next = parseStatus(route.query.status)
+    if (!next.size) {
+      // legacy ?life=closed (the retired open/closed pill)
+      if (route.query.life === 'closed') next.add('closed')
+      // legacy ?tab=queue|mutes (the retired lanes)
+      else if (route.query.tab === 'queue') next.add('queue')
+      else if (route.query.tab === 'mutes') next.add('muted')
+    }
+    chips.value = next
+    q.value = typeof route.query.q === 'string' ? route.query.q : ''
+    filter.value = typeof route.query.filter === 'string' ? route.query.filter : ''
+    const sort = parseSort(route.query.sort)
+    sortKey.value = sort?.key ?? 'updated'
+    sortDir.value = sort?.dir ?? 'desc'
+    groupBy.value = parseGroupBy(route.query.group_by)
+    cat.value = typeof route.query.cat === 'string' ? route.query.cat : ''
+    match.value = route.query.match === 'override' ? 'override' : ''
+  }
+  readListKeys()
+  // made before the view's own project watcher, so it runs first: the new
+  // project is read under the keys its address shows
+  watch(project, (p) => {
+    if (p) readListKeys()
+  })
   /** the view's width (detail v2 F2): ?full=1 = the in-place expand
    *  (list hidden, shell kept — ruling Q1). Written with replace,
    *  survives selection changes, drops on close. The session's last
