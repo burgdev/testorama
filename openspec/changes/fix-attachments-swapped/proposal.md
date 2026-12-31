@@ -51,7 +51,9 @@ needs one new table: a migration, out of A20.
 - **R1**: a ref keeps its file. A new side table, `attachment_sources`,
   keyed by the ref (its result, name and source), names the content hash
   linked. Both writers upsert it in the transaction that links the ref;
-  `attachments` is untouched.
+  `attachments` is untouched. One storage bound: a ref whose name and
+  source together exceed 2048 bytes writes no row; its link lands as at the
+  base (design R1).
 - **R2**: the synthesizer resolves a ref by its name AND its source. A ref
   whose own file has not landed carries no link, never another ref's file
   (one named limit, a replaced file's old row: `design.md` R2); a run from
@@ -119,6 +121,11 @@ The cells of the two spec reviews' findings, each with its mutant:
   rows: the third red.
 - `TestIngestProfileHarness`: its deliberate twins now link, and no
   declared ref is left over.
+- A ref whose name and source together exceed the storage bound, by batch
+  and by tus: the link lands (its attachments row, its event, the ref
+  retired) and no source names it. **M12** the bound dropped: red on both
+  engines (Postgres: the index row is refused and the chunk fails;
+  SQLite: a row landed).
 
 M9 reds only where nothing else moves the stamp. A landed container moves
 the run's container stamp, so the last A arrives ALONE, after its changed

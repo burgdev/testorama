@@ -51,7 +51,7 @@ no applied migration is edited. The journey cell takes A18's cheap form.
       this lot behaves as before, and the reader's two cells stay red until
       lot 3. 1.1 and 1.2 are lot 3's (section 1's heading and the lot
       table), so no cell of theirs and no pair is in this lot.
-- [ ] 2.2 Lot 2. `attStage`, `attLink` and `attLinkTus` carry the source as
+- [x] 2.2 Lot 2. `attStage`, `attLink` and `attLinkTus` carry the source as
       written, through the three passes, `refIndexFor` and
       `foldAttRefLinks`; `commitAttachmentChunk` and the tus
       `insertAttachment` upsert the ref's row in their transaction, also
@@ -59,19 +59,30 @@ no applied migration is edited. The journey cell takes A18's cheap form.
       `storage/spec.md`'s added requirement, by batch and by tus: two files
       under one name; one content under two sources (the blob counted
       once); a ref linked again to other bytes, new and seen before. M2
-      red, and its tus twin.
-- [ ] 2.3 Lot 2. The retirement by name and source (R6): `recordLinkedRef`,
+      red, and its tus twin. The bound of R1's second limit (`attRefKeyMax`,
+      both writers): `TestAttachmentRefPastTheStorageBoundLinks` and its tus
+      twin `TestTusAttachmentRefPastTheStorageBoundLinks`, on both engines.
+      M12 red.
+- [x] 2.3 Lot 2. The retirement by name and source (R6): `recordLinkedRef`,
       `retireRefs`, `pruneAttRefIndex`, `foldAttRefLinks`,
       `RetireAttachmentRefs` and the tus `linked` set. The cell of M6: two
       refs of one name, the files in two later batches, and again by tus.
       The tus half reads the two rows and no `no-result-references`; each
       step's own file is read in lot 3. M6 red on both lanes.
-- [ ] 2.3b Lot 2. A file skipped as known content links (R7): pass 2 and
+- [x] 2.3b Lot 2. A file skipped as known content links (R7): pass 2 and
       `attachmentFromRegistry`. The cell's three orders in
       `attachment_sources_test.go` (one row, two sources), each step's own
       link in lot 3. The harness's pinned "NO link" becomes a link. M10 and
       M11 red. The noop read's plan is pinned on both engines
       (`TestUploadRegistryIndexPlannerSQLite` and its Postgres twin).
+      Lot 2 note (2026-12-31): every cell runs on both engines, and R7's
+      three orders on both storage planes too (one object per file, and the
+      pack the server runs: the twin links from the anchor's member, else
+      the blob plane). The bound is `ingest.AttRefKeyMax` in Go, exported
+      for the tus writer. An explicit tus `resultFile` link retires exactly
+      the pair it writes, (base name, base name). The bound's cells name an
+      INCOMPRESSIBLE 3 kB source: a compressible one is TOASTed into the
+      Postgres key, and M12's refusal would not show.
 - [ ] 2.4 Lot 3. `attStamp` folds the run's `attachment_sources` into
       `flags`. The cell of M9: a container landed again with its
       attachment's bytes A, B, then A, the snapshot read through the cache

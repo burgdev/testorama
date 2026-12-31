@@ -65,6 +65,14 @@ ref's as written: `attStage`, `attLink` and the tus `attLinkTus` carry it.
 An explicit tus `resultFile` names no ref: its source is the file's base
 name. A ref without a source writes no row.
 
+A second named limit: a ref whose name and source together exceed
+`attRefKeyMax` bytes (2048) writes no row either. Postgres refuses an index
+row over about 2.7 kB, and the key holds both strings where `attachments`
+holds the name alone; over the bound the link lands as at the base (its
+attachments row, its event, its ref retired), never a failed chunk, and the
+step resolves as a ref without a row does (R2's third step, else no link).
+SQLite knows no such limit: one rule, in both writers, on both engines.
+
 Why a table and not a column: section 3, the migration's shapes. Three
 steps attach `screenshot`, the first with bytes A, the second and third
 with bytes B: two attachments rows stand and three rows here, so the third

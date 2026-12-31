@@ -10,10 +10,12 @@ bytes SHALL share one attachments row and keep one source each. This SHALL
 hold in every arrival order: a file whose bytes the testrun already holds
 under another name is stored once and SHALL still link. One known limit: a
 file sent before the result that names it, whose bytes the testrun has
-already linked, may keep no registry row, and is then not known later. A ref
-linked again to other bytes SHALL name the bytes of its latest link. A run
-ingested before this law SHALL keep no source, and no migration SHALL
-invent one.
+already linked, may keep no registry row, and is then not known later. A
+second known limit: a ref whose name and source together exceed the storage
+bound (2048 bytes: the key's limit on Postgres) SHALL link and keep no
+source. A ref linked again to other bytes SHALL name the bytes of its latest
+link. A run ingested before this law SHALL keep no source, and no migration
+SHALL invent one.
 
 #### Scenario: Two files under one name
 - **WHEN** a result declares two refs of one name under two source files of different contents
@@ -34,6 +36,10 @@ invent one.
 #### Scenario: A run from before
 - **WHEN** a run was ingested before this law
 - **THEN** its refs keep no source, and no step of the migration writes one
+
+#### Scenario: A ref past the storage bound
+- **WHEN** a linked ref's name and source together exceed the storage bound
+- **THEN** its link lands as at the base, and no source names it
 
 ## MODIFIED Requirements
 
