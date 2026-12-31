@@ -213,7 +213,7 @@ Red at the lot's base, green at its tip; a guard is green on both. Homes are pro
 **Pins that move.** `defectsRoute.spec.ts` and `defectsChipsLaw.spec.ts` where they read `q`;
 `switch-answers.e2e.ts` D1, which stages `?q=login`: the request carries `filter` now;
 `touch-floors.e2e.ts` D1, which pins the broken row with a mouse (key 18x28, label 80x28, default
-90x28; lot 4 of `fix-touch-floors-rest` adds a row of 34); K14 of `touch-floors-settings.e2e.ts` at
+90x28; lot 4 of `fix-touch-floors-rest` added a row of 34, landed); K14 of `touch-floors-settings.e2e.ts` at
 1024, if it reads the property keys as a table. A pin that moves for another reason goes to the
 master.
 
@@ -244,14 +244,14 @@ is whole without the others.
 **Lot 1 is at eleven files**, lawful: the eleventh is a generated copy, the dated OpenAPI document,
 which two Go tests require to match `api/openapi-v1.json`.
 
-**Against `fix-touch-floors-rest`** (its lots 3 to 6 land as ONE train, so both waits below end at that landing; the master's zone map decides):
+**Against `fix-touch-floors-rest`** (its lots 3 to 6 landed as ONE train at `c6014314`, so both waits below ended at that landing; the master's zone map decides):
 
 | This change | Shares | With its lot | So |
 |---|---|---|---|
 | lot 1 | `ResultsTreeSidebar.vue` | 5 (nine lines of CSS) | may run; the second to land merges |
 | lot 2 | `DefectsOverview.vue` | 6 (one line) | may run; the second to land merges |
-| lot 3 | `TorFilter.vue`, `STYLEGUIDE.md`, `torFilter.spec.ts`, `filter-field.e2e.ts` | 3; the guide 4 too | waits for 3 |
-| lot 4 | `DashboardSettingsPanel.vue`, `STYLEGUIDE.md`, `touch-floors.e2e.ts` | 4; the journey 3, 5 and 6 too | waits for 4 |
+| lot 3 | `TorFilter.vue`, `STYLEGUIDE.md`, `torFilter.spec.ts`, `filter-field.e2e.ts` | 3; the guide 4 too | may run; the second to land merges |
+| lot 4 | `DashboardSettingsPanel.vue`, `STYLEGUIDE.md`, `touch-floors.e2e.ts` | 4; the journey 3, 5 and 6 too | may run; the second to land merges |
 
 No open change carries a requirement this one modifies.
 
@@ -265,7 +265,7 @@ anywhere; the two heights are in items 5 and 6.
 | To | What | Why |
 |---|---|---|
 | closed, no change | item 8, the report's tab strip (`ComposedResultDetail`) | no defect on `main`: with touch at 390, 820, 1024 and 1440, at every quarter pixel of offset, each tab is a box of 45 px that answers 45 (44 on a half pixel). `PaneTabStrip` has had its 45 px since `3faf4431`, which names the clip (`i8.log`) |
-| the queue, tooling | `RegistryLane`'s `search` prop, fed the empty string after R12, and the report's `defectSearch`, which only ever holds "" | no reader sees them; `fix-touch-floors-rest` lot 6 holds the lane's file |
+| the queue, tooling | `RegistryLane`'s `search` prop, fed the empty string after R12, and the report's `defectSearch`, which only ever holds "" | no reader sees them; `fix-touch-floors-rest` lot 6 held the lane's file; it has landed and nothing holds it |
 | the queue | a hidden run opened by Enter or Space from the flat table or the narrow rows loses `?show=hidden` (`TestRunsView`'s `open` handlers push no query) | read in the code, not run; a cure of its own, with the row's click |
 
 ## Ruled by the reviews
