@@ -3534,6 +3534,18 @@ after its last step and before the error. An attachment the document repeats
 at the end of the body although a step already carries it, by the same id and
 the same name, SHALL be shown once, at the step.
 
+Two attachments of one name and different contents SHALL each open their own
+file: a step's attachment link SHALL name the file the step's own ref names. A
+ref whose file has not arrived SHALL carry no link, never another file of the
+same name. A fixture's attachments SHALL be left out of the Test body's rows by
+the files the fixture's own refs name: a note of the result's own under a
+fixture's name, of other contents, SHALL be a row of the Test body. A run
+ingested before its refs kept their files is a known limit: there a step's
+attachment of a name the result holds twice carries the first row of that name,
+and the Test body lists no attachment under a fixture's name.
+A second known limit: after a file is replaced under its ref, a ref of the
+same name whose own file has not arrived may open the replaced file.
+
 The Attachments tab SHALL list every attachment of the result once per place,
 in run order: Set up, Test body in step order, the result's own, Tear down.
 When the list has more than one origin it SHALL be headed by origin. Two
@@ -3590,6 +3602,31 @@ tab with its row in view.
   and one in Tear down
 - **THEN** the tab lists them in that order under the headings Set up, Test
   body, Test result and Tear down
+
+#### Scenario: Two files under one name
+- **WHEN** a result has a note of its own and a step carries a note of the same
+  name, of other contents
+- **THEN** the step's chip opens the step's file and the result's own row the
+  result's file
+
+#### Scenario: Two steps, one name
+- **WHEN** two steps each carry a note of one name, of other contents
+- **THEN** each step's chip opens its own file, and the Attachments tab lists
+  both, once each, in step order
+
+#### Scenario: A file that has not arrived
+- **WHEN** two steps each name a file under one name and only the first step's file has arrived
+- **THEN** the first step's chip opens its file and the second step carries no chip
+
+#### Scenario: A fixture's note and the result's
+- **WHEN** a fixture carries a note and the result has one of the same name, of
+  other contents
+- **THEN** the fixture's node opens the fixture's file, and the result's note is
+  a row of the Test body and opens the result's file
+
+#### Scenario: A run from before
+- **WHEN** a run's rows keep no file for their refs and a name is held twice
+- **THEN** the step carries the first row of that name: the known limit
 
 ### Requirement: Attachment previews cost nothing until opened and recover
 No attachment's bytes SHALL be requested before its row is opened, in a step
