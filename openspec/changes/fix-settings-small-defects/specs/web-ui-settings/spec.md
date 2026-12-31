@@ -19,7 +19,8 @@ largest whole unit, never rounded up, in the units of the past times beside it (
 ### Requirement: A row of Defaults stacks only where its control does not fit
 
 In Preferences, Defaults, a row SHALL stand its label beside its control while the section has at
-least 524 px of room, and over it below that, with a mouse as under a finger. The grouping switch
+least 524 px of room, and over it below that, with a mouse as under a finger;
+from 641 up (at 640 and below the house's compact tier keeps the label over its control). The grouping switch
 SHALL show both its labels whole at every width from 360 up. The segments keep their floor.
 
 #### Scenario: A touch laptop
