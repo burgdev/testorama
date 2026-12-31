@@ -88,10 +88,10 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   `NODE_OPTIONS=--max-old-space-size=4096`) and pushes to `main` run
   the Tier-3 tail as two further parallel jobs
   (`fix-ci-split-release-tail`), each embedding `web/dist` via `just
-  web build` before it serves anything: `journeys`, a matrix of seven,
-  each runner running `just journey --shard=N/7` against its own
+  web build` before it serves anything: `journeys`, a matrix of eight,
+  each runner running `just journey --shard=N/8` against its own
   scratch server and seed on its own port (`JOURNEY_PORT`), the
-  recipe's own file filter kept, so that the seven shards together run
+  recipe's own file filter kept, so that the eight shards together run
   every cell of the serial journey gate and none twice; and
   `e2e-dogfood`, holding what the tail has that is no journey file:
   `just e2e`, `just dogfood-loop` with `just dogfood-clean`, then the
@@ -111,7 +111,7 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   does not succeed, its `needs` carrying every other job of the
   workflow: `web-security` required on every push and every full
   pull-request run (skipped only where the fast path skips the web
-  matrices), `journeys` (all seven shards) and `e2e-dogfood` required
+  matrices), `journeys` (all eight shards) and `e2e-dogfood` required
   on every push to `main`; SHALL merge all shard coverage profiles on PRs via
   `just _ci-merge-cover` (asserting the exact expected profile count),
   print the total coverage percentage, and upload the single
@@ -276,12 +276,13 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   a battery that has completed red does not turn green by waiting, so
   the push that cures it is not held
 
-#### Scenario: The journeys run as seven shards
+#### Scenario: The journeys run as eight shards
 - **WHEN** a push to `main` runs the tier-3 tail
-- **THEN** seven `journeys` runners each build, serve and seed their own
-  server and run their own part of the journey gate, whole files each; a
-  red cell fails its shard and `ci`, and the other six shards still run to
-  their end
+- **THEN** eight `journeys` runners each build, serve and seed their own
+  server and run their own part of the journey gate: whole files, save the
+  cells of a file in parallel mode, which are dealt in chunks; each runner's
+  journey step is bounded at 90 minutes; a red cell fails its shard and
+  `ci`, and the other seven shards still run to their end
 
 #### Scenario: A red browser security suite reds `ci`
 - **WHEN** `web-security` fails on a push or on a full pull-request run
