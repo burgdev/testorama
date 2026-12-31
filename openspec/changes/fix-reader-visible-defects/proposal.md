@@ -49,4 +49,7 @@ written. Eight stand; one (the report's tab strip) is no defect on `main` and re
 ## Not in this change
 
 - Item 8, the report's tab strip: closed by measurement (`design.md`, "Returned").
-- The dead `search` prop of `RegistryLane` and the report's `defectSearch`: tooling, returned.
+- The `search` prop of `RegistryLane`, fed the empty string, and the report's `defectSearch`: tooling,
+  returned.
+- A hidden run opened by Enter or Space from the flat table or the narrow rows loses `?show=hidden`:
+  returned to the queue.

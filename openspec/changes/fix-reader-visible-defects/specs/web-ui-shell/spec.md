@@ -2,7 +2,7 @@
 
 ### Requirement: Space opens a focused run in every form of the list
 
-In Test runs, Space without Ctrl, Meta or Shift on a run's focused link SHALL open that run, as
+In Test runs, Space without Ctrl, Alt, Meta or Shift on a run's focused link SHALL open that run, as
 Enter does, in the flat table, in the grouped table and in the narrow rows, and SHALL NOT scroll the
 page. In the wide grouped table the address SHALL be the link's own, `?show=hidden` of a hidden run
 included, and Enter SHALL stay the browser's on the link. In every form a press with Ctrl, Meta or

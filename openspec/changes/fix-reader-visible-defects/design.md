@@ -97,8 +97,8 @@ head that says "12 defects".
   `RegistryLane` declares `search` as required, so the view passes it the empty string until the
   prop goes.
 
-**This differs from the record's cure** (a removable search token beside the bar), and is unsure
-point Q1. The record held that a fold would narrow more than `q`. Read here it does not: the server
+**This differs from the record's cure** (a removable search token beside the bar): it is the ruled
+fold (Q1). The record held that a fold would narrow more than `q`. Read here it does not: the server
 gives `?q=` and `title~=` the same `LIKE`, and the client's text pass reads the same text with the
 same case fold (`rowSearchText`, `matchesTitleChains`), so suggestions and mutes stay. On the wire
 `journey`, `JOURNEY` and `second group` answer alike in both forms. One difference: `%` and `_` in a
@@ -156,8 +156,8 @@ answers Enter by itself and Space not at all. The narrow row's `onRunKeydown` ta
 **Measured** (`i7.log`). Grouped at 1440: Space scrolls the page 333 px and opens nothing; Enter
 opens. Flat at 1440 and grouped at 820: both open.
 
-- **R15. After the walk's keys, a plain Space on the run's link is prevented and presses that link.**
-  The link's own press, not the narrow row's `open` event: its address carries `?show=hidden` for a
+- **R15. After the walk's keys, a plain Space (without Ctrl, Alt, Meta or Shift) on the run's link is
+  prevented and presses that link.** The link's own press, not the narrow row's `open` event: its address carries `?show=hidden` for a
   hidden run. Enter stays the link's.
 - **R16. The guide's row** "Enter, Space | a row's open control" loses its exception.
 
@@ -231,7 +231,7 @@ One committed recipe a lot, light and dark, each side's log naming its commit an
 
 | Lot | Items | Files | Count |
 |---|---|---|---|
-| 1 | 1, 2 | `internal/query/tree.go`, `tree_defect_test.go`; `ResultsTreeSidebar.vue`, `CompareModeView.vue`; `liveTreeMerge.spec.ts`, `defectCompareGroups.spec.ts`; `filter-and-tree-addresses.e2e.ts`, `compare-base.e2e.ts`; `internal/server/openapi.go`, `api/openapi-v1.json` | 10 |
+| 1 | 1, 2 | `internal/query/tree.go`, `tree_defect_test.go`; `ResultsTreeSidebar.vue`, `CompareModeView.vue`; `liveTreeMerge.spec.ts`, `defectCompareGroups.spec.ts`; `filter-and-tree-addresses.e2e.ts`, `compare-base.e2e.ts`; `internal/server/openapi.go`, `api/openapi-v1.json`, `docs-site/static/openapi-specs/2026-11-09.json` | 11 |
 | 2 | 3, 4 | `DefectsOverview.vue`, `DefectsView.vue`, `useDefectsRoute.ts`; `defectsRoute.spec.ts`, `defectsFactsFx.spec.ts`, `defectsChipsLaw.spec.ts`; `false-facts.e2e.ts`, `switch-answers.e2e.ts` | 8 |
 | 3 | 7, 9 | `TestRunGroupedList.vue`, `TorPopover.vue`, `TorFilter.vue`; `web/STYLEGUIDE.md`, `styleguide/TorPopover.md`; `torFilter.spec.ts`, `ui/TorPopover.spec.ts`; `list-keys.e2e.ts`, `filter-field.e2e.ts` | 9 |
 | 4 | 5, 6 | `DashboardSettingsPanel.vue`, `PropertyTypeRegistry.vue`; `base.css` (a comment), `web/STYLEGUIDE.md`; `touch-floors.e2e.ts`, `settings-defects.e2e.ts`, `touch-floors-settings.e2e.ts`; `settingsTableRows.spec.ts` if it counts the hosts | 8 |
@@ -239,6 +239,9 @@ One committed recipe a lot, light and dark, each side's log naming its commit an
 **Parallel pairs**: 1 with 2, 3 or 4; 2 with 3 or 4. **Never 3 with 4**: both write
 `web/STYLEGUIDE.md`. **Order**: 1 and 2 at once, item 1 first inside lot 1; then 3; then 4. Each lot
 is whole without the others.
+
+**Lot 1 is at eleven files**, lawful: the eleventh is a generated copy, the dated OpenAPI document,
+which two Go tests require to match `api/openapi-v1.json`.
 
 **Against `fix-touch-floors-rest`** (lots 3 to 6 open; the master's zone map decides):
 
@@ -264,14 +267,17 @@ anywhere; the two heights are in items 5 and 6.
 | the queue, tooling | `RegistryLane`'s `search` prop, fed the empty string after R12, and the report's `defectSearch`, which only ever holds "" | no reader sees them; `fix-touch-floors-rest` lot 6 holds the lane's file |
 | the queue | a hidden run opened by Enter or Space from the flat table or the narrow rows loses `?show=hidden` (`TestRunsView`'s `open` handlers push no query) | read in the code, not run; a cure of its own, with the row's click |
 
+## Ruled in round 1
+
+- **Q1. Item 4's fold** in place of the record's token: the fold stands.
+- **Q2. Item 1 changes a contract**, accepted with F8 (R1's route description): a script that reads
+  the root's 404 as "nothing matches" now reads 200 and an empty list. No reader in this repository
+  does.
+- **Q3. "Oldest open" leaving** under a term (R9): accepted. It moves the Overview's facts by one
+  while a reader types; keeping it needs an unfiltered read, a request more on every load.
+
 ## Unsure of
 
-- **Q1. Item 4's fold** in place of the record's token: the reviewer's to rule. If the token is ruled,
-  item 4 gains a control and with it the full UI form.
-- **Q2. Item 1 changes a contract**: a script that reads the root's 404 as "nothing matches" now
-  reads 200 and an empty list. No reader in this repository does.
-- **Q3. "Oldest open" leaving** under a term (R9) moves the Overview's facts by one while a reader
-  types. Keeping it needs an unfiltered read, a request more on every load.
 - **Q4. Not measured**: the TUI on an empty run; a real finger; a `?filter=` link into a run's report,
   which my probe did not see applied (no conclusion drawn).
 - **Q5. At 390 the fade seemed shorter** (`j` works from 60 ms). Not explained; C13 presses at once.
