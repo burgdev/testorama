@@ -1374,6 +1374,13 @@ terms' fields and never the raw text, which the bar's `rawGrammar`
 match (titles, messages and test cases) and SHALL NOT promise titles
 alone. `?q=` SHALL keep its behaviour on the wire.
 
+A Defects address that carries `?q=` SHALL be read as one term of the bar,
+`title~=` with the whole value as its one phrase, joined with `and` to the
+address's `?filter=` as a whole. The term SHALL stand in the bar as any term
+does and come off as any does; the page SHALL ask the server with the filter
+alone. A blank `?q=` SHALL add no term. Reading the address SHALL NOT rewrite
+it; the first change of the filter SHALL write `?filter=` and drop `?q=`.
+
 #### Scenario: Only defects from one test run
 
 - **WHEN** the owner filters the registry to a specific testrun
@@ -1403,6 +1410,26 @@ alone. `?q=` SHALL keep its behaviour on the wire.
 - **WHEN** the registry renders at any width
 - **THEN** exactly one `TorFilter` sits in its `TorFilterBar` (L29),
   and no second text field renders above or below it
+
+#### Scenario: A link with ?q=
+
+- **WHEN** Defects opens with `?q=card form` on a list where one defect's
+  title and one suggestion's message hold that phrase
+- **THEN** the bar holds one term, title contains "card form", and the list
+  shows that defect and that suggestion; the bar left empty reds the cell
+
+#### Scenario: The word comes off
+
+- **WHEN** the reader takes that term off, and then reloads
+- **THEN** the whole list stands both times and the address holds neither
+  `q` nor `filter`; `q` left in the address reds the cell
+
+#### Scenario: ?q= beside a filter with an or
+
+- **WHEN** the address holds `?q=card` and a filter of two alternatives
+- **THEN** a defect is listed only when its title holds "card" and one of the
+  two alternatives matches it; the filter joined without its brackets reds
+  the test
 
 ### Requirement: The run page carries a Defects tab
 
@@ -3311,8 +3338,10 @@ chips kept.
 ### Requirement: The registry's letters are live the moment the filter bar loses the focus
 
 The Defects keymap (`installDefectsKeys`) SHALL yield to the filter bar
-only while the filter bar HAS THE KEYS: the focus sits in the bar, or one
-of its panels or its expand dialog is open. The bar's editing state
+only while the filter bar HAS THE KEYS: the focus sits in the bar or in one
+of its panels, or one of its panels or its expand dialog is open. A panel
+SHALL count as open until its close begins: from then on, through its exit
+fade, it holds the keys only while the focus is still inside it. The bar's editing state
 (`TorFilter` `editing`: the overlay grown, the +N hidden) SHALL linger
 its 160 ms after the focus leaves it (`scheduleCollapse`: the pointer gap
 of a browser that does not focus a button on click, and the +N's last
@@ -3320,8 +3349,8 @@ fit) and SHALL NOT hold the keys: in that grace every binding the overlay
 guard (`RegistryLane` `overlayOpen`) gates is live, each under its own
 other gate (`j`, `k`, `x`, `X`, `c`, `/`, `z`, `F`, Enter and, with a
 subject open, the detail letters). A reader's quick j/k/x after leaving
-the bar (Escape in its input, a tap elsewhere with no panel of the bar
-open) must not be dropped. Test runs' live rows SHALL keep pausing on the
+the bar (Escape in its input, a tap elsewhere, with a panel of the bar open
+or with none) must not be dropped. Test runs' live rows SHALL keep pausing on the
 lingering `editing`.
 
 #### Scenario: Escape in the filter, then j at once
@@ -3341,6 +3370,22 @@ lingering `editing`.
   open, inside the 160 ms the bar's editing state still lingers
 - **THEN** the lane's overlay guard (`RegistryLane` `overlayOpen`) reads
   false, and Test runs' live rows stay paused until the grace ends
+
+#### Scenario: a tap outside an open panel, then j at once
+- **WHEN** the picker of the Defects filter bar is open, the reader taps
+  outside the bar and the panel, and presses `j` before the panel's exit
+  fade has ended, at 1440 and at 390
+- **THEN** the walk moves to the row after the cursor's row; the panel
+  counted open to the end of its fade reds the cell
+
+#### Scenario: Escape in a panel, then a letter at once
+- **WHEN** the reader presses Escape in the picker's search field, and a
+  letter while the panel fades with the focus still in it
+- **THEN** no binding of the lane runs: the letter is the field's
+
+#### Scenario: an open panel with the focus on its dead ground
+- **WHEN** a panel of the bar is open and the focus sits on no field
+- **THEN** the letters yield, as long as its close has not begun
 
 ### Requirement: The registry's table row keeps every cell on its line
 
@@ -3418,4 +3463,34 @@ With a fine pointer every box and baseline SHALL stay as today.
   them, with the rail collapsed), the list's head shows no keyboard help and `?` opens it,
   and at 1440 with a mouse no box differs; on the tip the picker's cross was 24 by 24, its
   dots 22, the right bar's icons 30 wide and 31 tall, and the select-all 20 by 19
+
+### Requirement: The Overview never reads a narrowed list as the whole
+
+While the bar of the Defects page holds a term, or the rows of the Overview were read under one, the Overview SHALL claim no
+more of its list of latest defects than that they match: with none it SHALL
+read "No open defect matches." ("No closed defect matches." for the closed
+ones); it SHALL show no "most recent of" note, with a match or without; and
+its "Oldest open" fact SHALL leave, as it does under a refused filter. The
+open, closed, suggested and mutes counts SHALL keep reading the project's
+whole set. With no term, and rows read without one, the Overview SHALL read as before.
+
+#### Scenario: A filter that matches nothing
+
+- **WHEN** Defects opens on a project with 4 open defects with a filter no
+  title matches, at 1440, and at 390 in the Overview's sheet
+- **THEN** the Overview reads "Open 4" and "No open defect matches.", and
+  neither "No open defects", "most recent of" nor "Oldest open" renders; the
+  narrowing ignored reds the cell
+
+#### Scenario: A filter that matches one
+
+- **WHEN** the filter matches one of the 4
+- **THEN** the list shows that defect with no "most recent of" note; the note
+  hidden at none alone reds the test
+
+#### Scenario: The term just taken off
+
+- **WHEN** the reader takes off the term of a filter that matched nothing, and the new read has not answered
+- **THEN** the Overview still reads "No open defect matches.", with no "most recent of" note and no "Oldest open"; the narrowing
+  read from the bar alone reds the test
 

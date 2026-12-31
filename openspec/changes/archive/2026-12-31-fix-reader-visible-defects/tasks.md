@@ -54,7 +54,7 @@ commits. `dev lint` and `dev web types` once, at the end of each lot.
 
 - [ ] 5.1 The token lint; `designSystemLaw`, `glyphLaw`, `reportTypeFloor`; the unit specs that mount
       the lot's components. Lot 1 besides: the focused Go run (the tree's tests in `internal/query`, the OpenAPI tests in `internal/server`) and `dev build`.
-- [ ] 5.2 The lot's journey files, whole.
+- [x] 5.2 The lot's journey files, whole.
 - [ ] 5.3 The after side of the evidence; what is equal by its sum is named.
 - [ ] 5.4 The code review and the UI review of the lot's form on the same commit.
 - [ ] 5.5 At the last lot: the deltas applied, the change archived.
