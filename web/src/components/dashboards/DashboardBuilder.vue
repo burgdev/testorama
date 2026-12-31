@@ -243,7 +243,7 @@ defineExpose({ dirty, save, normalized, selectWidgetFromError })
       >● Unsaved changes</span>
       <WidgetPalette @add="grid?.addWidget($event)" />
       <button
-        class="ghost"
+        class="ghost tor-hit"
         type="button"
         :class="{ active: !selectedId }"
         data-testid="builder-settings"
@@ -261,7 +261,7 @@ defineExpose({ dirty, save, normalized, selectWidgetFromError })
         class="eb-hint"
       >Ctrl+Z undo · Shift+Z redo</span>
       <button
-        class="ghost"
+        class="ghost tor-hit"
         type="button"
         data-testid="builder-preview"
         title="Re-fetch every widget"
@@ -270,14 +270,14 @@ defineExpose({ dirty, save, normalized, selectWidgetFromError })
         Refresh data
       </button>
       <button
-        class="ghost"
+        class="ghost tor-hit"
         type="button"
         @click="emit('cancel')"
       >
         Cancel
       </button>
       <button
-        class="primary"
+        class="primary tor-hit"
         type="button"
         data-testid="builder-save"
         title="Ctrl+S"
@@ -463,6 +463,15 @@ defineExpose({ dirty, save, normalized, selectWidgetFromError })
   border-color: var(--color-accent-border);
   background: var(--color-accent-bg-subtle);
   color: var(--color-intent-primary-text);
+}
+/* under a finger the bar's verbs wear the band (openspec fix-touch-floors-rest,
+   lot 4) and its wrapped lines stand 14 apart: each band reaches 7 px past
+   its line, so one line's band ends where the next line's begins and no
+   verb's paint answers to its neighbour */
+@media (pointer: coarse) {
+  .editbar {
+    row-gap: 14px;
+  }
 }
 /* the tier line (Block 0 R1, lib/viewport.ts) — was 980px */
 @media (max-width: 1023px) {

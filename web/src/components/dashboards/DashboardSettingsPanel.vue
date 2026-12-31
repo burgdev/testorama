@@ -257,7 +257,7 @@ function doDelete() {
           multi
         </label>
         <button
-          class="rm"
+          class="rm tor-hit"
           type="button"
           :aria-label="`Remove quick filter ${i + 1}`"
           :data-testid="`settings-var-rm-${i}`"
@@ -271,7 +271,7 @@ function doDelete() {
       </div>
       <button
         v-if="vars.length < MAX_VARS"
-        class="add-var"
+        class="add-var tor-hit"
         type="button"
         data-testid="settings-var-add"
         @click="addVar"
@@ -290,6 +290,7 @@ function doDelete() {
         :value="timePreset"
         :options="TIME_PRESETS"
         size="small"
+        :menu-props="{ class: 'tor-dashset-menu' }"
         data-testid="settings-time"
         @update:value="(v: string) => timePreset = v"
       />
@@ -301,6 +302,7 @@ function doDelete() {
         :value="refresh"
         :options="REFRESH_OPTIONS"
         size="small"
+        :menu-props="{ class: 'tor-dashset-menu' }"
         data-testid="settings-refresh"
         @update:value="(v: number) => refresh = v"
       />
@@ -309,7 +311,7 @@ function doDelete() {
     <div class="f">
       <span>Project default</span>
       <button
-        class="ghost"
+        class="ghost tor-hit"
         type="button"
         :disabled="!canMaintain || isProjectDefault"
         :title="canMaintain ? undefined : 'Maintainers set the project default'"
@@ -328,7 +330,7 @@ function doDelete() {
         class="row"
       >
         <button
-          class="ghost danger"
+          class="ghost danger tor-hit"
           type="button"
           data-testid="settings-delete"
           @click="requestDelete"
@@ -347,7 +349,7 @@ function doDelete() {
       >
         <span>Delete "{{ doc.name }}" for good?</span>
         <button
-          class="ghost"
+          class="ghost tor-hit"
           type="button"
           data-testid="settings-delete-cancel"
           @click="confirmDelete = false"
@@ -355,7 +357,7 @@ function doDelete() {
           Keep
         </button>
         <button
-          class="primary danger"
+          class="primary danger tor-hit"
           type="button"
           data-testid="settings-delete-go"
           @click="doDelete"
@@ -534,5 +536,49 @@ function doDelete() {
   border-color: var(--color-status-failed-border, var(--color-border-default));
   background: var(--color-status-failed-bg-subtle);
   color: var(--color-status-failed-text);
+}
+
+/* ── under a finger (openspec fix-touch-floors-rest, lot 4) ──────────────
+   The verbs wear the band (`tor-hit` in the markup); the cross, an icon
+   beside the multi box, stands 44 WIDE by its box and keeps its height; Add
+   quick filter's band reaches 9 px past its line, so it gets the room over
+   the last quick-filter row. In the 300 px panel (from 1024, the layout's
+   own tier line above) one line cannot hold the key, the label, the
+   default, the multi box and the cross: there the key takes its own line.
+   The layout follows the width, the floor the pointer; a mouse keeps the
+   row as it is */
+@media (pointer: coarse) {
+  .rm {
+    width: 44px;
+  }
+  .add-var {
+    margin-top: 6px;
+  }
+}
+@media (pointer: coarse) and (min-width: 1024px) {
+  .var-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto 44px;
+    row-gap: var(--tor-space-2);
+  }
+  .var-key-cell {
+    grid-column: 1 / -1;
+  }
+  /* two lines a filter: the next one stands 12 off, further than a key's own 8 */
+  .var-row + .var-row {
+    margin-top: var(--tor-space-2);
+  }
+}
+</style>
+
+<style>
+/* the panel's selects' menus under a finger (openspec fix-touch-floors-rest,
+   lot 4): Naive's option rows stand 34 and carry no role, so no floor's
+   selector and no sweep reach them; they take the box floor here, as the
+   new popover's start-from select and the shell's switchers do. UNSCOPED:
+   the menu portals to body, outside this panel's subtree */
+@media (pointer: coarse) {
+  .tor-dashset-menu .n-base-select-option {
+    min-height: 44px;
+  }
 }
 </style>

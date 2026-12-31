@@ -580,6 +580,14 @@ const OWED: { sel: string; owner: string; at: string[] }[] = [
   // The text search's clear and the conditions on the board's filter sheet were
   // fix-touch-floors-rest lot 3's; its lane cured them and their entries left
   // with it (K3: the list only shrinks)
+  // the rail's collapse toggle at 1024, 28 by 28: lot 5's square (R9). The
+  // scoped views (the palette, the tile's menu, a select's menu) read the
+  // rail's controls nowhere
+  ...['dash-edit', 'dash-edit-filtered', 'dash-edit-config', 'dash-edit-delete'].map((at) => ({
+    sel: '.collapse-toggle',
+    owner: 'fix-touch-floors-rest lot 5',
+    at: [`${at}@1024`],
+  })),
 ]
 
 /** K7's debts: a view whose sideways scroll is another lot's file. Its cell
@@ -798,7 +806,7 @@ export function readInk(sel: string): string[] {
 /** one view's J1, J2 and J3 cell at one width and theme: both journey files
  *  declare it (`J1 J2 @pair <view> <theme> <width>`), each over its own
  *  views and pins */
-export async function sweepCell(page: Page, clean: FetchAssert, view: View, theme: 'light' | 'dark', size: (typeof WIDTHS)[number], pins: Pin[]): Promise<void> {
+export async function sweepCell(page: Page, clean: FetchAssert, view: View, theme: 'light' | 'dark', size: { width: number; height: number }, pins: Pin[]): Promise<void> {
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
   if (view.clock !== false) await pinClock(page)
   await view.open(page)

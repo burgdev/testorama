@@ -234,6 +234,7 @@ function toggleIgnore(layer: IgnoreLayer) {
         :value="widget.query.groupBy ?? null"
         :options="groupOptions"
         size="small"
+        :menu-props="{ class: 'tor-dashcfg-menu' }"
         filterable
         placeholder="Pick a key"
         data-testid="config-groupby"
@@ -251,6 +252,7 @@ function toggleIgnore(layer: IgnoreLayer) {
           { label: 'metrics', value: 'metrics', disabled: widget.type !== 'metric-line' },
         ]"
         size="small"
+        :menu-props="{ class: 'tor-dashcfg-menu' }"
         data-testid="config-source"
         @update:value="(v: string) => { widget.query.source = v as Widget['query']['source']; emit('change') }"
       />
@@ -276,6 +278,7 @@ function toggleIgnore(layer: IgnoreLayer) {
         :value="widget.query.metric"
         :options="KPI_METRICS"
         size="small"
+        :menu-props="{ class: 'tor-dashcfg-menu' }"
         data-testid="config-kpi"
         @update:value="(v: string) => { widget.query.metric = v; emit('change') }"
       />
@@ -308,6 +311,7 @@ function toggleIgnore(layer: IgnoreLayer) {
           :value="widget.display?.form ?? null"
           :options="formOptions"
           size="small"
+          :menu-props="{ class: 'tor-dashcfg-menu' }"
           clearable
           :placeholder="`Default (${formOptions[0]?.label ?? 'bars'})`"
           data-testid="config-form"
@@ -320,6 +324,7 @@ function toggleIgnore(layer: IgnoreLayer) {
           :value="dispVal('xLabels')"
           :options="XLABEL_MODES"
           size="small"
+          :menu-props="{ class: 'tor-dashcfg-menu' }"
           data-testid="config-xlabels"
           @update:value="(v: string | null) => setDisplay('xLabels', v)"
         />
@@ -330,6 +335,7 @@ function toggleIgnore(layer: IgnoreLayer) {
           :value="runLabelView"
           :options="RUNLABEL_MODES"
           size="small"
+          :menu-props="{ class: 'tor-dashcfg-menu' }"
           data-testid="config-runlabel"
           @update:value="setRunLabel"
         />
@@ -356,6 +362,7 @@ function toggleIgnore(layer: IgnoreLayer) {
           :value="dispVal('legend')"
           :options="LEGEND_MODES"
           size="small"
+          :menu-props="{ class: 'tor-dashcfg-menu' }"
           data-testid="config-legend"
           @update:value="(v: string | null) => setDisplay('legend', v)"
         />
@@ -482,5 +489,28 @@ function toggleIgnore(layer: IgnoreLayer) {
 .runlabel-date .muted {
   color: var(--color-text-muted);
   cursor: default;
+}
+/* under a finger a checkbox's line is the control and takes the box floor,
+   44 tall (openspec fix-touch-floors-rest, lot 4): the rows stand 4 px
+   apart, and on a 34 px line the label's band reached 5 px into the next
+   row's own, so each answered 38. The label keeps `tor-hit` (every
+   checkbox's label wears it); on a 44 px box its band reaches nowhere */
+@media (pointer: coarse) {
+  .ignore-row {
+    min-height: 44px;
+  }
+}
+</style>
+
+<style>
+/* the panel's selects' menus under a finger (openspec fix-touch-floors-rest,
+   lot 4): Naive's option rows stand 34 and carry no role, so no floor's
+   selector and no sweep reach them; they take the box floor here, as the
+   new popover's start-from select and the shell's switchers do. UNSCOPED:
+   the menu portals to body, outside this panel's subtree */
+@media (pointer: coarse) {
+  .tor-dashcfg-menu .n-base-select-option {
+    min-height: 44px;
+  }
 }
 </style>
