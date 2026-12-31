@@ -20,6 +20,8 @@ SHALL still compare: its document is asked under its own test run, and its
 status, test name and test run are the ones read. In defect mode Swap SHALL
 be disabled while the target is no occurrence of the defect, and SHALL say
 why.
+The bounded auto-walk's page budget SHALL be each walk's own: a new
+base's walk asks its pages fresh, unspent by the walks before it.
 
 #### Scenario: defect entry
 
@@ -52,3 +54,11 @@ why.
 - **WHEN** the target is a run that does not match the defect
 - **THEN** Swap is disabled and says "Only an occurrence of the defect can be
   the base"; the `match` clause dropped reds the cell
+
+#### Scenario: the auto-walk budget is each walk's own
+
+- **WHEN** every page of the walk answers a next link and the matches
+  stay more than the loaded rows, so the first walk spends its whole
+  page budget, and the reader sets a new base
+- **THEN** the new walk asks as many pages by itself as the first; the
+  reset of `autoWalks` in `resetWalk` dropped reds the cell
