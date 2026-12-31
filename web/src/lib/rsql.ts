@@ -237,15 +237,37 @@ function unquoteList(v: string): string {
   return t
 }
 
-/** Find the operator inside one predicate (longest match first). */
+/** one whole quoted string, either quote (the server's `tokenize`) */
+const QUOTED_RE = /^(?:'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)")$/s
+
+/** Read a typed value as the server does: in one quoted string the quotes
+ *  are syntax and a backslash takes the next character. Any other text is
+ *  the value as typed. The parser is the one reader: a chip's value holds
+ *  no quoting of its own. */
+function readValue(v: string): string {
+  const t = v.trim()
+  const m = QUOTED_RE.exec(t)
+  return m ? (m[1] ?? m[2]!).replace(/\\(.)/gs, '$1') : t
+}
+
+/** Read an =in=/=out= list into the chip's comma-joined value; null when an
+ *  item would not survive that join (a comma, edge spaces, empty) */
+function readList(v: string): string | null {
+  const items = splitTopLevel(unquoteList(v), ',').map(readValue)
+  if (items.some((x) => x === '' || x !== x.trim() || x.includes(','))) return null
+  return items.join(',')
+}
+
+/** Find the operator inside one predicate (longest match first); null when
+ *  there is none, or the chip cannot hold the value (it stays raw). */
 export function findOp(pred: string): { key: string; op: Op; value: string } | null {
   for (const op of OPS) {
     const i = pred.indexOf(op)
     if (i > 0) {
       const key = pred.slice(0, i).trim()
       const raw = pred.slice(i + op.length)
-      const value = op === '=in=' || op === '=out=' ? unquoteList(raw) : unquoteValue(raw)
-      return { key, op, value }
+      const value = op === '=in=' || op === '=out=' ? readList(raw) : readValue(raw)
+      return value === null ? null : { key, op, value }
     }
   }
   return null

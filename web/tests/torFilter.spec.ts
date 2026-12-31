@@ -202,6 +202,14 @@ describe('TorFilter chip flows', () => {
     expect(w.emitted('update:filter')!.at(-1)).toEqual(["verdict==''"])
   })
 
+  it('a double-quoted value typed in is committed without its quote marks (fix-filter-and-tree-addresses)', async () => {
+    const w = await mountFilter('')
+    const input = w.get('[data-testid="filter-input"]')
+    await input.setValue('name=="x"')
+    await input.trigger('keydown', { key: 'Enter' })
+    expect(w.emitted('update:filter')).toEqual([['name==x']])
+  })
+
   it('raw RSQL typing still works (Enter commits, chains join)', async () => {
     const w = await mountFilter('verdict==failed')
     const input = w.get('[data-testid="filter-input"]')
