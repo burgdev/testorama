@@ -339,6 +339,11 @@ const rovingKey = computed(() => {
 
 const loading = ref(false)
 const error = ref('')
+/** the standing root's read (fix-reader-visible-defects R2): null until a
+ *  root has answered, then whether that read carried a filter. The note of an
+ *  empty tree speaks of the read that painted it, never of a filter just
+ *  pressed or taken off whose read is still out */
+const rootRead = ref<{ filtered: boolean } | null>(null)
 let seq = 0
 
 /** SHOW-WHEN-READY (task 1): false until the FIRST load (root + initial
@@ -532,7 +537,9 @@ const railPick = ref(0)
  *  >= level collapse. Bounded by RAIL_FETCH_CAP new fetches — a huge
  *  tree stays responsive and the cap says so honestly. */
 async function expandToLevel(level: number) {
-  if (isFlatMode.value || railBusy.value) return
+  // over no row there is nothing to open, and the collapse below would forget
+  // the groups an empty answer keeps (fix-reader-visible-defects R3)
+  if (isFlatMode.value || railBusy.value || !root.value.length) return
   railBusy.value = true
   railNote.value = ''
   railPick.value = level
@@ -669,6 +676,7 @@ function setLevel(node: string, res: TreeResult, limit: number, parentNode?: Tre
  *  holds for any of those paths (a hidden/purged group takes its
  *  subtree's expansion with it). */
 function pruneSubtree(path: string) {
+  const forget = !emptyUnderFilter()
   const stack = [path]
   while (stack.length) {
     const p = stack.pop()!
@@ -685,8 +693,15 @@ function pruneSubtree(path: string) {
       childrenOf.delete(p)
     }
     capOf.delete(p)
-    treeState.collapse(scopeKey.value, p)
+    if (forget) treeState.collapse(scopeKey.value, p)
   }
+}
+
+/** an empty root under a filter (fix-reader-visible-defects R3): the filter
+ *  matches nothing FOR NOW, so no group the reader opened is forgotten,
+ *  whether the filter's change or a live wave brought the answer */
+function emptyUnderFilter(): boolean {
+  return !!rootRead.value?.filtered && !root.value.length
 }
 
 /** the initial-expansion law (task 4.1): level 1 always opens; with
@@ -765,6 +780,7 @@ function relinkParents() {
  *  a collapsed ancestor keeps both its state and its fresh cache, so
  *  re-expanding the ancestor reveals it instantly, open, current. */
 function retainLoadedState() {
+  if (emptyUnderFilter()) return
   const present = new Set<string>()
   const add = (nodes: TreeNode[]) => {
     for (const n of nodes) if (n.type === 'group') present.add(n.path)
@@ -804,9 +820,11 @@ async function load(opts: { keepSelection?: boolean } = {}) {
   loading.value = true
   error.value = ''
   const keepId = opts.keepSelection ? selResultId.value : undefined
+  const filtered = !!props.filter
   try {
     const res = await fetchLevel('', TREE_PAGE)
     if (mySeq !== seq) return
+    rootRead.value = { filtered }
     if (!opts.keepSelection) {
       // an explicit load (boot, FILTER/grouper move) is a new QUERY, not
       // a live wave: a truncated level's absent tail must not linger as
@@ -1046,6 +1064,7 @@ watch(
     // (review F6: switching group_by used to leave the stale list up).
     emit('select', null)
     root.value = [] // a grouper switch is a fresh tree: first-load law
+    rootRead.value = null // …and nothing has answered for it
     // …and the loaded LEVELS belong to the old grouper too — they drop
     // with the root (the open set is STORE-SCOPED per run+grouper and
     // switches universe on its own; restoring a remembered scope later
@@ -1559,7 +1578,7 @@ function select(node: TreeNode) {
           :key="lv"
           type="button"
           class="tree-rail-btn tor-hit"
-          :class="{ on: openDepth >= Math.max(1, i) }"
+          :class="{ on: root.length > 0 && openDepth >= Math.max(1, i) }"
           :aria-disabled="railBusy"
           :title="`Expand the tree to the ${levelLabel(lv, i)} level`"
           :data-testid="`tree-rail-${i + 1}`"
@@ -1693,11 +1712,14 @@ function select(node: TreeNode) {
           />
         </template>
       </ul>
+      <!-- an empty root says so (fix-reader-visible-defects R2), under a
+           filter in the flat list's own words; a FAILED read keeps its
+           alert alone and claims no empty run -->
       <p
-        v-else
+        v-else-if="rootRead && !error"
         class="tree-note"
       >
-        no grouped results for this testrun
+        {{ rootRead.filtered ? 'No results match: clear a filter or the search.' : 'No results in this test run.' }}
       </p>
     </template>
     <!-- the root level's cap state (truncated levels never truncate

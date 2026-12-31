@@ -247,12 +247,11 @@ func TestTreeCacheMilestoneFilterBypass(t *testing.T) {
 	}
 
 	// The old name no longer matches: a per-request compute answers the
-	// nothing-matches 404 (the empty filtered shape's honest contract);
-	// a cached shape would have answered the pre-rename world with 2
-	// results.
+	// empty root (fix-reader-visible-defects R1); a cached shape would
+	// have answered the pre-rename world with 2 results.
 	after, aerr := s.ResultsTree(ctx, model.DefaultOrgID, "mstwp", run, opts)
-	if aerr == nil || aerr.Status != 404 {
-		t.Fatalf("post-rename filtered tree = (%v, %v), want the nothing-matches 404 (v1.0 no longer exists)", after, aerr)
+	if aerr != nil || after.Results != 0 || len(after.Children) != 0 {
+		t.Fatalf("post-rename filtered tree = (%+v, %v), want the empty root (v1.0 no longer exists)", after, aerr)
 	}
 	// And the new name matches — the filter itself still resolves.
 	renamed, aerr := s.ResultsTree(ctx, model.DefaultOrgID, "mstwp", run,
