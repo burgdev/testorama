@@ -39,12 +39,18 @@ no applied migration is edited. The journey cell takes A18's cheap form.
 
 ## 2. The table and its writers (R1, R4, R6, R7)
 
-- [ ] 2.1 Lot 1. The migration `00071_attachment_sources.sql`, one portable
+- [x] 2.1 Lot 1. The migration `00071_attachment_sources.sql`, one portable
       file, its line in `sqlc.yaml`'s schema list, then `dev sqlc`. The
       upgrade test on both engines: up on a run from before leaves its
       attachments rows as they were and the new table empty; a deleted
       result takes its rows; down drops the table. `org_id` as R1 writes
       it: the tenancy stamp gate green on both engines.
+      Lot 1 note (2026-12-31): the migration, its `sqlc.yaml` line, the
+      `models.go` of `dev sqlc` and `upgrade_00071_test.go`; the index is
+      `ix_attachment_sources_run`. No writer and no reader yet: a server at
+      this lot behaves as before, and the reader's two cells stay red until
+      lot 3. 1.1 and 1.2 are lot 3's (section 1's heading and the lot
+      table), so no cell of theirs and no pair is in this lot.
 - [ ] 2.2 Lot 2. `attStage`, `attLink` and `attLinkTus` carry the source as
       written, through the three passes, `refIndexFor` and
       `foldAttRefLinks`; `commitAttachmentChunk` and the tus
