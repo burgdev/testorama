@@ -964,3 +964,128 @@ describe('the defect walk’s failure (fix-loading-states)', () => {
     w.unmount()
   })
 })
+
+// ── openspec fix-late-answers-and-order, item 7: a new base is a new walk ──────
+
+describe('Set as base walks anew (fix-late-answers-and-order, item 7)', () => {
+  const late: CaseRunRow = {
+    rid: 'cr-late', testrunId: runId('EEEEEEE'), runTitle: 'Python demo suite #9', at: now - 90 * H,
+    status: 'failed', match: true, body: 'message',
+  }
+  const groupOf = (runs: CaseRunRow[]): CaseRunGroup => ({ caseId: 'case-1', caseName: 'test_issue_1', matches: runs.length, runs })
+  const nextPage = { next: '/api/v1/projects/p1/defects/d1/case-runs?cursor=c1&base=cr-base' }
+
+  async function settle() {
+    await flushPromises()
+    await flushPromises()
+  }
+  /** the view over `caseRuns`, the case-runs read; the router's push moves
+   *  the address, as the real one does */
+  async function open(caseRuns: (params: Record<string, string>) => Promise<CaseRunsEnvelope>) {
+    mockApi([envelope([sketchGroup()])])
+    const healthy = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string, o?: { params?: Record<string, string> }) =>
+      path.endsWith('/defects/d1/case-runs') ? caseRuns(o?.params ?? {}) : healthy(path, o),
+    )
+    routerPush.mockImplementation((to: { query: Record<string, string>; hash: string }) => {
+      route.query = to.query
+      route.hash = to.hash
+    })
+    const w = mount(CompareModeView, {
+      attachTo: document.body,
+      global: { components: { RouterLink: { props: ['to'], template: '<a><slot /></a>' } } },
+    })
+    await settle()
+    return w
+  }
+  afterEach(() => {
+    routerPush.mockReset()
+  })
+  const value = (w: VueWrapper) => w.find('[data-testid="cmp-base-trigger"] .bt-value').text()
+  const meta = (w: VueWrapper) => w.find('[data-testid="cmp-base-trigger"] .bt-meta')
+  const option = (tid: string) => document.querySelector<HTMLElement>(`[data-testid="${tid}"]`)!
+  const rows = (w: VueWrapper) => w.findAll('[data-testid^="crg-run-"]')
+  const strip = (w: VueWrapper) => w.find('[data-testid="compare-filter-bar"] .cfb-chips').text()
+
+  it('a page out under the former base: the new walk is asked, the former rows go, the late page lands nowhere', async () => {
+    let releaseLate!: () => void
+    let releaseNew!: () => void
+    const lateRead = new Promise<CaseRunsEnvelope>((resolve) => {
+      releaseLate = () => resolve(envelope([groupOf([late])]))
+    })
+    const newRead = new Promise<CaseRunsEnvelope>((resolve) => {
+      releaseNew = () => resolve(envelope([sketchGroup()], { base: { rid: 'cr-fail2', resolved: 'explicit' } }))
+    })
+    const asked: Record<string, string>[] = []
+    const w = await open((params) => {
+      asked.push({ ...params })
+      if (params.cursor) return lateRead
+      if (params.base === 'cr-fail2') return newRead
+      return Promise.resolve(envelope([sketchGroup()], { links: nextPage, base: { rid: 'cr-base', resolved: 'oldest' } }))
+    })
+    expect(value(w)).toBe('RUN-DDDDDDD')
+    w.findComponent(CaseRunGroups).vm.$emit('more')
+    await settle()
+    expect(asked.filter((p) => p.cursor).length, 'the next page is out').toBe(1)
+
+    await w.find('[data-testid="cmp-base-trigger"]').trigger('click')
+    option('cmp-base-cr-fail2').click()
+    await settle()
+    expect(asked.filter((p) => p.base === 'cr-fail2' && !p.cursor).length, 'the new base asks a new walk').toBe(1)
+    const unread = () => {
+      expect(w.find('[data-testid="dcv-loading"]').exists(), 'the rail waits').toBe(true)
+      expect(rows(w), 'no row of the former base').toHaveLength(0)
+      expect(strip(w), 'no number').not.toMatch(/\d/)
+      expect(value(w), 'the trigger names no base').toBe('')
+      expect(meta(w).exists(), 'nor a default').toBe(false)
+      expect(option('cmp-base-oldest').classList, 'the menu marks none').not.toContain('on')
+    }
+    unread()
+    releaseLate()
+    await settle()
+    unread()
+
+    releaseNew()
+    await settle()
+    expect(w.find('[data-testid="crg-run-cr-late"]').exists()).toBe(false)
+    expect(w.find('[data-testid="dcv-loading"]').exists()).toBe(false)
+    expect(w.find('[data-testid="crg-run-cr-fail2"] [data-testid="crg-base-mark"]').exists(), 'the new resolved base is marked').toBe(true)
+    expect(value(w)).toBe('RUN-BBBBBBB')
+    w.unmount()
+  })
+
+  it('a named base not yet read is never "oldest", and Oldest still takes the reader back', async () => {
+    route.query = { defect: 'd1', base: 'cr-fail2' }
+    let fail!: () => void
+    const named = new Promise<CaseRunsEnvelope>((_, reject) => {
+      fail = () => reject(new Error('down'))
+    })
+    const w = await open((params) =>
+      params.base ? named : Promise.resolve(envelope([sketchGroup()], { base: { rid: 'cr-base', resolved: 'oldest' } })),
+    )
+    expect(value(w), 'held').toBe('')
+    expect(meta(w).exists(), 'held').toBe(false)
+    fail()
+    await settle()
+    expect(w.find('[data-testid="dcv-error"]').exists()).toBe(true)
+    expect(value(w), 'failed').toBe('')
+
+    await w.find('[data-testid="cmp-base-trigger"]').trigger('click')
+    option('cmp-base-oldest').click()
+    await settle()
+    expect(route.query.base, 'the address drops the base').toBeUndefined()
+    expect(value(w)).toBe('RUN-DDDDDDD')
+    expect(meta(w).text()).toBe('default')
+    expect(option('cmp-base-oldest').classList).toContain('on')
+    w.unmount()
+  })
+
+  it('a named base whose row the walk has not loaded: the trigger never says "oldest"', async () => {
+    route.query = { defect: 'd1', base: 'cr-elsewhere' }
+    const w = await open(() => Promise.resolve(envelope([sketchGroup()], { base: { rid: 'cr-elsewhere', resolved: 'explicit' }, links: nextPage })))
+    expect(rows(w).length, 'the walk answered').toBeGreaterThan(0)
+    expect(value(w)).toBe('')
+    expect(meta(w).exists()).toBe(false)
+    w.unmount()
+  })
+})

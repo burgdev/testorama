@@ -102,11 +102,19 @@ ONE rule, `newerAttempt`, `newestFirst` and `latestAttempt` in `web/src/lib/last
 
 ## 5. Lot 6: the compare's base (item 7)
 
-- [ ] 5.1 `CompareModeView`: in defect mode the address's base is one of the walk
+Lot note (2026-12-31, the lot's lane; logs under `/home/tobias/.tmp-ci/lateanswers-impl-lot6-logs/`,
+on `40af822f`): the defect base is a walk key, and an unread walk names no base (the trigger's
+value and `default`, the menu's Oldest mark); Oldest still clears a named base while the walk is
+unread; a named base on no loaded row is not called "oldest". The pair: `_work/shots/fix-late-answers-and-order/lot6/{before,after}/`, 12 shots a side,
+the settled three equal by sum (the nav's build stamp masked). Not cured, reported in the handoff:
+the server refuses a `?base=` that is no matched occurrence, so Swap over a non-matching target and
+a picker row whose latest attempt is no occurrence now reach the error state.
+
+- [x] 5.1 `CompareModeView`: in defect mode the address's base is one of the walk
       watcher's keys (defect mode alone: the other modes' walks re-fire on no base change)
-- [ ] 5.2 `defectCompareGroups.spec.ts`: the held page under a new base, the new walk
+- [x] 5.2 `defectCompareGroups.spec.ts`: the held page under a new base, the new walk
       held then answered; mutant: the base out of the keys
-- [ ] 5.3 `compare-base.e2e.ts` (new): the defect compare with the new walk held; the
+- [x] 5.3 `compare-base.e2e.ts` (new): the defect compare with the new walk held; the
       arrival shot before the assertions; axe
 
 ## 6. Every lot's handoff

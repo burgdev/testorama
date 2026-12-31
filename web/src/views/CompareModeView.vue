@@ -504,7 +504,15 @@ const rowByRid = computed(() => {
 // --- mode activation ---------------------------------------------------------------------
 
 watch(
-  [mode, caseId, () => anchorDoc.value?.id, defectParam],
+  [
+    mode,
+    caseId,
+    () => anchorDoc.value?.id,
+    defectParam,
+    // the defect walk is keyed by its base: a new one asks a new walk (the
+    // other modes pin their base over rows already read)
+    () => (mode.value === 'defect' ? baseParam.value : ''),
+  ],
   () => {
     // history rows load in EVERY mode (M8: the History segment's count
     // badge needs them wherever the user stands)
@@ -602,7 +610,8 @@ function selectTarget(rid: string) {
  * re-picks against the new base. The defect mode's Oldest default
  * clears ?base= entirely (the endpoint's own resolution returns) */
 function setBase(rid: string) {
-  if (rid === baseRid.value) return
+  // an unread walk has no base to match: Oldest still clears a named one
+  if (rid === baseRid.value && (rid || !baseParam.value)) return
   const query = { ...route.query }
   if (!rid || (rid === resultParam.value && mode.value !== 'defect')) delete query.base
   else query.base = rid
@@ -1275,8 +1284,12 @@ const baseLabel = computed(() => {
     const vals = mCols.value.varying.map((p) => v.params[p] ?? '').filter(Boolean)
     return vals.length ? vals.join(' · ') : 'this variant'
   }
+  // an unread walk names no base
+  if (!delta.value) return ''
   const row = rowByRid.value.get(baseRid.value)
-  return row ? shortId('run', row.testrunId) : 'oldest'
+  if (row) return shortId('run', row.testrunId)
+  // a named base on no loaded row is not the oldest one either
+  return basePolicy.value === 'explicit' ? '' : 'oldest'
 })
 
 const baseMeta = computed(() => {
@@ -1287,7 +1300,7 @@ const baseMeta = computed(() => {
   if (mode.value === 'matrix') {
     return baseRid.value === resultParam.value ? 'this attempt' : ''
   }
-  return basePolicy.value !== 'explicit' ? 'default' : ''
+  return delta.value && basePolicy.value !== 'explicit' ? 'default' : ''
 })
 </script>
 
@@ -1408,7 +1421,7 @@ const baseMeta = computed(() => {
                   <button
                     type="button"
                     class="cmv-baseopt tor-ring-inset"
-                    :class="{ on: basePolicy !== 'explicit' }"
+                    :class="{ on: !!delta && basePolicy !== 'explicit' }"
                     data-testid="cmp-base-oldest"
                     @click="setBase('')"
                   >
