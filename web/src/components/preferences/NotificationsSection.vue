@@ -16,7 +16,10 @@
  * column's word in `data-word`, `tor-cell-verbs`: two verbs, a last line
  * of their own). The verbs carry the floor (R3): the band on Mute, the
  * band and 44 wide on Delete, the band on Subscribe; the verbs' line has
- * the room the shared rule gives it.
+ * the room the shared rule gives it. From 1024 the table follows its own
+ * room too (openspec fix-settings-small-defects, R4, R6): the section's
+ * body names the container `tbl-room` (613 px wide in 452 at 1024), and
+ * base.css's third block draws the same rows while it has less than 664 px.
  */
 import { nextTick, onMounted, ref } from 'vue'
 import { api } from '@/api/client'
@@ -427,11 +430,15 @@ const channelName = (id: string) => channels.value.find((c) => c.id === id)?.nam
 .card {
   min-width: 0;
 }
-/* the card's rows keep their rhythm inside the section's body */
+/* the card's rows keep their rhythm inside the section's body; the body is
+   the table's ROOM too (openspec fix-settings-small-defects, R4, R6): it
+   names the container `tbl-room`, and from 1024, while it has less than
+   664 px, base.css's third block draws the table as rows */
 .card :deep(.tor-section-body) {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
+  container: tbl-room / inline-size;
 }
 .hint {
   margin: 4px 0 0;

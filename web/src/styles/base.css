@@ -1106,11 +1106,14 @@ a:hover {
 /* ── A SETTINGS TABLE THAT DOES NOT FIT BECOMES ROWS (openspec
  * fix-touch-floors-settings, design R1 to R3) ─────────────────────────
  *
- * ONE rule for the tables of Settings and Preferences, in two tiers: at 640
- * and below every table that wears the marker `tor-tbl-rows`; below 1024 the
- * early ones, which wear `tor-tbl-rows-early` beside it (Runtime settings
- * first). THE LAYOUT FOLLOWS THE WIDTH, THE FLOOR THE POINTER: nothing of
- * the floor stands in the two width blocks below; their rows are laid out
+ * ONE rule for the tables of Settings and Preferences, in two tiers and a
+ * third place: at 640 and below every table that wears the marker
+ * `tor-tbl-rows`; below 1024 the early ones, which wear `tor-tbl-rows-early`
+ * beside it (Runtime settings first); and from 1024, under the room's line,
+ * the four whose box names the container `tbl-room` (the third block, openspec
+ * fix-settings-small-defects, R4 to R6). THE LAYOUT FOLLOWS THE WIDTH, THE
+ * FLOOR THE POINTER: nothing of
+ * the floor stands in the width blocks below; their rows are laid out
  * the same under a mouse, and the room the floor needs is read by the coarse
  * block at the end through two custom properties the width blocks set.
  *
@@ -1360,6 +1363,141 @@ a:hover {
   .tor-tbl-rows-early.tor-tbl-rows-early.tor-tbl-rows-early :where(tbody) td[colspan] {
     flex: 1 0 100%;
     order: 4;
+  }
+}
+/* THE ROOM (openspec fix-settings-small-defects, R4, R6): from 1024 a table
+ * follows the width of the box that holds it, not the window's. At 1024 the
+ * app's rail comes back and the pane is narrower than it was at 1023, so the
+ * four tables that were cut there (My notifications, My tokens, Label kinds
+ * and a project's Milestone sources) take the phone's row layout again while
+ * that box has less than 664 px of room: the widest the three need, Label
+ * kinds under a finger (660; My tokens' three dates wrap, R5), rounded up to
+ * the grid of 4. The opt-in is the
+ * container's NAME, `tbl-room`, set by the host on the box that holds its
+ * table (`container: tbl-room / inline-size`); no new marker. Milestone
+ * sources names it in the project scope alone: the global table has one
+ * column and two verbs fewer and fits.
+ *
+ * THE DECLARATIONS REPEAT, as they do between the two tiers: CSS cannot join
+ * a window's condition with a container's, so this block says what the block
+ * at 640 says, on the same marker, and a unit cell holds the three equal
+ * (`settingsTableRows.spec.ts`). What `MyTokens` and `LabelKindRegistry` add
+ * to their own tier rules repeats with it, in their own sheets. NOT repeated:
+ * the early tier's block of 641 to 1023 that sets the offers beside "Hidden"
+ * (these are the phone's rows, each fact on its own line: a kind reads 157
+ * or 205 under a finger, not 109). The coarse block after this one reads the
+ * same two properties and needs no third copy. A value that cannot break (a
+ * project's id of 40 characters) still widens a table over 664: the page
+ * then scrolls to its verb. */
+@media (min-width: 1024px) {
+  @container tbl-room (width < 664px) {
+    .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows,
+    .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows tbody {
+      --tbl-rows-room: 44px;
+      --tbl-verb-room: 10px;
+      --tbl-row-h: auto;
+      display: block;
+      width: 100%;
+    }
+    .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows :where(tbody) tr {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      align-content: start;
+      gap: var(--tor-space-1) var(--tor-space-3);
+      padding: var(--tor-space-2) 0;
+      border-bottom: 1px solid var(--color-border-subtle);
+    }
+    .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows :where(tbody) td {
+      display: block;
+      width: auto;
+      min-width: 0;
+      padding: 0;
+      border: 0;
+      text-align: left;
+      white-space: normal;
+    }
+    .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-name {
+      flex: 1 1 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      column-gap: var(--tor-space-2);
+      overflow-wrap: anywhere;
+      min-width: var(--tbl-name-min, 0px);
+    }
+    /* the gap is the column gap's alone: a chip that wraps starts at the edge */
+    .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-name > * + * {
+      margin-left: 0;
+    }
+    .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-fact {
+      flex: 1 0 100%;
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: baseline;
+      gap: var(--tor-space-1) var(--tor-space-2);
+      overflow-wrap: anywhere;
+      order: 2;
+    }
+    /* a value shrinks and wraps inside its lane (never under the word) */
+    .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-fact > * {
+      min-width: 0;
+    }
+    /* a fact with no value takes no line, and no word is drawn beside nothing:
+     * the cell takes the head row's clipped box, so it stays in the tree and the
+     * columns keep their count (never display: none) */
+    .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-fact:empty {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-fact::before {
+      content: attr(data-word) / '';
+      flex: 0 0 88px;
+      color: var(--color-text-muted);
+      font-family: var(--tor-font-ui);
+      font-size: var(--tor-text-xs);
+    }
+    .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-fact > :is(input, textarea, select) {
+      flex: 1 1 0;
+      width: auto;
+      max-width: none;
+    }
+    .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-fact > .tor-cell-chips {
+      flex: 1 1 0;
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-verb {
+      order: 1;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: var(--tor-space-2);
+    }
+    .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows .tor-cell-verbs {
+      order: 3;
+      flex: 1 0 100%;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      gap: var(--tor-space-2);
+    }
+    .tor-tbl-rows.tor-tbl-rows.tor-tbl-rows :where(tbody) td[colspan] {
+      flex: 1 0 100%;
+      order: 4;
+    }
   }
 }
 /* THE ROOM IS THE FLOOR'S (R3), under the pointer's media alone. A table

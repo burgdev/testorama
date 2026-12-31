@@ -27,12 +27,20 @@
  * wrap inside ONE wrapper (`tor-cell-chips`): a second line starts under
  * the first chip, never under the word.
  *
+ * FROM 1024 THE TABLE FOLLOWS ITS OWN ROOM (openspec
+ * fix-settings-small-defects, R4, R6): the card names the container
+ * `tbl-room` (600 px wide in 512 at 1024), base.css's third block draws the
+ * phone's rows while it has less than 664 px, and this sheet's tier rules
+ * repeat under them; the early tier's block of 641 to 1023 (the offers
+ * beside "Hidden") is not repeated there.
+ *
  * UNDER A COARSE POINTER (the lot's floors): the arrows, the pencil and
  * Reset stand 44 WIDE with their height kept (W); the kinds' name line
  * takes the shared rule's 44; the offers and "visible" keep their 22 px
  * boxes and wear the house's band (`tor-hit`), two lines of them 22 px
- * apart (the shared rule's room, at every width: from 1024 the offers cell
- * is then a real table cell, so its row grows with its lines); Reload stands
+ * apart (the shared rule's room, at every width: from 1024, where the
+ * table stays a table, the offers cell is then a real table cell, so its
+ * row grows with its lines); Reload stands
  * 44 wide. Nothing moves under a fine pointer.
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
@@ -531,10 +539,14 @@ async function onDrop(i: number) {
 </template>
 
 <style scoped>
+/* the card is the table's ROOM (openspec fix-settings-small-defects, R4,
+   R6): it names the container `tbl-room`, and from 1024, while it has less
+   than 664 px, base.css's third block draws the table as rows */
 .registry {
   display: flex;
   flex-direction: column;
   gap: var(--tor-space-3);
+  container: tbl-room / inline-size;
 }
 .card-head {
   display: flex;
@@ -776,6 +788,20 @@ tr.dim .displayname:hover {
   }
   .tbl.tor-tbl-rows.tor-tbl-rows-early .displayname {
     margin-left: -5px;
+  }
+}
+/* the same from 1024 where the card has less than 664 px of room (openspec
+   fix-settings-small-defects, R6): CSS cannot join a window's condition with
+   a container's, so the declarations repeat, as base.css's do; a unit cell
+   holds the two blocks equal (settingsTableRows.spec.ts) */
+@media (min-width: 1024px) {
+  @container tbl-room (width < 664px) {
+    .tbl.tor-tbl-rows.tor-tbl-rows-early .kind {
+      margin-right: 0;
+    }
+    .tbl.tor-tbl-rows.tor-tbl-rows-early .displayname {
+      margin-left: -5px;
+    }
   }
 }
 
