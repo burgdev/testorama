@@ -2088,6 +2088,41 @@ describe("fix-touch-floors-rest, lot 3: the condition's card removes (R6; the ow
     w.unmount()
   })
 
+  /** a value's checkbox in the open card, by its word */
+  const box = (value: string) =>
+    Array.from(step()?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') ?? []).find((i) => i.closest('label')?.textContent?.includes(value))
+
+  it("unticking a condition's only value closes its card: the card never comes to name the next condition", async () => {
+    // the expand dialog's bar: inline, its draft applied at once, no route to close the card
+    const w = await mountFilter('verdict==failed;branch==main', { layout: 'block', pickersInline: true })
+    await w.findAll('.tok.field')[0]!.trigger('click')
+    await flushPromises()
+    box('failed')!.click()
+    await flushPromises()
+    await w.setProps({ filter: 'branch==main' })
+    await flushPromises()
+    expect(verb(), 'no card, so no verb over the neighbour').toBeNull()
+    expect(w.emitted('update:filter'), 'one update: the condition out').toEqual([['branch==main']])
+    w.unmount()
+  })
+
+  it('a popover card still fading takes its taps and writes nothing more: the address names the next condition by then', async () => {
+    // the board's Filter sheet: a popover card (it fades), a draft applied at once
+    const w = await mountFilter('verdict==failed;branch==main', { layout: 'block' })
+    await w.findAll('.tok.field')[0]!.trigger('click')
+    await flushPromises()
+    box('failed')!.click()
+    await flushPromises()
+    await w.setProps({ filter: 'branch==main' })
+    expect(verb(), 'the card still stands, fading').toBeTruthy()
+    expect(w.findAll('.tok.field').map((f) => f.attributes('aria-expanded')), 'the condition left is not the open one').toEqual(['false'])
+    document.querySelector<HTMLInputElement>('[data-testid="filter-no-value"]')!.click()
+    verb()!.click()
+    await flushPromises()
+    expect(w.emitted('update:filter'), 'the neighbour is neither overwritten nor removed').toEqual([['branch==main']])
+    w.unmount()
+  })
+
   it("the picker's value step builds a new condition and offers no such verb", async () => {
     const w = await mountFilter('verdict==failed')
     await pickField(w, 'status', 'verdict')

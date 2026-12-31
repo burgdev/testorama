@@ -885,6 +885,11 @@ button.chip.active {
   .adhoc-actions {
     padding-top: var(--tor-space-1);
   }
+  /* the Filter sheet at 390: the field's grip takes 44, and at 70vw a
+   * condition's name and value stood a line each */
+  .adhoc-pop {
+    max-width: 80vw;
+  }
 }
 </style>
 

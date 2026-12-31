@@ -1039,11 +1039,11 @@ function pickerApplySaved(f: SavedFilter) {
 
 /** at is an ADDRESS now (fix-filter-blocks): a chip inside a bracket
  *  group opens the same popover, prefilled from its own token */
-const condWork = ref<{ key: string; op: Op; values: string[]; noValue: boolean; at: TermHop[] | null } | null>(null)
+const condWork = ref<{ key: string; op: Op; values: string[]; noValue: boolean; at: TermHop[] | null; spent?: boolean } | null>(null)
 const condValues = ref<{ value: string; count?: number }[]>([])
 const condLoading = ref(false)
 let cseq = 0
-const condAtKey = computed(() => (condWork.value?.at ? keyOf(condWork.value.at) : null))
+const condAtKey = computed(() => (condWork.value?.at && !condWork.value.spent ? keyOf(condWork.value.at) : null))
 
 async function openCondition(at: TermHop[] | null, key: string) {
   namedCard.value = null
@@ -1072,10 +1072,11 @@ async function openCondition(at: TermHop[] | null, key: string) {
 
 function commitCond() {
   const w = condWork.value
-  if (!w) return
+  if (!w || w.spent) return
   const chip = chipOf(w.key, w.op, w.values, w.noValue)
   if (!chip) {
-    if (w.at) removeTerms([w.at])
+    // nothing left of the condition: it goes by the card's own verb, which closes the card with it
+    removeCondition()
     return
   }
   if (w.at) {
@@ -1089,10 +1090,13 @@ function commitCond() {
  *  Q1): under a finger the crosses in the chips are not drawn, and the card
  *  takes the whole condition out: one `update:filter`, the card closed by
  *  the Back button's own road, and the focus on the bar's input, where the
- *  reader goes on. Removing takes two taps there: the card, then this verb */
+ *  reader goes on. Removing takes two taps there: the card, then this verb.
+ *  THE CARD IS SPENT with its condition: the address now names the NEXT one,
+ *  and a popover card still takes taps while it fades */
 function removeCondition() {
   const w = condWork.value
-  if (!w?.at) return
+  if (!w?.at || w.spent) return
+  w.spent = true
   removeTerms([w.at])
   closePopovers()
   inputEl.value?.focus()
@@ -3565,7 +3569,7 @@ defineExpose({
     max-width: 100%;
   }
   /* a group's block: its verbs on a first line, its conditions under them
-   * (the closing bracket keeps a place on the conditions' last line). Its
+   * (the closing bracket keeps a place at the right of the conditions). Its
    * lane keeps the line's whole width: inline, the verbs (44 wide under a
    * finger) squeezed it to a word a line */
   .torf-bar:is(.editing, .block) .tok.grp {

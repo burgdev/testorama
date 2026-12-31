@@ -2834,6 +2834,38 @@ for (const size of WIDTHS) {
       clean('K9')
     })
 
+    // the board's Filter sheet gives a phone's field less room than a list's:
+    // the grip takes 44 of it, and one condition must still read as one
+    if (size.width === 390) {
+      test(`K9 ${size.width}: the board's Filter sheet holds a condition's name and value on one line`, async ({ page, clean }) => {
+        await openFiltered(page)
+        await coarse(page)
+        await act(page, page.getByTestId('filter-adhoc-trigger'), page.getByTestId('filter-apply'))
+        const middle = async (part: string): Promise<number> => {
+          const box = (await page.locator(`.adhoc-pop .tok.${part}`).boundingBox())!
+          return box.y + box.height / 2
+        }
+        expect(Math.abs((await middle('value')) - (await middle('field'))), 'the value stands on its name\'s line').toBeLessThanOrEqual(1)
+        clean('K9 sheet')
+      })
+
+      test(`K9 ${size.width}: a field with a group stands taller, its input row over none of the group's conditions`, async ({ page, clean }) => {
+        await openEditing('verdict==failed;(branch==main,branch==dev)')(page)
+        await coarse(page)
+        const read = await page.getByTestId('tor-filter-bar').evaluate((el) => {
+          const row = el.querySelector('.inputrow')!.getBoundingClientRect()
+          const parts = [...el.querySelectorAll<HTMLElement>('.tok.grp .tok.field, .tok.grp .tok.value')]
+          const covered = parts.filter((p) => {
+            const r = p.getBoundingClientRect()
+            return r.bottom > row.top + 0.5 && r.top < row.bottom
+          })
+          return { parts: parts.length, covered: covered.length, within: el.getBoundingClientRect().height <= 298 }
+        })
+        expect(read, 'the two conditions of the group, their names and values, stand clear of the input row').toEqual({ parts: 4, covered: 0, within: true })
+        clean('K9 group')
+      })
+    }
+
     // 44 wide is K1's to read; here the glyph, which a wider box must not move:
     // the compare bar draws its `/` hint just left of it
     test(`K1 ${size.width}: the text search's clear keeps its glyph off the / hint`, async ({ page, clean }) => {

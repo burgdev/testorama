@@ -256,7 +256,7 @@ answers 42, a Manage row's menu 41, a tab's ⋯ 29 (its menu is the tab's contex
 | Latest failure's test link | 18 to 39 tall, to 44 |
 | Manage | as before |
 | the editor's bar at 820 and 1024; a tile's bar | 86 to 92; 32 to 44, the preview 12 shorter |
-| the edited filter at 390 with three conditions | 88, scrolling, to 134 |
+| the edited filter at 390 with three conditions | 88, scrolling, to 134; a board's Filter sheet at 390, one condition: the field 60 to 134, the name and the value a line each (the grip takes 44 of about 178) |
 | Test runs' table at 1024 and up: the head; a row | 36.5 to 46; 34 to 45 |
 | the Defects table: the head; a row | 35 to 46; 34 to 37 to 45 |
 

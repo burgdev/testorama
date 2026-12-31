@@ -9,18 +9,18 @@ and `dev web types` once, at the end of each lot.
 
 ## 0. The start of each lot
 
-- [x] 0.1 The lane names its base on `main` and reads what moved there in the lot's files.
+- [ ] 0.1 The lane names its base on `main` and reads what moved there in the lot's files.
       Lot 1: base `b89e212c` (spec tip `0797b0e8`); nothing outside `openspec/` moved there.
       Lot 3: base `45b6920d` (spec tip merged as `e21bf9f1`). Since `b89e212c` the lot's files
       moved by lot 1 and the late-answers and tables trains: `touch-floors.e2e.ts` split, with the
       helper `touchFloors.ts`; small moves in `TorFilter.vue`, `torFilter.spec.ts`, the guide.
-- [x] 0.2 The lot's views are read once at the base by the floors' own walk (`readControls`,
+- [ ] 0.2 The lot's views are read once at the base by the floors' own walk (`readControls`,
       the 25 points): a short control that is not in the design's tables is named to the
       master before any code.
       Lot 1: three short controls outside the design table, cured and named to the master: a variable's
       rows, the unsaved-changes bar's verbs, the new popover's scope radios (`K-red-base*.log`).
       Lot 3: every short control read at the base is one the design's lot 3 table names.
-- [x] 0.3 The before side of the evidence pair, light and dark, at the lot's widths, its sums
+- [ ] 0.3 The before side of the evidence pair, light and dark, at the lot's widths, its sums
       and commit in its log.
       Lot 1: `_work/shots/fix-touch-floors-rest/lot1/manifest.json`, 118 shots a side (`pair-before.log`).
       Lot 3: `_work/shots/fix-touch-floors-rest/lot3/{before,after}/manifest.json`, 95 shots a side.
