@@ -894,8 +894,9 @@ tr.busy {
  * one over the other (at 820 the property keys' narrow Actions column
  * wrapped them). Where the property keys are rows (at 640 and below, and
  * from 1024 in a card under 664 px) Confirm and Hide are a verbs line by the
- * shared row rule, which carries their room when they wrap (base.css).
- * Nothing moves under a fine pointer */
+ * shared row rule, which carries their room when they wrap (base.css); in
+ * the rows from 1024 the 4 px margin adds to that line's 8 px gap (12
+ * apart). Nothing moves under a fine pointer */
 @media (pointer: coarse) {
   .editor {
     row-gap: 22px;

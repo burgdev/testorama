@@ -656,13 +656,15 @@ section for the living FLIP / expand / reveal demos.
   the coarse pointer (Label kinds' pencil and name).
 - **A cut table follows its own room** (openspec fix-settings-small-defects,
   R4 to R6): from 1024 the rail comes back and the pane is narrower than
-  at 1023, so the four tables that were cut there (My notifications, My
-  tokens, Label kinds and a project's Milestone sources) take the phone's
-  rows again while the box that holds the table has less than 664 px. The
-  opt-in is the container's NAME, `tbl-room` (`container: tbl-room /
-  inline-size` on that box: a `TorSection`'s body, Label kinds' card,
-  Milestone sources' card in the project scope alone; the global table
-  fits there and names none), never a new marker. CSS cannot join a
+  at 1023, so the five tables that were cut there (My notifications, My
+  tokens, Label kinds, the property keys and a project's Milestone sources)
+  take the phone's rows again while the box that holds the table has less
+  than 664 px. The opt-in is the container's NAME, `tbl-room` (`container:
+  tbl-room / inline-size` on that box: a `TorSection`'s body, Label kinds'
+  card, the value types' card (the property keys; the label value types in
+  it wear no marker and stay a table), Milestone sources' card in the
+  project scope alone; the global table fits there and names none), never a
+  new marker. CSS cannot join a
   window's condition with a container's, so the row layout stands a THIRD
   time in `base.css` (`@media (min-width: 1024px)` around
   `@container tbl-room (width < 664px)`), on the same marker, and what
