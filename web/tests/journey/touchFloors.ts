@@ -588,8 +588,6 @@ function inertBands(arg: { sel: string }): string[] {
 }
 // ── the owed list ───────────────────────────────────────────────────────
 
-/** what this change does not cure, each with its owner (design: "Returned").
- *  A selector that matches a control that passes reds J1 */
 /** fix-touch-floors-rest, lot 6's wide pages (1024 and up), read whole with
  *  the rail expanded and collapsed: the names the owed list reads (K3) */
 export const LOT6_PAGES = ['w-defects', 'w-defects-table', 'w-defect', 'w-defect-picker', 'w-defect-cases', 'w-report'] as const
@@ -602,6 +600,8 @@ export const miniRail = (name: string): string => `${name}-mini`
 const at = (views: string[], widths: number[] = [1024, 1180, 1440], rail?: 'mini' | 'expanded'): string[] =>
   views.flatMap((v) => widths.map((w) => `${rail ? `${rail} ` : ''}${v}@${w}`))
 
+/** what this change does not cure, each with its owner (design: "Returned").
+ *  A selector that matches a control that passes reds J1 */
 const OWED: { sel: string; owner: string; at: string[] }[] = [
   // NOT READ by the `split-strip` view (its scope is the strip), and owed by
   // the queue: with the strip open the pattern editor's "Regex helper"
@@ -626,7 +626,6 @@ const OWED: { sel: string; owner: string; at: string[] }[] = [
   { sel: '.census-table .tor-eid-link', owner: 'fix-touch-floors-rest — the queue', at: [...at(['milestones-census'])] },
   { sel: '.tme-tool', owner: 'fix-touch-floors-rest — the queue', at: [...at(['case-comments', 'case-comments-reply'], [1024], 'expanded')] },
 ]
-
 
 /** K7's debts: a view whose sideways scroll is another lot's file. Its cell
  *  is `fixme` until the owner cures the file and takes the entry off; the

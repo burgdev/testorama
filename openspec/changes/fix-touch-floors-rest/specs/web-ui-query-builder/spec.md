@@ -76,7 +76,11 @@ filling its chip. The crosses inside a condition's chips and inside a
 named filter's SHALL NOT be drawn; the condition's card SHALL offer "Remove condition",
 drawn under a coarse pointer alone, which takes the condition out of the address, lets the
 list read again and lands focus on the filter's input; a single value SHALL be unticked in
-the card, as today. An unparsed condition's cross and a group's Ungroup and cross SHALL stay,
+the card, as today.
+Taking a condition's last value away in its card (its only value unticked, or "No value" switched off with
+none ticked) SHALL take the condition out and close the card, under either pointer; a card whose condition
+is gone SHALL write nothing more.
+An unparsed condition's cross and a group's Ungroup and cross SHALL stay,
 44 wide. The grips SHALL NOT be drawn in the bar; in the filter's dialog and the other block
 fields they SHALL be drawn without a hover, 44 wide, with `touch-action: none`, so a finger's
 drag reaches the drop; a group's block SHALL put its verbs on a first line and its conditions

@@ -216,6 +216,7 @@ before it is code).
   7 px above the resting field and 7 below, its lines 20 px apart: 46 at one line, 134 at three,
   without scrolling in the bar layout (the 88 cap and the 28 a line are the fine pointer's); an
   empty field keeps 32, at rest and focused.
+  A field holding a group may stand 298 (two fields' height, 14 and five lines of 44) before it scrolls.
 * **Milestone geometry** (fix-web-followups design §2): `--tor-milestone-badge-w` 52 is
   the source badge's fixed inline size, border-box — the wider of the words "manual"
   and "source" on both type scales the control renders at (the report's parity

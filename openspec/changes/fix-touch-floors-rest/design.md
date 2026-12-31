@@ -209,7 +209,7 @@ answers 42, a Manage row's menu 41, a tab's ⋯ 29 (its menu is the tab's contex
 |---|---|---|
 | `App`: the collapse toggle, on every page | 28x28 i, hit 28; expanded and mini alike | expanded: S, 44x44 (R9); mini: road A, 44x44 (R9) |
 | `TestRunTable`: the heads that sort | 43 to 78 x 20 | B, the head 46 (36.5) |
-| `TorListRow` as a table row: Test runs, Projects, Storage, Defects | 34 to 52 tall | 45 at least |
+| `TorListRow` as a table row: Test runs, Projects, Storage, Defects; and the Milestones census, by the primitive (34 to 45 from 1024 up; 45 already below) | 34 to 52 tall | 45 at least |
 | `DashboardView`: the two view icons; a card's trend link | 34x26 i; 250 to 338 x 32 | W, no clip; X |
 | `CasesView`: the quick filters | 26 tall, hit 39; from 1024 up the field answers 41, losing 3 to 5 points to Muted; at 390 and 820 none | G from 1024 up: 3 px more above, 5 below; the bar 8 taller |
 | `CaseOverview`: a row of Needs attention | 36 tall | X |
@@ -219,18 +219,13 @@ answers 42, a Manage row's menu 41, a tab's ⋯ 29 (its menu is the tab's contex
 
 ### Lot 6, the defects, from 1024 up
 
-The rules are gated on the pointer alone, so below 1024 the defect's sheet takes them too: the
-header's 4 px rooms, the tab's whole underline and Provenance's 44 px test links. The compare
-picker's boxes are not reached there: below 1024 nothing opens the picker (the sheet draws no caret,
-and Shift+C yields under the sheet's modal layer).
-
 | Control | Box today | Cure and target |
 |---|---|---|
 | `detail-chrome.css`: the right bar's icons | 30x30 i, hit 31 tall on the defect page and Test cases; 44x30, hit 42 on the report | W, the bar 46 (40) |
 | `DefectHeader`: the way back; the compare caret; Change state | 54x23; 25x44 i; 125x44, hit 43 | B; W; 4 px more under the line |
-| `DefectHeader`: the rename pencil, the rail collapsed at 1024 | loses 1 of 25 points to the "2×" link | 2 px more between the two |
+| `DefectHeader`: the rename pencil, the rail collapsed at 1024 | loses 1 of 25 points to the "2×" link | 4 px more between the title row and the facts line (2 left the point taken) |
 | `DefectComparePicker`: the cross; the dots; the three verbs; All occurrences | 24x24 i; 22x22 i; 28 tall; 21 tall | W; W, wrapping, 22 px between lines; B, 8 px; B, 12 px |
-| `OverviewTab`: the test's link in Latest failure | 18 to 39 tall, loses 3 points | X, as its neighbour |
+| `OverviewTab`: the test's link in Created from and Last found (Provenance) | 18 to 39 tall, loses 3 points | X, as its neighbour |
 | `DefectsOverview`: Show the table | 94x24 | B |
 | `RegistryLane`: Zen; the keyboard help | 32x32 i | W; not drawn, R10 |
 | `RegistryLane`: the table's heads and its select-all | 39 to 79 x 20; 20x19 i | B; X, 44 wide |
@@ -257,10 +252,10 @@ and Shift+C yields under the sheet's modal layer).
 | the same on road B (not taken) | its list 44 lower; 17 px left to the tail at 1024 by 768 (61 today) |
 | a project's card from 1024 up | 12 taller (159 to 171 at 1440) |
 | the right bar of the defect page, the report and Test cases | 40 to 46 |
-| Latest failure's test link | 18 to 39 tall, to 44 |
+| Provenance's test links (Created from, Last found). The rules are gated on the pointer alone, so below 1024 the defect's sheet takes them too, with the header's 4 px rooms and the tab's whole underline; the compare picker's boxes are not reached there (nothing opens it: the sheet draws no caret, and Shift+C yields under the sheet's modal layer) | 18 to 39 tall, to 44 |
 | Manage | as before |
 | the editor's bar at 820 and 1024; a tile's bar | 86 to 92; 32 to 44, the preview 12 shorter |
-| the edited filter at 390 with three conditions | 88, scrolling, to 134; a board's Filter sheet at 390, one condition: the field 60 to 134, the name and the value a line each (the grip takes 44 of about 178) |
+| the edited filter at 390 with three conditions | 88, scrolling, to 134; a board's Filter sheet at 390, one condition: the field 60 to 90, the name and the value on one line (the sheet's cap 70vw to 80vw), the + under them |
 | Test runs' table at 1024 and up: the head; a row | 36.5 to 46; 34 to 45 |
 | the Defects table: the head; a row | 35 to 46; 34 to 37 to 45 |
 

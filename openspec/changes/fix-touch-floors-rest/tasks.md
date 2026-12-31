@@ -135,8 +135,8 @@ The fix round (both records' F1 to F3, the UI's F2 to F7): `fix-red-tip.log` red
       Done: `touchFloors.ts`; the runs tab's `.torf-clear` left the owed list with them.
 
 Lot 3's start and gates (section 7 stays open for the other lots). Logs in
-`~/.tmp-ci/tfrest-impl-lot3-logs/`. 11 files outside `openspec/`: the design's 10 and the helper
-`touchFloors.ts`. The UI review is the reviewers'.
+`~/.tmp-ci/tfrest-impl-lot3-logs/`. 13 files outside `openspec/`: the design's 10, the helper `touchFloors.ts`, and the fix round's `DESIGN.md`
+and `DashboardFilterBar.vue`. The UI review is the reviewers'.
 
 ## 4. Lot 6: wide touch screens, the defects
 
@@ -145,7 +145,7 @@ Lot 3's start and gates (section 7 stays open for the other lots). Logs in
 - [x] 4.2 `detail-chrome.css`: the right bar's icons 44 wide, the bar 46 tall; the report's
       and the Test cases' right bar shot too.
 - [x] 4.3 `DefectHeader`: the way back, the compare caret, Change state, the rename pencil
-      with 2 px more from the "2×" link when the rail is collapsed.
+      with 4 px more from the "2×" link when the rail is collapsed.
 - [x] 4.4 `DefectComparePicker`: the cross, the dots (wrapping, 22 px between lines), the three
       verbs, All occurrences.
 - [x] 4.5 `RegistryLane`: the table's heads banded, the select-all 44 wide, the keyboard help
