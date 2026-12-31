@@ -6,7 +6,7 @@
  * degraded state) + the census expand + status transitions + rename.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount, type VueWrapper, RouterLinkStub } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount, type VueWrapper, RouterLinkStub } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { NSelect } from 'naive-ui'
 import { reactive } from 'vue'
@@ -85,6 +85,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
+
+// every view reads the one `routeMock`: a wrapper a test leaves mounted would
+// ask again at the next test's project switch, and be counted there
+enableAutoUnmount(afterEach)
 
 type ApiOpts = { body?: unknown; method?: string }
 type RouteHandler = (url: string, opts?: ApiOpts) => unknown
@@ -1891,6 +1895,104 @@ describe('MilestonesView: a project switch', () => {
     next.land({ data: [milestone({ id: 'mst_9', name: 'other-1' })] })
     await flushPromises()
     expect(w.find('[data-testid="milestone-row-other-1"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  /** demo, other, demo again (openspec fix-late-answers-and-order, item 2):
+   *  each read is held, so the two visits' answers land in any order. `asks`
+   *  keeps demo's in the order they were made: [0] the first visit's, [1] the
+   *  second's */
+  async function awayAndBack() {
+    const lists: ReturnType<typeof held>[] = []
+    const badges: ReturnType<typeof held>[] = []
+    const ask = (into: ReturnType<typeof held>[]) => () => {
+      const next = held()
+      into.push(next)
+      return next.answer
+    }
+    const list = ask(lists)
+    stubApi({
+      '/projects/demo/milestones': list,
+      '/projects/demo/testruns': ask(badges),
+      '/projects/other/milestones': { data: [milestone({ id: 'mst_9', name: 'other-1' })] },
+      '/projects/other/testruns': { data: [], page: { limit: 1, total: 4 } },
+    })
+    const w = mountView()
+    await flushPromises()
+    routeMock.params.project = 'other'
+    await flushPromises()
+    routeMock.params.project = 'demo'
+    await flushPromises()
+    expect(lists).toHaveLength(2)
+    expect(badges).toHaveLength(2)
+    return { w, lists, badges }
+  }
+  const demoRows = (name: string) => ({ data: [milestone({ name })] })
+  const count = (total: number) => ({ data: [], page: { limit: 1, total } })
+  const badgeText = (w: VueWrapper) => w.get('[data-testid="milestones-tab-unassigned"] .tab-count').text()
+  const rowShown = (w: VueWrapper, name: string) => w.find(`[data-testid="milestone-row-${name}"]`).exists()
+
+  for (const outcome of ['lands', 'fails'] as const) {
+    const settle = (h: ReturnType<typeof held>, value: unknown) =>
+      outcome === 'lands' ? h.land(value) : h.fail(Object.assign(new Error('boom'), { status: 500 }))
+
+    it(`away and back: the first visit's list and badge, when each ${outcome} before the second's, say nothing`, async () => {
+      const { w, lists, badges } = await awayAndBack()
+      settle(lists[0]!, demoRows('demo-old'))
+      settle(badges[0]!, count(7))
+      await flushPromises()
+      expect(rowShown(w, 'demo-old'), 'no row of the first visit').toBe(false)
+      expect(w.find('.state[role="alert"]').exists(), 'no error of the first visit').toBe(false)
+      expect(w.find('.skel').exists(), 'the placeholder stands').toBe(true)
+      expect(badgeText(w), 'no number of the first visit').toBe('·')
+      lists[1]!.land(demoRows('demo-new'))
+      badges[1]!.land(count(2))
+      await flushPromises()
+      expect(rowShown(w, 'demo-new')).toBe(true)
+      expect(badgeText(w)).toBe('2')
+      w.unmount()
+    })
+
+    it(`away and back: the first visit's list and badge, when each ${outcome} after the second's, change nothing`, async () => {
+      const { w, lists, badges } = await awayAndBack()
+      lists[1]!.land(demoRows('demo-new'))
+      badges[1]!.land(count(2))
+      await flushPromises()
+      settle(lists[0]!, demoRows('demo-old'))
+      settle(badges[0]!, count(7))
+      await flushPromises()
+      expect(rowShown(w, 'demo-new'), 'the second visit\'s rows stand').toBe(true)
+      expect(rowShown(w, 'demo-old')).toBe(false)
+      expect(w.find('.state[role="alert"]').exists()).toBe(false)
+      expect(badgeText(w)).toBe('2')
+      w.unmount()
+    })
+  }
+
+  it('away and back: a former ask that finishes does not end the read still out', async () => {
+    // demo's first visit answers empty, so a read ended early would say
+    // "No milestones yet" while demo's second is still out
+    const other = held()
+    const again = held()
+    let demoAsks = 0
+    stubApi({
+      '/projects/demo/milestones': () => (++demoAsks === 1 ? { data: [] } : again.answer),
+      '/projects/other/milestones': () => other.answer,
+    })
+    const w = mountView()
+    await flushPromises()
+    expect(w.find('[data-testid="milestones-empty"]').exists()).toBe(true)
+    routeMock.params.project = 'other'
+    await flushPromises()
+    routeMock.params.project = 'demo'
+    await flushPromises()
+    other.land({ data: [] })
+    await flushPromises()
+    expect(w.find('[data-testid="milestones-empty"]').exists(), 'the read is still out').toBe(false)
+    expect(w.find('.skel').exists()).toBe(true)
+    again.land(demoRows('demo-new'))
+    await flushPromises()
+    expect(rowShown(w, 'demo-new')).toBe(true)
     w.unmount()
   })
 
