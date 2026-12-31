@@ -106,7 +106,11 @@ The cut's order, read before every cut (the handbook's: `DEVELOPMENT.md`,
    `appVersion` is the tag about to be cut, with its `v`, bumped BY HAND in
    the commit ahead of the cut (the release recipe writes nothing under
    `deploy/helm/`).
-2. Then the cut (`just release cut`), the push, and the release run watched
+2. The quiet-box run is green, before the cut: `just scale quiet-box`
+   green on a quiet box, turbo off, the log named; or the owner's waiver
+   in the ledger (the journey battery's strict form, owed by hand before
+   a release; the alpha.8 confirmation's D1 found it on no list).
+3. Then the cut (`just release cut`), the push, and the release run watched
    from its first gate: the `tag-guard` refuses a tag the chart does not
    name before any other job spends a minute (the alpha.5 cut's first run
    failed there: the chart still named alpha.3).

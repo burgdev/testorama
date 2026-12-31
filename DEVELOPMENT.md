@@ -596,9 +596,14 @@ The order, each step before the next:
    `deploy/helm/`, and the release workflow's `tag-guard` refuses a tag
    the chart does not name — before any other job spends a minute (the
    alpha.5 cut's first run failed there: the chart still named alpha.3).
-2. **The cut**: `just release cut <level> [--pre <channel>]` (the local
+2. **The quiet-box run is green** — before the cut: `just scale quiet-box`
+   green on a quiet box, turbo off, the log named; or the owner's waiver
+   in the ledger (the journey battery's strict form is owed by hand before
+   a release — `openspec/specs/journey-battery`, "The quiet-box run"; the
+   alpha.8 confirmation's D1 found the step on no list).
+3. **The cut**: `just release cut <level> [--pre <channel>]` (the local
    half, below) prepares the release commit and the tag, never pushed.
-3. **The push** publishes both (the remote half, below).
+4. **The push** publishes both (the remote half, below).
 
 ## Labels — the three axes
 
@@ -834,7 +839,11 @@ What it does:
 2. `git-cliff --tag vX.Y.Z -o` regenerates **CHANGELOG.md** and every
    non-empty **changelogs/\*.md** for the new tag (the level is explicit;
    git-cliff's auto-bump is not used). Empty domain renders leave no
-   file.
+   file. At a pre-release cut, `scripts/changelog-prerelease.py restore`
+   then puts every earlier pre-release section of CHANGELOG.md back as its
+   own tag holds it, byte for byte: the render prints pull-request-matched
+   commits alone, and a pre-release's hand-worded lines live in the tagged
+   file (below, "Changelog lifecycle").
 3. **Breaking gate:** lists PRs labeled `BREAKING` merged since the last
    tag (`gh pr list`). If the chosen level is below what breaking changes
    require, it prints the list and asks for confirmation. Without a
@@ -915,8 +924,13 @@ older releases forever — `scripts/changelog-prerelease.py` (run by the
 recipe) applies the lifecycle rules instead:
 
 - **prerelease cut:** keep the target version's prerelease sections
-  (with the note); fold away prerelease sections of every other
-  version (their entries already live in the released stable sections),
+  (with the note) and put every earlier one back as its own tag holds it
+  (`changelog-prerelease.py restore`, byte for byte: the render prints
+  pull-request-matched commits alone, so a pre-release's notes paragraph
+  and its hand-worded lines live in the tagged file — without the step
+  they vanished at the next cut, the alpha.8 confirmation's D2); fold
+  away prerelease sections of every other version
+  (their entries already live in the released stable sections),
 - **stable cut:** fold **all** same-version prerelease sections into the
   single `## [X.Y.Z]` section — union of entries, deduplicated by PR
   number — and drop the prerelease sections and their notes. The
@@ -931,9 +945,10 @@ byte-for-byte and include every RC-era PR.
 top-level `token` of a mint answer (deprecated since `v0.1.0-alpha.3` in
 favour of `data.token`) is removed at the first release cut on or after
 2027-02-15, and that cut's notes must restate the removal — its
-announcement lives in the alpha.3 notes alone, a prerelease's notes do not
-survive the fold (its entries do), and the changelog is re-rendered whole
-at every cut.
+announcement lives in the alpha.3 notes alone, a prerelease's notes do
+not survive the stable fold (its entries do; at every later pre-release
+cut its section stands as its tag holds it), and the changelog is
+re-rendered whole at every cut.
 
 ## What CI publishes — the remote half
 
