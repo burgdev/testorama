@@ -400,3 +400,59 @@ describe('M4: no wire words, every surface has a visible entry', () => {
     w.unmount()
   })
 })
+
+// ══ the Overview under a term (openspec fix-reader-visible-defects,
+//    R7 to R9) ═══════════════════════════════════════════════════════
+
+describe('the Overview never reads a narrowed list as the whole', () => {
+  const one = defect({ id: 'da' })
+  function overview(over: Record<string, unknown> = {}) {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    return mount(DefectsOverview, {
+      props: {
+        rows: [one],
+        openRows: [one],
+        lifecycle: 'open' as 'open' | 'closed',
+        openTotal: 4,
+        closedTotal: 2,
+        queueTotal: 0,
+        mutesTotal: 0,
+        timelines: {},
+        ...over,
+      },
+      global: { plugins: [pinia] },
+    })
+  }
+  const note = '[data-testid="ov-page-note"]'
+  const oldest = '[data-testid="ov-oldest"]'
+  const empty = '[data-testid="ov-latest-empty"]'
+
+  it('with no term it reads as before: the page note and the oldest open fact', () => {
+    const w = overview()
+    expect(w.find(note).text()).toBe('showing the 1 most recent of 4 open defects.')
+    expect(w.find(oldest).exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('a hit under a term: no "most recent of" note and no oldest open; the counts stay', () => {
+    const w = overview({ narrowed: true })
+    expect(w.find('[data-testid="ov-defect-da"]').exists()).toBe(true)
+    expect(w.find(note).exists()).toBe(false)
+    expect(w.find(oldest).exists()).toBe(false)
+    expect(w.find('[data-testid="ov-open"]').text()).toBe('Open 4')
+    expect(w.find('[data-testid="ov-closed"]').text()).toBe('Closed 2')
+    w.unmount()
+  })
+
+  it('a miss under a term says that nothing matches, open and closed', () => {
+    const open = overview({ narrowed: true, rows: [], openRows: [] })
+    expect(open.find(empty).text()).toBe('No open defect matches.')
+    expect(open.find(note).exists()).toBe(false)
+    expect(open.find(oldest).exists()).toBe(false)
+    open.unmount()
+    const closed = overview({ narrowed: true, rows: [], openRows: [], lifecycle: 'closed' })
+    expect(closed.find(empty).text()).toBe('No closed defect matches.')
+    closed.unmount()
+  })
+})

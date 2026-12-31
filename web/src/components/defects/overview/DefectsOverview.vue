@@ -55,6 +55,10 @@ const props = defineProps<{
    *  and stay; what needs the filtered rows (the oldest open fact, the
    *  plot, the latest list) leaves, never a 0 or a "none" nobody read */
   refused?: boolean
+  /** the bar holds a term, or these rows were read under one (openspec
+   *  fix-reader-visible-defects, R7 to R9): the counts are whole-set reads
+   *  and stay, and the rows claim no more than that they match */
+  narrowed?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -96,6 +100,8 @@ function lastSeen(d: SignatureDefect): string {
  *  count on screen, never the fetched page's length — against the
  *  server's total */
 const cappedNote = computed(() => {
+  // under a term the rows are the matches: no page of the whole, hit or miss
+  if (props.narrowed) return ''
   const total = props.lifecycle === 'open' ? props.openTotal : props.closedTotal
   const shown = latest.value.length
   return total > shown ? `showing the ${shown} most recent of ${total} ${props.lifecycle} defects` : ''
@@ -121,6 +127,14 @@ const plotCaption = computed(() => {
 const virgin = computed(
   () => props.openTotal === 0 && props.closedTotal === 0 && props.queueTotal === 0,
 )
+
+/** what the latest list says when it holds no row */
+const emptyNote = computed(() => {
+  if (props.narrowed) return `No ${props.lifecycle} defect matches.`
+  return props.lifecycle === 'open'
+    ? 'No open defects: confirm a suggestion and it lands here.'
+    : 'No closed defects yet: fixed, verified, or invalid defects collect here.'
+})
 </script>
 
 <template>
@@ -202,8 +216,9 @@ const virgin = computed(
           <span class="fk">Mutes</span> <span class="fv tor-nums">{{ mutesTotal }}</span>
         </button>
       </span>
+      <!-- under a term it would name the oldest match (R9) -->
       <span
-        v-if="!refused"
+        v-if="!refused && !narrowed"
         class="factwrap"
       >
         <span
@@ -273,11 +288,7 @@ const virgin = computed(
           class="ov-note"
           data-testid="ov-latest-empty"
         >
-          {{
-            lifecycle === 'open'
-              ? 'No open defects: confirm a suggestion and it lands here.'
-              : 'No closed defects yet: fixed, verified, or invalid defects collect here.'
-          }}
+          {{ emptyNote }}
         </p>
         <ul
           v-else

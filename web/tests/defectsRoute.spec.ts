@@ -317,7 +317,12 @@ describe('a project switch: the list keys follow the address', () => {
   it('the registry at ?status=open&q=pay, switched: no chip pressed, the search empty, the new project read under neither key', async () => {
     const { router, w } = await boot('/spaces/general/projects/p1/defects?status=open&q=pay')
     expect(pressed(w)).toEqual(['status-open'])
-    expect(rowReads('p1').map((p) => p.q)).toEqual(['pay', 'pay'])
+    // the link's word is read as a term of the filter (openspec
+    // fix-reader-visible-defects, R10): the reads carry no ?q=
+    expect(rowReads('p1').map((p) => [p.q, p.filter])).toEqual([
+      [undefined, 'title~=pay'],
+      [undefined, 'title~=pay'],
+    ])
     await toProject(router, 'p2')
     expect(pressed(w), 'no chip stays pressed: Total alone').toEqual(['status-total'])
     expect(rowReads('p2').length).toBeGreaterThan(0)
@@ -326,7 +331,7 @@ describe('a project switch: the list keys follow the address', () => {
       expect(params).not.toHaveProperty('filter')
     }
     expect(router.currentRoute.value.query, 'the switch writes nothing').toEqual({})
-    // past the search's debounce: the re-seeded keys ask no second read
+    // past the filter's debounce: the re-seeded keys ask no second read
     await new Promise((r) => setTimeout(r, 400))
     await flushPromises()
     expect(rowReads('p2'), 'the open and the closed rows, once each').toHaveLength(2)
@@ -339,7 +344,6 @@ describe('a project switch: the list keys follow the address', () => {
     const { router, r, w } = await bootHarness(at)
     const keys = () => ({
       chips: [...r.chips.value],
-      q: r.q.value,
       filter: r.filter.value,
       cat: r.cat.value,
       match: r.match.value,
@@ -348,14 +352,13 @@ describe('a project switch: the list keys follow the address', () => {
     })
     const named = {
       chips: ['open'],
-      q: 'pay',
-      filter: 'status==new',
+      filter: 'status==new;title~=pay',
       cat: 'assert',
       match: 'override',
       sort: 'title:asc',
       groupBy: 'category',
     }
-    const bare = { chips: [], q: '', filter: '', cat: '', match: '', sort: 'updated:desc', groupBy: '' }
+    const bare = { chips: [], filter: '', cat: '', match: '', sort: 'updated:desc', groupBy: '' }
     expect(keys()).toEqual(named)
     await toProject(router, 'p2')
     expect(keys()).toEqual(bare)
@@ -369,7 +372,7 @@ describe('a project switch: the list keys follow the address', () => {
     const { router, r, w } = await bootHarness('/spaces/general/projects/p1/defects?status=open&q=pay')
     await toProject(router, 'p2', { status: 'queue', q: 'timeout' })
     expect([...r.chips.value]).toEqual(['queue'])
-    expect(r.q.value).toBe('timeout')
+    expect(r.filter.value).toBe('title~=timeout')
     w.unmount()
   })
 
@@ -386,6 +389,120 @@ describe('a project switch: the list keys follow the address', () => {
     await toProject(router, 'p2')
     expect(rowReads('p2').length, 'the new project is being read').toBeGreaterThan(0)
     expect(w.find('[data-testid="filter-error"]').exists()).toBe(false)
+    w.unmount()
+  })
+})
+
+// openspec fix-reader-visible-defects, item 4 (R10, R11): an old link's ?q=
+// is one title~= term of the bar's filter; the first write drops the key
+describe('the link\u2019s ?q= is read as a term of the filter', () => {
+  const at = (query: Record<string, string>) =>
+    `/spaces/general/projects/p1/defects?${new URLSearchParams(query).toString().replace(/\+/g, '%20')}`
+
+  async function read(query: Record<string, string>) {
+    const h = await bootHarness(at(query))
+    return { ...h, filter: h.r.filter.value }
+  }
+
+  it('a phrase stays one phrase', async () => {
+    const { filter, w } = await read({ q: 'card form' })
+    expect(filter).toBe("title~='card form'")
+    w.unmount()
+  })
+
+  it('a quote in it is escaped, and the client pass reads the word back', async () => {
+    const { filter, w } = await read({ q: "can't pay" })
+    expect(filter).toBe("title~='can\\'t pay'")
+    const { titleOnlyChains, matchesTitleChains } = await import('@/components/defects/registryRows')
+    expect(matchesTitleChains("we can't pay here", titleOnlyChains(filter)!)).toBe(true)
+    w.unmount()
+  })
+
+  it('a blank adds no term', async () => {
+    const bare = await read({ q: '   ' })
+    expect(bare.filter).toBe('')
+    bare.w.unmount()
+    const beside = await read({ q: ' ', filter: 'status==new' })
+    expect(beside.filter).toBe('status==new')
+    beside.w.unmount()
+  })
+
+  it('it joins the address\u2019s filter with and', async () => {
+    const { filter, w } = await read({ q: 'card', filter: 'status==new' })
+    expect(filter).toBe('status==new;title~=card')
+    w.unmount()
+  })
+
+  it('a filter with a top-level or is bracketed, so the word binds both sides', async () => {
+    const { filter, w } = await read({ q: 'card', filter: 'status==new,status==known' })
+    expect(filter).toBe('(status==new,status==known);title~=card')
+    w.unmount()
+  })
+
+  it('arriving writes nothing; the first change of the filter writes ?filter= and drops ?q=', async () => {
+    const { router, r, w, replaceSpy } = await read({ q: 'card', filter: 'status==new' })
+    expect(replaceSpy).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.query).toEqual({ q: 'card', filter: 'status==new' })
+    r.setFilter('status==new')
+    await flushPromises()
+    expect(router.currentRoute.value.query, 'the term taken off').toEqual({ filter: 'status==new' })
+    w.unmount()
+  })
+
+  it('the term alone, taken off, leaves a clean address', async () => {
+    const { router, r, w } = await read({ q: 'card' })
+    r.setFilter('')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({})
+    w.unmount()
+  })
+})
+
+// openspec fix-reader-visible-defects, R7: the rows on screen were read
+// under a term until a read without one has painted
+describe('the Overview after the term is taken off', () => {
+  it('reads as narrowed until the new read has painted its rows', async () => {
+    const answer = apiMock.getMockImplementation()!
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    let held = 0
+    let removed = false
+    apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string> }) => {
+      const rows = path.endsWith('/defects') && String((opts?.params as { limit?: number } | undefined)?.limit) !== '1'
+      if (rows && opts?.params?.filter) return Promise.resolve(env([] as Defect[]))
+      if (rows && removed) {
+        held++
+        return gate.then(() => answer(path, opts))
+      }
+      return answer(path, opts)
+    })
+    const { router, w } = await boot('/spaces/general/projects/p1/defects?filter=title~%3Dzzz')
+    const overview = () => w.find('[data-testid="defects-overview"]')
+    const facts = () => ({
+      empty: overview().find('[data-testid="ov-latest-empty"]').exists()
+        ? overview().find('[data-testid="ov-latest-empty"]').text()
+        : null,
+      note: overview().find('[data-testid="ov-page-note"]').exists(),
+      oldest: overview().find('[data-testid="ov-oldest"]').exists(),
+    })
+    const underTerm = { empty: 'No open defect matches.', note: false, oldest: false }
+    expect(facts()).toEqual(underTerm)
+
+    removed = true
+    await w.find('[aria-label="Remove value zzz from title"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.filter).toBeUndefined()
+    expect(facts(), 'the term is gone, the re-read has not started').toEqual(underTerm)
+    await new Promise((r) => setTimeout(r, 400))
+    await flushPromises()
+    expect(held, 'the re-read is out').toBeGreaterThan(0)
+    expect(facts(), 'the re-read has not answered').toEqual(underTerm)
+
+    release()
+    await flushPromises()
+    await nextTick()
+    await flushPromises()
+    expect(facts()).toEqual({ empty: null, note: false, oldest: true })
     w.unmount()
   })
 })

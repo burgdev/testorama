@@ -841,8 +841,8 @@ function ancestryOf(id: string): RegistryGroup[] {
  *  server narrows the defect feeds by the same predicate ?q= applies,
  *  and the shell's client pass keeps the suggestions and mutes the
  *  words match. The tokens are the filter: status, category, test case
- *  and test run, as before. The text-mode bar is gone. `?q=` deep links
- *  keep their behaviour (the shell still reads them; no bar writes them). */
+ *  and test run, as before. The text-mode bar is gone. An old `?q=` link
+ *  stands in this bar as one `title~=` term (useDefectsRoute folds it in). */
 const theFilter = ref<InstanceType<typeof TorFilter> | null>(null)
 
 /* ── fix-mobile-report (the owner's ask 9: "similar issues for defect

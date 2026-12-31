@@ -27,10 +27,10 @@ commits. `dev lint` and `dev web types` once, at the end of each lot.
 
 ## 2. Lot 2: the Overview and the link's word (items 3, 4)
 
-- [ ] 2.1 C7 and C8 red; `narrowed` (R7), the note (R8), the oldest fact (R9), in the pane and the sheet.
-- [ ] 2.2 C9, C10 and C11 red; the fold at the read (R10), `q` dropped at the first write (R11).
-- [ ] 2.3 `q`, `setQ` and the `search` pass retired (R12); `switch-answers.e2e.ts` D1 re-pinned.
-- [ ] 2.4 M11 to M16, M25 and M26.
+- [x] 2.1 C7 and C8 red; `narrowed` (R7), the note (R8), the oldest fact (R9), in the pane and the sheet.
+- [x] 2.2 C9, C10 and C11 red; the fold at the read (R10), `q` dropped at the first write (R11).
+- [x] 2.3 `q`, `setQ` and the `search` pass retired (R12); `switch-answers.e2e.ts` D1 re-pinned.
+- [x] 2.4 M11 to M16, M25 and M26.
 
 ## 3. Lot 3: the two keys (items 7, 9)
 

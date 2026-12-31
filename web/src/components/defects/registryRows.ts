@@ -148,7 +148,7 @@ export function matchesChips(row: UnifiedRow, active: ReadonlySet<RegistryChip>)
 
 /** the quick filters (R6's row: Category ▾ · Override · Sort) — pure
  *  client-side passes over the LOADED rows, exactly the search's law
- *  (defects also narrow server-side via ?q=; these ride the URL as
+ *  (defects also narrow server-side via ?filter=; these ride the URL as
  *  ?cat= and ?match=override so links reproduce the view) */
 export interface QuickFilter {
   /** '' = all categories */
@@ -384,8 +384,8 @@ export function countForChip(
   return rows.filter((r) => matchesChipAlone(r, chip)).length
 }
 
-/** the search's client-side pass (defects filter server-side via ?q=;
- *  queue/mutes have no server q — the loaded pages filter here). The
+/** the search's client-side pass (defects filter server-side via ?filter=;
+ *  queue/mutes take no filter — the loaded pages filter here). The
  *  queue text includes the TRACE head: a messageless suggestion's
  *  title derives from it, so its searchable text must too */
 export function rowSearchText(row: UnifiedRow): string {
