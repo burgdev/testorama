@@ -2940,12 +2940,44 @@ func (s *Service) latestResultsForCasesTx(ctx context.Context, tx *sql.Tx, testR
 	return latest, nil
 }
 
-// attLink is a persisted attachment reference resolved to its result.
+// attLink is a persisted attachment reference resolved to its result: the
+// declared ref — its name and its source as the adapter wrote it — and
+// the result it was declared on.
 type attLink struct {
 	resultID   string
 	resultFile string
 	name       string
+	source     string // the ref's source as written (openspec fix-attachments-swapped, design R1)
 	mime       string
+}
+
+// attRefKeyMax bounds the attachment_sources key's two strings together
+// (openspec fix-attachments-swapped, design R1's second named limit):
+// Postgres refuses a btree index row over 2704 bytes, and the key holds
+// the ref's name AND its source where attachments holds the name alone. A
+// ref whose name and source together exceed the bound writes no source
+// row: its link lands as at the base, never a failed chunk. One rule for
+// both writers on both engines, so SQLite never diverges from Postgres.
+// Exported: the tus completion is the other writer.
+const AttRefKeyMax = 2048
+
+// AttRefKey is a declared attachment ref's identity: its name and its
+// source as the adapter wrote it — the pair collectStepAttachments and
+// declareRefsTx dedupe on, and the key attachment_sources is keyed by.
+type AttRefKey struct {
+	Name   string
+	Source string
+}
+
+// LinkedRefs is a retirement set: the result id → the refs linked on it
+// by one attachment pass (ingest.RetireAttachmentRefs takes the tus
+// completion's set too).
+type LinkedRefs map[string]map[AttRefKey]bool
+
+// attRefKeyWritten reports whether a link's ref names a source row: it
+// carries a source (the one-link form names no ref) within the bound.
+func attRefKeyWritten(name, source string) bool {
+	return source != "" && len(name)+len(source) <= AttRefKeyMax
 }
 
 // attResolveChunk bounds the filenames per resolution-map IN-probe and
@@ -2965,9 +2997,16 @@ const (
 // read-back, or a late file's bytes), the result id known (late links)
 // or pending the batched resolution map (declared refs — resolveByID).
 type attStage struct {
-	content     []byte
-	hash        string
-	name, mime  string
+	content    []byte
+	hash       string
+	name, mime string
+	// source is the ref's source as written — the identity its
+	// attachment_sources row is keyed by (openspec fix-attachments-swapped,
+	// design R1): pass 1's att.Source, the container job's in pass 1b and
+	// attLink's in pass 2, never the arriving file's base name (not the
+	// ref as written). The one-link form (storeAttachmentBlob) names no
+	// ref: empty, and no row is written.
+	source      string
 	resultID    string
 	resultFile  string
 	resolveByID bool
@@ -3051,7 +3090,7 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 	}
 
 	var jobs []attStage
-	linked := map[string]map[string]bool{} // result id → linked names (retirement set)
+	linked := LinkedRefs{} // result id → the linked refs, by name and source (the retirement set)
 
 	// Pass 1 — results carrying attachment refs: same-batch bytes, or a
 	// file that landed in an EARLIER batch (registry lookup by source
@@ -3081,7 +3120,7 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 				continue // may arrive in a later batch
 			}
 			jobs = append(jobs, attStage{content: content, hash: hash, ref: ref,
-				name: att.Name, mime: att.Type, resultFile: r.Source, resolveByID: true})
+				name: att.Name, mime: att.Type, source: att.Source, resultFile: r.Source, resolveByID: true})
 			collected(r.Source, att.Source, att.Name, att.Type, content)
 		}
 	}
@@ -3108,7 +3147,7 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 			continue // may arrive in a later batch: the declared ref and the index carry it
 		}
 		jobs = append(jobs, attStage{content: content, hash: hash, ref: ref,
-			name: job.att.Name, mime: job.att.Type, resultID: job.resultID, resultFile: job.resultFile})
+			name: job.att.Name, mime: job.att.Type, source: job.att.Source, resultID: job.resultID, resultFile: job.resultFile})
 		collected(job.resultFile, job.att.Source, job.att.Name, job.att.Type, content)
 	}
 
@@ -3118,9 +3157,10 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 	// attachment material and never triggers the run's ref index: openspec
 	// add-allure2-container-ingest, design §2). The reference index is the run's CACHED one, built lazily
 	// and INCREMENTALLY (only results landed since the last batch — the
-	// growth law); its links already know their result id. A replacement
-	// anywhere in this batch invalidates the run's cache first: replaced
-	// rows died under fresh seqs and dead links must not survive.
+	// growth law); its links already know their result id, and each carries
+	// its ref's source as written (openspec fix-attachments-swapped, R1). A
+	// replacement anywhere in this batch invalidates the run's cache first:
+	// replaced rows died under fresh seqs and dead links must not survive.
 	anyReplaced := false
 	for i := range staged {
 		if staged[i].replaced {
@@ -3133,7 +3173,7 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 		st := &staged[i]
 		base := path.Base(st.input.Name)
 		if len(parsed[i].results) > 0 || parsed[i].err != nil || parsed[i].container != nil ||
-			(st.version == 0 && !st.blobPlane) || IsAllure2Context(base) {
+			(st.version == 0 && !st.blobPlane && !st.deduped) || IsAllure2Context(base) {
 			continue
 		}
 		// NOTE: a version-0 no-op over a BLOB-KEYED registry row (the
@@ -3141,12 +3181,20 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 		// raw copy, so the blob store is the retryable half — an earlier
 		// transient failure heals here. Fresh blob-plane files (no row,
 		// add-storage-v3) flow through too: version > 0, same reasoning.
+		// A DEDUPED file flows through as a stored one does (openspec
+		// fix-attachments-swapped, design R7): the run's content dedupe
+		// kept one copy of the bytes — the anchor's member where
+		// memberRef names one, else the blob plane — it did not make the
+		// file absent, and its declared refs still link under their own
+		// sources. Skipping it here took the chip from a step whose file
+		// had arrived; its name has no stored registry row, so pass 1
+		// could not find it later either.
 		if refIndex == nil {
 			refIndex = s.refIndexFor(ctx, testRunID, anyReplaced)
 		}
 		for _, link := range refIndex.linksFor(base) {
 			jobs = append(jobs, attStage{content: st.input.Content, hash: st.hash, ref: st.memberRef(),
-				name: link.name, mime: link.mime, resultID: link.resultID, resultFile: link.resultFile})
+				name: link.name, mime: link.mime, source: link.source, resultID: link.resultID, resultFile: link.resultFile})
 			collected(link.resultFile, base, link.name, link.mime, st.input.Content)
 		}
 	}
@@ -3291,7 +3339,7 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 			return nil, err
 		}
 		for i := range chunk {
-			recordLinkedRef(linked, chunk[i].resultID, chunk[i].name)
+			recordLinkedRef(linked, chunk[i].resultID, chunk[i].name, chunk[i].source)
 		}
 	}
 
@@ -3299,10 +3347,13 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 	// refs that now have an attachments row are retired from the JSON in
 	// one bounded pass (best-effort: the one-time migration backfill
 	// converges whatever a crash here leaves behind, and a stale ref can
-	// only produce a deduped no-op re-link).
+	// only produce a deduped no-op re-link). A ref is retired by its name
+	// AND its source (openspec fix-attachments-swapped, design R6): the
+	// first file of a name to land retires its own ref alone, and a
+	// same-named ref whose file has not landed stays declared.
 	s.retireLinkedAttachmentRefs(ctx, testRunID, linked)
 	// The retirement REWROTE attachments_json: prune the same (result,
-	// name) pairs from the run's cached index so a later batch's late
+	// name, source) pairs from the run's cached index so a later batch's late
 	// attachment does not re-link (and re-emit) an already-retired ref —
 	// the full rescan this cache replaced never saw retired refs. If the
 	// retirement itself failed (best-effort law), the pruned cache is the
@@ -3312,22 +3363,24 @@ func (s *Service) storeAttachments(ctx context.Context, org, projectID, testRunI
 	return metricAtts, nil
 }
 
-// recordLinkedRef folds one (result, name) pair into the retirement set.
-func recordLinkedRef(linked map[string]map[string]bool, resultID, name string) {
+// recordLinkedRef folds one linked ref — its name AND its source, the
+// pair a ref is declared by — into the retirement set (openspec
+// fix-attachments-swapped, design R6).
+func recordLinkedRef(linked LinkedRefs, resultID, name, source string) {
 	if linked[resultID] == nil {
-		linked[resultID] = map[string]bool{}
+		linked[resultID] = map[AttRefKey]bool{}
 	}
-	linked[resultID][name] = true
+	linked[resultID][AttRefKey{Name: name, Source: source}] = true
 }
 
-// RetireAttachmentRefs strips the given (result → names) declared refs
-// from the owning results' attachments_json — the same bounded chunk pass
-// the batch lane runs post-link, exported for the tus completion consumer
-// (add-storage-v3: tus-uploaded attachments retire their declared-ref JSON
-// exactly like ingest-side links; behavior parity pinned by tests). Idempotent
-// (absent names are a no-op) and best-effort by the same law as the ingest
-// pass: a leftover declared ref is inert.
-func (s *Service) RetireAttachmentRefs(ctx context.Context, testRunID string, linked map[string]map[string]bool) {
+// RetireAttachmentRefs strips the given declared refs (result → the refs,
+// by name and source) from the owning results' attachments_json — the
+// same bounded chunk pass the batch lane runs post-link, exported for the
+// tus completion consumer (add-storage-v3: tus-uploaded attachments retire
+// their declared-ref JSON exactly like ingest-side links; behavior parity
+// pinned by tests). Idempotent (absent refs are a no-op) and best-effort
+// by the same law as the ingest pass: a leftover declared ref is inert.
+func (s *Service) RetireAttachmentRefs(ctx context.Context, testRunID string, linked LinkedRefs) {
 	s.retireLinkedAttachmentRefs(ctx, testRunID, linked)
 }
 
@@ -3337,7 +3390,7 @@ func (s *Service) RetireAttachmentRefs(ctx context.Context, testRunID string, li
 // is non-fatal by design: the linking itself already committed, and a
 // leftover declared ref is inert (a later duplicate link dedupes to a
 // no-op on (result_id, name, hash)).
-func (s *Service) retireLinkedAttachmentRefs(ctx context.Context, testRunID string, linked map[string]map[string]bool) {
+func (s *Service) retireLinkedAttachmentRefs(ctx context.Context, testRunID string, linked LinkedRefs) {
 	if len(linked) == 0 {
 		return
 	}
@@ -3414,8 +3467,9 @@ func (s *Service) retireLinkedAttachmentRefs(ctx context.Context, testRunID stri
 	}
 }
 
-// retireRefs drops the linked names from one result's declared-refs JSON.
-func retireRefs(refsJSON string, linked map[string]bool) (string, bool) {
+// retireRefs drops the linked refs — matched on name AND source — from one
+// result's declared-refs JSON: a same-named ref under another source stays.
+func retireRefs(refsJSON string, linked map[AttRefKey]bool) (string, bool) {
 	if refsJSON == "" || refsJSON == "[]" || len(linked) == 0 {
 		return refsJSON, false
 	}
@@ -3430,7 +3484,7 @@ func retireRefs(refsJSON string, linked map[string]bool) (string, bool) {
 	keep := raw[:0]
 	retired := 0
 	for _, r := range raw {
-		if linked[r.Name] {
+		if linked[AttRefKey{Name: r.Name, Source: r.Source}] {
 			retired++
 			continue
 		}
@@ -3451,7 +3505,7 @@ func retireRefs(refsJSON string, linked map[string]bool) (string, bool) {
 
 // storeAttachmentBlob lands the content-addressed blob through the
 // ledger-aware door (a registered hash issues no request), links it to
-// the result, and emits
+// the result (naming no ref: no attachment_sources row is written), and emits
 // attachment.stored for new blobs and dedup hits alike. The ref row and
 // the blobs-ledger increment land in ONE transaction (add-storage-quotas):
 // refcount tracks live refs exactly — the increment fires only when a NEW
@@ -3545,6 +3599,24 @@ func (s *Service) commitAttachmentChunk(ctx context.Context, orgID, projectID, t
 		if ierr != nil {
 			_ = tx.Rollback()
 			return fmt.Errorf("attachment rows %s: %w", lk.name, ierr)
+		}
+		// A REF KEEPS ITS FILE (openspec fix-attachments-swapped, design
+		// R1, R4): the ref's source row is upserted in the link's own
+		// transaction, also when the attachments insert above was a no-op
+		// (the bytes already stood under this name: two refs of one content
+		// share the row and keep one source each). A ref linked again moves
+		// to the bytes of its latest link; a repeat leaves stored_at alone.
+		// A ref without a source, or one past AttRefKeyMax, writes no row.
+		if attRefKeyWritten(lk.name, lk.source) {
+			if _, ierr = tx.ExecContext(ctx, q(`
+				INSERT INTO attachment_sources (org_id, testrun_id, result_id, name, source, hash, stored_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?)
+				ON CONFLICT (result_id, name, source) DO UPDATE SET hash = excluded.hash, stored_at = excluded.stored_at
+				WHERE attachment_sources.hash <> excluded.hash`),
+				orgID, testRunID, lk.resultID, lk.name, lk.source, lk.hash, now); ierr != nil {
+				_ = tx.Rollback()
+				return fmt.Errorf("attachment source %s: %w", lk.name, ierr)
+			}
 		}
 		dedup := registered || p.existed || seenHash[lk.hash]
 		seenHash[lk.hash] = true
@@ -3736,7 +3808,7 @@ func (s *Service) refIndexFor(ctx context.Context, testRunID string, totalInvali
 		for _, a := range atts {
 			base := path.Base(a.Source)
 			st.index.byBase[base] = append(st.index.byBase[base], attLink{
-				resultID: id, resultFile: filename, name: a.Name, mime: a.Type})
+				resultID: id, resultFile: filename, name: a.Name, source: a.Source, mime: a.Type})
 		}
 	}
 	// A walk that fails midway takes the Scan error's posture: the high
@@ -3749,11 +3821,13 @@ func (s *Service) refIndexFor(ctx context.Context, testRunID string, totalInvali
 	return st.index.snapshot()
 }
 
-// pruneAttRefIndex drops the retired (result, name) links from the run's
-// cached index — the mirror of retireLinkedAttachmentRefs' JSON rewrite,
-// keeping the cache exact for later batches (a retired ref must not
-// re-link and re-emit). No-op when the run is uncached.
-func (s *Service) pruneAttRefIndex(testRunID string, linked map[string]map[string]bool) {
+// pruneAttRefIndex drops the retired (result, name, source) links from the
+// run's cached index — the mirror of retireLinkedAttachmentRefs' JSON
+// rewrite, keeping the cache exact for later batches (a retired ref must
+// not re-link and re-emit; a same-named ref under another source stays,
+// openspec fix-attachments-swapped, design R6). No-op when the run is
+// uncached.
+func (s *Service) pruneAttRefIndex(testRunID string, linked LinkedRefs) {
 	if len(linked) == 0 {
 		return
 	}
@@ -3766,7 +3840,7 @@ func (s *Service) pruneAttRefIndex(testRunID string, linked map[string]map[strin
 	for base, links := range st.index.byBase {
 		kept := links[:0]
 		for _, lk := range links {
-			if linked[lk.resultID][lk.name] {
+			if linked[lk.resultID][AttRefKey{Name: lk.name, Source: lk.source}] {
 				continue
 			}
 			kept = append(kept, lk)
@@ -3849,11 +3923,26 @@ func (s *Service) aliveResultIDs(ctx context.Context, ids []string) (map[string]
 // read itself goes through the one dispatch seam (blobstore.OpenRef): a
 // stored key through Get as before, a pack ref through the index and one
 // ranged read.
+//
+// A name with no stored row answers from its newest noop shadow (openspec
+// fix-attachments-swapped, design R7): the run's content dedupe skipped
+// the file — its bytes landed under another name — and left the shadow
+// carrying the hash and the anchor's key; a file skipped as known content
+// still links. The newest by created_at: a noop row carries its ANCHOR's
+// version, never an order. The read spells status = 'noop', so
+// ix_upload_files_noop serves it (its plan is pinned in internal/db). A
+// name with a stored row answers as before.
 func (s *Service) attachmentFromRegistry(ctx context.Context, testRunID, source string) (content []byte, hash, ref string, ok bool) {
 	err := s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
 		SELECT content_hash, storage_key FROM upload_files
 		WHERE testrun_id = ? AND filename = ? AND status != 'noop'
 		ORDER BY version DESC LIMIT 1`), testRunID, source).Scan(&hash, &ref)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = s.db.Read.QueryRowContext(ctx, s.db.Rebind(`
+			SELECT content_hash, storage_key FROM upload_files
+			WHERE testrun_id = ? AND filename = ? AND status = 'noop'
+			ORDER BY created_at DESC LIMIT 1`), testRunID, source).Scan(&hash, &ref)
+	}
 	if err != nil {
 		return nil, "", "", false
 	}

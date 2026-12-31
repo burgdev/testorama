@@ -122,6 +122,9 @@ func wantIndexPlan(tb testing.TB, name, plan, index string) {
 	if strings.Contains(plan, "SCAN upload_files") {
 		tb.Errorf("%s: plan %q degrades to a table scan", name, plan)
 	}
+	if testing.Verbose() {
+		tb.Logf("plan %s: %s", name, plan)
+	}
 }
 
 // TestUploadRegistryIndexPlannerSQLite pins every reshaped consumer's
@@ -166,6 +169,14 @@ func TestUploadRegistryIndexPlannerSQLite(t *testing.T) {
 			WHERE testrun_id = ? AND status = 'noop'`},
 		{"gc-delete-noop", `DELETE FROM upload_files
 			WHERE testrun_id = ? AND filename = ? AND status = 'noop'`},
+		// openspec fix-attachments-swapped, design R7: the attachment
+		// read-back's noop arm (ingest.attachmentFromRegistry: a name with
+		// no stored row answers from its newest noop shadow, by created_at —
+		// a noop row carries its ANCHOR's version and is no order). The
+		// statement is spelled as the reader spells it.
+		{"attach-readback-noop-arm", `SELECT content_hash, storage_key FROM upload_files
+			WHERE testrun_id = ? AND filename = ? AND status = 'noop'
+			ORDER BY created_at DESC LIMIT 1`},
 	}
 	for _, p := range noopPins {
 		wantIndexPlan(t, p.name, sqliteQueryPlan(t, d, d.Rebind(p.q), "run1", "a.json"), "ix_upload_files_noop")
@@ -322,6 +333,9 @@ func TestUploadRegistryIndexPlannerPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 		plan := strings.Join(lines, " | ")
+		if testing.Verbose() {
+			t.Logf("plan %s: %s", name, plan)
+		}
 		if strings.Contains(plan, "Seq Scan on upload_files") {
 			t.Errorf("%s: plan %q degrades to a seq scan", name, plan)
 		}
@@ -336,6 +350,9 @@ func TestUploadRegistryIndexPlannerPostgres(t *testing.T) {
 		WHERE testrun_id = $1 AND status = 'noop'`, "run1")
 	pgPlan("gc-delete-noop", `DELETE FROM upload_files
 		WHERE testrun_id = $1 AND filename = $2 AND status = 'noop'`, "run1", "a.json")
+	pgPlan("attach-readback-noop-arm", `SELECT content_hash, storage_key FROM upload_files
+		WHERE testrun_id = $1 AND filename = $2 AND status = 'noop'
+		ORDER BY created_at DESC LIMIT 1`, "run1", "b.json")
 
 	// The 00048 down + re-up cycle on Postgres.
 	mfs, err := db.MigrationsFS(db.DialectPostgres)
