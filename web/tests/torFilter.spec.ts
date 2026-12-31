@@ -1098,6 +1098,67 @@ describe('the filter card on the popover engine (fix-run-view-filter-card-clippe
     expect(w.get('[data-testid="tor-filter-bar"]').classes()).toContain('editing')
   })
 
+  // C14 (fix-reader-visible-defects, R18): a panel holds the keys until its close begins; from then on, through
+  // the fade, only while the focus is still in it
+  const fading = () => panelOf(pop())?.classList.contains('tor-pop-closing') ?? false
+  const tapOutside = () => {
+    // the browser's order: the engine closes at the pointer's press, the focus leaves the panel after it
+    document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    active()!.blur()
+  }
+  async function openedPicker() {
+    const w = await mountCard('verdict==failed')
+    await openKind(w, 'picker')
+    expect(active(), 'the focus sits in the panel').toBe(searchEl())
+    const store = useFilterEditStore()
+    expect(store.hasKeys, 'an open panel has the keys').toBe(true)
+    return { w, store }
+  }
+
+  it('C14: closing with the focus out, the panel holds no keys; the editing state is as it was', async () => {
+    const { store } = await openedPicker()
+    tapOutside()
+    await flushPromises()
+    expect(fading(), 'the panel is still fading').toBe(true)
+    expect(store.hasKeys, "the keys are the page's from the close's start").toBe(false)
+    expect(store.editing, 'the editing state has not moved').toBe(true)
+  })
+
+  it('C14: closing with the focus in it, the panel holds the keys until the focus leaves it', async () => {
+    const { store } = await openedPicker()
+    esc(searchEl())
+    await flushPromises()
+    expect(fading()).toBe(true)
+    expect(active(), 'Escape leaves the focus in the field').toBe(searchEl())
+    expect(store.hasKeys, 'a letter now is the field\'s').toBe(true)
+    searchEl().blur()
+    await flushPromises()
+    expect(fading()).toBe(true)
+    expect(store.hasKeys, 'the focus gone, the fading panel holds nothing').toBe(false)
+  })
+
+  it('C14: open with the focus on dead ground, the panel holds the keys', async () => {
+    const { store } = await openedPicker()
+    searchEl().blur()
+    await flushPromises()
+    expect(fading()).toBe(false)
+    expect(store.hasKeys).toBe(true)
+  })
+
+  it('C14: a close taken back, the panel holds the keys again, the focus on dead ground too', async () => {
+    const { w, store } = await openedPicker()
+    tapOutside()
+    await flushPromises()
+    expect(store.hasKeys).toBe(false)
+    await w.findAll('.tok.field')[0]!.trigger('click')
+    await settle(320)
+    expect(pop()!.querySelector('[data-testid="filter-value-step"]'), 'the card is back').toBeTruthy()
+    expect(fading()).toBe(false)
+    active()?.blur()
+    await flushPromises()
+    expect(store.hasKeys, 'an open panel has the keys').toBe(true)
+  })
+
   it('a token clicked inside an Escape close\'s fade retakes the exit: the card stays with the new content', async () => {
     const w = await mountCard('verdict==failed')
     await openKind(w, 'picker')

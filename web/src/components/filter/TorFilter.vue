@@ -661,6 +661,15 @@ const dialogOpen = ref(false)
 const editing = computed(() => inputFocused.value || popKind.value !== null || dialogOpen.value)
 watch(editing, (on) => editStore.set(on), { immediate: true })
 
+/** the engine's card is fading out: its close has begun (`onPopClosing`) */
+const popClosing = ref(false)
+/** the focus sits in the card's layer container (`onCardFocusin`,
+ *  `onCardFocusout`); read once more as a close begins */
+const focusInCard = ref(false)
+/** an open panel holds the keys; a closing one only while the focus is
+ *  still in it (Escape leaves it in the panel's field through the fade) */
+const panelHasKeys = computed(() => popKind.value !== null && (!popClosing.value || focusInCard.value))
+
 /** THE BAR HAS THE KEYS: the focus in it, or one of its panels (their DOM
  *  lies outside the root) or its expand dialog open. Published beside the
  *  lingering `editing` (fix-registry-key-race): a reader who leaves the
@@ -668,7 +677,7 @@ watch(editing, (on) => editStore.set(on), { immediate: true })
  *  the keymap yields to THIS fact, never to the grace. Chromium fires
  *  focusout (no destination) when the focused control leaves the DOM
  *  too, so the fact cannot strand on a removed chip */
-const hasKeys = computed(() => rootFocused.value || popKind.value !== null || dialogOpen.value)
+const hasKeys = computed(() => rootFocused.value || panelHasKeys.value || dialogOpen.value)
 watch(hasKeys, (on) => editStore.setKeys(on), { immediate: true })
 
 let collapseTimer: ReturnType<typeof setTimeout> | null = null
@@ -849,8 +858,22 @@ function onBarTab(e: KeyboardEvent) {
 }
 
 let cardGuardEl: HTMLElement | null = null
+function onCardFocusin() {
+  focusInCard.value = true
+}
+function onCardFocusout(e: FocusEvent) {
+  const to = e.relatedTarget
+  if (!(to instanceof Node && cardGuardEl?.contains(to))) focusInCard.value = false
+}
+/** the engine's word on its exit fade (the state: `panelHasKeys`) */
+function onPopClosing(closing: boolean) {
+  if (closing) focusInCard.value = !!cardGuardEl?.contains(document.activeElement)
+  popClosing.value = closing
+}
 function detachCardGuard() {
   cardGuardEl?.removeEventListener('focusout', onBarFocusout, true)
+  cardGuardEl?.removeEventListener('focusin', onCardFocusin, true)
+  cardGuardEl?.removeEventListener('focusout', onCardFocusout, true)
   cardGuardEl = null
 }
 watch(contentEl, (el) => {
@@ -860,6 +883,8 @@ watch(contentEl, (el) => {
   detachCardGuard()
   cardGuardEl = container
   container.addEventListener('focusout', onBarFocusout, true)
+  container.addEventListener('focusin', onCardFocusin, true)
+  container.addEventListener('focusout', onCardFocusout, true)
 })
 
 function setRoot(el: unknown, trig: Record<string, unknown> | null) {
@@ -907,7 +932,7 @@ const TorFilterHost = defineComponent({
     open: { type: Boolean, default: false },
     label: { type: String, default: '' },
   },
-  emits: { 'update:open': (_v: boolean) => true },
+  emits: { 'update:open': (_v: boolean) => true, closing: (_v: boolean) => true },
   slots: Object as SlotsType<{
     root: { trig: Record<string, unknown> | null; panels: (() => VNode[]) | null }
     panels: Record<string, never>
@@ -924,6 +949,7 @@ const TorFilterHost = defineComponent({
               placement: 'bottom-start',
               label: hostProps.label,
               'onUpdate:open': (v: boolean) => emit('update:open', v),
+              onClosing: (v: boolean) => emit('closing', v),
             },
             {
               trigger: ({ props: trig }: { props: Record<string, unknown> }) => slots.root({ trig, panels: null }),
@@ -2037,6 +2063,7 @@ defineExpose({
     :open="popOpen"
     :label="popLabel"
     @update:open="onPopUpdate"
+    @closing="onPopClosing"
   >
     <template #root="{ trig, panels }">
       <div

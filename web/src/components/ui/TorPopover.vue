@@ -252,7 +252,12 @@ const props = withDefaults(
   { trigger: 'click', placement: 'bottom-start', kind: 'dialog', disabled: false, width: undefined, shiftIntoView: false },
 )
 
-const emit = defineEmits<{ 'update:open': [open: boolean] }>()
+const emit = defineEmits<{
+  'update:open': [open: boolean]
+  /** true at the start of a close (the exit fade), false when the close is
+   *  taken back and when it has ended: `update:open` comes at the end only */
+  closing: [closing: boolean]
+}>()
 const slots = useSlots()
 
 const triggerEl = ref<HTMLElement | null>(null)
@@ -400,6 +405,7 @@ function openNow(focusPanel: boolean): void {
     clearTimeout(exitTimer)
     exitTimer = undefined
     closing.value = false
+    emit('closing', false)
     closingEntry = null
     layer = entry
     retakeLayer(entry)
@@ -472,6 +478,7 @@ function closeNow(): void {
   clearTimeout(hoverOutTimer)
   pinned.value = false
   closing.value = true
+  emit('closing', true)
   closingEntry = entry
   unregisterOutside()
   unwatchViewport()
@@ -480,6 +487,7 @@ function closeNow(): void {
     closing.value = false
     closingEntry = null
     emit('update:open', false)
+    emit('closing', false)
     popLayer(entry)
   }, EXIT_MS)
 }

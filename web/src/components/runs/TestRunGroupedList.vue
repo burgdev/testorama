@@ -345,15 +345,26 @@ function onHeadKeydown(e: KeyboardEvent, node: GroupNode) {
   if (arrow === 'toggle') emit('toggle', node)
 }
 
-/** a narrow run row opens like the flat list's: Enter or Space on its link
- *  (the wide row's link opens by its own click); the click rides the row's
- *  own `open` */
+/** a narrow run row opens like the flat list's: Enter or Space on its link;
+ *  the click rides the row's own `open` */
 function onRunKeydown(e: KeyboardEvent, node: GroupNode, l: TestRunItem) {
   if (onWalkKeydown(e, rowKey(node, l.id))) return
   if (isOpenPress(e)) {
     e.preventDefault()
     emit('open', l.id)
   }
+}
+
+/** a wide row's link answers Enter by itself. Space presses that link, so
+ *  the run opens at the link's own address (a hidden run's `?show=hidden`
+ *  included) and the pane does not scroll. The row's other controls keep
+ *  their Space */
+function onWideRunKeydown(e: KeyboardEvent, key: string) {
+  if (onWalkKeydown(e, key)) return
+  const link = e.target as HTMLElement
+  if (e.key !== ' ' || e.altKey || !isOpenPress(e) || !link.matches('a[data-walk]')) return
+  e.preventDefault()
+  link.click()
 }
 
 // ── A GROUP'S FOOT (R12a): a key press on its control takes the control
@@ -672,7 +683,7 @@ function indentNarrow(node: GroupNode): Record<string, string> {
                 :data-testrun="l.id"
                 :data-level="node.depth + 1"
                 @focusin="remember(rowKey(node, l.id), headsOf(node))"
-                @keydown="onWalkKeydown($event, rowKey(node, l.id))"
+                @keydown="onWideRunKeydown($event, rowKey(node, l.id))"
               >
                 <td class="gexp" />
                 <!-- EVERY CELL IS A TABLE CELL (P1-A): the flex layout lives on
