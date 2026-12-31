@@ -54,12 +54,26 @@ lands. The implementer never commits. `dev lint` and `dev web types` once, at th
 
 ## 4. The gates of each lot
 
-- [ ] 4.1 The token lint; `designSystemLaw`, `glyphLaw`, `reportTypeFloor`, `statusContrast` and
-      `touchFloors`; the unit specs that mount the lot's components.
-- [ ] 4.2 The lot's journey file; `settings-sections.e2e.ts` whole for lots 1 and 2.
-- [ ] 4.3 The after side of the evidence; what is equal by its sum is named.
-- [ ] 4.4 The code review and the full UI review on the same commit.
-- [ ] 4.5 At the last lot: the deltas applied, the change archived.
+- [x] 4.1 The token lint; `designSystemLaw`, `glyphLaw`, `reportTypeFloor`, `statusContrast` and
+      `touchFloors`; the unit specs that mount the lot's components. Evidence, on the merged tree of
+      lots 2 and 3 at their landing (lot 1's gates ran at its own): `token-lint` ok in the land check;
+      the five law specs by name, 341 passed, 1 skipped; `vitest related`, 220 files, 5365 passed,
+      1 skipped; the source readers, 105 of 105 files; the type check green on a reused cache.
+- [x] 4.2 The lot's journey file; `settings-sections.e2e.ts` whole for lots 1 and 2. Evidence, on the
+      merged tree: `settings-defects.e2e.ts` 34 passed with one red (C5 dark 390, an element not found
+      within 15 s), then 35 passed on the same tree and server, the red cell 20 of 20;
+      `settings-sections.e2e.ts` whole 81 passed, 20 skipped (without `SETTINGS_SHOTS`, so its axe
+      asserts pass empty); `settings-sessions.e2e.ts` 9 passed; `touch-floors-settings.e2e.ts` by the
+      filters `pref-sessions` 12, `set-labels` 37 and `D1` 8 passed on a fresh world (on the used world
+      one `set-labels` cell, K13 at 390, met a blank page; then 10 of 10 on the fresh one). The whole
+      `touch-floors-settings.e2e.ts` was not run at this landing: lot 2's lane ran it (325 passed).
+- [x] 4.3 The after side of the evidence; what is equal by its sum is named. Evidence: the lanes'
+      pairs, as the three lots' notes below say; not shot again at the landing.
+- [x] 4.4 The code review and the full UI review on the same commit. Evidence: lot 1 both at
+      `bff3d5bc`, lot 2 both at `cc739a6d`, lot 3 both at `ef57abe2`, all approved (the code reviews
+      with verbatim folds); the records are under `_work/briefs/`.
+- [x] 4.5 At the last lot: the deltas applied, the change archived. Evidence: this commit, with the
+      design's one sentence folded by hand into "The coarse-pointer floor reaches the named sites".
 
 ## Lot 1's note (2026-12-30, the implementer; the change stays open)
 
