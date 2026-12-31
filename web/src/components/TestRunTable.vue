@@ -304,6 +304,7 @@ defineExpose({ scrollEl: bodyEl })
             >
               <button
                 type="button"
+                class="tor-hit"
                 :aria-label="sortAria('verdict')"
                 @click="toggleSort('verdict')"
               >
@@ -320,6 +321,7 @@ defineExpose({ scrollEl: bodyEl })
             >
               <button
                 type="button"
+                class="tor-hit"
                 :aria-label="sortAria('external_ref')"
                 @click="toggleSort('external_ref')"
               >
@@ -344,6 +346,7 @@ defineExpose({ scrollEl: bodyEl })
             >
               <button
                 type="button"
+                class="tor-hit"
                 :aria-label="sortAria('start')"
                 @click="toggleSort('start')"
               >
@@ -366,6 +369,7 @@ defineExpose({ scrollEl: bodyEl })
             >
               <button
                 type="button"
+                class="tor-hit"
                 :aria-label="sortAria('total')"
                 @click="toggleSort('total')"
               >
@@ -382,6 +386,7 @@ defineExpose({ scrollEl: bodyEl })
             >
               <button
                 type="button"
+                class="tor-hit"
                 :aria-label="sortAria('success_ratio')"
                 @click="toggleSort('success_ratio')"
               >
@@ -634,6 +639,19 @@ th button {
 }
 th button:hover {
   color: var(--color-text-primary);
+}
+/* THE HEADS THAT SORT UNDER A FINGER (openspec fix-touch-floors-rest, lot
+ * 5): each head's button wears the band (tor-hit, base.css) and keeps its
+ * paint; the head row stands 46 so the band is whole (36.5 today: the band
+ * would hang 12 px over the first row, which is 45 from the primitive).
+ * EVERY head takes the middle, not the sorting ones alone: the words of
+ * "Triage" and "Duration" keep the others' line */
+@media (pointer: coarse) {
+  thead th {
+    height: 46px;
+    padding-block: 0;
+    vertical-align: middle;
+  }
 }
 /* the cells: the row's height is the primitive's (--tor-row-height on
  * the TorListRow tr); a cell is a real table-cell, so the row still

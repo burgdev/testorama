@@ -473,7 +473,11 @@ describe('the geometry law, pinned at source (jsdom computes no CSS): no table b
     for (const source of [runTableVue, milestonesVue, storageVue]) {
       const medias = source.match(/@media[^{]+/g) ?? []
       for (const m of medias) {
-        expect(m.includes('max-width: 1023px') || m.includes('max-width: 640px') || m.includes('prefers-reduced-motion')).toBe(true)
+        // the pointer query alone names no width, so it is on no tier line:
+        // the floor for a finger (openspec fix-touch-floors-rest, lot 5: the
+        // wide table's sorting heads stand 46 under a coarse pointer)
+        const pointerOnly = m.trim() === '@media (pointer: coarse)'
+        expect(pointerOnly || m.includes('max-width: 1023px') || m.includes('max-width: 640px') || m.includes('prefers-reduced-motion'), m).toBe(true)
       }
     }
   })

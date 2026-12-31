@@ -11,16 +11,22 @@ and `dev web types` once, at the end of each lot.
 
 - [ ] 0.1 The lane names its base on `main` and reads what moved there in the lot's files.
       Lot 1: base `b89e212c` (spec tip `0797b0e8`); nothing outside `openspec/` moved there.
+      Lot 5: base `229e114d` (main through `8272a3c4` merged; lots 1 and 2 in it).
 - [ ] 0.2 The lot's views are read once at the base by the floors' own walk (`readControls`,
       the 25 points): a short control that is not in the design's tables is named to the
       master before any code.
       Lot 1: three short controls outside the design table, cured and named to the master: a variable's
       rows, the unsaved-changes bar's verbs, the new popover's scope radios (`K-red-base*.log`).
+      Lot 5: read on every wide page in both rails; what stands in none of the design's tables is
+      listed under section 6 and owed by the queue (`base-wide-1024.log`, `dump-tip-all.jsonl`).
 - [ ] 0.3 The before side of the evidence pair, light and dark, at the lot's widths, its sums
       and commit in its log.
       Lot 1: `_work/shots/fix-touch-floors-rest/lot1/manifest.json`, 118 shots a side (`pair-before.log`).
+      Lot 5: `_work/shots/fix-touch-floors-rest/lot5/before/manifest.json` (`pair-before.log`).
 - [ ] 0.4 The file count is taken again. More than ten stops the lot and goes to the master.
       Lot 1: 10 files outside `openspec/`.
+      Lot 5: 12 outside `openspec/`: the zone's 10, the helper `touchFloors.ts` (named by the
+      brief) and one re-pinned law, `listsScrollTables.spec.ts`; told to the master.
 
 ## 1. Lot 1: the boards, read
 
@@ -135,20 +141,27 @@ The fix round (both records' F1 to F3, the UI's F2 to F7): `fix-red-tip.log` red
 
 ## 6. Lot 5: wide touch screens, the shell and the lists
 
-- [ ] 6.1 K1, K2, K5, K11 and D1 red at 1024, 1180 and 1440 with touch, every wide page read
+- [x] 6.1 K1, K2, K5, K11 and D1 red at 1024, 1180 and 1440 with touch, every wide page read
       with the rail expanded and collapsed.
-- [ ] 6.2 `App.vue`: the expanded toggle wears the square and the mini toggle takes road A (R9,
+- [x] 6.2 `App.vue`: the expanded toggle wears the square and the mini toggle takes road A (R9,
       Q8 ruled): its paint 3 px further right, its box x 50 to 94 and y 4 to 48, the topbar's left
       padding 14 px wider in the mini rail.
-- [ ] 6.3 `TestRunTable`: the heads that sort banded, the head 46; `TorListRow` as a table
+- [x] 6.3 `TestRunTable`: the heads that sort banded, the head 46; `TorListRow` as a table
       row 45 under a finger; the link exempt only where its row is 44 or more (K2).
-- [ ] 6.4 `DashboardView`, `CasesView` (the room from 1024 up), `CaseOverview`,
+- [x] 6.4 `DashboardView`, `CasesView` (the room from 1024 up), `CaseOverview`,
       `MilestonesTable`, `ResultsTreeSidebar`, `CompareFilterBar`: the design's lot 5 table.
       `TorListRow` draws on many pages: the handoff names each view whose rows moved.
-- [ ] 6.5 K11 on Defects (its rows stand 45 only now) green.
-- [ ] 6.6 M15 red in K1 at 1024 with the rail expanded, and in K1 (J2) with it
+- [x] 6.5 K11 on Defects (its rows stand 45 only now) green.
+- [x] 6.6 M15 red in K1 at 1024 with the rail expanded, and in K1 (J2) with it
       collapsed; M16 red in K11; M19 red in D1.
 - [ ] 6.7 The owed list is empty (K3).
+      NOT TICKED: this lot was built before lots 3 and 6 landed, so the list still holds what they
+      owe on the wide pages (under their names), and what stands in none of the design's tables
+      (under "the queue"): the compare views' header verbs, the comment editor's tool, the History
+      row's toggle under three chips, the pattern draft's Save, the Twins tab's Copy fingerprint,
+      the wide census's chips, case names and run ids. No entry of lot 5's own is on it.
+
+Lot 5's gates and pair: logs in `~/.tmp-ci/tfrest-impl-lot5-logs/` (its `HANDOFF.md`).
 
 ## 7. The gates of each lot
 

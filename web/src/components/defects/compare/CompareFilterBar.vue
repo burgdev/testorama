@@ -236,4 +236,13 @@ function chipTitle(c: FilterChip): string {
     row-gap: var(--tor-space-5);
   }
 }
+/* fix-touch-floors-rest, lot 5: from 1024 up the chips stand on one line
+ * over the pane's pager (1180, and 1024 with the rail collapsed), and the
+ * pager's band took the lowest 3 px of the last chip's: 4 px more under the
+ * chips. The bar's own padding is the host's (the compare views set it) */
+@media (pointer: coarse) and (min-width: 1024px) {
+  .cfb-chips {
+    padding-bottom: 4px;
+  }
+}
 </style>
