@@ -27,8 +27,9 @@ PROVEN on the repository at `main` `05ae312c` (an ancestor of this
 change's base `0d280b7e`): the alpha.6 section at `v0.1.0-alpha.6` holds
 the notes paragraph, one feature line and five fix lines; the same section
 on `main` holds the note and one line, `[#76]` — the one a pull request
-matched. The notes paragraphs of alpha.4 and alpha.5 are gone the same
-way. Alpha.7's notes paragraph and its three lines are whole only because
+matched. The notes paragraphs of alpha.3, alpha.4 and alpha.5 are gone the
+same way (alpha.3's is the token deprecation `DEVELOPMENT.md` leans on).
+Alpha.7's notes paragraph and its three lines are whole only because
 they were written after its own cut: alpha.8's cut would delete them.
 The master's helper (`/home/tobias/.tmp-ci/master/release-cut.sh`) repairs
 each earlier section from its tag after the cut, by hand, outside the
