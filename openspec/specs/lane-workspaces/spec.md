@@ -1,7 +1,7 @@
 # lane-workspaces Specification
 
 ## Purpose
-TBD - created by archiving change lane-workspaces-workz. Update Purpose after archive.
+Lanes work in Paseo worktree workspaces that one command makes and provisions: a port block from workz, the shared install link, the type check's seed, the journey world's snapshot, a record of the change; the master alone makes them, lands from them, archives and releases them; a lane inside one never commits, stashes, fetches, prunes, deletes or checks out a branch, or creates a worktree (the owner's order of Dec 30: "Do workz").
 ## Requirements
 ### Requirement: A lane workspace is created and provisioned by one command
 
