@@ -3,9 +3,10 @@ import Shot from '@site/src/components/Shot'
 # Projects and settings
 
 Settings live on four levels, and overlapping keys resolve
-**user > project > space > global > built-in default**. The effective
-read states the source of every value, so "why is my table compact"
-always has an answer.
+**user > project > space > org > built-in default** (the org's `ui.*`
+rows are the fourth tier; the server's own settings, the **global** level
+below, stand outside that list). The effective read states the source of
+every value, so "why is my table compact" always has an answer.
 
 | Level | Scope | Who edits |
 | --- | --- | --- |
@@ -58,6 +59,18 @@ curl -X PUT "$API/api/v1/projects/acme/settings" \
   -d '{"values": {"default_group_by": "behaviors", "theme": "dark"}}'
 curl "$API/api/v1/projects/acme/settings/effective"   # per-key sources
 ```
+
+The effective read answers the overlapping keys in `data`, each value
+with its source (`user`, `project`, `space`, `org` or `default`). The
+case version label rides beside that list as `caseVersionLabel`, always
+present with exactly `value` and `source`: the label in force for the
+project, which is the project's own `cases.version_label` (`source:
+project`), else the server's (`source: global`), else none (`source:
+default`). The value is the parsed key (`label:<kind>` or
+`property:<key>`), `""` when the label is off (no row, an empty row or a
+text that is no valid key), and `null` where the server's row is flagged
+secret: it still tags the revisions, and its text is shown to no reader,
+an instance admin included.
 
 ### The repository
 

@@ -715,7 +715,7 @@ func apiRoutes() []apiRoute {
 		{Method: "DELETE", Path: "/api/v1/projects/{project}/settings/filter-groups/{id}", Summary: "Delete a filter group",
 			Desc: "Delete a group (its filters keep existing, ungrouped)", Tags: settags, NoBody: true, Status: 204},
 		{Method: "GET", Path: "/api/v1/projects/{project}/settings/effective", Summary: "Get effective settings",
-			Desc: "Effective settings for the caller: user > project > global > built-in, every value stating its source", Tags: settags, RespRef: "EffectiveSettings"},
+			Desc: "Effective settings for the caller: the overlapping keys resolve user > project > space > org > built-in default (the instance's rows stand outside the list), every value stating its source. Beside the list, caseVersionLabel states the case version label in force for the project with its source: project, global (the instance's row, inherited) or default (off)", Tags: settags, RespRef: "EffectiveSettings"},
 		// The detection policy's two reads (openspec add-policy-picker, design
 		// §3): the policy merges FIELD BY FIELD with lists REPLACING over five
 		// planes, so the whole-value effective-settings read above does not
@@ -2456,10 +2456,16 @@ func buildSchemas() map[string]any {
 		}),
 		"FilterGroupBody": obj("", map[string]any{"name": str("group name"), "position": num("order")}),
 		"FilterGroupList": obj("", map[string]any{"data": arr(ref("FilterGroup"))}),
-		"EffectiveSettings": obj("", map[string]any{"data": arr(obj("", map[string]any{
-			"key": str(""), "value": map[string]any{"type": "object", "description": "JSON value (null when unset)"},
-			"source": str("user | project | global | default"),
-		}))}),
+		"EffectiveSettings": obj("", map[string]any{
+			"data": arr(obj("", map[string]any{
+				"key": str(""), "value": map[string]any{"type": "object", "description": "JSON value (null when unset)"},
+				"source": str("user | project | space | org | default"),
+			})),
+			"caseVersionLabel": obj("The case version label in force for the project (cases.version_label): the project's own row, else the instance's row, else off — the resolver that tags manual revisions, so a user, space or org row of that name never answers. Always present, with exactly these two members; the one instance setting this read states", map[string]any{
+				"value":  map[string]any{"type": "string", "nullable": true, "description": "the parsed key in force (label:<kind> or property:<key>); \"\" for off — no row on either plane, an empty row, or a stored text that is no valid key; null where the instance's row that applies is flagged secret (it still tags revisions; its text is stated to no reader)"},
+				"source": str("the plane that answered: project (the project's own row) | global (the instance's row, inherited — the plane the detection policy's read names instance and the web's Settings page calls global) | default (no row on either plane: off)"),
+			}, "value", "source"),
+		}, "data", "caseVersionLabel"),
 		// The detection policy's two reads (openspec add-policy-picker, design
 		// §3 — Zone S): the wire shapes mirror internal/triage's
 		// EffectiveFingerprintPolicy and internal/jsdetector's PolicyCandidate.

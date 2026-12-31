@@ -3328,6 +3328,25 @@
       "EffectiveSettings": {
         "description": "",
         "properties": {
+          "caseVersionLabel": {
+            "description": "The case version label in force for the project (cases.version_label): the project's own row, else the instance's row, else off — the resolver that tags manual revisions, so a user, space or org row of that name never answers. Always present, with exactly these two members; the one instance setting this read states",
+            "properties": {
+              "source": {
+                "description": "the plane that answered: project (the project's own row) | global (the instance's row, inherited — the plane the detection policy's read names instance and the web's Settings page calls global) | default (no row on either plane: off)",
+                "type": "string"
+              },
+              "value": {
+                "description": "the parsed key in force (label:\u003ckind\u003e or property:\u003ckey\u003e); \"\" for off — no row on either plane, an empty row, or a stored text that is no valid key; null where the instance's row that applies is flagged secret (it still tags revisions; its text is stated to no reader)",
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "value",
+              "source"
+            ],
+            "type": "object"
+          },
           "data": {
             "items": {
               "description": "",
@@ -3337,7 +3356,7 @@
                   "type": "string"
                 },
                 "source": {
-                  "description": "user | project | global | default",
+                  "description": "user | project | space | org | default",
                   "type": "string"
                 },
                 "value": {
@@ -3350,6 +3369,10 @@
             "type": "array"
           }
         },
+        "required": [
+          "data",
+          "caseVersionLabel"
+        ],
         "type": "object"
       },
       "ExportAccepted": {
@@ -27409,7 +27432,7 @@
     },
     "/api/v1/projects/{project}/settings/effective": {
       "get": {
-        "description": "Effective settings for the caller: user \u003e project \u003e global \u003e built-in, every value stating its source",
+        "description": "Effective settings for the caller: the overlapping keys resolve user \u003e project \u003e space \u003e org \u003e built-in default (the instance's rows stand outside the list), every value stating its source. Beside the list, caseVersionLabel states the case version label in force for the project with its source: project, global (the instance's row, inherited) or default (off)",
         "parameters": [
           {
             "in": "path",
