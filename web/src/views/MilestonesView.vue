@@ -303,7 +303,10 @@ async function commitCreate() {
     <!-- the Re-derive panel: inline in the page flow under the tabs
          (where the create form sits), never a modal, never inside the
          header's toolbar (the opus UI review's P1-1) -->
+    <!-- keyed like the lane below: a dry run is its own project's, and Apply
+         writes to the project it was run for -->
     <ReDerivePanel
+      :key="project"
       :project="project"
       :open="rederiveOpen"
       @applied="load"

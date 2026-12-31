@@ -2019,6 +2019,40 @@ describe('MilestonesView: a project switch', () => {
     expect(w.find('[data-testid="unassigned-run_other"]').exists()).toBe(true)
     w.unmount()
   })
+
+  it('a dry run is its own project\'s: none after a switch, and Apply writes to the project shown', async () => {
+    const posts: string[] = []
+    const report = (url: string) => {
+      posts.push(url.replace('/api/v1/projects/', ''))
+      return { data: { examined: 9, wouldMove: 7, wouldUnassign: 0, capped: 0, skipped: 2, truncated: false } }
+    }
+    stubApi({
+      '/milestones': { data: [] },
+      '/milestones/re-derive': report,
+    })
+    const w = mountView()
+    await flushPromises()
+    const click = async (id: string) => {
+      await w.get(`[data-testid="${id}"]`).trigger('click')
+      await flushPromises()
+    }
+    await click('rederive-toggle')
+    await click('rederive-preview')
+    expect(w.find('[data-testid="rederive-preview-result"]').exists()).toBe(true)
+    routeMock.params.project = 'other'
+    await flushPromises()
+    expect(w.find('[data-testid="rederive-body"]').exists(), 'the panel stays open').toBe(true)
+    expect(w.find('[data-testid="rederive-preview-result"]').exists(), 'no dry run of the former project').toBe(false)
+    expect(w.find('[data-testid="rederive-apply"]').exists()).toBe(false)
+    await click('rederive-preview')
+    await click('rederive-apply')
+    expect(posts).toEqual([
+      'demo/milestones/re-derive/preview',
+      'other/milestones/re-derive/preview',
+      'other/milestones/re-derive',
+    ])
+    w.unmount()
+  })
 })
 
 // ── the status form in a row (openspec refine-shell-and-tables, U5) ──────

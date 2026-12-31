@@ -96,6 +96,10 @@ from the address again at a project change. `DefectsView` drops the debounced re
 search and filter would arm, since the switch's own read already asks under them. The pair:
 `_work/shots/fix-late-answers-and-order/lot4/{before,after}/`, 21 shots a side with their
 `manifest.json`; 9 settled equal by sum, 12 arrival shots differ.
+Fix round: `DefectsView` clears the former project's filter refusal at a switch; `ReDerivePanel` is
+keyed by project (ruled into the lot), so no dry run crosses a switch. Journey cells M3 and D3
+added; their pair: `lot4/fixround/{before,after}/` (the after holds all 33 shots, the 21 above
+unchanged by sum; 6 new arrival shots differ, 6 new settled shots equal).
 
 - [x] 4.1 `MilestonesView`: `loadSeq` and `unassignedSeq`, taken at the ask, checked
       before every write and `finally`

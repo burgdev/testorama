@@ -14,8 +14,12 @@
  * with every read held. M1 lets the first visit's answers in while the
  * second's are out: the placeholder stands. M2 lets the second's in, then
  * fails the first's: the rows and the badge stand.
+ * M3: a Re-derive dry run of `zz-away`, then switched: the panel stays open
+ * and holds no dry run of the former project.
  * D1, D2 (item 6): Defects filtered by its address, then switched: no chip
  * pressed, the bar empty, the new project read in full.
+ * D3: a filter the server refused, then switched with the reads held: no
+ * refusal stands while the new project is read.
  *
  * THE FIXTURE is two projects of its own, with milestones, unassigned runs
  * and defects. The cells write nothing.
@@ -135,6 +139,8 @@ async function holdEach(page: Page, url: (url: URL) => boolean) {
     await answer(held[n]!.route)
     held[n]!.done()
     await settled
+    // two frames: the page has drawn what the answer did, shots or none
+    await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))))
   }
   return {
     seen: () => held.length,
@@ -229,6 +235,26 @@ for (const p of POSES as Pose[]) {
     expect(await said(page)).toEqual({ firstRow: 1, placeholder: 0, error: 0, badge: '2' })
   })
 
+  test(`M3, a dry run of the former project is gone after a switch, ${p.tag}`, async ({ page, clean }) => {
+    await pose(page, p)
+    const preview = page.getByTestId('rederive-preview-result')
+    await page.goto(AT(A, 'milestones'))
+    await expect(row(page, 'away-1.0')).toBeVisible()
+    await page.getByTestId('rederive-toggle').click()
+    await page.getByTestId('rederive-preview').click()
+    await expect(preview).toBeVisible()
+    await shot(page, `m3-preview-a-${p.tag}`)
+
+    await switchProject(page, B)
+    await expect(row(page, 'other-2.0')).toBeVisible()
+    await expect(badge(page)).toHaveText('3')
+    await shot(page, `m3-switched-${p.tag}`)
+    const switched = { body: await page.getByTestId('rederive-body').count(), preview: await preview.count() }
+
+    expect(switched, 'the panel stays open, with no dry run of the former project').toEqual({ body: 1, preview: 0 })
+    clean('M3')
+  })
+
   test(`D1, Defects at ?status=open&q=login, switched: no chip pressed, the new project read in full, ${p.tag}`, async ({ page, clean }) => {
     const asked: URLSearchParams[] = []
     page.on('request', (r) => {
@@ -283,5 +309,21 @@ for (const p of POSES as Pose[]) {
     expect(switched.bar, 'the bar holds no token of the former filter').not.toContain('checkout')
     expect(switched.rows).toBeGreaterThan(0)
     clean('D2')
+  })
+
+  // no `clean`: the refused read is the cell's own condition
+  test(`D3, Defects under a refused filter, switched: no refusal stands while the new project is read, ${p.tag}`, async ({ page }) => {
+    await pose(page, p)
+    const refusal = page.getByTestId('filter-error')
+    await page.goto(`${AT(A, 'defects')}?filter=${encodeURIComponent('nope==1')}`)
+    await expect(refusal).toBeVisible()
+    await shot(page, `d3-refused-a-${p.tag}`)
+
+    const reads = await holdEach(page, (u) => u.pathname === `${API(B)}/defects`)
+    await switchProject(page, B)
+    await expect.poll(reads.seen).toBeGreaterThan(0)
+    await shot(page, `d3-reading-b-${p.tag}`)
+
+    expect(await refusal.count()).toBe(0)
   })
 }

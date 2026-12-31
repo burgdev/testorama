@@ -27,6 +27,7 @@ vi.mock('@/api/client', async (importOriginal) => ({ ...(await importOriginal<ob
 // real vue-router (createRouter/createMemoryHistory pass through; the
 // shell's useDefectsRoute reads the actual instance via the plugin)
 const { routes } = await import('@/router/routes')
+const { ApiError } = await import('@/api/client')
 // WARM the lazy route components up front: the first navigation awaits
 // the dynamic import (a real module transform, not a microtask)
 // fix-compare-unified: the defect compare surface is the unified shell now
@@ -369,6 +370,22 @@ describe('a project switch: the list keys follow the address', () => {
     await toProject(router, 'p2', { status: 'queue', q: 'timeout' })
     expect([...r.chips.value]).toEqual(['queue'])
     expect(r.q.value).toBe('timeout')
+    w.unmount()
+  })
+
+  it('a filter refused here says nothing after the switch, while the new project is read', async () => {
+    const answer = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string, opts?: { method?: string; params?: Record<string, string> }) => {
+      if (path.startsWith('/api/v1/projects/p2/')) return new Promise(() => {})
+      if (path.endsWith('/defects') && opts?.params?.filter)
+        return Promise.reject(new ApiError(400, 'bad_filter', 'Invalid value "nope" for field "status"'))
+      return answer(path, opts)
+    })
+    const { router, w } = await boot('/spaces/general/projects/p1/defects?filter=status%3D%3Dnope')
+    expect(w.find('[data-testid="filter-error"]').text()).toContain('nope')
+    await toProject(router, 'p2')
+    expect(rowReads('p2').length, 'the new project is being read').toBeGreaterThan(0)
+    expect(w.find('[data-testid="filter-error"]').exists()).toBe(false)
     w.unmount()
   })
 })
