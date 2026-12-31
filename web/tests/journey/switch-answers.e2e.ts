@@ -17,7 +17,8 @@
  * M3: a Re-derive dry run of `zz-away`, then switched: the panel stays open
  * and holds no dry run of the former project.
  * D1, D2 (item 6): Defects filtered by its address, then switched: no chip
- * pressed, the bar empty, the new project read in full.
+ * pressed, the bar empty, the new project read in full. D1's `?q=` is read
+ * as a term of the filter (openspec fix-reader-visible-defects, item 4).
  * D3: a filter the server refused, then switched with the reads held: no
  * refusal stands while the new project is read.
  *
@@ -257,9 +258,11 @@ for (const p of POSES as Pose[]) {
 
   test(`D1, Defects at ?status=open&q=login, switched: no chip pressed, the new project read in full, ${p.tag}`, async ({ page, clean }) => {
     const asked: URLSearchParams[] = []
+    const former: URLSearchParams[] = []
     page.on('request', (r) => {
       const u = new URL(r.url())
       if (u.pathname === `${API(B)}/defects`) asked.push(u.searchParams)
+      if (u.pathname === `${API(A)}/defects` && u.searchParams.get('limit') !== '1') former.push(u.searchParams)
     })
     await pose(page, p)
     const list = page.getByTestId('defect-list')
@@ -280,6 +283,10 @@ for (const p of POSES as Pose[]) {
       other: await list.getByText('export stalls at 90 percent').count(),
     }
 
+    // the link's word is a term of the bar's filter (openspec
+    // fix-reader-visible-defects, R10): no read carries it as ?q=
+    expect(former.length).toBeGreaterThan(0)
+    for (const q of former) expect([q.get('q'), q.get('filter')], 'the former project is asked with the filter').toEqual([null, 'title~=login'])
     expect(switched.query, 'the switcher drops the query').toBe('')
     expect(switched.open, 'no chip stays pressed').toBe('false')
     expect(switched.total).toBe('true')

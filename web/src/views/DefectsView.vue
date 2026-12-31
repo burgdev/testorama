@@ -104,7 +104,6 @@ const { projectParams } = useSpaceNav()
 const {
   project,
   chips,
-  q: search,
   filter,
   cat,
   match,
@@ -124,7 +123,6 @@ const {
   toggleSort,
   groupBy,
   setGroupBy,
-  setQ,
   openDefect,
   openSideRow,
   closeDetail,
@@ -245,7 +243,7 @@ const laneView = computed<'list' | 'table'>(() =>
  *  their own envelopes (the retired lanes' sources, unchanged). */
 const openRows = ref<SignatureDefect[]>([])
 const closedRows = ref<SignatureDefect[]>([])
-let searchTimer: ReturnType<typeof setTimeout> | null = null
+let filterTimer: ReturnType<typeof setTimeout> | null = null
 
 const selectedIds = ref<Set<string>>(new Set())
 
@@ -308,15 +306,6 @@ const allRows = computed(() =>
   buildUnifiedRows([...openRows.value, ...closedRows.value], [...queue.value, ...dismissedQueue.value], mutes.value),
 )
 
-/** the search's client-side pass: defects already filter server-side
- *  (?q=); the queue/mutes endpoints take no q, so their loaded pages
- *  filter here — the search never hides a defect the server matched */
-const qRows = computed(() => {
-  if (!search.value) return allRows.value
-  const needle = search.value.toLowerCase()
-  return allRows.value.filter((r) => rowSearchText(r).toLowerCase().includes(needle))
-})
-
 /** the structured filter's pass (fix-defects-surfaces task 2;
  *  add-ui-page-anatomy task 2.B, the opus review of record, item 1):
  *  the filter speaks the DEFECT grammar: the server narrows the defect
@@ -332,15 +321,15 @@ const qRows = computed(() => {
  *  The pass reads the committed chips' fields, never the raw text. */
 const filterRows = computed(() => {
   const titleChains = titleOnlyChains(filter.value)
-  if (titleChains === null) return qRows.value.filter((r) => r.kind === 'defect')
-  if (!titleChains.length) return qRows.value
-  return qRows.value.filter(
+  if (titleChains === null) return allRows.value.filter((r) => r.kind === 'defect')
+  if (!titleChains.length) return allRows.value
+  return allRows.value.filter(
     (r) => r.kind === 'defect' || matchesTitleChains(rowSearchText(r), titleChains),
   )
 })
 
 /** the quick-filtered pass (R6): Category ▾ and Override narrow the
- *  loaded rows exactly like the search — the badges and the list must
+ *  loaded rows exactly like the filter — the badges and the list must
  *  agree on what is shown */
 const quickRows = computed(() => {
   const quick = { cat: cat.value, override: match.value === 'override' }
@@ -373,8 +362,8 @@ const rows = computed(() => {
 // --- the chip counts (U3 + the owner round 2026-11-10, item 4): whole-set, always --------
 //
 // Every badge reads the envelopes' WHOLE-SET totals (fetched without
-// the search) — one source, honest past the fetch caps, and it never
-// narrows: the counts do not change when another chip, the search,
+// the filter) — one source, honest past the fetch caps, and it never
+// narrows: the counts do not change when another chip, the filter,
 // Category or Override activates. A chip disables only at whole-set
 // zero; a nonzero chip stays clickable under any filter (a
 // composition that selects zero rows renders the list's honest empty
@@ -410,8 +399,8 @@ const walkTotal = ref(0)
  *  under the list names it, with Retry */
 const walkFailed = ref(false)
 const walk = computed(() => (walking.value ? { fetched: walkFetched.value, total: walkTotal.value } : null))
-/** a token per load: a new load (a search, a filter, a refresh, an
- *  unmount) drops the last */
+/** a token per load: a new load (a filter, a refresh, an unmount)
+ *  drops the last */
 let loadSeq = 0
 /** the inputs the last load ran with: the same inputs make a REFRESH
  *  (the rendered rows hold until the walk settles and swap once, never
@@ -456,10 +445,17 @@ const feedTotal = (env: { data: unknown[] | null; page?: { total?: number } }, r
   Math.max(env.page?.total ?? rows.length, rows.length)
 const idOf = (r: { id: string }) => r.id
 
-/** the inputs a load reads (the project, the search, the structured
- *  filter); chips, Category and Override are client passes and load
- *  nothing */
-const inputsOf = () => `${project.value}\u0000${search.value}\u0000${filter.value}`
+/** the inputs a load reads (the project, the structured filter); chips,
+ *  Category and Override are client passes and load nothing */
+const inputsOf = () => `${project.value}\u0000${filter.value}`
+
+/** were the rows on screen read under a term (openspec
+ *  fix-reader-visible-defects, R7)? Set where rows are painted, so it
+ *  outlives the term until a read without one has painted */
+const paintedUnderTerm = ref(false)
+/** the Overview is narrowed: the bar holds a term, or its rows were read
+ *  under one. It then claims no more of them than that they match */
+const narrowed = computed(() => !!filter.value.trim() || paintedUnderTerm.value)
 
 /** one source's walk: from its first page, pull the rest on `offset`
  *  into the local array. A page that fails, an empty page or a page
@@ -570,7 +566,7 @@ const allShownSelected = computed(
   () => selectableRows.value.length > 0 && selectableRows.value.every((r) => selectedIds.value.has(r.id)),
 )
 
-/** a row the chips/search hide leaves the selection, and so does one no
+/** a row the chips or the filter hide leaves the selection, and so does one no
  *  bulk verb takes any more (a suggestion somebody else dismissed): the
  *  bulk bar and every bulk call act on exactly the rows the triager can
  *  see and act on */
@@ -615,7 +611,7 @@ async function loadTimelines() {
 
 /** the fed id set, canonically keyed (sorted): a re-sort reorders ids
  *  but rarely changes WHO is fed — the fetch memoizes by SET, so only
- *  a real membership change (chip switch, search, a >cap reorder)
+ *  a real membership change (chip switch, filter, a >cap reorder)
  *  refires the endpoint, never a bare re-sort. The overview's plot
  *  caption counts THIS set, never rows.length. */
 const timelineIdKey = computed(() =>
@@ -703,13 +699,13 @@ async function load(live = false) {
   const askedProject = project.value
   // A REFRESH (over unchanged inputs: the manual verb, a mutation's
   // settle, Retry) holds the RENDERED rows until the walk settles and
-  // swaps once; an INPUT CHANGE (the first load, a search, the
-  // structured filter) paints the first pages at once
+  // swaps once; an INPUT CHANGE (the first load, the structured filter)
+  // paints the first pages at once
   const isRefresh = loadedOnce.value && inputs === lastInputs
   // THE LIVE CLASSIFY SNAPSHOT (§8.5 + the S4 fix round): taken ONLY
   // for LIVE-source loads (the manual refresh — the SSE true-up merges
-  // in liveLoad); a reload the USER caused (a search, a filter, a scope
-  // switch, a confirm's refetch) renders everything it matched — the
+  // in liveLoad); a reload the USER caused (a filter, a scope switch, a
+  // confirm's refetch) renders everything it matched — the
   // pill must never hold rows the user's own action produced
   const prevRows = live && loadedOnce.value ? rows.value.slice() : null
   error.value = null
@@ -731,10 +727,10 @@ async function load(live = false) {
   try {
     // NO other swallow: any of the sources failing surfaces as the
     // load error (TorErrorState + Retry), never as an empty list. The
-    // open/closed totals ride UNSEARCHED count fetches (limit 1, no
-    // q): the chip badges are whole-set numbers that never narrow
-    // with the search (the owner round 2026-11-10, item 4) — the row
-    // feeds above still carry q so the list narrows server-side.
+    // open/closed totals ride UNFILTERED count fetches (limit 1): the
+    // chip badges are whole-set numbers that never narrow with the
+    // filter (the owner round 2026-11-10, item 4) — the row feeds
+    // carry it so the list narrows server-side.
     const first = await Promise.all([
       api<Page<SignatureSuggestion>>(`/api/v1/projects/${project.value}/triage/queue`, {
         params: { limit: 25 },
@@ -747,10 +743,10 @@ async function load(live = false) {
         params: { limit: 25, state: 'dismissed' },
       }),
       refusable(api<Page<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
-        params: { limit: 30, state: 'open', ...(search.value ? { q: search.value } : {}), ...(filter.value ? { filter: filter.value } : {}) },
+        params: { limit: 30, state: 'open', ...(filter.value ? { filter: filter.value } : {}) },
       })),
       refusable(api<Page<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
-        params: { limit: 60, state: 'closed', ...(search.value ? { q: search.value } : {}), ...(filter.value ? { filter: filter.value } : {}) },
+        params: { limit: 60, state: 'closed', ...(filter.value ? { filter: filter.value } : {}) },
       })),
       api<Page<Mute>>(`/api/v1/projects/${project.value}/mutes`, {
         params: { limit: 10 },
@@ -781,9 +777,9 @@ async function load(live = false) {
     const local = feedsOf([q, dismissedQ, open, closed, m])
     const totals = [feedTotal(q, local.queue), feedTotal(dismissedQ, local.dismissedQueue), feedTotal(open, local.openRows), feedTotal(closed, local.closedRows), feedTotal(m, local.mutes)]
     // the feed pairs, UN-swapped (fix-defects-surfaces-2, caught live by
-    // the chips-law spec): the ROWS ride the q-carrying row feeds (the
-    // list narrows server-side); the BADGES ride the UNSEARCHED count
-    // fetches (whole-set numbers that never move with the search — the
+    // the chips-law spec): the ROWS ride the filtered row feeds (the
+    // list narrows server-side); the BADGES ride the UNFILTERED count
+    // fetches (whole-set numbers that never move with the filter — the
     // owner round 2026-11-10 item 4). The landed swap was masked by
     // mocks that answer count fetches with the full set.
     queueTotal.value = q.page?.total ?? local.queue.length
@@ -813,6 +809,7 @@ async function load(live = false) {
       openRows.value = [...local.openRows]
       closedRows.value = [...local.closedRows]
       mutes.value = [...local.mutes]
+      paintedUnderTerm.value = !!asked.trim()
     }
     const needsWalk = walkFetched.value < walkTotal.value
     walkedHere = needsWalk
@@ -825,7 +822,6 @@ async function load(live = false) {
       const defectsParams = (state: string, limit: number) => ({
         limit,
         state,
-        ...(search.value ? { q: search.value } : {}),
         ...(filter.value ? { filter: filter.value } : {}),
       })
       const outcome = await Promise.all([
@@ -884,15 +880,17 @@ async function liveLoad(mySeq: number) {
     return
   }
   const prevRows = rows.value.slice()
+  // the filter these pages are asked under
+  const asked = filter.value
   try {
     const pages = await Promise.all([
       api<Page<SignatureSuggestion>>(`/api/v1/projects/${project.value}/triage/queue`, { params: { limit: 25 } }),
       api<Page<SignatureSuggestion>>(`/api/v1/projects/${project.value}/triage/queue`, { params: { limit: 25, state: 'dismissed' } }),
       api<Page<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
-        params: { limit: 30, state: 'open', ...(search.value ? { q: search.value } : {}), ...(filter.value ? { filter: filter.value } : {}) },
+        params: { limit: 30, state: 'open', ...(asked ? { filter: asked } : {}) },
       }),
       api<Page<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, {
-        params: { limit: 60, state: 'closed', ...(search.value ? { q: search.value } : {}), ...(filter.value ? { filter: filter.value } : {}) },
+        params: { limit: 60, state: 'closed', ...(asked ? { filter: asked } : {}) },
       }),
       api<Page<Mute>>(`/api/v1/projects/${project.value}/mutes`, { params: { limit: 10 } }),
       api<Page<SignatureDefect>>(`/api/v1/projects/${project.value}/defects`, { params: { limit: 1, state: 'open' } }),
@@ -914,6 +912,7 @@ async function liveLoad(mySeq: number) {
       openRows.value = fresh.openRows
       closedRows.value = fresh.closedRows
       mutes.value = fresh.mutes
+      paintedUnderTerm.value = !!asked.trim()
       settle(prevRows)
       return
     }
@@ -929,23 +928,20 @@ async function liveLoad(mySeq: number) {
     openRows.value = [...openRows.value.filter((x) => !freshIds.has(x.id)), ...fresh.openRows]
     closedRows.value = [...closedRows.value.filter((x) => !freshIds.has(x.id)), ...fresh.closedRows]
     mutes.value = [...mutes.value.filter((x) => !freshIds.has(x.id)), ...fresh.mutes]
+    // merged into the walked list: rows of a former term may stand, so
+    // only a full load says they are gone
+    if (asked.trim()) paintedUnderTerm.value = true
   } catch {
     /* the debounced next arrival (or the manual refresh) retries; the
        stale-note pattern is the full load's (error.value) */
   }
 }
 
-watch(search, () => {
-  if (searchTimer) clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => void load(), 300)
-})
-
-// the structured filter reloads through the same debounced lane as
-// the search (a raw-RSQL edit commits per apply, but one debounce
-// law governs both row-narrowing inputs)
+// the structured filter reloads through a debounced lane, so a burst of
+// commits asks once
 watch(filter, () => {
-  if (searchTimer) clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => void load(), 300)
+  if (filterTimer) clearTimeout(filterTimer)
+  filterTimer = setTimeout(() => void load(), 300)
 })
 
 // --- the row open + primary-verb law (U2) ------------------------------------------
@@ -984,17 +980,17 @@ function onPrimaryRow(row: UnifiedRow) {
 //     occurrences ------------------------------------------------------
 
 const pagerIndex = computed(() => rows.value.findIndex((r) => r.id === selectionId.value))
-/** THE PAGER'S TOTAL (openspec fix-false-facts R9): the rows the search,
- *  the filter and the chips select. While the walk runs and nothing
- *  narrows the list in the browser that is the walk's own total, the
- *  count line's "of M". Where the number cannot be known yet (a chip or a
- *  quick filter over rows still loading; a search's or a filter's words,
- *  which the suggestion and mute feeds do not take; a walk that ended
- *  short) it is the number loaded and "+": at least that many */
+/** THE PAGER'S TOTAL (openspec fix-false-facts R9): the rows the filter
+ *  and the chips select. While the walk runs and nothing narrows the
+ *  list in the browser that is the walk's own total, the count line's
+ *  "of M". Where the number cannot be known yet (a chip or a quick filter
+ *  over rows still loading; a filter's words, which the suggestion and
+ *  mute feeds do not take; a walk that ended short) it is the number
+ *  loaded and "+": at least that many */
 const pagerTotal = computed(() => {
   if (walking.value) {
     const narrowed =
-      chips.value.size > 0 || !!cat.value || match.value === 'override' || !!search.value || !!filter.value
+      chips.value.size > 0 || !!cat.value || match.value === 'override' || !!filter.value
     if (!narrowed) return { n: walkTotal.value, more: '' }
     return { n: rows.value.length, more: '+' }
   }
@@ -1428,7 +1424,7 @@ const overviewDefectRows = computed(() => {
   const stateOnly = new Set<RegistryChip>(
     [...chips.value].filter((c) => c === 'open' || c === 'closed'),
   )
-  return qRows.value
+  return allRows.value
     .filter((r) => r.kind === 'defect' && matchesChips(r, stateOnly))
     .map((r) => r.defect!)
 })
@@ -1474,7 +1470,7 @@ const liveStore = useLiveStore()
 
 // a filter/scope switch invalidates the held rows: the pill counts
 // arrivals for the view the user is looking at
-watch([chips, search, filter, cat, match, sortKey, sortDir], () => liveList.clear())
+watch([chips, filter, cat, match, sortKey, sortDir], () => liveList.clear())
 
 /** the lane's scroller, bound for the at-top/hover probes + the
  *  reveal scroll (RegistryLane exposes its scroll element) */
@@ -1537,7 +1533,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   // the token: an unmount drops the last walk (its late pages land nowhere)
   loadSeq++
-  if (searchTimer) clearTimeout(searchTimer)
+  if (filterTimer) clearTimeout(filterTimer)
   if (liveLoadTimer) clearTimeout(liveLoadTimer)
   liveUnsub?.()
   liveUnsub = null
@@ -1552,11 +1548,11 @@ watch(project, (p, old) => {
   // the former project's refusal answers a filter the new address dropped
   filterError.value = ''
   void load()
-  // the keys re-seeded from the new address (useDefectsRoute) wake the search
-  // and filter watchers in this same flush; this load already asks under them,
-  // so their debounced read would only ask the project a second time
+  // the keys re-seeded from the new address (useDefectsRoute) wake the filter
+  // watcher in this same flush; this load already asks under them, so its
+  // debounced read would only ask the project a second time
   void nextTick(() => {
-    if (searchTimer) clearTimeout(searchTimer)
+    if (filterTimer) clearTimeout(filterTimer)
   })
 })
 // project switches re-scope the SSE consumer (a different topic set)
@@ -1608,7 +1604,7 @@ watch(project, (p, old) => {
         :walked="true"
         :walk="walk"
         :walk-failed="walkFailed"
-        :search="search"
+        search=""
         :filter="filter"
         :filter-error="filterError"
         :take-patterns-read="takePatternsRead"
@@ -1635,7 +1631,6 @@ watch(project, (p, old) => {
         :timelines="timelines"
         @chip="onChipToggle"
         @chip-clear="onChipClear"
-        @update:search="setQ"
         @update:filter="setFilter"
         @update:cat="setCat"
         @toggle-override="setMatchOverride(match !== 'override')"
@@ -1761,6 +1756,7 @@ watch(project, (p, old) => {
           :mutes-total="mutesTotal"
           :timelines="timelines"
           :refused="!!filterError"
+          :narrowed="narrowed"
           @open="openDefect"
           @filter="onOverviewFilter"
           @table="view = 'table'"
@@ -1800,6 +1796,7 @@ watch(project, (p, old) => {
         :mutes-total="mutesTotal"
         :timelines="timelines"
         :refused="!!filterError"
+        :narrowed="narrowed"
         @open="onOverviewOpenDefect"
         @filter="onOverviewFilter"
         @run="(id: string) => router.push({ name: 'testrun-report', params: { ...projectParams(project), testrunId: id } })"

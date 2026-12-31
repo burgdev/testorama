@@ -711,3 +711,126 @@ for (const p of POSES.filter((x) => x.scheme === 'light')) {
     await axeClean(page, `rate space ${p.tag}`)
   })
 }
+
+// ── 9. the Overview under a term, and the link's word (openspec
+//       fix-reader-visible-defects, items 3 and 4) ─────────────────────────
+
+const OVER = 'zz-ff-over'
+/** four open defects; one title and the suggestion's message hold "card form" */
+const OVER_TITLES = ['card form rejects a valid card', 'checkout never settles', 'export stalls at noon', 'login loops forever']
+const OVER_POSES: Pose[] = [...POSES, { tag: '390-dark', size: PHONE, scheme: 'dark' }]
+
+async function overWorld(request: APIRequestContext): Promise<void> {
+  await mkRun(request, OVER, 'ff-over#1', {
+    results: [{ name: 'card-form', status: 'failed', start: Date.now() - DAY, message: 'TimeoutError: card form did not settle' }],
+    finish: true,
+  })
+  const have = (await (await request.get(`/api/v1/projects/${OVER}/defects?limit=50&state=open`)).json()) as { data?: { title: string }[] }
+  for (const title of OVER_TITLES) {
+    if (have.data?.some((d) => d.title === title)) continue
+    const made = await request.post(`/api/v1/projects/${OVER}/defects`, { data: { title, category: 'test', note: 'false-facts overview' } })
+    expect(made.ok(), title).toBe(true)
+  }
+  await expect
+    .poll(async () => ((await (await request.get(`/api/v1/projects/${OVER}/triage/queue?limit=1`)).json()) as { page?: { total: number } }).page?.total, {
+      message: 'the failure is suggested',
+      timeout: 20_000,
+    })
+    .toBe(1)
+}
+
+/** the Overview where the width shows it: the pane, or the sheet its verb
+ *  opens below 1024 */
+async function overviewOf(page: Page, p: Pose) {
+  if (p.size.width >= 1024) return page.getByTestId('defects-overview')
+  await page.getByTestId('registry-overview-btn').click()
+  return page.getByTestId('defects-overview-sheet').getByTestId('defects-overview')
+}
+
+const openDefects = async (page: Page, p: Pose, query: string) => {
+  await pose(page, p)
+  await page.goto(`/projects/${OVER}/defects${query}`)
+  await appReady(page)
+}
+
+for (const p of OVER_POSES) {
+  test(`defects Overview: a filter that matches nothing claims no empty project (${p.tag})`, async ({ page, request, clean }) => {
+    await overWorld(request)
+    await openDefects(page, p, '?filter=title~%3Dzzznomatch')
+    await expect(page.getByTestId('status-total')).toBeEnabled()
+    const ov = await overviewOf(page, p)
+    await expect(ov.getByTestId('ov-open')).toHaveText('Open 4')
+    await expect(ov.getByTestId('ov-latest-empty')).toBeVisible()
+    await shot(page, `over-miss-${p.tag}`)
+    await expect(ov.getByTestId('ov-latest-empty')).toHaveText('No open defect matches.')
+    await expect(ov).not.toContainText('No open defects')
+    await expect(ov.getByTestId('ov-page-note')).toHaveCount(0)
+    await expect(ov.getByTestId('ov-oldest')).toHaveCount(0)
+    await noSidewaysScroll(page)
+    await axeClean(page, `overview miss ${p.tag}`)
+    clean('overview miss')
+  })
+
+  test(`defects Overview: a filter that matches one claims no page of the whole (${p.tag})`, async ({ page, request, clean }) => {
+    await overWorld(request)
+    await openDefects(page, p, '?filter=title~%3Dcheckout')
+    await expect(page.getByTestId('status-total')).toBeEnabled()
+    const ov = await overviewOf(page, p)
+    await expect(ov.getByTestId('ov-open')).toHaveText('Open 4')
+    await expect(ov.locator('.ov-rows .dname')).toHaveText(['checkout never settles'])
+    await shot(page, `over-hit-${p.tag}`)
+    await expect(ov.getByTestId('ov-page-note')).toHaveCount(0)
+    await expect(ov.getByTestId('ov-oldest')).toHaveCount(0)
+    await axeClean(page, `overview hit ${p.tag}`)
+    clean('overview hit')
+  })
+
+  test(`defects: a ?q= link stands in the bar as a term (${p.tag})`, async ({ page, request, clean }) => {
+    await overWorld(request)
+    const asked: URLSearchParams[] = []
+    page.on('request', (r) => {
+      const u = new URL(r.url())
+      if (u.pathname === `/api/v1/projects/${OVER}/defects` && u.searchParams.get('limit') !== '1') asked.push(u.searchParams)
+    })
+    await openDefects(page, p, '?q=card%20form')
+    const list = page.getByTestId('defect-list')
+    await expect(list.locator('li[data-defect]')).toHaveCount(1)
+    await expect(list.locator('li[data-suggestion]')).toHaveCount(1)
+    await shot(page, `q-arrival-${p.tag}`)
+    await expect(page.getByTestId('tor-filter-bar').getByRole('button', { name: 'Remove value card form from title' })).toHaveCount(1)
+    await expect(list.locator('li[data-defect]')).toContainText('card form rejects a valid card')
+    // past the reload's debounce: arriving writes nothing
+    await page.waitForTimeout(600)
+    expect([...new URL(page.url()).searchParams], 'the address as it was').toEqual([['q', 'card form']])
+    expect(asked.length).toBeGreaterThan(0)
+    for (const q of asked) expect([q.get('q'), q.get('filter')], 'the server is asked with the filter alone').toEqual([null, "title~='card form'"])
+    await axeClean(page, `q arrival ${p.tag}`)
+    clean('q arrival')
+  })
+
+  test(`defects: the link's term comes off and stays off (${p.tag})`, async ({ page, request, clean }) => {
+    await overWorld(request)
+    await openDefects(page, p, '?q=card%20form')
+    const list = page.getByTestId('defect-list')
+    const off = page.getByTestId('tor-filter-bar').getByRole('button', { name: 'Remove value card form from title' })
+    await expect(off).toHaveCount(1)
+    // by the keyboard: a first press on a resting bar's cross only opens
+    // the bar, which moves the cross from under the pointer (TorFilter's,
+    // on the base too)
+    await off.focus()
+    await off.press('Enter')
+    const whole = async (where: string) => {
+      await expect(list.locator('li[data-defect]'), where).toHaveCount(4)
+      await expect(list.locator('li[data-suggestion]'), where).toHaveCount(1)
+      await expect(off, where).toHaveCount(0)
+      expect([...new URL(page.url()).searchParams], `${where}: a clean address`).toEqual([])
+    }
+    await whole('the term taken off')
+    await page.reload()
+    await appReady(page)
+    await shot(page, `q-off-${p.tag}`)
+    await whole('after a reload')
+    await axeClean(page, `q off ${p.tag}`)
+    clean('q off')
+  })
+}

@@ -1,7 +1,7 @@
 /**
  * useDefectsRoute (openspec add-defect-view-refactoring §2.2, slices
  * S1 + U1): the typed URL <-> state sync for every defects-surface
- * query key — status / q / sort / cat / s / m on the defects route,
+ * query key — status / filter / sort / cat / s / m on the defects route,
  * plus occ / sec on defect-detail — and the replace-vs-push URL law:
  *
  *   selection + filter changes  router.replace (never history spam)
@@ -12,6 +12,10 @@
  *   the detail pane's tab (?tab=, D2)  router.replace; since U1 the
  *   key holds ONLY the detail tab — the lane-tab values retired with
  *   the lanes (one registry now)
+ *
+ * AN OLD LINK'S ?q= (openspec fix-reader-visible-defects, item 4) is no
+ * key of the view's own: it is read as one term of the filter
+ * (`withLinkWord`), and the first write of the filter drops it.
  *
  * OWNER RULING 2 retired the Defects/Queue/Mutes tabs and the
  * open/closed pill: their URL meaning moved into ?status= — a comma
@@ -53,6 +57,7 @@ import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { useSpaceNav } from '@/lib/spaceNav'
 import { useSelectionRoute } from '@/composables/useSelectionRoute'
 import { withFlags, flagValue, isSafeQueryKey } from '@/lib/chromeFlags'
+import { quoteValue, splitTopLevel } from '@/lib/rsql'
 import { parseRegistryLevels } from '@/components/defects/registryRows'
 
 export type DefectsLifecycle = 'open' | 'closed'
@@ -152,6 +157,20 @@ function parseStatus(raw: unknown): Set<StatusChip> {
   return out
 }
 
+/** AN OLD LINK'S `?q=` (openspec fix-reader-visible-defects, R10): nothing
+ *  writes the key any more and no control showed it, so it is read as one
+ *  term of the bar's filter: `title~=` with the whole value as its one
+ *  phrase, after the address's filter, which is bracketed when it holds a
+ *  top-level or. A blank word adds nothing. The server gives `?q=` and
+ *  `title~=` the same LIKE; `%` and `_` are letters in a term */
+function withLinkWord(filter: string, word: unknown): string {
+  if (typeof word !== 'string' || !word.trim()) return filter
+  const term = `title~=${quoteValue(word)}`
+  if (!filter.trim()) return term
+  const bound = splitTopLevel(filter, ',').length > 1 ? `(${filter})` : filter
+  return `${bound};${term}`
+}
+
 export function useDefectsRoute() {
   // NOTE (D1 → D2): every useDefectsRoute() call is its own instance —
   // the view that renders the detail tab bar should hold the ONE
@@ -165,11 +184,10 @@ export function useDefectsRoute() {
 
   // --- the list's keys, as the address names them ----------------------
   const chips = ref<Set<StatusChip>>(new Set())
-  const q = ref('')
   /** the structured filter (fix-defects-surfaces task 2): ?filter=
    * speaks the defect grammar (lib/filterContexts' defects context,
-   * the /defects list's RSQL registry) — replace-written like q, a
-   * filter change is not a new place */
+   * the /defects list's RSQL registry) — replace-written, a filter
+   * change is not a new place. Read with an old link's ?q= folded in */
   const filter = ref('')
   const sortKey = ref<RegistrySortKey>('updated')
   const sortDir = ref<RegistrySortDir>('desc')
@@ -205,8 +223,10 @@ export function useDefectsRoute() {
       else if (route.query.tab === 'mutes') next.add('muted')
     }
     chips.value = next
-    q.value = typeof route.query.q === 'string' ? route.query.q : ''
-    filter.value = typeof route.query.filter === 'string' ? route.query.filter : ''
+    filter.value = withLinkWord(
+      typeof route.query.filter === 'string' ? route.query.filter : '',
+      route.query.q,
+    )
     const sort = parseSort(route.query.sort)
     sortKey.value = sort?.key ?? 'updated'
     sortDir.value = sort?.dir ?? 'desc'
@@ -365,17 +385,13 @@ export function useDefectsRoute() {
     writeQuery({ tab: t !== 'overview' ? t : undefined })
   }
 
-  function setQ(v: string) {
-    if (q.value === v) return
-    q.value = v
-    writeQuery({ q: v || undefined })
-  }
-
-  /** the structured filter: '' drops the key (the unfiltered registry) */
+  /** the structured filter: '' drops the key (the unfiltered registry).
+   *  A link's ?q= is in `v` by now, or was taken off: it drops too, so a
+   *  reload never brings the word back (R11) */
   function setFilter(v: string) {
     if (filter.value === v) return
     filter.value = v
-    writeQuery({ filter: v.trim() || undefined })
+    writeQuery({ filter: v.trim() || undefined, q: undefined })
   }
 
   /** R6: the quick row's Category ▾ — '' (All categories) drops the key */
@@ -607,7 +623,6 @@ export function useDefectsRoute() {
   return {
     project,
     chips,
-    q,
     filter,
     sortKey,
     sortDir,
@@ -625,7 +640,6 @@ export function useDefectsRoute() {
     toggleChip,
     setDetailTab,
     setFull,
-    setQ,
     setFilter,
     setCat,
     setMatchOverride,

@@ -11,7 +11,8 @@
  * the mounted quick-filter test never types a search. This spec is the
  * live pin: a MOUNTED view, a real typed search, the 300ms debounce
  * flushed, and the request SHAPES asserted against the mocked api
- * layer (the count fetches carry NO q; the row feeds keep theirs).
+ * layer (the count fetches carry no narrowing key; the row feeds carry
+ * the words as the filter's `title~=` terms).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -23,11 +24,13 @@ vi.mock('@/api/client', () => ({ api: (...a: unknown[]) => apiMock(...a) }))
 
 const routerPush = vi.fn()
 const routerReplace = vi.fn()
+/** the address's query, as a cell's link names it */
+const routeQuery = vi.hoisted(() => ({ value: {} as Record<string, string> }))
 vi.mock('vue-router', async (importOriginal) => {
   const real = await importOriginal<typeof import('vue-router')>()
   return {
     ...real,
-    useRoute: () => ({ params: { project: 'p1' }, query: {} }),
+    useRoute: () => ({ params: { project: 'p1' }, query: routeQuery.value }),
     useRouter: () => ({ push: routerPush, replace: routerReplace }),
   }
 })
@@ -95,6 +98,7 @@ beforeEach(() => {
   apiMock.mockReset()
   routerPush.mockReset()
   routerReplace.mockReset()
+  routeQuery.value = {}
   apiMock.mockImplementation((path: string, o?: { method?: string; params?: Record<string, unknown> }) => {
     const method = o?.method ?? 'GET'
     const p = o?.params ?? {}
@@ -106,14 +110,8 @@ beforeEach(() => {
     if (path.endsWith('/defects/timeline') && method === 'GET') return Promise.resolve({ data: {} })
     if (path.endsWith('/defects') && method === 'GET') {
       // the one bar's words ride the feeds as `title~=` terms (the same
-      // predicate ?q= applies; add-ui-page-anatomy task 2.B), so the mock
-      // reads either spelling as the search's word
-      const q =
-        typeof p.q === 'string'
-          ? p.q
-          : typeof p.filter === 'string'
-            ? (/^title~=(.+)$/.exec(p.filter)?.[1] ?? undefined)
-            : undefined
+      // predicate ?q= applies; add-ui-page-anatomy task 2.B)
+      const q = typeof p.filter === 'string' ? /^title~=(.+)$/.exec(p.filter)?.[1] : undefined
       if (p.state === 'open') return Promise.resolve(env(q ? searchedOpen : openDefects, q ? OPEN_SEARCHED : OPEN_WHOLE))
       if (p.state === 'closed') return Promise.resolve(env(q ? [] : closedDefects, q ? 0 : CLOSED_WHOLE))
       return Promise.reject(new Error(`unmocked defects state ${String(p.state)}`))
@@ -200,6 +198,22 @@ describe('the whole-set chip law, live (MUST 1: the search never moves a badge)'
     const mutesFeed = mounted.find((c) => c.path.endsWith('/mutes'))
     expect(queueFeed && queueFeed.params.q).toBeUndefined()
     expect(mutesFeed && mutesFeed.params.q).toBeUndefined()
+    w.unmount()
+  })
+
+  // openspec fix-reader-visible-defects, item 4: an old link's word is a
+  // term of the filter, so the law holds for it as for a typed one
+  it('a ?q= link narrows the ROW feeds by the filter alone; every badge stays whole-set', async () => {
+    routeQuery.value = { q: 'login' }
+    const w = await mountDefects()
+    const mounted = callsSince(0)
+    expect(rowFeedOf(mounted, 'open', 30)!.params.filter).toBe('title~=login')
+    expect(rowFeedOf(mounted, 'closed', 60)!.params.filter).toBe('title~=login')
+    expect(mounted.filter((c) => c.params.q !== undefined)).toEqual([])
+    expect(countFetchOf(mounted, 'open')!.params.filter).toBeUndefined()
+    expect(countFetchOf(mounted, 'closed')!.params.filter).toBeUndefined()
+    expect(['open', 'closed', 'queue', 'muted'].map((c) => badgeOf(w, c))).toEqual(['2', '3', '4', '2'])
+    expect(routerReplace, 'arriving writes nothing').not.toHaveBeenCalled()
     w.unmount()
   })
 
