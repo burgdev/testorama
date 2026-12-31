@@ -47,6 +47,7 @@ import {
   boom,
   signInPlane,
   coarse,
+  collapsedRail,
   tapBand,
   sweepCell,
   type World,
@@ -2791,6 +2792,121 @@ for (const size of WIDE) {
           }
         }
       })
+    }
+  })
+}
+
+// fix-touch-floors-rest, lot 5: the compare bar's middle, the card's curve in
+// its link, and the rows the lot reaches past the views its tables name
+
+/** runs in the page: the compare bar's field and its chips (all their
+ *  lines, as one block): whether the two share a line, and how far their
+ *  middles stand apart */
+function readCompareBar(): { shared: boolean; off: number } {
+  const field = document.querySelector('.cfb-field')!.getBoundingClientRect()
+  const chips = [...document.querySelectorAll('.cfb-chip')].map((c) => c.getBoundingClientRect())
+  const top = Math.min(...chips.map((c) => c.top))
+  const bottom = Math.max(...chips.map((c) => c.bottom))
+  return { shared: top < field.bottom && bottom > field.top, off: Math.abs((top + bottom) / 2 - (field.top + field.bottom) / 2) }
+}
+
+for (const size of WIDE) {
+  test.describe(`the compare bar at ${size.width}, a finger`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const rail of ['expanded', 'mini'] as const) {
+      for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+        test(`J1 @pair bar ${rail} ${theme} ${size.width}: the compare bar's field and chips share a middle`, async ({ page, clean }) => {
+          test.setTimeout(90_000)
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await pinClock(page)
+          if (rail === 'mini') await collapsedRail(page)
+          const read: Record<string, ReturnType<typeof readCompareBar>> = {}
+          for (const name of ['compare', 'compare-run', 'compare-history']) {
+            await VIEWS.find((v) => v.name === name)!.open(page)
+            await coarse(page)
+            await expect(page.locator('.cfb-chip').first()).toBeVisible()
+            const table = await keep(page, `bar-${rail}-${name}-${theme}-${size.width}`)
+            read[name] = await page.evaluate(readCompareBar)
+            if (PAIRS) table([], { bar: read[name] })
+          }
+          clean(`J1 bar ${size.width}`)
+          const shared = Object.entries(read).filter(([, r]) => r.shared)
+          expect(shared.length, 'a view where the field and the chips share a line').toBeGreaterThan(0)
+          expect.soft(shared.filter(([, r]) => r.off > 0.5).map(([name, r]) => `${name}: ${r.off} px off`), `J1 ${size.width} ${rail}: the chips off the field's middle`).toEqual([])
+        })
+      }
+    }
+  })
+}
+
+/** runs in the page: each card's trend link: its height, how far the
+ *  curve's middle stands from its own, and the width the curve leaves */
+function readTrendLinks(): { h: number; off: number; narrower: number }[] {
+  return [...document.querySelectorAll<HTMLElement>('.pc-trend-link')].map((link) => {
+    const a = link.getBoundingClientRect()
+    const s = link.querySelector('.pc-trend')!.getBoundingClientRect()
+    return { h: a.height, off: Math.abs((s.top + s.bottom) / 2 - (a.top + a.bottom) / 2), narrower: a.width - s.width }
+  })
+}
+
+// the rows the lot's two rules reach past the views its tables name: the
+// Milestones census (a TorListRow as="tr", at every tier) and the narrow
+// tiers' Overview sheet (CaseOverview's Needs-attention rows)
+const REACHED = [
+  { name: 'census', sel: '.census-table tbody tr', floor: 45, widths: [390, 820, 1024], open: openCensus },
+  {
+    name: 'overview-sheet',
+    sel: '.attn-row',
+    floor: 44,
+    widths: [390, 820],
+    open: async (page: Page): Promise<void> => {
+      await visit(page, `${HOME}/testcases`, page.locator('.tor-list-row'))
+      await page.getByTestId('cases-overview-btn').click()
+      await expect(page.locator('.attn-row').first()).toBeVisible()
+      await settle(page, 400)
+    },
+  },
+]
+
+for (const size of [...WIDTHS, ...WIDE]) {
+  test.describe(`what lot 5 moves at ${size.width}, a finger`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true })
+
+    for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+      // the cards, and their curves, are the wide tier's (below it the Projects
+      // page is the list)
+      if (WIDE_WIDTHS.includes(size.width)) {
+        test(`J1 @pair curve ${theme} ${size.width}: the Projects card's curve stands in the middle of its link`, async ({ page, clean }) => {
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await pinClock(page)
+          await visit(page, '/projects', page.locator('.pc-trend-link'))
+          await coarse(page)
+          const table = await keep(page, `curve-projects-${theme}-${size.width}`)
+          const read = await page.evaluate(readTrendLinks)
+          if (PAIRS) table([], { links: read })
+          clean(`J1 curve ${size.width}`)
+          expect(read.length, 'the cards draw their curves').toBeGreaterThan(0)
+          expect.soft(read.filter((l) => l.off > 0.5 || l.h !== 44 || Math.abs(l.narrower) > 0.5), `J1 ${size.width}: a curve off its link's middle, a link not 44 tall, or a curve narrower than its link`).toEqual([])
+        })
+      }
+
+      for (const reached of REACHED.filter((r) => r.widths.includes(size.width))) {
+        test(`J1 @pair reached ${reached.name} ${theme} ${size.width}`, async ({ page, clean }) => {
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await pinClock(page)
+          await reached.open(page)
+          await coarse(page)
+          await page.locator(reached.sel).first().evaluate((el) => el.scrollIntoView({ block: 'center' }))
+          await settle(page, 300)
+          const table = await keep(page, `reached-${reached.name}-${theme}-${size.width}`)
+          const heights = await page.locator(reached.sel).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height * 2) / 2))
+          if (PAIRS) table([], { heights })
+          clean(`J1 reached ${reached.name} ${size.width}`)
+          expect(heights.length, `${reached.name}: rows are drawn`).toBeGreaterThan(0)
+          expect.soft(heights.filter((h) => h < reached.floor), `J1 ${size.width} ${reached.name}: a row under ${reached.floor}`).toEqual([])
+        })
+      }
     }
   })
 }

@@ -199,10 +199,15 @@ const showLoadMore = computed(() => props.items.length < props.total)
 // app shell's per-pane scroll law (main.content scrolls — the util
 // resolves the scroller up the tree).
 const tableEl = ref<HTMLElement | null>(null)
+// an unmeasured row's height follows the pointer, as TorListRow's table row
+// does: 45 under a coarse one (fix-touch-floors-rest, lot 5), else 35, the
+// 34px row-height token + hairline. The query is asked once (`matches`
+// follows the device); a world without matchMedia (jsdom) reads 35
+const coarsePointer = typeof window === 'undefined' ? undefined : window.matchMedia?.('(pointer: coarse)')
 const vlist = useVirtualList({
   container: tableEl,
   count: computed(() => props.items.length),
-  estimate: 35, // the 34px row-height token + hairline; measured rows replace it
+  estimate: () => (coarsePointer?.matches ? 45 : 35), // measured rows replace it
 })
 // THE NARROW TIER'S WINDOW (add-ui-page-anatomy, design 2): a SECOND
 // call over the <ul>, the two-line row's estimate: the MEASURED pitch of

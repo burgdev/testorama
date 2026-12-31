@@ -1216,9 +1216,11 @@ function retry() {
 /* the curve under a finger (openspec fix-touch-floors-rest, lot 5): the
  * link opens another page than its card (the latest run's report, not the
  * project), so it is no link exempt by its row: a 44 px box by its own
- * height, the card grows by the 12 */
+ * height, the card grows by the 12, the curve in the box's middle */
 @media (pointer: coarse) {
   .pc-trend-link {
+    display: flex;
+    align-items: center;
     min-height: 44px;
   }
 }
