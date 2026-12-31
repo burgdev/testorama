@@ -30,12 +30,30 @@ lifecycle decisions (openspec: add-ci-build-labels):
       git-cliff's --latest, which is scoped since the last prerelease
       tag and would miss them.
 
+  restore FILE [--except X.Y.Z-<pre>.N]
+      A prerelease cut's last step, after fold and before the commit
+      (openspec fix-release-notes-keep-alphas, the alpha.8
+      confirmation's D2): every prerelease section of the file except
+      the one named is replaced by that section as its OWN TAG holds it
+      (git show vX.Y.Z-<pre>.N:<the file, from the repository's root>),
+      header and body byte-equal. git-cliff re-renders the whole
+      changelog from commits at every cut and prints pull-request-
+      matched commits alone, so a pre-release's hand-worded lines (its
+      notes paragraph, its lines without a pull request) live in the
+      tagged file alone and would vanish at the next cut. The step
+      reads the tag's tree, which the render cannot touch; a section
+      whose tag is missing, or whose tagged file lacks it, stops the
+      step before anything is written. Prerelease cut alone: the
+      stable cut's fold drops the prerelease sections by design.
+
 Deterministic, stdlib only. Folding a changelog without prerelease
 sections is a byte-stable no-op.
 """
 
 import argparse
+import os
 import re
+import subprocess
 import sys
 
 # Section headers as rendered by cliff*.toml:
@@ -47,6 +65,11 @@ ENTRY_RE = re.compile(r"^- ")
 LINK_RE = re.compile(r"^\[[^\]]+\]: \S")
 PR_LINK_RE = re.compile(r"\(\[#\d+\]\([^)]*\)\)")
 PR_RE = re.compile(r"\[#(\d+)\]")
+# The restore step splices BYTES (a section goes back as its tag holds
+# it, byte for byte), so it reads headers off bytes: a section header at
+# a line start, and the next header's start after one.
+SECTION_BYTES_RE = re.compile(rb"^## \[([^\]]+)\](?: - \S+)?[ \t]*$", re.M)
+NEXT_HEADER_RE = re.compile(rb"^## \[", re.M)
 
 
 def note_line(version, channel):
@@ -385,6 +408,92 @@ def cmd_extract(path, version):
     sys.exit(f"extract: no section [{version}] in {path}")
 
 
+def git_bytes(args):
+    """git's stdout as bytes; a failure exits naming the call."""
+    try:
+        proc = subprocess.run(["git", *args], capture_output=True, check=False)
+    except OSError as err:
+        sys.exit(f"restore: git: {err.strerror or err}")
+    if proc.returncode != 0:
+        lines = proc.stderr.decode("utf-8", "replace").strip().splitlines()
+        sys.exit(f"restore: git {' '.join(args)}: {lines[-1] if lines else 'failed'}")
+    return proc.stdout
+
+
+def section_span(text, version):
+    """(start, end) of one version's section in a changelog's bytes —
+    its header line to the next header's start, or the end of the file
+    — or None when the file holds no such header."""
+    header = re.compile(
+        rf"^## \[{re.escape(version)}\](?: - \S+)?[ \t]*$".encode("ascii"), re.M
+    )
+    m = header.search(text)
+    if not m:
+        return None
+    nxt = NEXT_HEADER_RE.search(text, m.end())
+    return m.start(), (nxt.start() if nxt else len(text))
+
+
+def cmd_restore(path, except_version):
+    """Put every prerelease section back as its own tag holds it."""
+    if except_version and not PRE_RE.match(except_version):
+        sys.exit(
+            f"restore: --except must be a prerelease X.Y.Z-<pre>.N (got {except_version!r})"
+        )
+    try:
+        with open(path, "rb") as fh:
+            original = fh.read()
+    except OSError as err:
+        sys.exit(f"{path}: {err.strerror or err}")
+
+    # git reads <rev>:<path> from the repository's root: name the file
+    # from there, whatever the working directory is.
+    root = os.path.realpath(
+        git_bytes(["rev-parse", "--show-toplevel"]).decode("utf-8", "replace").strip()
+    )
+    at = os.path.relpath(os.path.realpath(os.path.abspath(path)), root)
+    if at == os.pardir or at.startswith(os.pardir + os.sep):
+        sys.exit(f"restore: {path} is not inside the repository {root}")
+
+    # Each earlier prerelease section, in file order: the tag's section
+    # replaces the rendered one unless the two are already the same bytes
+    # (a second run, or a section nobody hand-worded). The section named
+    # by --except is the one being cut: its tag does not exist yet.
+    report, out, pos = [], [], 0
+    for m in SECTION_BYTES_RE.finditer(original):
+        version = m.group(1).decode("utf-8", "replace")
+        if not PRE_RE.match(version) or version == except_version:
+            continue
+        nxt = NEXT_HEADER_RE.search(original, m.end())
+        start, end = m.start(), (nxt.start() if nxt else len(original))
+        tagged = git_bytes(["show", f"v{version}:{at}"])
+        span = section_span(tagged, version)
+        if span is None:
+            sys.exit(f"restore: v{version}:{at} holds no section [{version}]")
+        if original[start:end] == tagged[span[0] : span[1]]:
+            report.append(f"{version} as its tag")
+            continue
+        out += [original[pos:start], tagged[span[0] : span[1]]]
+        pos = end
+        report.append(f"{version} restored")
+    if not report:
+        print(f"restore: {at}: no earlier prerelease section")
+        return 0
+    restored = sum(1 for item in report if item.endswith(" restored"))
+    if restored:
+        out.append(original[pos:])
+        try:
+            with open(path, "wb") as fh:
+                fh.write(b"".join(out))
+        except OSError as err:
+            sys.exit(f"{path}: {err.strerror or err}")
+    print(
+        f"restore: {at}: {', '.join(report)} "
+        f"({restored} restored of {len(report)})"
+    )
+    return 0
+
+
 def main(argv):
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -413,12 +522,26 @@ def main(argv):
     extract.add_argument("--file", required=True, help="folded changelog file")
     extract.add_argument("--version", required=True, metavar="X.Y.Z")
 
+    restore = sub.add_parser(
+        "restore", help="put every prerelease section back as its own tag holds it"
+    )
+    restore.add_argument("--file", required=True, help="changelog file to restore in place")
+    restore.add_argument(
+        "--except",
+        metavar="X.Y.Z-pre.N",
+        default=None,
+        dest="except_version",
+        help="the prerelease section being cut: left as rendered (its tag does not exist yet)",
+    )
+
     args = parser.parse_args(argv)
     if args.command == "fold":
         try:
             return cmd_fold(args.file, args.keep_version, args.fold_into)
         except ValueError as err:
             sys.exit(f"fold: {args.file}: {err}")
+    if args.command == "restore":
+        return cmd_restore(args.file, args.except_version)
     return cmd_extract(args.file, args.version)
 
 
