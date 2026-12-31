@@ -2672,8 +2672,13 @@ attachment stays present in the next synthesis. Its kind is the
 storage's own verdict after the retries (`storage.ErrSlow`: a timeout, a
 5xx, a connection error, a dry retry bucket; on a `get` or a packed
 member's ranged read alike; a read never meets the write gate's
-refusal). Any other error (a pack of a format this build does not read,
-a client-class answer of the storage, a disk error, a failed index
+refusal). An object the cold root would have to answer for, while that
+root is unset, unmounted or refusing, SHALL answer 503
+`storage-cold-unavailable` without `Retry-After` (capability storage, "A
+request the cold root cannot serve answers its own 503") and SHALL flag
+nothing: the attachment stays present in the next synthesis. Any other
+error (a pack of a format this build does not read,
+a client-class answer or a disk error of the hot root, a failed index
 read) SHALL be the error writer's own answer, the opaque 500 with its
 correlation id, and SHALL flag nothing. A read whose request ended
 before the store answered (the caller left) SHALL write nothing and log
@@ -2762,6 +2767,14 @@ sentinels; the writer's own `storage.IsVerdict`), never a message.
   same table (its notice is the fetch guard's, where that guard has
   landed); with the chip's line replaced by a literal the cell reds
   (red)
+
+#### Scenario: The app's attachment view while the cold storage is away
+- **WHEN** a reader opens an attachment on the composed report and its read
+  answers 503 `storage-cold-unavailable`
+- **THEN** the view reads "Failed to load attachment: the cold storage that
+  holds older files is not available right now; the request was not served"
+  as an alert and offers Retry, and Retry shows the file once the storage is
+  back; with the line made a literal, or Retry hidden for a 503, the cell reds
 
 ### Requirement: The detail carries a test's fixtures where the Allure report does
 
