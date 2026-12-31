@@ -27,12 +27,14 @@ just started. The record named the Failures verb: it is not drawn on a run with 
 
 - **R1. The root is exempt from both checks.** It answers 200 with what `groupTree` already returns
   for no rows: `children` empty, `results` 0, `levels` named. A named node keeps its 404 (three Go
-  tests pin it) and so does an unknown or invisible run, which fails earlier.
+  tests pin it) and so does an unknown or invisible run, which fails earlier. The route's description
+  in the OpenAPI document says it: the root always answers 200, a named node that matches nothing 404.
 - **R2. The note's words.** Under a filter, the flat list's own: "No results match: clear a filter or
   the search." With none: "No results in this test run."
-- **R3. An empty root brought by a filter change prunes no open group.** `retainLoadedState` would
-  read "nothing is present" and forget every group the reader opened, so one press of Flaky and one
-  back would close the tree. It is skipped for that answer alone; a live wave prunes as today. A
+- **R3. An empty root under a filter prunes no open group, whoever asked for it**: the filter's
+  change, or a live wave behind it. `retainLoadedState` would read "nothing is present" and forget
+  every group the reader opened, so one press of Flaky and one back would close the tree. Until now
+  the 404 threw before the prune, so no wave did it either. Every other answer prunes as today. A
   reader who had closed every group gets the first load's expansion back: accepted.
 
 Refused: the client reading the 404's code and drawing the note. It leaves a failed request in the
@@ -70,8 +72,9 @@ confirm a suggestion and it lands here.", "showing the 0 most recent of 4 open d
 open -", beside "Open 4". One hit: "showing the 1 most recent of 4 open defects.", false too: one
 matches. `?cat=` narrows nothing in the Overview.
 
-- **R7. A `narrowed` prop**, true while the bar holds a term: "No open defect matches." / "No closed
-  defect matches."
+- **R7. A `narrowed` prop**, true while the bar holds a term, and after it is gone until a read
+  without one has painted its rows (the re-read starts 300 ms after the press); R8 and R9 read the
+  same prop: "No open defect matches." / "No closed defect matches."
 - **R8. No "most recent of" note under a term, hit or miss.** The brief asked for none at 0; the hit
   is the same false sentence.
 - **R9. "Oldest open" leaves under a term**, as it already does for `refused`: it would name the
@@ -91,6 +94,8 @@ head that says "12 defects".
 - **R11. No rewrite on arrival; the first write of the filter drops `q`.** Else a reload after
   taking the term off would bring it back.
 - **R12. `q`, `setQ` and the `search` pass retire** from `useDefectsRoute` and `DefectsView`.
+  `RegistryLane` declares `search` as required, so the view passes it the empty string until the
+  prop goes.
 
 **This differs from the record's cure** (a removable search token beside the bar), and is unsure
 point Q1. The record held that a fold would narrow more than `q`. Read here it does not: the server
@@ -189,13 +194,13 @@ Red at the lot's base, green at its tip; a guard is green on both. Homes are pro
 | C1 (Go) | the root: 200, empty, `levels` named; by suite and by defect; a run with no result | M1, M2: the root back under the check, each grouping |
 | C2 (journey, 1440 and 390) | Flaky on a clean run: no alert, no row, R2's words, no failed request | M3: the former rows kept |
 | C3 (journey) | Flaky off: the opened group stands open with its rows | M4: the prune run on the empty root |
-| C4 (unit) | no filter and no result: "No results in this test run."; a live wave still prunes (guard) | M5: one note for both; M6: the wave's prune skipped too |
+| C4 (unit) | no filter and no result: "No results in this test run."; a wave with rows still prunes (guard); a wave on the empty root under a filter prunes nothing | M5: one note for both; M6: the wave's prune skipped too; M24: the skip kept to the filter's change alone |
 | C5 (journey, 1440 and 390) | a base from page 2 is listed once, by date, marked | M7: the loaded rows alone; M8: the union not made unique |
 | J2 (stands, guard) | nothing of the former walk while the new one is out | M9: R5's condition dropped |
 | C6 (unit) | another defect: no row of the former | M10: the memory kept |
 | C7 (journey, 1440 and 390's sheet) | a miss: R7's words, no note, no oldest, "Open 4" | M11: `narrowed` ignored |
-| C8 (unit) | a hit: no note; no term: as before; the closed words | M12: the note hidden at 0 alone |
-| C9 (journey, 1440 and 390) | `?q=` with a space: one term in the bar; the defect and the suggestion listed | M13: the fold dropped |
+| C8 (unit) | a hit: no note; no term: as before; the closed words; the term taken off, the new read held: still R7's words | M12: the note hidden at 0 alone; M25: `narrowed` read from the bar alone |
+| C9 (journey, 1440 and 390) | `?q=` with a space: one term in the bar, the address as it was; the defect and the suggestion listed | M13: the fold dropped; M26: the fold written to the address on arrival |
 | C10 (journey) | the term taken off, then a reload: the whole list, a clean address | M14: `q` left in the address |
 | C11 (unit) | the fold: a phrase, a quote in it, a blank, a filter with an or | M15: the brackets dropped; M16: the phrase split in words |
 | C12 (journey, 1440) | Space opens at the link's address, scroll 0; a hidden run keeps `?show=hidden` | M17: the walk alone; M18: the bare `open` event |
@@ -218,7 +223,7 @@ One committed recipe a lot, light and dark, each side's log naming its commit an
 | Lot | Form | Shots, at 1440 and 390 unless named |
 |---|---|---|
 | 1 | cheap: the data moves the screen | on arrival INSIDE the condition: Flaky on a clean run; an empty run; Flaky off again; the base menu open after a base from page 2 |
-| 2 | cheap | a miss and a hit in the Overview; `?q=` on arrival; the term taken off |
+| 2 | full: a fact and a note leave, the bar gains a chip | a miss and a hit in the Overview; `?q=` on arrival; the term taken off; light and dark, axe |
 | 3 | cheap: the screens reached exist | the run opened by Space at 1440, equal by its sum to the one opened by Enter; the registry after `j` |
 | 4 | full: a style moves | the settings panel at 1023, 1024, 1280, 1440, with and without the hint; the property keys at 1023, 1024, 1175, 1176, 1440; mouse and touch |
 
@@ -226,7 +231,7 @@ One committed recipe a lot, light and dark, each side's log naming its commit an
 
 | Lot | Items | Files | Count |
 |---|---|---|---|
-| 1 | 1, 2 | `internal/query/tree.go`, `tree_defect_test.go`; `ResultsTreeSidebar.vue`, `CompareModeView.vue`; `liveTreeMerge.spec.ts`, `defectCompareGroups.spec.ts`; `filter-and-tree-addresses.e2e.ts`, `compare-base.e2e.ts` | 8 |
+| 1 | 1, 2 | `internal/query/tree.go`, `tree_defect_test.go`; `ResultsTreeSidebar.vue`, `CompareModeView.vue`; `liveTreeMerge.spec.ts`, `defectCompareGroups.spec.ts`; `filter-and-tree-addresses.e2e.ts`, `compare-base.e2e.ts`; `internal/server/openapi.go`, `api/openapi-v1.json` | 10 |
 | 2 | 3, 4 | `DefectsOverview.vue`, `DefectsView.vue`, `useDefectsRoute.ts`; `defectsRoute.spec.ts`, `defectsFactsFx.spec.ts`, `defectsChipsLaw.spec.ts`; `false-facts.e2e.ts`, `switch-answers.e2e.ts` | 8 |
 | 3 | 7, 9 | `TestRunGroupedList.vue`, `TorPopover.vue`, `TorFilter.vue`; `web/STYLEGUIDE.md`, `styleguide/TorPopover.md`; `torFilter.spec.ts`, `ui/TorPopover.spec.ts`; `list-keys.e2e.ts`, `filter-field.e2e.ts` | 9 |
 | 4 | 5, 6 | `DashboardSettingsPanel.vue`, `PropertyTypeRegistry.vue`; `base.css` (a comment), `web/STYLEGUIDE.md`; `touch-floors.e2e.ts`, `settings-defects.e2e.ts`, `touch-floors-settings.e2e.ts`; `settingsTableRows.spec.ts` if it counts the hosts | 8 |
@@ -248,7 +253,7 @@ No open change carries a requirement this one modifies.
 
 **Costs.** One build a lot (A9). Lot 1 alone owes `dev build` and a focused Go run. J1 and J3 of
 `compare-base.e2e.ts` took 23.0 s at one width; the other new journeys are not timed. Reviews: a code
-review a lot; the cheap UI form for 1 to 3, the full one for 4. On the page: no request is added
+review a lot; the cheap UI form for 1 and 3, the full one for 2 and 4. On the page: no request is added
 anywhere; the two heights are in items 5 and 6.
 
 ## Returned
@@ -256,7 +261,8 @@ anywhere; the two heights are in items 5 and 6.
 | To | What | Why |
 |---|---|---|
 | closed, no change | item 8, the report's tab strip (`ComposedResultDetail`) | no defect on `main`: with touch at 390, 820, 1024 and 1440, at every quarter pixel of offset, each tab is a box of 45 px that answers 45 (44 on a half pixel). `PaneTabStrip` has had its 45 px since `3faf4431`, which names the clip (`i8.log`) |
-| the queue, tooling | `RegistryLane`'s `search` prop, fed nothing after R12, and the report's `defectSearch`, which only ever holds "" | no reader sees them; `fix-touch-floors-rest` lot 6 holds the lane's file |
+| the queue, tooling | `RegistryLane`'s `search` prop, fed the empty string after R12, and the report's `defectSearch`, which only ever holds "" | no reader sees them; `fix-touch-floors-rest` lot 6 holds the lane's file |
+| the queue | a hidden run opened by Enter or Space from the flat table or the narrow rows loses `?show=hidden` (`TestRunsView`'s `open` handlers push no query) | read in the code, not run; a cure of its own, with the row's click |
 
 ## Unsure of
 

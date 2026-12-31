@@ -21,14 +21,14 @@ commits. `dev lint` and `dev web types` once, at the end of each lot.
 - [ ] 1.2 C2, C3 and C4 red; the note's two words (R2); the open groups kept (R3).
 - [ ] 1.3 C5 and C6 red; the union (R4), nothing from memory while the walk is unread (R5), the memory
       keyed by project and defect (R6); J1 to J3 of `compare-base.e2e.ts` green.
-- [ ] 1.4 M1 to M10. The TUI is opened once on a run with no result and its words named in the handoff.
+- [ ] 1.4 M1 to M10 and M24. The TUI is opened once on a run with no result and its words named in the handoff.
 
 ## 2. Lot 2: the Overview and the link's word (items 3, 4)
 
 - [ ] 2.1 C7 and C8 red; `narrowed` (R7), the note (R8), the oldest fact (R9), in the pane and the sheet.
 - [ ] 2.2 C9, C10 and C11 red; the fold at the read (R10), `q` dropped at the first write (R11).
 - [ ] 2.3 `q`, `setQ` and the `search` pass retired (R12); `switch-answers.e2e.ts` D1 re-pinned.
-- [ ] 2.4 M11 to M16.
+- [ ] 2.4 M11 to M16, M25 and M26.
 
 ## 3. Lot 3: the two keys (items 7, 9)
 
@@ -41,7 +41,9 @@ commits. `dev lint` and `dev web types` once, at the end of each lot.
 
 - [ ] 4.1 C15 red; the key's own line for every pointer from 1024 (R13); `touch-floors.e2e.ts` D1's
       mouse list re-pinned, the touch list equal.
-- [ ] 4.2 C16 red; the container's name on the card (R14); "four" to "five" in the guide and the comment;
+- [ ] 4.2 C16 red; the container's name on the card (R14); "four" to "five" in the guide and in both comments of
+      `base.css` (the rule's head and the third block's); `PropertyTypeRegistry`'s own comment no longer
+      says that the property keys stay a table above the tiers;
       K14 at 1024 read again and re-pinned if it moved.
 - [ ] 4.3 M22 and M23.
 

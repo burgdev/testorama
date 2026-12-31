@@ -146,13 +146,13 @@ it; the first change of the filter SHALL write `?filter=` and drop `?q=`.
 
 ### Requirement: The Overview never reads a narrowed list as the whole
 
-While the bar of the Defects page holds a term, the Overview SHALL claim no
+While the bar of the Defects page holds a term, or the rows of the Overview were read under one, the Overview SHALL claim no
 more of its list of latest defects than that they match: with none it SHALL
 read "No open defect matches." ("No closed defect matches." for the closed
 ones); it SHALL show no "most recent of" note, with a match or without; and
 its "Oldest open" fact SHALL leave, as it does under a refused filter. The
 open, closed, suggested and mutes counts SHALL keep reading the project's
-whole set. With no term the Overview SHALL read as before.
+whole set. With no term, and rows read without one, the Overview SHALL read as before.
 
 #### Scenario: A filter that matches nothing
 
@@ -167,3 +167,9 @@ whole set. With no term the Overview SHALL read as before.
 - **WHEN** the filter matches one of the 4
 - **THEN** the list shows that defect with no "most recent of" note; the note
   hidden at none alone reds the test
+
+#### Scenario: The term just taken off
+
+- **WHEN** the reader takes off the term of a filter that matched nothing, and the new read has not answered
+- **THEN** the Overview still reads "No open defect matches.", with no "most recent of" note and no "Oldest open"; the narrowing
+  read from the bar alone reds the test
