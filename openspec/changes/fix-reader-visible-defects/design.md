@@ -121,10 +121,11 @@ The key's box also lies 7 px over the label's. With the milestone hint the row i
 1023 the panel is stacked and the key is 642: untouched.
 
 - **R13. The key takes a line of its own from 1024 up, for every pointer.** `fix-touch-floors-rest`
-  lot 4 gives this very layout to the coarse pointer (read in its lane's tree, not landed yet); its
-  layout lines move to the width's block and its 44 px floors stay under the pointer's.
+  lot 4 gives this very layout to the coarse pointer (read on its landing train); its layout lines
+  move to the width's block, the 8 px between two filters with them, and its 44 px floors stay under
+  the pointer's. The cross's column is `auto` there: under a finger the cross's own box makes it 44.
 
-Cost: 36 px of height a quick filter. Refused: a wider panel, which takes it from the board.
+Cost: 36 px of height a quick filter, and 8 between two. Refused: a wider panel, which takes it from the board.
 
 ## Item 6. The property keys table follows its room
 
@@ -145,7 +146,7 @@ So it is cut with a mouse too, which the record did not say. After the cure it i
 78 to 173 px tall to 114 to 138 with a mouse and 158 to 182 with touch.
 
 - **R14. The card wears the container's name.** No new rule. "Four" becomes "five" in the guide's "A
-  cut table follows its own room", in `base.css`'s comment and in the requirement. `pt-labels`, on
+  cut table follows its own room", in both comments of `base.css` and in the requirement. `pt-labels`, on
   the same page, fits and stays a table.
 
 ## Item 7. Space opens a wide grouped run
@@ -206,7 +207,7 @@ Red at the lot's base, green at its tip; a guard is green on both. Homes are pro
 | C12 (journey, 1440) | Space opens at the link's address, scroll 0; a hidden run keeps `?show=hidden` | M17: the walk alone; M18: the bare `open` event |
 | C13 (journey, 1440 and 390) | tap outside an open picker, `j` at once: the walk moves | M19: the close's start ignored |
 | C14 (unit) | R18's three states: closing with the focus out, closing with it in, open on dead ground; a close taken back | M20: the focus half dropped; M21: the take-back not told |
-| C15 (journey, mouse, 1024, 1280, 1440; 1023 a guard) | the key as wide as its row, no overlap | M22: the layout under the coarse pointer alone |
+| C15 (journey, mouse, 1024, 1280, 1440; 1023 a guard) | the key as wide as its row, no overlap; the next filter further off than a key from its label | M22: the layout under the coarse pointer alone; M27: the margin alone left under it |
 | C16 (journey, mouse and touch) | the property keys in C6's list of `settings-defects.e2e.ts`: rows, then a table at 664, never cut | M23: the name dropped from the card |
 
 **Pins that move.** `defectsRoute.spec.ts` and `defectsChipsLaw.spec.ts` where they read `q`;
@@ -234,7 +235,7 @@ One committed recipe a lot, light and dark, each side's log naming its commit an
 | 1 | 1, 2 | `internal/query/tree.go`, `tree_defect_test.go`; `ResultsTreeSidebar.vue`, `CompareModeView.vue`; `liveTreeMerge.spec.ts`, `defectCompareGroups.spec.ts`; `filter-and-tree-addresses.e2e.ts`, `compare-base.e2e.ts`; `internal/server/openapi.go`, `api/openapi-v1.json`, `docs-site/static/openapi-specs/2026-11-09.json` | 11 |
 | 2 | 3, 4 | `DefectsOverview.vue`, `DefectsView.vue`, `useDefectsRoute.ts`; `defectsRoute.spec.ts`, `defectsFactsFx.spec.ts`, `defectsChipsLaw.spec.ts`; `false-facts.e2e.ts`, `switch-answers.e2e.ts` | 8 |
 | 3 | 7, 9 | `TestRunGroupedList.vue`, `TorPopover.vue`, `TorFilter.vue`; `web/STYLEGUIDE.md`, `styleguide/TorPopover.md`; `torFilter.spec.ts`, `ui/TorPopover.spec.ts`; `list-keys.e2e.ts`, `filter-field.e2e.ts` | 9 |
-| 4 | 5, 6 | `DashboardSettingsPanel.vue`, `PropertyTypeRegistry.vue`; `base.css` (a comment), `web/STYLEGUIDE.md`; `touch-floors.e2e.ts`, `settings-defects.e2e.ts`, `touch-floors-settings.e2e.ts`; `settingsTableRows.spec.ts` if it counts the hosts | 8 |
+| 4 | 5, 6 | `DashboardSettingsPanel.vue`, `PropertyTypeRegistry.vue`; `base.css` (two comments), `web/STYLEGUIDE.md`; `touch-floors.e2e.ts`, `settings-defects.e2e.ts`, `touch-floors-settings.e2e.ts`; `settingsTableRows.spec.ts` if it counts the hosts | 8 |
 
 **Parallel pairs**: 1 with 2, 3 or 4; 2 with 3 or 4. **Never 3 with 4**: both write
 `web/STYLEGUIDE.md`. **Order**: 1 and 2 at once, item 1 first inside lot 1; then 3; then 4. Each lot
@@ -243,7 +244,7 @@ is whole without the others.
 **Lot 1 is at eleven files**, lawful: the eleventh is a generated copy, the dated OpenAPI document,
 which two Go tests require to match `api/openapi-v1.json`.
 
-**Against `fix-touch-floors-rest`** (lots 3 to 6 open; the master's zone map decides):
+**Against `fix-touch-floors-rest`** (its lots 3 to 6 land as ONE train, so both waits below end at that landing; the master's zone map decides):
 
 | This change | Shares | With its lot | So |
 |---|---|---|---|
@@ -267,7 +268,7 @@ anywhere; the two heights are in items 5 and 6.
 | the queue, tooling | `RegistryLane`'s `search` prop, fed the empty string after R12, and the report's `defectSearch`, which only ever holds "" | no reader sees them; `fix-touch-floors-rest` lot 6 holds the lane's file |
 | the queue | a hidden run opened by Enter or Space from the flat table or the narrow rows loses `?show=hidden` (`TestRunsView`'s `open` handlers push no query) | read in the code, not run; a cure of its own, with the row's click |
 
-## Ruled in round 1
+## Ruled by the reviews
 
 - **Q1. Item 4's fold** in place of the record's token: the fold stands.
 - **Q2. Item 1 changes a contract**, accepted with F8 (R1's route description): a script that reads
@@ -275,9 +276,7 @@ anywhere; the two heights are in items 5 and 6.
   does.
 - **Q3. "Oldest open" leaving** under a term (R9): accepted. It moves the Overview's facts by one
   while a reader types; keeping it needs an unfiltered read, a request more on every load.
-
-## Unsure of
-
-- **Q4. Not measured**: the TUI on an empty run; a real finger; a `?filter=` link into a run's report,
-  which my probe did not see applied (no conclusion drawn).
-- **Q5. At 390 the fade seemed shorter** (`j` works from 60 ms). Not explained; C13 presses at once.
+- **Q4. Not measured, accepted**: the TUI on an empty run is read in lot 1 (tasks 1.4); no item rests
+  on a real finger; a `?filter=` link into a run's report is no item of this change.
+- **Q5. The shorter fade seen at 390, accepted unexplained**: R17 ends the hold at the close's start,
+  whatever the fade's length, and C13 presses at once at both widths.

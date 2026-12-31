@@ -47,12 +47,12 @@ commits. `dev lint` and `dev web types` once, at the end of each lot.
       `base.css` (the rule's head and the third block's); `PropertyTypeRegistry`'s own comment no longer
       says that the property keys stay a table above the tiers;
       K14 at 1024 read again and re-pinned if it moved.
-- [ ] 4.3 M22 and M23.
+- [ ] 4.3 M22, M23 and M27.
 
 ## 5. The gates of each lot
 
 - [ ] 5.1 The token lint; `designSystemLaw`, `glyphLaw`, `reportTypeFloor`; the unit specs that mount
-      the lot's components. Lot 1 besides: the focused Go run and `dev build`.
+      the lot's components. Lot 1 besides: the focused Go run (the tree's tests in `internal/query`, the OpenAPI tests in `internal/server`) and `dev build`.
 - [ ] 5.2 The lot's journey files, whole.
 - [ ] 5.3 The after side of the evidence; what is equal by its sum is named.
 - [ ] 5.4 The code review and the UI review of the lot's form on the same commit.
