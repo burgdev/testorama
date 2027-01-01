@@ -16,13 +16,13 @@ lot lands. The implementer never commits. `dev lint` and `dev web types` once, a
 
 ## 1. Lot 1: the press, the heights, the type's editor (items 1, 3, 5)
 
-- [ ] 1.1 C1 and C2 red; the press on the resting bar (R1); C3 green before and after (R2, R3).
-- [ ] 1.2 A named filter, an unparsed condition and a connector pressed once each on the built page, the
+- [x] 1.1 C1 and C2 red; the press on the resting bar (R1); C3 green before and after (R2, R3).
+- [x] 1.2 A named filter, an unparsed condition and a connector pressed once each on the built page, the
       result named in the handoff.
-- [ ] 1.3 C8 red; both lists ask the pointer (R7); the narrow list's pin on `42` re-pinned.
-- [ ] 1.4 C9 red; the editor's inset and its two verbs as one group (R11).
-- [ ] 1.5 The guide: a press on a resting condition moves nothing. The lines of lots 2 and 3 are not written here.
-- [ ] 1.6 M1 to M5, M12 to M15 and M27.
+- [x] 1.3 C8 red; both lists ask the pointer (R7); the narrow list's pin on `42` re-pinned.
+- [x] 1.4 C9 red; the editor's inset and its two verbs as one group (R11).
+- [x] 1.5 The guide: a press on a resting condition moves nothing. The lines of lots 2 and 3 are not written here.
+- [x] 1.6 M1 to M5, M12 to M15 and M27.
 
 ## 2. Lot 2: the compare's menu and head (items 2, 4, 6a)
 

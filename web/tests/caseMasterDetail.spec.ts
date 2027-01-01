@@ -275,3 +275,38 @@ describe('fix-codeql-spa-sweep M3 — CasesView patchQuery omits prototype-chain
     w.unmount()
   })
 })
+
+// openspec fix-touch-rest, R7 (C8): an unmounted row counts at the height it
+// has under the reader's pointer, so the list's length holds as rows mount
+describe('Test cases, the window\'s estimate follows the pointer', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    delete (document.documentElement as { clientHeight?: number }).clientHeight
+  })
+
+  it.each([
+    { pointer: 'coarse', row: 45 },
+    { pointer: 'fine', row: 44 },
+  ])('a $pointer pointer: the spacer counts each unmeasured row at $row', async ({ pointer, row }) => {
+    // jsdom lays nothing out: a viewport of 720 lets the window bound the
+    // rows, and each row stays unmeasured (its offsetHeight reads 0)
+    Object.defineProperty(document.documentElement, 'clientHeight', { value: 720, configurable: true })
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: coarse)' && pointer === 'coarse',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    const ROWS = 100
+    routeApi(/\/testcases$/, envelope(Array.from({ length: ROWS }, (_, i) => caseItem(`c${i}`, `case ${i}`))))
+    const w = mount(CasesView)
+    await flushPromises()
+    const list = w.find('[data-testid="cases-list"]')
+    expect(list.attributes('data-loaded'), 'the whole list is loaded').toBe(String(ROWS))
+    const end = Number(list.attributes('data-vend'))
+    expect(end, 'more rows than the window').toBeGreaterThan(0)
+    expect(end, 'more rows than the window').toBeLessThan(ROWS)
+    const below = list.findAll('.vpad')[1]!
+    expect((below.element as HTMLElement).style.height).toBe(`${(ROWS - end) * row}px`)
+    w.unmount()
+  })
+})

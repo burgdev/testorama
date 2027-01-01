@@ -199,15 +199,18 @@ const showLoadMore = computed(() => props.items.length < props.total)
 // app shell's per-pane scroll law (main.content scrolls — the util
 // resolves the scroller up the tree).
 const tableEl = ref<HTMLElement | null>(null)
-// an unmeasured row's height follows the pointer, as TorListRow's table row
-// does: 45 under a coarse one (fix-touch-floors-rest, lot 5), else 35, the
-// 34px row-height token + hairline. The query is asked once (`matches`
-// follows the device); a world without matchMedia (jsdom) reads 35
+// an unmeasured row's height follows the pointer, as TorListRow's row does:
+// 45 under a coarse one (fix-touch-floors-rest, lot 5; both forms since
+// fix-touch-rest, R7), else the form's own: 35 in the table (the 34px
+// row-height token + hairline), 42 in the two-line list. The query is asked
+// once (`matches` follows the device); a world without matchMedia reads the
+// fine pointer's
 const coarsePointer = typeof window === 'undefined' ? undefined : window.matchMedia?.('(pointer: coarse)')
+const rowEstimate = (fine: number) => () => (coarsePointer?.matches ? 45 : fine)
 const vlist = useVirtualList({
   container: tableEl,
   count: computed(() => props.items.length),
-  estimate: () => (coarsePointer?.matches ? 45 : 35), // measured rows replace it
+  estimate: rowEstimate(35), // measured rows replace it
 })
 // THE NARROW TIER'S WINDOW (add-ui-page-anatomy, design 2): a SECOND
 // call over the <ul>, the two-line row's estimate: the MEASURED pitch of
@@ -219,13 +222,13 @@ const vlist = useVirtualList({
 // primitive's default variant, its 36px floor never reached, no host
 // height, L30's CSS arm); the delta is the master's to record in the
 // spec. The tier's body is mounted alone (v-if on the tier), so the two
-// measurement caches never mix. The estimate is a plain number at call
-// time, hence the second call.
+// measurement caches never mix. One estimate a call, hence the second
+// call.
 const listEl = ref<HTMLElement | null>(null)
 const nlist = useVirtualList({
   container: listEl,
   count: computed(() => props.items.length),
-  estimate: 42,
+  estimate: rowEstimate(42),
 })
 
 // STALE-HEIGHT GUARD (opus minor): a non-tail change to the loaded rows

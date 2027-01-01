@@ -55,7 +55,7 @@ vi.mock('@/composables/useTheme', async () => {
   return { reapplyTheme: vi.fn(), useTheme: () => ({ mode: ref('system'), resolved: ref('light'), set: vi.fn(), cycle: vi.fn() }) }
 })
 
-const { COMPACT_MAX } = await import('@/lib/viewport')
+const { COMPACT_MAX, NARROW_MAX } = await import('@/lib/viewport')
 const TestRunTable = (await import('@/components/TestRunTable.vue')).default
 const RunSortMenu = (await import('@/components/runs/RunSortMenu.vue')).default
 const TorToolbarMore = (await import('@/components/ui/TorToolbarMore.vue')).default
@@ -206,6 +206,29 @@ describe('TestRunTable, the window\'s estimate follows the pointer (fix-touch-fl
     expect(end, 'more rows than the window').toBeGreaterThan(0)
     expect(end, 'more rows than the window').toBeLessThan(ROWS)
     const spacers = w.findAll('tbody[aria-hidden="true"] > tr')
+    expect(spacers, 'the list\'s top: one spacer, below the window').toHaveLength(1)
+    expect((spacers[0]!.element as HTMLElement).style.height).toBe(`${(ROWS - end) * row}px`)
+    w.unmount()
+  })
+
+  // openspec fix-touch-rest, R7 (C8): the two-line list asks the pointer too
+  it.each([
+    { pointer: 'coarse', row: 45 },
+    { pointer: 'fine', row: 42 },
+  ])('below 1024, a $pointer pointer: the list\'s spacer counts each unmeasured row at $row', async ({ pointer, row }) => {
+    layViewport()
+    const narrowTier = `(min-width: ${COMPACT_MAX + 1}px) and (max-width: ${NARROW_MAX}px)`
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => (query === '(pointer: coarse)' ? makeMql(pointer === 'coarse') : makeMql(query === narrowTier))),
+    )
+    const w = mountTable({ items, total: ROWS })
+    await flushPromises()
+    const list = w.find('[data-testid="testrun-list"]')
+    const end = Number(list.attributes('data-vend'))
+    expect(end, 'more rows than the window').toBeGreaterThan(0)
+    expect(end, 'more rows than the window').toBeLessThan(ROWS)
+    const spacers = list.findAll(':scope > div[aria-hidden="true"]')
     expect(spacers, 'the list\'s top: one spacer, below the window').toHaveLength(1)
     expect((spacers[0]!.element as HTMLElement).style.height).toBe(`${(ROWS - end) * row}px`)
     w.unmount()
@@ -434,10 +457,12 @@ describe('TestRunTable, the List master (add-ui-page-anatomy task 2.A1): no scro
     expect(Number(list.attributes('data-vend'))).toBe(mounted)
     w.unmount()
     host.remove()
-    // the estimate is the MEASURED two-line pitch (the fix round's P1-1:
-    // 41.89 on the journey server at 390 and 820), pinned at source;
-    // never the primitive's floor and never a host height (L30's CSS arm)
-    expect(runTableVue.match(/nlist = useVirtualList\(\{[\s\S]*?estimate: (\d+)/)?.[1]).toBe('42')
+    // the estimate under a fine pointer is the MEASURED two-line pitch (the
+    // fix round's P1-1: 41.89 on the journey server at 390 and 820), pinned
+    // at source beside the coarse pointer's 45 (openspec fix-touch-rest, R7:
+    // the cells above); never the primitive's floor and never a host height
+    // (L30's CSS arm)
+    expect(runTableVue.match(/nlist = useVirtualList\(\{[\s\S]*?estimate: rowEstimate\((\d+)\)/)?.[1]).toBe('42')
     expect(ruleHas(runListRowVue, '.run-list-row', 'min-height'), 'no host height on the row').toBe(false)
     expect(runListRowVue.includes('min-height'), 'no min-height anywhere in the row file').toBe(false)
   })

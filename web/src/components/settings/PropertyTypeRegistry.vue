@@ -539,23 +539,26 @@ watch(
                 >
                   Use semver preset
                 </button>
-                <button
-                  type="button"
-                  class="tor-btn primary small"
-                  :disabled="editBusy"
-                  data-testid="pt-editor-save"
-                  @click="commitEdit"
-                >
-                  Save type
-                </button>
-                <button
-                  type="button"
-                  class="tor-btn ghost small"
-                  data-testid="pt-editor-cancel"
-                  @click="cancelEdit"
-                >
-                  Cancel
-                </button>
+                <!-- the two verbs wrap as one (openspec fix-touch-rest, R11) -->
+                <span class="editor-verbs">
+                  <button
+                    type="button"
+                    class="tor-btn primary small"
+                    :disabled="editBusy"
+                    data-testid="pt-editor-save"
+                    @click="commitEdit"
+                  >
+                    Save type
+                  </button>
+                  <button
+                    type="button"
+                    class="tor-btn ghost small"
+                    data-testid="pt-editor-cancel"
+                    @click="cancelEdit"
+                  >
+                    Cancel
+                  </button>
+                </span>
                 <p
                   v-if="editRegexOn && editGroups.length"
                   class="groups-hint"
@@ -825,12 +828,19 @@ tr.busy {
 .editrow td {
   background: color-mix(in oklab, var(--color-bg-raised) 55%, var(--color-bg-primary));
 }
+/* THE EDITOR STANDS IN FROM ITS GROUND (openspec fix-touch-rest, R11): 8 px
+ * on every side, in the table form (where the cell's own padding adds to it)
+ * as in the rows */
 .editor {
   display: flex;
   flex-wrap: wrap;
   gap: var(--tor-space-2) var(--tor-space-3);
   align-items: flex-end;
-  padding: var(--tor-space-2) 0;
+  padding: var(--tor-space-2);
+}
+.editor-verbs {
+  display: flex;
+  gap: var(--tor-space-3);
 }
 .editor .col {
   display: flex;

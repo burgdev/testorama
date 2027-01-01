@@ -761,6 +761,15 @@ section for the living FLIP / expand / reveal demos.
   46 at one line, 134 at three, no scroll at three in the bar layout; an
   empty field keeps 32, at rest and focused, and clips nothing (the + and
   the input's bands pass through its box).
+- **A press on a resting condition moves nothing** (openspec
+  fix-touch-rest, R1 to R3): the focus a press gives opens the editing bar,
+  whose grips slide every chip 24 px before the release, so on the resting
+  bar a primary press on a condition, a named filter or a connector takes no
+  focus and the click lands on what was pressed; a card or a value's edit
+  then opens the bar. The press still reaches the page (`mousedown` is
+  cancelled, never `pointerdown`: an open menu closes, and a field focused
+  outside the bar is blurred). Shift selects and opens the bar as before, and
+  an open bar is untouched, so a press commits an open value edit.
 - **A tile in the editor shows one verb under a finger** (openspec
   fix-touch-floors-rest, R4): under a coarse pointer a tile's bar in the
   board's editor draws ONE icon verb, 44 by 44 at the bar's right end,

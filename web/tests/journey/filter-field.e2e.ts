@@ -6,7 +6,9 @@
  * refused filter on the two lists), P11 (the Defects line), P13 and P14 (the
  * syntax verb in the picker's foot), P15 (the landing after the dialog), P16
  * (the cases placeholder), and axe over the picker, the refused state and the
- * line.
+ * line. And the presses on a resting bar (openspec fix-touch-rest, C1 to C3):
+ * what is pressed is what answers, the click's own road and not a locator's,
+ * which would chase a chip that slid.
  *
  * THE EVIDENCE PAIR (A18, the full form): the one recipe, run unchanged on a
  * build of the change's base and of its tip. Every cell SHOOTS BEFORE IT
@@ -14,6 +16,9 @@
  * assertion is soft, so one red does not hide the next measure. The shots are
  * off unless the runner names a directory:
  *   FILTER_SHOTS=<dir> FILTER_SHOTS_SIDE=before|after FILTER_SHOTS_COMMIT=<sha>
+ * and FILTER_CLOCK=<ms>, one instant for both sides, where a relative time
+ * would tell the two apart (fix-touch-rest). That change's two long lists at
+ * the end of their scroll (R7) run under FILTER_SHOTS alone.
  * Each shot logs its side, commit and sha256, and appends one line to
  * <dir>/manifest.jsonl with the edges and heights measured beside it.
  *
@@ -24,7 +29,7 @@ import { createHash } from 'node:crypto'
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
-import { test, expect, appReady } from './helpers'
+import { test, expect, appReady, filterAtRest } from './helpers'
 
 const PROJECT = 'demo'
 const RUNS = `/projects/${PROJECT}/testruns`
@@ -65,6 +70,8 @@ async function shot(page: Page, name: string, measured: Record<string, unknown> 
   if (!SHOTS) return
   mkdirSync(SHOTS, { recursive: true })
   const file = `${SHOTS}/${name}.png`
+  // the rail's build stamp tells the two sides apart: written over, as the floors' pairs do
+  await page.evaluate(() => document.querySelectorAll('.about dd.tor-mono, .nav-info-stamp').forEach((e) => (e.textContent = 'edge-pair')))
   await page.screenshot({ path: file, animations: 'disabled', caret: 'hide' })
   const sha256 = createHash('sha256').update(readFileSync(file)).digest('hex')
   appendFileSync(`${SHOTS}/manifest.jsonl`, `${JSON.stringify({ side: SIDE, commit: COMMIT, shot: `${name}.png`, sha256, measured })}\n`)
@@ -793,3 +800,258 @@ cell(WIDE, 'light', () => {
     clean('dialog landing')
   })
 })
+
+// ── C1, C2, C3: a press on a resting condition (fix-touch-rest) ──────
+
+const MOUSE_PHONE: Size = { width: 390, height: 844, touch: false }
+const CONDITION = 'title==checkout'
+const OTHER = 'verdict==failed'
+const NAME = `${BAR} [aria-label="Edit condition title ="]`
+const OTHER_NAME = `${BAR} [aria-label="Edit condition verdict ="]`
+const VALUE = `${BAR} [aria-label="Edit value checkout of title"]`
+const CROSS = `${BAR} [aria-label="Remove value checkout from title"]`
+const VALUE_EDIT = '[data-testid="filter-value-edit"]'
+const SORT_MENU = '[data-testid="testrun-sort-menu"]'
+
+/** both sides of the pair read one instant */
+async function pinned(page: Page): Promise<void> {
+  if (process.env.FILTER_CLOCK) await page.clock.setFixedTime(Number(process.env.FILTER_CLOCK))
+}
+
+const filtered = (filter: string) => `${RUNS}?filter=${encodeURIComponent(filter)}`
+const filterOf = (page: Page) => new URL(page.url()).searchParams.get('filter') ?? ''
+
+/** the list at a filter, its bar at rest */
+async function resting(page: Page, filter: string): Promise<void> {
+  await pinned(page)
+  await settled(page, filtered(filter))
+  await filterAtRest(page)
+}
+
+/** a point of what is pressed, as it stands now: `from` px inside its left
+ *  edge, from its right edge when negative, its middle when absent */
+async function point(page: Page, selector: string, from?: number): Promise<{ x: number; y: number }> {
+  const r = (await box(page, selector))!
+  const x = from === undefined ? r.left + r.width / 2 : from < 0 ? r.right + from : r.left + from
+  return { x, y: r.top + r.height / 2 }
+}
+
+/** the pointer down at one point of the SCREEN, held as a hand holds it */
+async function down(page: Page, at: { x: number; y: number }): Promise<void> {
+  await page.mouse.move(at.x, at.y)
+  await page.mouse.down()
+  await page.waitForTimeout(80)
+}
+
+/** down and up at that one point, wherever the bar has slid to in between */
+async function press(page: Page, at: { x: number; y: number }): Promise<void> {
+  await down(page, at)
+  await page.mouse.up()
+  await page.waitForTimeout(500)
+}
+
+/** what axe reads on the screen a shot shows, for the pair's manifest alone */
+async function axeLines(page: Page): Promise<string[]> {
+  if (!SHOTS) return []
+  return (await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.impact}:${v.id}(${v.nodes.length}) ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)
+}
+
+const onPage = (page: Page) => page.evaluate(() => document.activeElement === document.body)
+
+for (const theme of ['light', 'dark'] as const) {
+  for (const size of [WIDE, MOUSE_PHONE]) {
+    cell(size, theme, () => {
+      for (const c of [
+        { name: 'alone', filter: CONDITION, left: '' },
+        { name: 'beside a second', filter: `${CONDITION};${OTHER}`, left: OTHER },
+      ]) {
+        test(`C1 one click on the cross removes the condition, ${c.name} (${size.width})`, async ({ page, clean }) => {
+          const at = `C1 ${c.name}@${size.width} ${theme}`
+          await resting(page, c.filter)
+          await press(page, await point(page, CROSS))
+          await shot(page, `c1-cross-${c.left ? 'two' : 'one'}-${size.width}-${theme}`, { filter: filterOf(page), name: await box(page, NAME), axe: await axeLines(page) })
+          expect.soft(filterOf(page), `${at}: the condition has left the address`).toBe(c.left)
+          await expect.soft(page.locator(NAME), `${at}: the condition has left the bar`).toHaveCount(0)
+          await expect.soft(page.locator(BAR).first(), `${at}: the bar stays at rest`).not.toHaveClass(/\bediting\b/)
+          expect.soft(await onPage(page), `${at}: the focus is on the page`).toBe(true)
+          // the bar stays at rest, so the +N count is taken again there: at
+          // 390 the second condition stood behind it before the click
+          if (c.left) {
+            await expect.soft(page.locator(OTHER_NAME), `${at}: the condition left is shown`).toBeVisible({ timeout: 2_000 })
+            await expect.soft(page.getByTestId('filter-overflow'), `${at}: nothing is counted as hidden`).toHaveCount(0, { timeout: 2_000 })
+          }
+          clean(at)
+        })
+      }
+
+      test(`C2 a press 4 px inside the left edge of the name opens its card (${size.width})`, async ({ page, clean }) => {
+        const at = `C2 name@${size.width} ${theme}`
+        await resting(page, CONDITION)
+        await press(page, await point(page, NAME, 4))
+        await shot(page, `c2-name-${size.width}-${theme}`, { card: await box(page, POPOVER), name: await box(page, NAME), axe: await axeLines(page) })
+        await expect.soft(page.locator(POPOVER), `${at}: the condition's card is open`).toBeVisible({ timeout: 2_000 })
+        await expect.soft(page.locator(BAR).first(), `${at}: the card opens the bar, as before`).toHaveClass(/\bediting\b/)
+        clean(at)
+      })
+
+      test(`C2 a press 4 px inside the left edge of the value opens its edit (${size.width})`, async ({ page, clean }) => {
+        const at = `C2 value@${size.width} ${theme}`
+        await resting(page, CONDITION)
+        await press(page, await point(page, VALUE, 4))
+        await expect.soft(page.locator(VALUE_EDIT), `${at}: the value is a field`).toBeFocused({ timeout: 2_000 })
+        await expect.soft(page.locator(BAR).first(), `${at}: the edit opens the bar, as before`).toHaveClass(/\bediting\b/)
+        clean(at)
+      })
+    })
+  }
+}
+
+// C3 is the guard: it reads the same at the lot's base and at its tip
+for (const size of [WIDE, MOUSE_PHONE]) {
+  cell(size, 'light', () => {
+    test(`C3 Shift selects and opens the bar (${size.width})`, async ({ page, clean }) => {
+      const at = `C3 shift@${size.width}`
+      await resting(page, CONDITION)
+      await page.keyboard.down('Shift')
+      // by the right end: the grips push the chip before the release, as before
+      await press(page, await point(page, NAME, -6))
+      await page.keyboard.up('Shift')
+      await expect.soft(page.locator(NAME), `${at}: the condition is selected`).toHaveClass(/\bsel\b/)
+      await expect.soft(page.locator(BAR).first(), `${at}: the bar is open`).toHaveClass(/\bediting\b/)
+      clean(at)
+    })
+
+    test(`C3 with a value edit open, a press on another condition commits it (${size.width})`, async ({ page, clean }) => {
+      const at = `C3 commit@${size.width}`
+      await resting(page, `${CONDITION};${OTHER}`)
+      await press(page, await point(page, VALUE, -4))
+      await expect(page.locator(VALUE_EDIT)).toBeFocused()
+      await page.locator(VALUE_EDIT).fill('check')
+      await page.waitForTimeout(200)
+      await down(page, await point(page, OTHER_NAME))
+      // on the press, before any release or card
+      await expect.soft(page.locator(VALUE_EDIT), `${at}: the edit is closed on the press`).toHaveCount(0, { timeout: 2_000 })
+      await expect.configure({ soft: true }).poll(() => filterOf(page), { message: `${at}: the typed value is in the address`, timeout: 2_000 }).toBe(`title==check;${OTHER}`)
+      await page.mouse.up()
+      clean(at)
+    })
+
+    test(`C3 a field focused outside the bar loses the focus on the press (${size.width})`, async ({ page, clean }) => {
+      const at = `C3 field@${size.width}`
+      await resting(page, CONDITION)
+      // a field of the page's own, beside the list: off the flow, so nothing moves
+      await page.evaluate(() => {
+        const field = document.createElement('textarea')
+        field.id = 'c3-outside'
+        field.style.cssText = 'position:fixed;left:0;bottom:0;width:120px;height:32px'
+        document.body.append(field)
+        field.focus()
+      })
+      await expect(page.locator('#c3-outside')).toBeFocused()
+      await filterAtRest(page)
+      await down(page, await point(page, NAME))
+      await expect.soft(page.locator('#c3-outside'), `${at}: the field has lost the focus`).not.toBeFocused({ timeout: 2_000 })
+      await page.mouse.up()
+      clean(at)
+    })
+
+    test(`C3 Tab into the bar opens it (${size.width})`, async ({ page, clean }) => {
+      const at = `C3 tab@${size.width}`
+      await resting(page, CONDITION)
+      const within = () => page.evaluate(() => !!document.activeElement?.closest('[data-testid="tor-filter"]'))
+      for (let i = 0; i < 60 && !(await within()); i++) await page.keyboard.press('Tab')
+      expect(await within(), `${at}: the keyboard reaches the bar`).toBe(true)
+      await expect.soft(page.locator(BAR).first(), `${at}: the bar is open`).toHaveClass(/\bediting\b/)
+      clean(at)
+    })
+  })
+}
+
+// the runs list's Sort menu stands below 1024 alone
+cell(MOUSE_PHONE, 'light', () => {
+  test('C3 a sort menu left open closes on the press (390)', async ({ page, clean }) => {
+    await resting(page, CONDITION)
+    await page.getByTestId('testrun-sort-trigger').click()
+    await expect(page.locator(SORT_MENU)).toBeVisible()
+    await page.waitForTimeout(400)
+    await filterAtRest(page)
+    await down(page, await point(page, NAME))
+    await expect.soft(page.locator(SORT_MENU), 'C3 menu: closed on the press').toBeHidden({ timeout: 2_000 })
+    await page.mouse.up()
+    clean('C3 menu')
+  })
+})
+
+cell(PHONE, 'light', () => {
+  test('C3 a finger\'s tap on the name opens the card (390)', async ({ page, clean }) => {
+    await resting(page, CONDITION)
+    const at = await point(page, NAME, 4)
+    await page.touchscreen.tap(at.x, at.y)
+    await expect.soft(page.locator(POPOVER), 'C3 tap: the condition\'s card is open').toBeVisible({ timeout: 4_000 })
+    clean('C3 tap')
+  })
+})
+
+// ── E: the two long lists at the end of their scroll (fix-touch-rest, R7,
+// A18): under FILTER_SHOTS alone. The unit cells (C8) are the gate; these
+// read the same fact in a browser and leave the pair's pictures ─────────
+
+const LONG = { testruns: 240, testcases: 300 } as const
+
+/** the list answered on the wire with many copies of the world's first row */
+async function longList(page: Page, api: keyof typeof LONG): Promise<void> {
+  const first = (await (await page.request.get(`/api/v1/projects/${PROJECT}/${api}?limit=1`)).json()) as { data: Record<string, unknown>[]; page: Record<string, unknown> }
+  const one = first.data[0]!
+  const count = LONG[api]
+  const data = Array.from({ length: count }, (_, i) => {
+    const n = String(i).padStart(4, '0')
+    const own = api === 'testruns' ? { externalRef: `main#${n}` } : { stableKey: `sk-${n}`, name: `case ${n}`, fullName: `com.example.Suite.case${n}` }
+    return { ...one, ...own, id: `${String(one.id).slice(0, -4)}${n}` }
+  })
+  await page.route(new RegExp(`/api/v1/projects/${PROJECT}/${api}(\\?|$)`), (route) =>
+    route.fulfill({ json: { data, links: { next: '' }, page: { ...first.page, total: count, limit: count } } }),
+  )
+}
+
+/** the list's scroller taken to its end by half screens, so every row mounts:
+ *  its height on opening and at the end */
+async function scrollThrough(page: Page): Promise<{ opened: number; ended: number }> {
+  return page.evaluate(async () => {
+    let el: Element | null = document.querySelector('[data-testid="testrun-list"], [data-testid="testrun-table"], [data-testid="cases-list"]')
+    while (el && !(el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement
+    const box = el ?? document.scrollingElement!
+    const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    const opened = box.scrollHeight
+    for (let i = 0; i < 600 && box.scrollTop + box.clientHeight < box.scrollHeight - 1; i++) {
+      box.scrollTop += box.clientHeight / 2
+      await frames()
+    }
+    box.scrollTop = box.scrollHeight
+    await frames()
+    return { opened, ended: box.scrollHeight }
+  })
+}
+
+for (const c of SHOTS
+  ? ([
+      { api: 'testruns', path: RUNS, widths: [390, 820] },
+      { api: 'testcases', path: CASES, widths: [390, 820, 1440] },
+    ] as const)
+  : []) {
+  for (const width of c.widths) {
+    for (const theme of ['light', 'dark'] as const) {
+      cell({ width, height: 1180, touch: true }, theme, () => {
+        test(`E @pair ${c.api} at the end of its scroll (${width})`, async ({ page, clean }) => {
+          await pinned(page)
+          await longList(page, c.api)
+          await settled(page, c.path)
+          const height = await scrollThrough(page)
+          await page.waitForTimeout(600)
+          await shot(page, `e-${c.api}-end-${width}-${theme}`, { ...height, axe: await axeLines(page) })
+          expect.soft(height.ended, `${c.api}@${width}: the list keeps the length it opened with`).toBe(height.opened)
+          clean(`${c.api}@${width}`)
+        })
+      })
+    }
+  }
+}
