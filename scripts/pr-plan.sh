@@ -307,7 +307,7 @@ EVERY_GO = {
 }
 JOURNEYS = "web/tests/journey/"
 MAX_LEGS = 4
-# their cells outlast a journey step's bound: never whole on a pull request
+# too long to run whole on a pull request: they owe a title filter
 HUGE = ("touch-floors.e2e.ts", "touch-floors-settings.e2e.ts")
 
 
@@ -409,7 +409,7 @@ def journey_lines(changed, paths, plan):
         elif None in titles:
             if name in HUGE:
                 red(
-                    f"{name} outlasts a journey step whole: name it in the change's pr-checks.txt "
+                    f"{name} is too long to run whole on a pull request: name it in the change's pr-checks.txt "
                     f"with a title filter (`{name} :: <title>`)"
                 )
             lines[name] = [name]

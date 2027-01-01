@@ -1012,8 +1012,8 @@ func TestPRPlanCIShape(t *testing.T) {
 			leg = step
 		}
 	}
-	if got := stepText(leg); !strings.Contains(got, "bash scripts/pr-plan.sh --journeys-run") || leg["timeout-minutes"] != 12 {
-		t.Errorf("the pull request's journey step runs %q bounded at %v, want --journeys-run at 12", got, leg["timeout-minutes"])
+	if got := stepText(leg); !strings.Contains(got, "bash scripts/pr-plan.sh --journeys-run") || leg["timeout-minutes"] != 25 {
+		t.Errorf("the pull request's journey step runs %q bounded at %v, want --journeys-run at 25", got, leg["timeout-minutes"])
 	}
 	// the lines are the pull request's text: the environment carries them
 	if got := stepEnv(leg)["JOURNEY_LINES"]; got != "${{ matrix.leg.lines }}" {
