@@ -4083,6 +4083,24 @@ for (const size of [...WIDTHS, ...WIDE]) {
   })
 }
 
+// openspec fix-ci-red-shards-2: a History row's run title may wrap, and where
+// it breaks follows the width of the date beside it. The last line is made
+// short here, the shape that answered one line of the title
+test.describe('a wrapped run title, a finger at 1024', () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true })
+
+  test('K2 1024: a History title that wraps to a short last line answers 44', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await visit(page, `${TV}/${two.tvRun}/report?tab=history#${two.tvRid}`, page.locator('.cmp-btn'))
+    await coarse(page)
+    const link = page.locator('.rows a.row-link').first()
+    await link.evaluate((a) => (a.innerHTML = 'Journey test<br>view, the<br>run'))
+    expect((await link.boundingBox())!.height, 'the title stands on three lines').toBeGreaterThan(44)
+    const [read] = await page.evaluate(readControls, { sel: '.rows a.row-link', scope: null, owed: [], pins: [] })
+    expect(read!.hitH, told(read!)).toBeGreaterThanOrEqual(44)
+  })
+})
+
 // K2, lot 5's reading: a link is exempt by its row only where a tap on the
 // row opens the same page AND the row stands 44 or more. The wide Test runs
 // table: each row's own click opens the report its link opens; a row made
