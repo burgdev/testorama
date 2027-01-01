@@ -24,10 +24,10 @@ lands. The implementer never commits. `dev lint` and `dev web types` once, at th
 
 ## 2. Lot 2: the empty run and the hidden run (items 3, 4)
 
-- [ ] 2.1 C5, C6 and C7 red; the read waits for a first result (R5); the journey's exemption gone.
-- [ ] 2.2 C8, C9 and C10 red; one function for the three hosts (R6); the standing "C12 @1440" cells of
+- [x] 2.1 C5, C6 and C7 red; the read waits for a first result (R5); the journey's exemption gone.
+- [x] 2.2 C8, C9 and C10 red; one function for the three hosts (R6); the standing "C12 @1440" cells of
       `list-keys.e2e.ts` green.
-- [ ] 2.3 M6 to M13, and M24. `web-performance.e2e.ts`' small-read cells green: one read an arrival with results.
+- [x] 2.3 M6 to M13, and M24. `web-performance.e2e.ts`' small-read cells green: one read an arrival with results.
 
 ## 3. Lot 3: the base the walk names (items 5, 6), after Q-O1
 

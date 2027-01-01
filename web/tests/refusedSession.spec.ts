@@ -61,9 +61,14 @@ let mounted: VueWrapper[] = []
 function stubTheWire(world: {
   me: 'live' | 'dead'
   report?: 'refused' | 'serves'
+  /** the run's result count (1 unless a cell says otherwise) */
+  total?: number
+  /** every path asked, in order */
+  asked?: string[]
 }) {
   vi.stubGlobal('fetch', (input: URL | string) => {
     const u = new URL(String(input))
+    world.asked?.push(u.pathname)
     const answer = (status: number, body: unknown) =>
       Promise.resolve({
         ok: status < 400, status,
@@ -83,7 +88,12 @@ function stubTheWire(world: {
     if (u.pathname.includes(`/testruns/${TESTRUN}/report`)) {
       return answer(200, { data: { mode: 'embedded', available: true } })
     }
-    if (u.pathname.endsWith(`/testruns/${TESTRUN}`)) return answer(200, RUN_ENVELOPE)
+    if (u.pathname.endsWith(`/testruns/${TESTRUN}`)) {
+      const total = world.total ?? 1
+      return answer(200, {
+        data: { ...RUN_ENVELOPE.data, counters: { ...RUN_ENVELOPE.data.counters, total, passed: total } },
+      })
+    }
     return answer(200, { data: [] })
   })
 }
@@ -204,8 +214,8 @@ describe('the shell: one automatic SSO redirect per page load (the loop guard)',
 })
 
 describe('the report view: the refused-session state (the exact copy, the id whole, two actions)', () => {
-  async function mountReport(report: 'refused' | 'serves') {
-    stubTheWire({ me: 'live', report })
+  async function mountReport(report: 'refused' | 'serves', world: { total?: number; asked?: string[] } = {}) {
+    stubTheWire({ me: 'live', report, ...world })
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push(`/spaces/general/projects/${PROJECT}/testruns/${TESTRUN}/report`)
     const pinia = createPinia()
@@ -286,6 +296,36 @@ describe('the report view: the refused-session state (the exact copy, the id who
     expect(state.text()).toContain('9999dead9999')
     expect(push, 'never a redirect from the state').not.toHaveBeenCalled()
     w.unmount()
+  })
+
+  /** R5 (openspec fix-false-claims-rest): the reads of the report mount that
+   *  Retry makes on a run of `total` results */
+  async function mountReadsOfRetry(total: number): Promise<number> {
+    const asked: string[] = []
+    const { w } = await mountReport('serves', { total, asked })
+    const settle = async () => {
+      await flushPromises()
+      // past the arrival's own read, which waits for a paint
+      await new Promise((r) => setTimeout(r, 60))
+      await flushPromises()
+    }
+    await settle()
+    refusedSession.value = { correlationId: REFUSAL.correlation_id }
+    await flushPromises()
+    asked.length = 0
+    await w.find('[data-testid="rp-refused-session"] button').trigger('click')
+    await settle()
+    expect(asked.filter((p) => p.endsWith(`/testruns/${TESTRUN}`)), 'Retry re-ran the run\'s read').not.toEqual([])
+    w.unmount()
+    return asked.filter((p) => p.endsWith('/report/awesome/widgets/statistic.json')).length
+  }
+
+  it('Retry on a run with no result reads no report mount', async () => {
+    expect(await mountReadsOfRetry(0)).toBe(0)
+  })
+
+  it('Retry on a run with results reads the report mount once', async () => {
+    expect(await mountReadsOfRetry(1)).toBe(1)
   })
 
   it('Retry under a DEAD session hands the reader to the honest door (the login route)', async () => {

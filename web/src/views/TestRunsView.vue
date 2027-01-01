@@ -519,6 +519,20 @@ function narrowToNoValue(node: GroupNode) {
   patchQuery({ filter: filter.value ? `(${filter.value});${pred}` : pred })
 }
 
+/** every press that opens a run (the table's rows, the grouped rows, the
+ *  cards) opens the address the run's link carries (openspec
+ *  fix-false-claims-rest, R6): `?show=hidden` for a hidden run, whose report
+ *  is "not found" without it, and no query for any other, whatever the list's
+ *  own `show` says */
+function openRun(id: string) {
+  const run = [items.value, ...Object.values(groupRows.value)].flat().find((r) => r.id === id)
+  void router.push({
+    name: 'testrun-report',
+    params: { ...projectParams(project.value), testrunId: id },
+    query: run?.hidden ? { show: 'hidden' } : undefined,
+  })
+}
+
 function toggleGroup(node: GroupNode) {
   const key = node.key
   const next = new Set(expandedGroups.value)
@@ -1519,7 +1533,7 @@ onBeforeUnmount(() => loadSeq++)
       @retry="(node: GroupNode) => fetchGroupRows(node, latestPerGroup && !expandedGroups.has(node.key))"
       @more="showMore"
       @prefetch="prefetchGroup"
-      @open="(id) => router.push({ name: 'testrun-report', params: { ...projectParams(project), testrunId: id } })"
+      @open="openRun"
     />
     <!-- THE CARD VIEW (task 3): the run summary tiles — the persisted
          per-user presentation choice; the table stays the default.
@@ -1560,7 +1574,7 @@ onBeforeUnmount(() => loadSeq++)
           >
             <TestRunCard
               :testrun="c.run"
-              @open="(id) => router.push({ name: 'testrun-report', params: { ...projectParams(project), testrunId: id } })"
+              @open="openRun"
             />
           </li>
         </ul>
@@ -1590,7 +1604,7 @@ onBeforeUnmount(() => loadSeq++)
       :pending-count="liveList.pendingCount.value"
       @update:order="setOrder"
       @reveal="onRevealPending"
-      @open="(id) => router.push({ name: 'testrun-report', params: { ...projectParams(project), testrunId: id } })"
+      @open="openRun"
     />
   </section>
 </template>
