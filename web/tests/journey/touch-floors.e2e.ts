@@ -2321,6 +2321,14 @@ test.describe('touch floors, a mouse at 1440', () => {
       await view.open(page)
       if (lot2.includes(view.name) || lot3.includes(view.name)) await keep(page, `d1-${view.name}-1440`)
       expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)
+      // openspec fix-touch-rest, lot 2: the room above the compare head's first
+      // line is a finger's alone. The row's 44 px minimum hides it from the
+      // head's height, so the back link's place under the head's top is read
+      if (view.name === 'compare-history') {
+        const head = (await page.locator('.cmv-head').boundingBox())!
+        const back = (await page.locator('.cmv-pane-head .tor-pane-header-verb').first().boundingBox())!
+        expect.soft(back.y - head.y, 'D1: the compare head\'s back link under the head\'s top').toBe(8)
+      }
       const found = await page.evaluate(() =>
         [...document.querySelectorAll('.tor-hit,.tor-hit-square,.tor-btn,.tor-verb,.tor-copy,.theme-toggle,.user-chip,.brand,.row-toggle')]
           .filter((el) => {

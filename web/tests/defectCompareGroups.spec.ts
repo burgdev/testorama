@@ -1215,3 +1215,153 @@ describe('Set as base walks anew (fix-late-answers-and-order, item 7)', () => {
     w.unmount()
   })
 })
+
+// ── the base menu at its mark (openspec fix-touch-rest, R5, R6: C6) ─────────────
+
+describe('the base menu opens at its mark (fix-touch-rest)', () => {
+  /** every write of a scroll offset: which box, how far */
+  let writes: [string, number][] = []
+  /** where the mark stands on the stubbed screen: far under its box, unless a
+   *  row says otherwise */
+  let markTop = 1000
+  const undo: (() => void)[] = []
+
+  const rect = (top: number, height: number) => ({ top, bottom: top + height, height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) }) as DOMRect
+  const table = (el: Element) => el.classList.contains('cmv-baseopt-table')
+  const isMark = (el: Element) => el.getAttribute('aria-current') === 'true' || (el.tagName === 'TR' && !!el.querySelector('[data-testid="pvt-base-mark"]'))
+  function stub(name: 'scrollTop' | 'scrollHeight' | 'clientHeight', desc: PropertyDescriptor) {
+    const was = Object.getOwnPropertyDescriptor(Element.prototype, name)!
+    Object.defineProperty(Element.prototype, name, { configurable: true, ...desc })
+    undo.push(() => Object.defineProperty(Element.prototype, name, was))
+  }
+
+  beforeEach(() => {
+    writes = []
+    markTop = 1000
+    // the boxes: the menu 420 tall; the matrix table's own box 360 tall and
+    // scrolling inside it
+    const boxes = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (isMark(this)) return rect(markTop, 30)
+      if (table(this)) return rect(20, 360)
+      return this.classList.contains('bt-menu') ? rect(0, 420) : rect(0, 0)
+    })
+    const real = window.getComputedStyle.bind(window)
+    const styles = vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      const s = real(el, pseudo)
+      return table(el) ? new Proxy(s, { get: (t, k) => (k === 'overflowY' ? 'auto' : Reflect.get(t, k)) }) : s
+    })
+    undo.push(() => boxes.mockRestore(), () => styles.mockRestore())
+    stub('scrollHeight', { get(this: Element) { return table(this) ? 900 : 0 } })
+    stub('clientHeight', { get(this: Element) { return table(this) ? 360 : 0 } })
+    stub('scrollTop', {
+      get: () => 0,
+      set(this: Element, v: number) {
+        writes.push([this.className, v])
+      },
+    })
+  })
+  afterEach(() => {
+    while (undo.length) undo.pop()!()
+    route.params.mode = 'defect'
+  })
+
+  const trigger = '[data-testid="cmp-base-trigger"]'
+  async function openMenu(w: VueWrapper) {
+    await w.find(trigger).trigger('click')
+    await flushPromises()
+  }
+  /** what the open menu marks, by test id */
+  const current = () => [...document.querySelectorAll('[data-testid="cmp-base-menu"] [aria-current]')].map((e) => `${e.getAttribute('data-testid')} ${e.getAttribute('aria-current')}`)
+
+  /** the History and Matrix modes' reads: one test, two attempts, two variants */
+  async function openAnchored(mode: 'history' | 'matrix', base = '') {
+    route.params.mode = mode
+    route.query = { run: 'run-a', result: 'h-2', ...(base ? { base } : {}) }
+    mockApi([])
+    const healthy = apiMock.getMockImplementation()!
+    const variant = (id: string, browser: string) => ({ id, status: 'failed', duration: 1, seq: 0, createdAt: now, parameters: [{ name: 'browser', value: browser }] })
+    apiMock.mockImplementation((path: string, o?: unknown) => {
+      if (path.endsWith('/document')) return Promise.resolve({ ...doc(path.split('/').at(-2)!, 'failed'), fullName: 'test_issue_1', testorama: { caseId: 'case-1' } })
+      if (path.endsWith('/testcases/case-1/results'))
+        return Promise.resolve({ data: ['h-2', 'h-1'].map((id, i) => ({ id, status: 'failed', duration: 1, createdAt: now - i * H, testrun: { id: runId('AAAAAAA'), title: `x #${i}` } })) })
+      if (path.endsWith('/testruns/run-a/results')) return Promise.resolve({ data: [variant('h-2', 'chrome'), variant('m-1', 'firefox')], page: { total: 2 } })
+      if (path.endsWith('/projects/p1/defects')) return Promise.resolve({ data: [] })
+      return healthy(path, o)
+    })
+    const w = mount(CompareModeView, {
+      attachTo: document.body,
+      global: { components: { RouterLink: { props: ['to'], template: '<a><slot /></a>' } } },
+    })
+    for (let i = 0; i < 4; i++) await flushPromises()
+    return w
+  }
+
+  it('defect: the run’s own entry alone says it is the base, never "Oldest occurrence", and the menu scrolls to it', async () => {
+    const w = await mountView([envelope([sketchGroup()], { base: { rid: 'cr-base', resolved: 'oldest' } })])
+    await openMenu(w)
+    expect(current()).toEqual(['cmp-base-cr-base true'])
+    expect(document.querySelector('[data-testid="cmp-base-oldest"]')!.classList, 'the default keeps its paint').toContain('on')
+    expect(writes, 'the list, centred on the mark').toEqual([['bt-menu', 805]])
+    w.unmount()
+  })
+
+  it('a mark already in view does not move', async () => {
+    markTop = 100
+    const w = await mountView([envelope([sketchGroup()])])
+    await openMenu(w)
+    expect(current()).toHaveLength(1)
+    expect(writes).toEqual([])
+    w.unmount()
+  })
+
+  it('a base on no entry marks nothing and the menu stays at its top', async () => {
+    const w = await mountView([envelope([sketchGroup()], { base: { rid: 'cr-elsewhere', resolved: 'explicit' } })])
+    await openMenu(w)
+    expect(current()).toEqual([])
+    expect(writes).toEqual([])
+    w.unmount()
+  })
+
+  it('rows arriving in an open menu do not scroll it', async () => {
+    const page1 = envelope([sketchGroup()], { links: { next: '/api/v1/projects/p1/defects/d1/case-runs?cursor=CUR&base=cr-base' }, page: { limit: 50, total: 2 } })
+    page1.delta = { matches: 3, failed: 3, broken: 1, passed: 1, skipped: 0, unknown: 0, cases: 2, runs: 5 }
+    const page2 = envelope([{ caseId: 'case-2', caseName: 'test_issue_2', matches: 1, runs: [{ rid: 'cr-x2', testrunId: runId('EEEEEEE'), runTitle: 'x #25', at: now - H, status: 'failed', match: true, body: 'same' }] }])
+    let release!: () => void
+    mockApi([page1])
+    const healthy = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string, o?: { params?: Record<string, string> }) =>
+      o?.params?.cursor ? new Promise((r) => (release = () => r(page2))) : healthy(path, o),
+    )
+    const w = mount(CompareModeView, {
+      attachTo: document.body,
+      global: { components: { RouterLink: { props: ['to'], template: '<a><slot /></a>' } } },
+    })
+    await flushPromises()
+    await flushPromises()
+    await openMenu(w)
+    expect(writes).toHaveLength(1)
+    release()
+    await flushPromises()
+    expect(document.querySelector('[data-testid="cmp-base-cr-x2"]'), 'the rows arrived').not.toBeNull()
+    expect(writes).toHaveLength(1)
+    w.unmount()
+  })
+
+  it('history: the attempt that is the base says so, and the menu scrolls to it', async () => {
+    const w = await openAnchored('history')
+    await openMenu(w)
+    expect(current()).toEqual(['cmp-base-h-2 true'])
+    expect(writes).toEqual([['bt-menu', 805]])
+    w.unmount()
+  })
+
+  it('matrix: the base’s row reads "base", takes no attribute, and the table’s own box scrolls to it', async () => {
+    const w = await openAnchored('matrix')
+    await openMenu(w)
+    const menu = document.querySelector('[data-testid="cmp-base-menu"]')!
+    expect(menu.querySelector('[data-testid="pvt-base-mark"]')!.textContent!.trim()).toBe('base')
+    expect(current()).toEqual([])
+    expect(writes).toEqual([['cmv-baseopt-table', 815]])
+    w.unmount()
+  })
+})

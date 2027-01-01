@@ -38,6 +38,17 @@
  * J5: page 2 held from the open: the default base is on no page read, its run
  * is read from the defect's occurrences and the pair stands (openspec
  * fix-ci-red-shards-2).
+ *
+ * THE BASE MENU AND THE HEAD (openspec fix-touch-rest, lot 2), each shot
+ * before it asserts, in both themes when shots are kept:
+ * C4 C5: the menu of the 52-run defect, opened for the default base and for a
+ * base from page 2, a mouse and a finger at 320, 390, 820 and 1440: its card
+ * inside the screen and the page no wider, the base's entry inside the list,
+ * nothing else moved.
+ * C7: the head in the three modes, both states of the rail, over a THIRD
+ * FIXTURE `zz-compare-base-heads` (one test in two parameter variants, failing
+ * in three runs, confirmed into one defect): from 1024 up "Side by side" ends
+ * inside the pane, the verbs on one line, the base's id whole.
  */
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -46,6 +57,7 @@ import type { APIRequestContext, Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { test, expect, appReady } from './helpers'
 import { POSES, axeClean, mkRun, pose } from './falseFactsWorld'
+import { collapsedRail } from './touchFloors'
 
 const BASE = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
 const SHOTS = process.env.COMPARE_BASE_SHOTS ?? ''
@@ -179,11 +191,67 @@ async function seed(api: APIRequestContext): Promise<void> {
   world = { defect, rows: rows.sort((a, b) => a.at - b.at) }
 }
 
+const HEAD = 'zz-compare-base-heads'
+interface Head {
+  defect: string
+  run: string
+  result: string
+}
+let head: Head
+
+async function seedHead(api: APIRequestContext): Promise<void> {
+  const made = await api.post('/api/v1/projects', { data: { name: HEAD } })
+  expect([201, 409], `project ${HEAD}`).toContain(made.status())
+  const path = `/api/v1/projects/${HEAD}`
+  const start = Date.UTC(2026, 11, 22)
+  let run = ''
+  for (let n = 1; n <= RUNS; n++) {
+    const ref = `${HEAD}#${n}`
+    // the title's ` #n` is the trigger's run tail: the head's widest ordinary value
+    const res = await api.post(`${path}/testruns`, { data: { external_ref: ref, title: `nightly checkout #${n}` } })
+    expect(res.ok(), `testrun ${ref}`).toBe(true)
+    const body = (await res.json()) as { data?: { id: string }; id?: string }
+    run = (body.data?.id ?? body.id)!
+    if (res.status() !== 201) continue
+    const posted = await api.post(`${path}/testruns/${run}/results`, {
+      data: ['chrome', 'firefox'].map((browser, i) => ({
+        uuid: `${ref}-${browser}`, historyId: `h-compare-head-${browser}`, name: 'pays by card', fullName: 'shop.pays',
+        status: 'failed', stage: 'finished', start: start + n * 60_000 + i * 1000, stop: start + n * 60_000 + i * 1000 + 400,
+        parameters: [{ name: 'browser', value: browser }],
+        statusDetails: { message: 'PaymentError: the card was not charged' },
+      })),
+    })
+    expect(posted.ok(), `results of ${ref}`).toBe(true)
+    const done = await api.post(`${path}/testruns/${run}/finish`, { data: { finish_reason: 'explicit' } })
+    expect(done.ok(), `finish ${ref}`).toBe(true)
+  }
+  const get = async <T>(url: string) => (await (await api.get(url)).json()) as T
+  let defect = (await get<{ data?: { id: string }[] }>(`${path}/defects?limit=1&state=open`)).data?.[0]?.id
+  if (!defect) {
+    let suggestion = ''
+    await expect
+      .poll(async () => {
+        suggestion = (await get<{ data?: { id: string }[] }>(`${path}/triage/queue?limit=1`)).data?.[0]?.id ?? ''
+        return suggestion
+      }, { message: 'the failures are suggested', timeout: 20_000 })
+      .not.toBe('')
+    const confirmed = await api.post(`${path}/triage/queue/${suggestion}/confirm`, { data: {} })
+    expect(confirmed.ok(), 'the suggestion is confirmed').toBe(true)
+    defect = ((await confirmed.json()) as { data: { defectId: string } }).data.defectId
+  }
+  const results = (await get<{ data: { id: string }[] }>(`${path}/testruns/${run}/results?limit=10`)).data
+  await expect
+    .poll(async () => (await get<{ data?: unknown[] }>(`${path}/defects?result=${results[0]!.id}&limit=5`)).data?.length ?? 0, { message: 'the result has its defect', timeout: 20_000 })
+    .toBe(1)
+  head = { defect: defect!, run, result: results[0]!.id }
+}
+
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(120_000)
   const api = await playwright.request.newContext({ baseURL: BASE })
   await seed(api)
   await seedPages(api)
+  await seedHead(api)
   await api.dispose()
 })
 
@@ -233,7 +301,7 @@ async function shot(page: Page, name: string, railOwn = false): Promise<void> {
   const read = await new AxeBuilder({ page }).analyze()
   const lines = read.violations
     .filter((v) => v.impact === 'serious' || v.impact === 'critical')
-    .flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ')}`))
+    .flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ').replace(/\[data-v-[^\]]*\]/g, '')}`))
   const own = lines.filter((line) => RAIL_OWN_AXE.has(line))
   console.log(`axe ${name}: the rail's own ${JSON.stringify(own)}`)
   expect(lines.filter((line) => !RAIL_OWN_AXE.has(line)), `${name}: axe`).toEqual([])
@@ -446,4 +514,145 @@ for (const p of POSES) {
       clean(where)
     })
   })
+}
+
+// ── fix-touch-rest, lot 2: the base menu and the head ───────────────────
+
+const THEMES = SHOTS ? (['light', 'dark'] as const) : (['light'] as const)
+const POINTERS = [
+  { pointer: 'mouse', touch: false },
+  { pointer: 'touch', touch: true },
+] as const
+
+for (const { pointer, touch } of POINTERS) {
+  for (const width of [320, 390, 820, 1440]) {
+    test.describe(`the base menu at ${width}, ${pointer}`, () => {
+      test.use({ viewport: { width, height: 844 }, hasTouch: touch, isMobile: touch })
+
+      for (const theme of THEMES) {
+        for (const base of ['default', 'later'] as const) {
+          test(`C4 C5 @pair menu-${base} ${pointer} ${theme} ${width}`, async ({ page, clean }) => {
+            test.setTimeout(90_000)
+            const where = `${base} base ${pointer} ${width}`
+            await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+            if (CLOCK) await page.clock.setFixedTime(CLOCK)
+            const named = base === 'later' ? `&base=${paged.later.rid}` : ''
+            await page.goto(`/projects/${PAGES}/compare/defect?defect=${paged.defect}${named}`)
+            await appReady(page)
+            await expect(page.getByTestId('crg-more-row')).toHaveCount(0)
+            await expect(page.getByTestId('pair-diff-pane')).toContainText('ConnectionError')
+            const trigger = page.getByTestId('cmp-base-trigger')
+            await trigger.scrollIntoViewIfNeeded()
+            const stood = (await trigger.boundingBox())!
+            await trigger.click()
+            const card = page.getByRole('dialog', { name: 'Pick the comparison base' })
+            await expect(card.locator('.cmv-basemenu button')).toHaveCount(CASES + 1)
+            await shot(page, `menu-${base}-${pointer}-${theme}-${width}`, true)
+
+            // C4: the card on the screen, the page no wider
+            const box = await card.evaluate((el) => {
+              const r = el.getBoundingClientRect()
+              return { left: r.left, right: r.right, page: document.documentElement.scrollWidth }
+            })
+            console.log(`${where}: card ${box.left} to ${box.right}, page ${box.page}`)
+            expect.soft(box.left, `C4 ${where}: the card starts on the screen`).toBeGreaterThanOrEqual(0)
+            expect.soft(box.right, `C4 ${where}: the card ends on the screen`).toBeLessThanOrEqual(width)
+            expect.soft(box.page, `C4 ${where}: the page is no wider than the screen`).toBeLessThanOrEqual(width)
+
+            // C5: the base's entry inside the list, nothing else moved
+            // the default base is the oldest: the list's last entry, by date
+            const entry = base === 'later' ? card.getByTestId(`cmp-base-${paged.later.rid}`) : card.locator('.cmv-basemenu button').last()
+            const seen = await entry.evaluate((el) => {
+              const menu = el.closest('[data-testid="cmp-base-menu"]')!
+              const m = menu.getBoundingClientRect()
+              const r = el.getBoundingClientRect()
+              return { top: r.top - m.top, foot: m.bottom - r.bottom, scrolled: menu.scrollTop }
+            })
+            console.log(`${where}: the entry ${seen.top} under the list's top, ${seen.foot} over its foot, scrolled ${seen.scrolled}`)
+            expect.soft(seen.top, `C5 ${where}: the entry is under the list's top`).toBeGreaterThanOrEqual(-0.5)
+            expect.soft(seen.foot, `C5 ${where}: the entry is over the list's foot`).toBeGreaterThanOrEqual(-0.5)
+            expect.soft((await trigger.boundingBox())!, `C5 ${where}: the page did not scroll`).toEqual(stood)
+            await expect.soft(entry, `C6 ${where}: the run's own entry says it is the base`).toHaveAttribute('aria-current', 'true', { timeout: 1_000 })
+            await expect.soft(card.locator('[aria-current]'), `C6 ${where}: and it alone`).toHaveCount(1, { timeout: 1_000 })
+            clean(where)
+          })
+        }
+      }
+    })
+  }
+}
+
+const HEAD_WIDTHS = { mouse: [1024, 1440], touch: [1024, 1180, 1440] } as const
+
+for (const { pointer, touch } of POINTERS) {
+  for (const width of HEAD_WIDTHS[pointer]) {
+    test.describe(`the compare head at ${width}, ${pointer}`, () => {
+      test.use({ viewport: { width, height: 800 }, hasTouch: touch, isMobile: touch })
+
+      for (const theme of THEMES) {
+        for (const rail of ['expanded', 'mini'] as const) {
+          test(`C7 @pair head ${rail} ${pointer} ${theme} ${width}`, async ({ page, clean }) => {
+            test.setTimeout(90_000)
+            await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+            if (CLOCK) await page.clock.setFixedTime(CLOCK)
+            if (rail === 'mini') await collapsedRail(page)
+            const anchor = `run=${head.run}&result=${head.result}`
+            for (const mode of ['history', 'matrix', 'defect'] as const) {
+              const where = `${mode} ${rail} ${pointer} ${width}`
+              const own = mode === 'defect' ? `defect=${head.defect}&` : ''
+              await page.goto(`/projects/${HEAD}/compare/${mode}?${own}${anchor}`)
+              await appReady(page)
+              const trigger = page.getByTestId('cmp-base-trigger')
+              await expect(trigger.locator('.bt-meta'), where).toBeVisible()
+              await expect(trigger.locator('.bt-value'), where).toHaveText(mode === 'matrix' ? /chrome|firefox/ : /RUN-/)
+              await expect(page.getByTestId('pair-diff-pane'), where).toBeVisible()
+              for (const seg of ['History', 'Matrix']) await expect(page.getByTestId('cmp-mode-switch'), where).toContainText(seg)
+              await page.waitForTimeout(400)
+              await shot(page, `head-${mode}-${rail}-${pointer}-${theme}-${width}`, mode === 'defect')
+
+              const read = await page.evaluate(() => {
+                const one = (s: string) => document.querySelector<HTMLElement>(s)!
+                const rect = (s: string) => one(s).getBoundingClientRect()
+                const verbs = ['[data-testid="compare-zen"]', '[data-testid="cmp-mode-switch"]', '[data-testid="cmp-base-trigger"]', '[data-testid="cmp-swap"]', '[data-testid="cmp-viewmode"]']
+                const mids = verbs.map((s) => rect(s).top + rect(s).height / 2)
+                const value = one('[data-testid="cmp-base-trigger"] .bt-value')
+                const id = /^RUN-[0-9A-Z]{7}/.exec(value.textContent!.trim())?.[0]
+                let idEnd = 0
+                if (id) {
+                  const range = document.createRange()
+                  const text = [...value.childNodes].find((n) => n.textContent!.includes(id))!
+                  const at = text.textContent!.indexOf(id)
+                  range.setStart(text, at)
+                  range.setEnd(text, at + id.length)
+                  idEnd = range.getBoundingClientRect().right
+                }
+                const meta = one('[data-testid="cmp-base-trigger"] .bt-meta')
+                return {
+                  pane: rect('.cmv-head').right,
+                  end: rect('[data-testid="cmp-viewmode"]').right,
+                  spread: Math.max(...mids) - Math.min(...mids),
+                  id: id ?? value.textContent!.trim(),
+                  idEnd,
+                  valueEnd: value.getBoundingClientRect().right,
+                  valueCut: value.scrollWidth - value.clientWidth,
+                  labelCut: one('.bt-label').scrollWidth - one('.bt-label').clientWidth,
+                  metaCut: meta.scrollWidth - meta.clientWidth,
+                  metaPast: meta.getBoundingClientRect().right - rect('[data-testid="cmp-base-trigger"]').right,
+                  trigger: rect('[data-testid="cmp-base-trigger"]').width,
+                }
+              })
+              console.log(`${where}: ${JSON.stringify(read)}`)
+              expect.soft(read.end, `C7 ${where}: "Side by side" ends inside the pane`).toBeLessThanOrEqual(read.pane + 0.5)
+              expect.soft(read.spread, `C7 ${where}: the verbs are on one line`).toBeLessThanOrEqual(6)
+              if (read.idEnd) expect.soft(read.idEnd, `C7 ${where}: the base's id is whole`).toBeLessThanOrEqual(read.valueEnd + 0.5)
+              else expect.soft(read.valueCut, `C7 ${where}: the base's value is whole`).toBeLessThanOrEqual(0)
+              expect.soft(read.labelCut, `C7 ${where}: the word Base is whole`).toBeLessThanOrEqual(0)
+              expect.soft(read.metaPast, `C7 ${where}: the date gives way inside its trigger`).toBeLessThanOrEqual(0)
+            }
+            clean(`head ${rail} ${pointer} ${width}`)
+          })
+        }
+      }
+    })
+  }
 }

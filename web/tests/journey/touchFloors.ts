@@ -613,13 +613,12 @@ const OWED: { sel: string; owner: string; at: string[] }[] = [
   // reads the wide tier before lots 3 and 6 land): what those lots still owe
   // there, by class, view, width and state of the rail, each with its owner;
   // each lot deletes its own. Owed by the queue, standing in none of the
-  // design's tables and named in lot 5's handoff: the compare views' header
-  // verbs, the comment editor's tool (21 wide), the History row's ×2 toggle
-  // under three chips, the suggestion drawer's Save draft, the Twins tab's
-  // Copy fingerprint and the wide census's chips, case names and run ids
+  // design's tables and named in lot 5's handoff: the comment editor's tool
+  // (21 wide), the History row's ×2 toggle under three chips, the suggestion
+  // drawer's Save draft, the Twins tab's Copy fingerprint and the wide
+  // census's chips, case names and run ids
   { sel: '.tor-copy', owner: 'fix-touch-floors-rest — the queue', at: [...at(['defect-twins'], [1440], 'expanded')] },
   { sel: '[data-testid="pattern-draft-save"]', owner: 'fix-touch-floors-rest — the queue', at: [...at(['result-defects'])] },
-  { sel: '.tor-pane-header-verb', owner: 'fix-touch-floors-rest — the queue', at: [...at(['compare-history', 'compare-attachments'], [1024]), ...at(['compare-history', 'compare-attachments'], [1180], 'expanded'), ...at(['compare-matrix'], [1024], 'expanded')] },
   { sel: '.row-toggle', owner: 'fix-touch-floors-rest — the queue', at: [...at(['history-many-defects'], [1024]), ...at(['history-many-defects'], [1180], 'expanded')] },
   { sel: '.census-filter button.chip', owner: 'fix-touch-floors-rest — the queue', at: [...at(['milestones-census'])] },
   { sel: '.census-table a.casename', owner: 'fix-touch-floors-rest — the queue', at: [...at(['milestones-census'])] },

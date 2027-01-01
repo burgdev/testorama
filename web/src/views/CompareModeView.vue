@@ -1464,6 +1464,7 @@ const baseMeta = computed(() => {
                     type="button"
                     class="cmv-baseopt tor-ring-inset"
                     :class="{ on: h.id === baseRid }"
+                    :aria-current="h.id === baseRid ? 'true' : undefined"
                     :data-testid="`cmp-base-${h.id}`"
                     @click="setBase(h.id)"
                   >
@@ -1501,6 +1502,7 @@ const baseMeta = computed(() => {
                     type="button"
                     class="cmv-baseopt tor-ring-inset"
                     :class="{ on: o.row.rid === baseRid }"
+                    :aria-current="o.row.rid === baseRid ? 'true' : undefined"
                     :data-testid="`cmp-base-${o.row.rid}`"
                     @click="setBase(o.row.rid)"
                   >
@@ -2160,6 +2162,20 @@ const baseMeta = computed(() => {
   color: var(--color-text-primary);
   font-weight: 600;
 }
+/* FROM 1024 UP the cluster is one line inside the pane (openspec
+ * fix-touch-rest, R8): it may shrink, against the primitive's full width,
+ * and the base trigger is the one part that does (its date, BaseTrigger) */
+@media (min-width: 1024px) {
+  .cmv-pane-head.tor-pane-header :deep(.tor-pane-header-actions) {
+    flex: 0 1 auto;
+  }
+  .cmv-actions {
+    flex-wrap: nowrap;
+  }
+  .cmv-actions > :not(.bt) {
+    flex: none;
+  }
+}
 @media (max-width: 1023px) {
   .cmv-row2 {
     padding: 0 var(--tor-space-3) var(--tor-space-2);
@@ -2700,6 +2716,13 @@ const baseMeta = computed(() => {
 @media (pointer: coarse) and (min-width: 641px) and (max-width: 1023px) {
   .cmv-head > .cmv-pane-head.tor-pane-header:not(.tor-pane-header-l2) {
     padding-top: var(--tor-space-3);
+  }
+}
+/* from 1024 up the first line is the back link's and the verb's, and the top
+ * bar cuts their band by 4 px: 8 px above it (openspec fix-touch-rest, R13) */
+@media (pointer: coarse) and (min-width: 1024px) {
+  .cmv-pane-head.tor-pane-header :deep(.tor-pane-header-top) {
+    padding-top: var(--tor-space-2);
   }
 }
 </style>
