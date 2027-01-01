@@ -14,6 +14,14 @@
  * none. Its screens land in the same directory, shot the same way, the build
  * stamp in the nav masked.
  *
+ * THE SMALL READ (openspec fix-false-claims-rest, R5, C5 and C6): the report
+ * reads its mount's statistic.json once, and a run with no result has no such
+ * file: not read until the run's first result lands, then once, and a switch
+ * from an empty run to another makes the other's one read alone. No pixel of
+ * the empty run's screens moves: a pair shoots ONE run on both sides,
+ * ADDR_EMPTY_RUN=<its id> (kept, not purged) with ADDR_SHOTS_NOW=<ms>, and
+ * the two sides' shots are then equal by their sums.
+ *
  * WRITES: the tree cells seed their own runs and purge them again.
  */
 import { createHash } from 'node:crypto'
@@ -214,12 +222,19 @@ for (const p of POSES) {
       }
     })
 
-    test('a run with no result says so, with no alert', async ({ page, fetchFailures }) => {
-      const create = await page.request.post(RUNS_API, {
-        data: { external_ref: `empty-run-${p.tag}-${Date.now()}`, title: 'Empty run journey' },
-      })
-      expect(create.status()).toBe(201)
-      const runId = ((await create.json()) as { id: string }).id
+    test('a run with no result says so, with no alert', async ({ page, clean }) => {
+      // a pair's one run, and its clock: the ages on the page stand still
+      const kept = process.env.ADDR_EMPTY_RUN
+      if (process.env.ADDR_SHOTS_NOW) await page.clock.setFixedTime(Number(process.env.ADDR_SHOTS_NOW))
+      let runId = kept ?? ''
+      if (!kept) {
+        const create = await page.request.post(RUNS_API, {
+          data: { external_ref: `empty-run-${p.tag}-${Date.now()}`, title: 'Empty run journey' },
+        })
+        expect(create.status()).toBe(201)
+        runId = ((await create.json()) as { id: string }).id
+      }
+      const mount = mountReads(page)
       try {
         const answered = rootAnswer(page, false)
         await page.goto(`/projects/${PROJECT}/testruns/${runId}/report`)
@@ -232,14 +247,123 @@ for (const p of POSES) {
         await soft(page.locator('.tree-error'), 'no alert').toHaveCount(0)
         await soft(page.locator('.tree-note'), 'the note, on screen').toBeVisible()
         await soft(page.locator('.tree-note'), 'the note').toHaveText('No results in this test run.')
-        // the report's one read of its mount (TestRunReportView, readMount)
-        // answers 404 while a run has no result, and shows nothing: no read of
-        // the tree's. Every other failed request reds
-        const mountRead = new RegExp(`^404 GET \\S+/testruns/${runId}/report/awesome/widgets/statistic\\.json(\\?\\S*)?$`)
-        expect(fetchFailures.filter((f) => !mountRead.test(f)), `a run with no result ${p.tag}: zero failed fetches`).toEqual([])
+        // the report's one small read of its mount goes behind the first paint,
+        // and has no other signal when it is not made
+        await page.waitForTimeout(700)
+        expect.soft(mount.asked(runId), 'the mount of a run with no result is not read').toEqual([])
+        clean(`a run with no result ${p.tag}`)
       } finally {
-        await page.request.delete(`${RUNS_API}/${runId}`)
+        if (!kept) await page.request.delete(`${RUNS_API}/${runId}`)
       }
     })
   })
 }
+
+/** the report's reads of its mounts' statistic.json (TestRunReportView,
+ *  readMount): the runs asked for, and each answer's status by run */
+function mountReads(page: Page) {
+  const file = /\/testruns\/([^/]+)\/report\/awesome\/widgets\/statistic\.json/
+  const asked: string[] = []
+  const answers: Array<{ run: string; status: number }> = []
+  page.on('request', (r) => {
+    const run = file.exec(new URL(r.url()).pathname)?.[1]
+    if (run) asked.push(run)
+  })
+  page.on('response', (r) => {
+    const run = file.exec(new URL(r.url()).pathname)?.[1]
+    if (run) answers.push({ run, status: r.status() })
+  })
+  return {
+    asked: (run: string) => asked.filter((a) => a === run),
+    answered: (run: string) => answers.filter((a) => a.run === run).map((a) => a.status),
+  }
+}
+
+/** one passed result of the run, under a suite of its own */
+async function postPassed(page: Page, runId: string, name: string): Promise<void> {
+  const now = Date.now()
+  const upload = await page.request.post(`${RUNS_API}/${runId}/results`, {
+    data: [{
+      uuid: `${runId}-${name}-${now}`,
+      name,
+      fullName: `demo.mountread.${name}`,
+      status: 'passed',
+      stage: 'finished',
+      start: now,
+      stop: now + 400,
+      labels: [{ name: 'suite', value: 'Mount read suite' }],
+    }],
+  })
+  expect(upload.status()).toBeLessThan(300)
+}
+
+/** a new run with no result, by its title */
+async function emptyRun(page: Page, title: string): Promise<string> {
+  const create = await page.request.post(RUNS_API, {
+    data: { external_ref: `mount-read-${Date.now()}-${title.length}`, title },
+  })
+  expect(create.status()).toBe(201)
+  return ((await create.json()) as { id: string }).id
+}
+
+/** the run's own detail, read by the page with `total` results counted */
+const counted = (page: Page, runId: string, total: number) =>
+  page.waitForResponse(async (r) => {
+    if (!new URL(r.url()).pathname.endsWith(`/projects/${PROJECT}/testruns/${runId}`)) return false
+    const body = (await r.json().catch(() => ({}))) as { data?: { counters?: { total?: number } } }
+    return body.data?.counters?.total === total
+  }, { timeout: 20_000 })
+
+test('the first result of an open run with none brings the one read of its mount, answered', async ({ page, clean }) => {
+  const runId = await emptyRun(page, 'Mount read filling')
+  const mount = mountReads(page)
+  try {
+    await page.goto(`/projects/${PROJECT}/testruns/${runId}/report`)
+    await appReady(page)
+    await expect(page.locator('.rp-panehead h1')).toHaveText('Mount read filling')
+    await page.waitForTimeout(700) // a read not made has no other signal
+    expect.soft(mount.asked(runId), 'no read while the run has no result').toEqual([])
+
+    const first = counted(page, runId, 1)
+    await postPassed(page, runId, 'first_case')
+    await first
+    await expect.poll(() => mount.answered(runId), { message: 'the read owed, answered', timeout: 10_000 }).toEqual([200])
+
+    const second = counted(page, runId, 2)
+    await postPassed(page, runId, 'second_case')
+    await second
+    await page.waitForTimeout(700) // a second read would have no other signal
+    expect(mount.answered(runId), 'one read, however many results land').toEqual([200])
+    expect(mount.asked(runId), 'and one request').toHaveLength(1)
+    clean('a run filling while it is open')
+  } finally {
+    await page.request.delete(`${RUNS_API}/${runId}`)
+  }
+})
+
+test('a switch from a run with no result to another reads the other run\'s mount once, the first\'s never', async ({ page, clean }) => {
+  const full = await emptyRun(page, 'Mount read full')
+  await postPassed(page, full, 'only_case')
+  const empty = await emptyRun(page, 'Mount read empty')
+  const mount = mountReads(page)
+  try {
+    await page.goto(`/projects/${PROJECT}/testruns/${empty}/report`)
+    await appReady(page)
+    await expect(page.locator('.rp-panehead h1')).toHaveText('Mount read empty')
+    await page.waitForTimeout(700)
+
+    await page.getByTestId('run-switcher').first().click()
+    // the lineage is the default view (the open run's external ref): all runs
+    await page.getByTestId('run-switcher-scope').click()
+    await page.getByTestId(`run-switcher-opt-${full}`).click()
+    await expect(page.locator('.rp-panehead h1')).toHaveText('Mount read full')
+    await expect.poll(() => mount.answered(full).length, { message: 'the second run\'s read' }).toBeGreaterThan(0)
+    await page.waitForTimeout(700)
+    expect.soft(mount.answered(full), 'the second run: one read').toEqual([200])
+    expect(mount.asked(empty), 'the run with no result: never read').toEqual([])
+    clean('a switch from a run with no result')
+  } finally {
+    await page.request.delete(`${RUNS_API}/${empty}`)
+    await page.request.delete(`${RUNS_API}/${full}`)
+  }
+})

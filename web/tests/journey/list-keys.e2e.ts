@@ -14,6 +14,11 @@
  *   J6   Ctrl+Enter on a run opens a new tab at 1440 and at 390; Space opens;
  *        left and right page an open test case from its pane, and do nothing
  *        on a row
+ *   R6   (openspec fix-false-claims-rest, C8 to C10) a hidden run opens at its
+ *        link's address, `?show=hidden` kept: Enter, Space and the row's press
+ *        in the flat list at 1440, 820 and 390, the grouped narrow rows and the
+ *        cards; a run that is not hidden, listed beside it, carries no `show`.
+ *        With TOR_SHOTS_DIR the arrivals are shot before the cell asserts
  *
  *   J7   Defects flat and grouped, at both tiers: as J5 (the rows are all
  *        mounted: down 40 and End scroll to them); `x` and Shift+X select from
@@ -41,7 +46,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { test, expect, appReady, filterAtRest } from './helpers'
-import type { APIRequestContext, BrowserContext, Page, Route } from '@playwright/test'
+import type { APIRequestContext, BrowserContext, Locator, Page, Route } from '@playwright/test'
 
 const PROJECT = 'zz-listkeys'
 const BASE = process.env.TOR_JOURNEY_BASE ?? 'http://127.0.0.1:8891'
@@ -735,6 +740,169 @@ test.describe('C12 @1440: Space on a wide grouped run', () => {
       await expect(page).toHaveURL(new URL(href, BASE).href)
       expect.soft(await page.evaluate(() => document.body.dataset.spacePrevented), 'the press is the row\'s, not the page\'s').toBe('true')
       expect.soft(await scrolled(), 'the pane has not scrolled').toBe(0)
+    })
+  }
+})
+
+// ── R6: every press on a run opens the address its link carries ──────────
+//
+// A hidden run's tree and report mount answer 404 at the right address today
+// (openspec fix-false-claims-rest, design "Returned": the server's tree does
+// not read `show`), so these cells assert the address and the header and take
+// no fetch guard.
+
+/** the run each cell opens: the list's second row, and the first of the
+ *  grouped list's passed group */
+const OPENED = ref(RUN_COUNT - 1)
+/** the run a cell of C10 opens beside a hidden one: not hidden */
+const SHOWN = ref(RUN_COUNT - 2)
+
+async function runId(api: APIRequestContext, external: string): Promise<string> {
+  const listed = await api.get(`/api/v1/projects/${PROJECT}/testruns?limit=10&show=hidden`)
+  const runs = (await listed.json()).data as Array<{ id: string; externalRef?: string }>
+  const id = runs.find((r) => r.externalRef === external)?.id
+  expect(id, `${external} is listed`).toBeTruthy()
+  return id!
+}
+
+type Form = 'flat' | 'grouped' | 'cards'
+
+/** Test runs under ?show=hidden in `form`: the run's own row or card */
+async function listHidden(page: Page, form: Form, id: string): Promise<Locator> {
+  await page.goto(`${RUNS}?show=hidden${form === 'grouped' ? '&group_by=verdict' : ''}`)
+  await appReady(page)
+  if (form === 'grouped') {
+    await page.locator(IN_GROUPED).locator('button[aria-expanded]').first().click()
+    return page.locator(IN_GROUPED).locator(`[data-testrun="${id}"]`)
+  }
+  if (form === 'cards') {
+    const wide = (page.viewportSize()?.width ?? 0) > 640
+    if (wide) await page.getByTestId('runs-view-cards').click()
+    else {
+      await page.getByTestId('testruns-toolbar-more').click()
+      await page.getByTestId('more-view').click()
+    }
+    return page.getByTestId('runs-cards').locator(`[data-testrun="${id}"]`)
+  }
+  return page.locator(IN_RUNS).locator(`[data-testrun="${id}"]`)
+}
+
+type Press = 'Enter' | 'Space' | 'press'
+
+/** open the run from its row or card: a key on its stop (the row's link, the
+ *  card itself), or a pointer's press on the row or card away from the link */
+async function openFrom(page: Page, form: Form, row: Locator, press: Press) {
+  await expect(row).toBeVisible()
+  if (press === 'press') {
+    // the status word: on the row, never on one of its controls
+    if (form === 'cards') await row.click()
+    else await row.locator('.tor-status-label').last().click()
+    return
+  }
+  const stop = form === 'cards' ? row : row.locator('a[data-walk]')
+  await stop.focus()
+  await page.keyboard.press(press)
+}
+
+/** the screen the press arrived on, shot first when asked for, then held to
+ *  the link's address and the run's name in the header */
+async function arrivedAt(page: Page, href: string, name: string, shot?: string) {
+  const header = page.locator('.rp-panehead h1', { hasText: name })
+  await expect(header.or(page.getByText('Test run not found')).first()).toBeVisible()
+  const dir = process.env.TOR_SHOTS_DIR
+  if (dir && shot) {
+    mkdirSync(dir, { recursive: true })
+    await page.waitForTimeout(1_200)
+    const png = await page.screenshot({ path: join(dir, `${shot}.png`), animations: 'disabled', caret: 'hide', mask: [page.getByTestId('nav-info-text')] })
+    const sha256 = createHash('sha256').update(png).digest('hex')
+    console.log(`shot ${process.env.TOR_SHOTS_SIDE ?? ''}@${process.env.TOR_SHOTS_COMMIT ?? ''} ${shot}.png sha256=${sha256} address=${page.url().replace(BASE, '')}`)
+    // read, not asserted: the screen reached is a screen that already stands
+    const axe = await new AxeBuilder({ page }).analyze()
+    console.log(`axe ${shot}: ${axe.violations.map((v) => `${v.id} (${v.nodes.length})`).join(', ') || 'no violation'}`)
+  }
+  await expect.soft(header, 'the report\'s header names the run').toHaveText(name)
+  await expect(page, 'the press ends at the link\'s own address').toHaveURL(new URL(href, BASE).href)
+}
+
+const linkOf = (form: Form, row: Locator, id: string) =>
+  form === 'cards'
+    // a card holds no link: the address the other forms' links carry
+    ? Promise.resolve(`/spaces/general/projects/${PROJECT}/testruns/${id}/report?show=hidden`)
+    : row.locator('a[data-walk]').getAttribute('href').then((h) => h!)
+
+const PRESSED: Record<Press, string> = { Enter: 'Enter', Space: 'Space', press: "the row's press" }
+
+test.describe('R6: a hidden run keeps its flag', () => {
+  let hiddenId = ''
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+    hiddenId = await runId(page.request, OPENED)
+    const put = await page.request.post(`/api/v1/projects/${PROJECT}/testruns/${hiddenId}/hide`, { data: {} })
+    expect(put.ok(), 'the run is hidden').toBe(true)
+  })
+  test.afterEach(async ({ page }) => {
+    const shown = await page.request.post(`/api/v1/projects/${PROJECT}/testruns/${hiddenId}/unhide`, { data: {} })
+    expect(shown.ok(), 'the run is shown again').toBe(true)
+  })
+
+  const cells: Array<{ form: Form; width: number; presses: Press[] }> = [
+    { form: 'flat', width: 1440, presses: ['Enter', 'Space', 'press'] },
+    { form: 'flat', width: 820, presses: ['Enter', 'Space', 'press'] },
+    { form: 'flat', width: 390, presses: ['Enter', 'Space', 'press'] },
+    { form: 'grouped', width: 390, presses: ['Enter', 'Space', 'press'] },
+    { form: 'cards', width: 1440, presses: ['Enter', 'press'] },
+    { form: 'cards', width: 390, presses: ['Enter', 'press'] },
+  ]
+  for (const { form, width, presses } of cells) {
+    for (const press of presses) {
+      test(`R6 ${form} @${width}: ${PRESSED[press]} opens a hidden run at its link's address`, async ({ page }) => {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+        const row = await listHidden(page, form, hiddenId)
+        await expect(row).toBeVisible()
+        const href = await linkOf(form, row, hiddenId)
+        expect(href, 'the link carries the flag').toContain('show=hidden')
+        await openFrom(page, form, row, press)
+        // the evidence of A18: Enter flat, the row's press, a card
+        const shot =
+          width !== 820 && ((form === 'flat' && press !== 'Space') || (form === 'cards' && press === 'press'))
+            ? `hidden-${form}-${press.toLowerCase()}-${width}-light`
+            : undefined
+        try {
+          await arrivedAt(page, href, OPENED, shot)
+        } finally {
+          // the view is the account's preference: back to the table
+          if (form === 'cards') {
+            await page.setViewportSize({ width: 1440, height: 900 })
+            await page.goto(RUNS)
+            await page.getByTestId('runs-view-table').click()
+            await expect(page.getByTestId('testrun-table')).toBeVisible()
+          }
+        }
+      })
+    }
+  }
+
+  for (const { form, width, press } of [
+    { form: 'flat', width: 1440, press: 'press' },
+    { form: 'flat', width: 1440, press: 'Enter' },
+    { form: 'grouped', width: 390, press: 'Enter' },
+    { form: 'cards', width: 1440, press: 'press' },
+  ] as const) {
+    test(`R6 ${form} @${width}: ${PRESSED[press]} on a run that is not hidden, listed beside a hidden one, carries no show`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      const id = await runId(page.request, SHOWN)
+      const row = await listHidden(page, form, id)
+      await openFrom(page, form, row, press)
+      try {
+        await arrivedAt(page, `/spaces/general/projects/${PROJECT}/testruns/${id}/report`, SHOWN)
+        expect(new URL(page.url()).searchParams.has('show'), 'no show in the address').toBe(false)
+      } finally {
+        if (form === 'cards') {
+          await page.goto(RUNS)
+          await page.getByTestId('runs-view-table').click()
+          await expect(page.getByTestId('testrun-table')).toBeVisible()
+        }
+      }
     })
   }
 })

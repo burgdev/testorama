@@ -663,8 +663,17 @@ async function fetchSearchIndex() {
 //     the index was the only thing an arrival asked of the mount, so a mount
 //     that refuses a live session would go unseen without this
 let mseq = 0
+/** a road asked for the read while the run had no result */
+let mountOwed = false
 
 async function readMount() {
+  // a run with no result has nothing to serve there (a 404): the read waits
+  // for the first one (openspec fix-false-claims-rest, R5). Here, the one
+  // place the arrival, the switch and Retry all pass
+  if (freshRunMeta.value) {
+    mountOwed = true
+    return
+  }
   try {
     await api(`/testruns/${encodeURIComponent(testrunId.value)}/report/awesome/widgets/statistic.json`, {
       params: { ...showParams.value },
@@ -2037,6 +2046,17 @@ function onPanelKeydown(e: KeyboardEvent) {
 const freshRunMeta = computed(
   () => run.value?.id === testrunId.value && (run.value.counters?.total ?? 0) === 0,
 )
+
+/** the mount's read owed, made once when the first result lands (R5). A
+ *  switch fells freshRunMeta too, and is no first result: the other run's
+ *  arrival makes its own one read */
+watch([freshRunMeta, testrunId], ([empty, id], [, former]) => {
+  if (id !== former) mountOwed = false
+  else if (!empty && mountOwed) {
+    mountOwed = false
+    void readMount()
+  }
+})
 
 /** THE TAB HASH LAW: the active tab IS the hash's `tab` segment
  *  (lib/reportHash); no segment → the default — Tests, ALWAYS,
