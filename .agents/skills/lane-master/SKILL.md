@@ -40,19 +40,20 @@ testorama-design.
    for a fix, 60 to 180 for a feature) from your own worktree
    (`origin/main` by default) makes the Paseo worktree workspace on
    branch `<change>`, links the shared install, copies the type check's
-   seed and the journey world in and gives it a block of ten ports. Its
-   line names the id, the path, the ports and the base's commit: read
-   the commit, since Paseo cuts from the cached ref when its fetch
-   fails. A provisioning that failed is finished by `just
-   lane-provision <path>` (a block above the ceiling excepted: `provision`
-   keeps the block, so archive, release and make the workspace anew, as
-   the failure's line says). DISPATCH BY THE WORKSPACE ID:
-   `create_agent({ workspaceId, … })` or `paseo run --workspace <id>`;
-   the brief names the workspace. The change's spec, implementation and
-   fix rounds run in that one workspace. THE AGENT-WIDE INSTRUCTION TO
-   COMMIT AND PUSH THE LANE'S BRANCH DOES NOT APPLY: the master lands.
-   THE MASTER ALONE MAKES WORKSPACES, through `just lane-new`. Clones
-   stay for CI, a cold contributor, the master's own checks and the before
+   seed, the journey world and the base's build in and gives it a block
+   of ten ports. Its line names the id, the path, the ports and the
+   base's commit: read the commit, since Paseo cuts from the cached ref
+   when its fetch fails. A provisioning that failed is finished by
+   `just lane-provision <path>` (a block above the ceiling excepted:
+   `provision` keeps the block, so archive, release and make the
+   workspace anew, as the failure's line says). DISPATCH BY THE
+   WORKSPACE ID: `create_agent({ workspaceId, … })` or
+   `paseo run --workspace <id>`; the brief names the workspace. The
+   change's spec, implementation and fix rounds run in that one
+   workspace. THE AGENT-WIDE INSTRUCTION TO COMMIT AND PUSH THE LANE'S
+   BRANCH DOES NOT APPLY: the master commits, pushes and merges. THE
+   MASTER ALONE MAKES WORKSPACES, through `just lane-new`. Clones stay
+   for CI, a cold contributor, the master's own checks and the before
    side of an evidence pair.
    THE TYPE CHECK ONCE PER LANE (the owner's ruling of 2026-12-26): the
    implementer checks before the handoff and after each fix round, its
@@ -64,23 +65,26 @@ testorama-design.
 4. **Code review** (lane-code-reviewer) + the **UI review**
    (lane-ui-reviewer) for UX surfaces DISPATCHED TOGETHER on the same
    commit (A10); one zai fix round answers both; re-shoots honored;
-   VERBATIM-TRIVIAL items the master folds at landing (A8). A FIX
-   ROUND TO AN ARCHIVED AUTHOR GOES THROUGH A NEW LANE THAT RESUMES,
-   OR A SEND IN THE BACKGROUND (the CLI's send blocks).
+   VERBATIM-TRIVIAL items the master folds on the branch (A8). A FIX
+   ROUND TO AN ARCHIVED AUTHOR GOES THROUGH A NEW LANE THAT RESUMES, OR
+   A SEND IN THE BACKGROUND (the CLI's send blocks). The master posts
+   each verdict on the pull request as one comment: the commit it read,
+   the findings, how each was closed.
 5. **Open and check**: at the handoff read the zone (`git diff
    --name-only` against the brief's list), run the cheap gates, commit
    by STRICT PATHSPEC in the change's workspace, push, and mark the
    pull request ready. Dispatch the reviews on that commit at once: CI
    and the reviewers run together. One fix round answers both.
 6. **Merge**: when the reviews approve and `ci` and the security gates
-   are green, apply the
-   verbatim folds (A8), archive the spec on the branch
-   (`openspec-archive-change`), add the ledger entry (A24), push, then
-   `just lane-pr approve <change> <reviewed commit>` and `just lane-pr
-   merge <change>`. A branch behind `main` merges as it is, unless
-   GitHub reports a conflict or a file of it changed on `main` since
-   its last green `ci`: then merge `main` into it and let `ci` run
-   again; files resolved by hand owe a re-check before `approve`. A lot that is not the change's last leaves the spec open.
+   are green, apply the verbatim folds (A8), archive the spec on the
+   branch (`openspec-archive-change`), add the ledger entry (A24), push,
+   then `just lane-pr approve <change> <reviewed commit>` (a verbatim
+   fold outside `openspec/` is named: `--folds <path>...`) and
+   `just lane-pr merge <change>`. A branch behind `main` merges as it
+   is, unless GitHub reports a conflict or a file of it changed on
+   `main` since its last green `ci`: then merge `main` into it and let
+   `ci` run again; files resolved by hand owe a re-check before
+   `approve`. A lot that is not the change's last leaves the spec open.
 7. **After the merge**: copy out of `_work/` the evidence the pull
    request names; `archive_workspace(<id>)` (it refuses on an
    uncommitted file: read the warning, never force); `just lane-release
@@ -90,7 +94,7 @@ testorama-design.
    owner asks for it.
 
 The token lint and the law specs run in the pull request's `web` job;
-run them yourself before the handoff when you touched `web/`.
+the implementer runs them before its handoff when it touched `web/`.
 
 ## The release checklist
 
@@ -180,11 +184,11 @@ The cut's order, read before every cut (the handbook's: `DEVELOPMENT.md`,
 - **A RE-CHECK RE-MEASURES ONLY WHAT THE TWO RECORDS DISAGREE ON**
   (2026-12-11): where they agree, read their logs and replay the
   mutants alone; at most one build.
-- **A LANDING's FOCUSED CELLS INCLUDE EVERY STANDING SPEC THAT PINS A
-  TOUCHED FILE** (2026-12-11), and the train check runs the whole unit
-  suite. Evidence: 2026-12-11, `auditFixCluster2.spec.ts` red on the
-  tip since the compare landing (5f64aaa2) grew a rule its pin read as
-  text.
+- **A LANE's FOCUSED CELLS INCLUDE EVERY STANDING SPEC THAT PINS A
+  TOUCHED FILE** (2026-12-11), and the pull request's `web` job runs
+  every unit spec. Evidence: 2026-12-11, `auditFixCluster2.spec.ts` red
+  on the tip since the compare landing (5f64aaa2) grew a rule its pin
+  read as text.
 - **THE REVIEW OF A REVIEW** (2026-12-11): a finding ledgered from a
   reading is a hypothesis; the measure is the finding.
 - **A LEDGER BEAT's TIME IS READ FROM THE CLOCK** (2026-12-12): the
@@ -256,9 +260,9 @@ The cut's order, read before every cut (the handbook's: `DEVELOPMENT.md`,
   collisions' root); 2026-12-09, six more before 05:09, five that the
   cwd-only sweep had hidden, one on a landing check's assigned port.
 - **Continuation pattern** on agent death (resume the tree WIP);
-  **double-dispatch guard** (check the roster after create
-  timeouts); **landing trains** for coupled changes; strict pathspec
-  never directory-adds across WIP.
+  **double-dispatch guard** (check the roster after create timeouts);
+  **merge trains** (A15), none held to fill one; strict pathspec never
+  directory-adds across WIP.
 
 ## The lens check (pi-lens)
 

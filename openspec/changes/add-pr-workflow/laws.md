@@ -92,8 +92,10 @@ This sentence is added in either case:
 >   finished or not: `_work/HANDOFF.md` names what is done, what is left,
 >   every red and the next command. The master then ships the finished
 >   items and returns the rest to the queue.
-> - **A23 The master merges**: it sets `lane-review` on the exact commit
->   the reviewers approved, then arms the merge (`just lane-pr approve`,
+> - **A23 The master merges**: it sets `lane-review` on the pull request's
+>   head, which may differ from the commit the reviewers approved only
+>   under `openspec/`, in a named verbatim fold and by a merge of `main`
+>   without a conflict, then arms the merge (`just lane-pr approve`,
 >   `just lane-pr merge`); GitHub squashes when `ci`, the security gates
 >   and `lane-review` are green. When `main` turns red it disarms every
 >   armed merge but the cure's (`just lane-pr disarm`). No lane sets
@@ -157,10 +159,15 @@ Until then they are no law:
 | `lane-ui-reviewer`, "The verdict" | (added) | "The verdict names the commit you read." |
 
 The "THE WEB GATES AT EVERY LANDING" paragraphs of `lane-worker`,
-`lane-master` and `lane-code-reviewer` become one sentence in each: "The
-token lint and the law specs run in the pull request's `web` job; run
-them yourself before the handoff when you touched `web/`." The release
-checklist section stays as it is, since a devtool pin reads it.
+`lane-master` and `lane-code-reviewer` become one sentence in each. In
+`lane-worker`: "The token lint and the law specs run in the pull
+request's `web` job; run them yourself before the handoff when you
+touched `web/`." In `lane-master`: "The token lint and the law specs run
+in the pull request's `web` job; the implementer runs them before its
+handoff when it touched `web/`." In `lane-code-reviewer`: "The token
+lint and the law specs run in the pull request's `web` job: read its
+result there, and run neither (A9)." The release checklist section stays
+as it is, since a devtool pin reads it.
 
 ## 4. `lane-master`, steps 5 to 7
 
@@ -173,7 +180,8 @@ checklist section stays as it is, since a devtool pin reads it.
 >    are green, apply the
 >    verbatim folds (A8), archive the spec on the branch
 >    (`openspec-archive-change`), add the ledger entry (A24), push, then
->    `just lane-pr approve <change> <reviewed commit>` and `just lane-pr
+>    `just lane-pr approve <change> <reviewed commit>` (a verbatim fold
+>    outside `openspec/` is named: `--folds <path>...`) and `just lane-pr
 >    merge <change>`. A branch behind `main` merges as it is, unless
 >    GitHub reports a conflict or a file of it changed on `main` since
 >    its last green `ci`: then merge `main` into it and let `ci` run

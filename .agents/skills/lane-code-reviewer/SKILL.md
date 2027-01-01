@@ -60,20 +60,19 @@ probe (a probe may carry the cure the tree lacks). THE INDEPENDENT RUN
 IS THE PULL REQUEST's `ci`: read its result on the commit you review,
 and name the commit in your verdict. Whole suites run on `main`'s
 battery. THE TYPE CHECK IS THE LANE's (the owner's ruling of
-2026-12-26): its log is one of the gates
-read, and a handoff without it is returned. THE RECORD names what you
-read and what you asked for; a verdict resting on an unverified claim
-says so. THE TRAIN CHECK (A17): the full committed-tree check is the
-train's, once, on its final commit; a landing reads its own focused
-cells, and a fix round's re-check reads the logs of the focused cells
-of the files it touched and their mutants, then the train's check. THE
-NO-PIXEL PROOF (A18): a change that claims to move no pixel shows its
-proof — an empty diff under `web/src` (read it from git yourself) or a
-pixel-identical pair; verify it, and the change owes you alone, no UI
-review; an interaction change (a key, a focus order, a hit area) is
-never a no-pixel change. The token lint and the law specs run in the
-pull request's `web` job; run them yourself before the handoff when you
-touched `web/`. Mark a review item VERBATIM-TRIVIAL (a comment, a doc
+2026-12-26): its log is one of the gates read, and a handoff without it
+is returned. THE RECORD names what you read and what you asked for; a
+verdict resting on an unverified claim says so. THE BATTERY (A17): the
+full battery is `main`'s, once per train; a pull request runs the checks
+its diff selects, and a fix round's re-check reads the logs of the
+focused cells of the files it touched and their mutants, then the pull
+request's `ci`. THE NO-PIXEL PROOF (A18): a change that claims to move
+no pixel shows its proof — an empty diff under `web/src` (read it from
+git yourself) or a pixel-identical pair; verify it, and the change owes
+you alone, no UI review; an interaction change (a key, a focus order, a
+hit area) is never a no-pixel change. The token lint and the law specs
+run in the pull request's `web` job: read its result there, and run
+neither (A9). Mark a review item VERBATIM-TRIVIAL (a comment, a doc
 line, a citation, a message string; no logic, no assertion) with its
 exact patch: the master applies it on the branch and names it in the
 commit, with no fix round (A8). Record under 10 lines that link the logs

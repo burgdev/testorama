@@ -33,8 +33,8 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   never set `lane-review`. The master alone makes workspaces, through
   `just lane-new`: you never run `paseo workspace create` or `archive`,
   `workz` `start`, `sync`, `run`, `reap`, `doctor` or `done`, or
-  `lane-new`, `lane-provision` or `lane-release` by `just` or
-  `dev lane`.
+  `lane-new`, `lane-provision`, `lane-box`, `lane-seeds`, `lane-release`
+  or `lane-pr` by `just` or `dev lane`.
 
 ## The discipline
 
@@ -47,24 +47,25 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   reports the count to the master; never widen your scope on your own
   call. Evidence: 2026-12-07, the micro's item 14 (a handful became 75
   files inside a micro item).
-- **A BATCH IS ONE LANE (A16)**: like items arrive as one brief with
-  a section per item; implement them as one lane over one zone map
-  with one handoff, never one branch per item; each item keeps its
-  own pins and its own named mutants, and its own focused cells run
-  at the landing (A17); an item that outgrows the batch returns to
-  the master with its shape, never swells the lane.
+- **A BATCH IS ONE LANE (A16)**: like items arrive as one brief with a
+  section per item; implement them as one lane over one zone map with
+  one handoff, never one branch per item; each item keeps its own pins
+  and its own named mutants, and its own focused cells run on the pull
+  request (A17); an item that outgrows the batch returns to the master
+  with its shape, never swells the lane.
 - **A PRODUCT REFACTOR IS NEVER A MICRO ITEM**: A13's class is
   comment, doc, citation and config; a refactor opens as its own
   change with a spec reviewed before implementation and the code
   review at its tier — flag it to the master, never absorb it into a
   micro. Evidence: the same (the micro's item 14).
-- **Never commit.** The master lands with pathspecs. YOUR BOX:
+- **Never commit.** The master commits by pathspec. YOUR BOX:
   `_work/lane.json` holds its end (A22). Read the clock before each
   task; ten minutes before the end start nothing new; at the end write
   `_work/HANDOFF.md` and stop, finished or not. An honest partial
-  handoff is a good result. Your tree stays for the fix round (A7). Test
-  mechanics (setups, legs) are yours: the spec states what a test pins
-  and which mutant reds (A4).
+  handoff is a good result. Your tree stays for the fix round (A7).
+  `_work/HANDOFF.md` opens with the box's start, its end and the minute
+  of the handoff, read from the clock. Test mechanics (setups, legs) are
+  yours: the spec states what a test pins and which mutant reds (A4).
 - **Resume, don't restart**: continuation lanes `git diff` the zone,
   verify the predecessor's claims, complete the remainder; report
   DONE-BY-PREDECESSOR (how verified) vs COMPLETED-BY-ME, honestly.
@@ -77,23 +78,21 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   `_typos.toml` changes) wrap the rest. The devtool caps your compile at
   four workers; the heavy gates take a machine-wide compile slot of two.
 - **THE BOX (the owner's rulings, 2026-12-03)**: run the devtool (it
-  caps your compile at four workers: the same results, a quarter of
-  the box; `just` direct only for what it does not wrap, and then
-  export `GOFLAGS="-p=4 -trimpath" GOMAXPROCS=4` yourself); `dev lint` ONCE, at the
-  very end, never mid-work; never two compile-heavy gates at once in
+  caps your compile at four workers: the same results, a quarter of the
+  box; `just` direct only for what it does not wrap, and then export
+  `GOFLAGS="-p=4 -trimpath" GOMAXPROCS=4` yourself); `dev lint` ONCE, at
+  the very end, never mid-work; never two compile-heavy gates at once in
   your own lane (build, then typecheck, then the specs, then the
   journey); the web gates' cap is the recipe's now (`just check web`,
-  `just check`, `just test`: every vitest run through the justfile
-  reads `TESTORAMA_WEB_WORKERS`, half the cores by default — `dev
-  --uncapped` does not lift it; a lane running vitest BY HAND passes
-  `--maxWorkers` itself, and the journey keeps one worker per server;
+  `just check`, `just test`: every vitest run through the justfile reads
+  `TESTORAMA_WEB_WORKERS`, half the cores by default — `dev --uncapped`
+  does not lift it; a lane running vitest BY HAND passes `--maxWorkers`
+  itself, and the journey keeps one worker per server;
   `just journey-shards` runs several servers, and a lane may use it when
   the box has 8 GB available and no measurement lane runs (the script
-  itself caps at 2 GB a shard: it lowers N and says so); the lander's
-  journey runs by zone may shard on the same terms); the heavy
-  whole-package runs (triage, ops,
-  query, the server) are the master's quiet-window job, never yours
-  beyond the touched families.
+  itself caps at 2 GB a shard: it lowers N and says so)); the heavy
+  whole-package runs (triage, ops, query, the server) are the master's
+  quiet-window job, never yours beyond the touched families.
 - **A LANE KILLS ONLY ITS OWN**: kill only processes whose
   `/proc/<pid>/cwd` lies under your own workspace (or a before clone
   you made); the compile slot's wait is the slot's law, never a thing
@@ -123,12 +122,12 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   node_modules/.tmp` (it holds no cache of ours and, through the link,
   reaches into every lane's install).
 - **A SURFACE's NEW NAME OR BADGE FORM REACHES EVERY JOURNEY**: the
-  lane's unit pins are not the whole gate (the journey battery runs at
-  the landing's committed-tree check and in the quiet window); grep
-  `web/tests/journey/` for the old grammar before the handoff and
-  re-pin each cell that names it. Evidence: the night of 2026-12-07
-  (the ledger's 00:05 entry), nav.e2e's two stale legs on the landed
-  tree, closed by fix-a11y-leftovers.
+  lane's unit pins are not the whole gate (the full journey battery runs
+  on `main`, after the merge: A17); grep `web/tests/journey/` for the
+  old grammar before the handoff and re-pin each cell that names it.
+  Evidence: the night of 2026-12-07 (the ledger's 00:05 entry),
+  nav.e2e's two stale legs on the landed tree, closed by
+  fix-a11y-leftovers.
 - **A SERVER IS STARTED IN THE BACKGROUND, ITS PID RECORDED AND ITS
   STANDARD STREAMS CLOSED**: `setsid nohup <server> > <log> 2>&1 <
   /dev/null &`, the pid recorded being the LISTENING one (read from

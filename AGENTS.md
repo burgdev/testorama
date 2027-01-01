@@ -23,9 +23,10 @@ devtool caps each lane's compile at four workers and the heavy gates
 take a machine-wide compile slot of two (A11). Raw `go test`/`npm`/`pnpm` are forbidden in
 lanes. THE BOX (the owner's rulings, 2026-12-03): a lane runs the
 devtool (its compile capped at four workers; `--uncapped` only for the
-quiet window) and runs `dev lint` ONCE, at the end; the heavy whole-package runs and the battery
-run only in the quiet window the master names; at most six subagents
-run at once and every finished one is archived each beat.
+quiet window) and runs `dev lint` ONCE, at the end; the heavy
+whole-package runs on the box run only in the quiet window the master
+names, and the battery is `main`'s (A17); at most six subagents run at
+once and every finished one is archived each beat.
 
 ## The lane laws (the owner's rulings, 2026-12-03, 2026-12-10, 2026-12-20 and 2026-12-25)
 
@@ -181,8 +182,10 @@ run at once and every finished one is archived each beat.
   finished or not: `_work/HANDOFF.md` names what is done, what is left,
   every red and the next command. The master then ships the finished
   items and returns the rest to the queue.
-- **A23 The master merges**: it sets `lane-review` on the exact commit
-  the reviewers approved, then arms the merge (`just lane-pr approve`,
+- **A23 The master merges**: it sets `lane-review` on the pull request's
+  head, which may differ from the commit the reviewers approved only
+  under `openspec/`, in a named verbatim fold and by a merge of `main`
+  without a conflict, then arms the merge (`just lane-pr approve`,
   `just lane-pr merge`); GitHub squashes when `ci`, the security gates
   and `lane-review` are green. When `main` turns red it disarms every
   armed merge but the cure's (`just lane-pr disarm`). No lane sets
