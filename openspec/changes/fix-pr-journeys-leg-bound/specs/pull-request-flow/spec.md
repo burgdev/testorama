@@ -13,15 +13,15 @@ journeys share (`web/tests/journey/` outside `*.e2e.ts`,
 `web/scripts/demo-seed.sh`), changed. It SHALL fail, naming the cure, when
 it asks and no journey file is touched or named (a line `none: <reason>`
 is an answer), and when a named file does not exist. It SHALL fail when a
-file whose cells outlast the step's bound (`touch-floors.e2e.ts`,
+file too long to run whole on a pull request (`touch-floors.e2e.ts`,
 `touch-floors-settings.e2e.ts`) is owed without a title filter. The
 viewer-cookie files SHALL select `e2e-dogfood` and no journey leg;
 `scale.e2e.ts` SHALL select none, and the plan's line SHALL say it is run
 by hand. A filter SHALL narrow its own file alone, and a named line that
 runs no cell SHALL fail its leg: a named check that runs nothing is not a
-check. Such a line is a wrong filter, and its author SHALL narrow or widen
-it in `pr-checks.txt`. The mutants SHALL stay the implementer's, their
-logs read in review.
+check. Such a line is a wrong filter, and its author SHALL correct it in
+`pr-checks.txt`. The mutants SHALL stay the implementer's, their logs read
+in review.
 
 #### Scenario: A screen changes and names its journey
 
