@@ -532,6 +532,7 @@ describe('the batched timeline feed (S0): the 50-id cap + the memoized refetch',
     // t54 is beyond the cap: only t0's run may aggregate into the plot
     mockApi({
       open: many,
+      closed: [],
       timeline: {
         t0: [{ at: now - 1000, testrunId: 'run-1', runTitle: 'nightly #21', occurrences: 2 }],
         t54: [{ at: now - 2000, testrunId: 'run-2', runTitle: 'nightly #22', occurrences: 7 }],
@@ -543,10 +544,11 @@ describe('the batched timeline feed (S0): the 50-id cap + the memoized refetch',
     expect(fed).toHaveLength(TIMELINE_IDS_CAP)
     expect(fed).toContain('t0')
     expect(fed).not.toContain('t54')
-    // the caption says the capped counted set — 55 would be a lie
+    // the caption says the counted set beside the whole: the ids the read
+    // asked for, not the keys of its answer (openspec
+    // fix-false-claims-rest, R2)
     const cap = w.find('[data-testid="ov-plot-cap"]')
-    expect(cap.text()).toContain(`across the first ${TIMELINE_IDS_CAP} defects in the current sort`)
-    expect(cap.text()).not.toContain('55 open defect')
+    expect(cap.text()).toContain(`across ${TIMELINE_IDS_CAP} of 55 open defects.`)
     // and the plot aggregates only the fed ids (t54's run-2 never lands)
     const bars = w.find('[data-testid="defect-bars-plot"]').findAll('rect[data-testid="defect-bar"]')
     expect(bars).toHaveLength(1)

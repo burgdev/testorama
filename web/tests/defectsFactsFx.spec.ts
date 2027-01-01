@@ -455,4 +455,33 @@ describe('the Overview never reads a narrowed list as the whole', () => {
     expect(closed.find(empty).text()).toBe('No closed defect matches.')
     closed.unmount()
   })
+
+  // openspec fix-false-claims-rest, R3 and R4: the caption and the bars'
+  // label name one set in one set of words
+  it.each([
+    ['one', false, ['da'], ['da'], '1 open defect'],
+    ['one, under a term', true, ['da'], ['da'], '1 matching open defect'],
+    ['many', false, ['da', 'db'], ['da', 'db'], '2 open defects'],
+    ['many, under a term', true, ['da', 'db'], ['da', 'db'], '2 matching open defects'],
+    ['some of them', false, ['da', 'db'], ['da'], '1 of 2 open defects'],
+    ['some of them, under a term', true, ['da', 'db'], ['da'], '1 of 2 matching open defects'],
+  ])('the caption and the bars\u2019 label name the same set: %s', (_name, narrowed, ids, read, set) => {
+    const rows = ids.map((id) => defect({ id }))
+    const ticks = timeline([{ occurrences: 1 }, { occurrences: 1 }, { occurrences: 1 }])
+    const w = overview({
+      narrowed,
+      rows,
+      openRows: rows,
+      timelines: Object.fromEntries(read.map((id) => [id, ticks])),
+      timelineIds: read,
+      matching: narrowed,
+    })
+    expect(w.find('[data-testid="ov-plot-cap"]').text()).toBe(
+      `Occurrences in the 3 most recent runs that fired, across ${set}.`,
+    )
+    expect(w.find('[data-testid="defect-bars-plot"]').attributes('aria-label')).toBe(
+      `Occurrences in each of the 3 most recent runs that fired, across ${set}`,
+    )
+    w.unmount()
+  })
 })

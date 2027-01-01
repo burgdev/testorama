@@ -507,6 +507,149 @@ describe('the Overview after the term is taken off', () => {
   })
 })
 
+// openspec fix-false-claims-rest, items 1 and 2: the Overview holds the
+// lifecycle its title names, and its plot names the set it counted
+describe('the Overview holds the lifecycle it names, and counts what its bars were read for', () => {
+  type Opts = { method?: string; params?: Record<string, string> }
+  const tick = (occurrences: number) => [
+    { testrunId: 'run-1', runTitle: 'nightly #1', at: now - 1000, occurrences, evidence: false },
+  ]
+  /** the timeline answers for the ids it is asked, as the server does */
+  const timelineOf = (ticks: Record<string, ReturnType<typeof tick>>, opts?: Opts) => {
+    const asked = String(opts?.params?.ids ?? '').split(',')
+    return { data: Object.fromEntries(Object.entries(ticks).filter(([id]) => asked.includes(id))) }
+  }
+  const overview = (w: Awaited<ReturnType<typeof boot>>['w']) => w.find('[data-testid="defects-overview"]')
+  const said = (w: Awaited<ReturnType<typeof boot>>['w']) => ({
+    title: overview(w).find('.ov-latest').text().includes('Recently closed defects') ? 'closed' : 'open',
+    listed: overview(w).findAll('.ov-rows .dname').map((n) => n.text()),
+    caption: overview(w).find('[data-testid="ov-plot-cap"]').text(),
+    bars: overview(w).findAll('[data-testid="defect-bars-plot"] [data-testid="defect-bar"]').map((b) => b.find('title').text()),
+  })
+
+  it.each([
+    ['no chip', '', 'open'],
+    ['Open', '?status=open', 'open'],
+    ['Open and Closed', '?status=open,closed', 'open'],
+    ['Closed alone', '?status=closed', 'closed'],
+  ] as const)('%s: one value for the title, the rows, the bars and the caption', async (_chips, query, lifecycle) => {
+    const answer = apiMock.getMockImplementation()!
+    apiMock.mockImplementation((path: string, opts?: Opts) => {
+      if (path.endsWith('/defects/timeline'))
+        return Promise.resolve(timelineOf({ d1: tick(2), d9: tick(5) }, opts))
+      if (path.endsWith('/defects') && (opts?.method ?? 'GET') === 'GET')
+        return Promise.resolve(
+          env(opts?.params?.state === 'closed' ? [defect('d9', 'old ssl', 'fixed')] : [defect('d1', 'login 500s', 'new')]),
+        )
+      return answer(path, opts)
+    })
+    const { w } = await boot(`/spaces/general/projects/p1/defects${query}`)
+    const times = lifecycle === 'open' ? 2 : 5
+    expect(said(w)).toEqual({
+      title: lifecycle,
+      listed: [lifecycle === 'open' ? 'login 500s' : 'old ssl'],
+      caption: `Occurrences in the 1 most recent runs that fired, across 1 ${lifecycle} defect.`,
+      bars: [`nightly #1: ${times}×`],
+    })
+    w.unmount()
+  })
+
+  it('a category holds 1 of 3; taken off, the caption moves with the bars, never before them', async () => {
+    const answer = apiMock.getMockImplementation()!
+    const open = [
+      defect('d1', 'login 500s', 'new'),
+      { ...defect('d2', 'checkout flake', 'known'), category: 'infra' },
+      defect('d3', 'export stalls', 'known'),
+    ]
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    let hold = false
+    let held = 0
+    apiMock.mockImplementation((path: string, opts?: Opts) => {
+      if (path.endsWith('/defects/timeline')) {
+        const body = timelineOf({ d1: tick(1), d2: tick(2), d3: tick(4) }, opts)
+        if (!hold) return Promise.resolve(body)
+        held++
+        return gate.then(() => body)
+      }
+      if (path.endsWith('/defects') && (opts?.method ?? 'GET') === 'GET')
+        return Promise.resolve(env(opts?.params?.state === 'closed' ? [] : open))
+      return answer(path, opts)
+    })
+    const { router, w } = await boot('/spaces/general/projects/p1/defects?cat=infra')
+    const oneOfThree = {
+      title: 'open',
+      listed: expect.any(Array),
+      caption: 'Occurrences in the 1 most recent runs that fired, across 1 of 3 open defects.',
+      bars: ['nightly #1: 2×'],
+    }
+    expect(said(w)).toEqual(oneOfThree)
+    expect(said(w).listed, 'the latest list is not narrowed by the category').toHaveLength(3)
+
+    hold = true
+    await w.find('[data-testid="registry-category"]').trigger('click')
+    await nextTick()
+    document.querySelector<HTMLElement>('[data-testid="registry-cat-all"]')!.click()
+    await flushPromises()
+    expect(router.currentRoute.value.query.cat).toBeUndefined()
+    expect(held, 'the new timeline read is out').toBe(1)
+    expect(said(w), 'it has not answered').toEqual(oneOfThree)
+
+    release()
+    await flushPromises()
+    await nextTick()
+    expect(said(w)).toMatchObject({
+      caption: 'Occurrences in the 1 most recent runs that fired, across 3 open defects.',
+      bars: ['nightly #1: 7×'],
+    })
+    w.unmount()
+  })
+
+  it('a term committed: "matching" waits for the rows read under it', async () => {
+    const answer = apiMock.getMockImplementation()!
+    const open = [defect('d1', 'login 500s', 'new'), defect('d2', 'checkout flake', 'known')]
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    let held = 0
+    apiMock.mockImplementation((path: string, opts?: Opts) => {
+      if (path.endsWith('/defects/timeline')) return Promise.resolve(timelineOf({ d1: tick(1), d2: tick(2) }, opts))
+      if (path.endsWith('/defects') && (opts?.method ?? 'GET') === 'GET') {
+        const closed = opts?.params?.state === 'closed'
+        if (opts?.params?.filter) {
+          held++
+          return gate.then(() => env(closed ? [] : open.slice(0, 1)))
+        }
+        return Promise.resolve(env(closed ? [] : open))
+      }
+      return answer(path, opts)
+    })
+    const { router, w } = await boot('/spaces/general/projects/p1/defects')
+    const label = () => overview(w).find('[data-testid="defect-bars-plot"]').attributes('aria-label')
+    const before = { caption: 'Occurrences in the 1 most recent runs that fired, across 2 open defects.', bars: ['nightly #1: 3×'] }
+    expect(said(w)).toMatchObject(before)
+    // the word goes into the one bar: the view reads ?filter= at its mount only
+    const input = w.find('[data-testid="filter-input"]')
+    await input.setValue('login')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(router.currentRoute.value.query.filter, 'the term is committed').toBe('title~=login')
+    expect(said(w), 'nothing is read under the term').toMatchObject(before)
+    expect(label()).not.toContain('matching')
+    await new Promise((r) => setTimeout(r, 400))
+    await flushPromises()
+    expect(held, 'the read is out').toBeGreaterThan(0)
+    expect(said(w), 'the read has not answered').toMatchObject(before)
+    expect(label()).not.toContain('matching')
+    release()
+    await flushPromises()
+    await nextTick()
+    await flushPromises()
+    expect(said(w)).toMatchObject({ caption: 'Occurrences in the 1 most recent runs that fired, across 1 matching open defect.', bars: ['nightly #1: 1×'] })
+    expect(label()).toContain('across 1 matching open defect')
+    w.unmount()
+  })
+})
+
 describe('useDefectsRoute: the ?tab= detail-tab key (R2/D1; U1: detail-only)', () => {
   it('a deep link initializes it (v1 names migrate); setDetailTab REPLACE-writes; the default drops the key', async () => {
     const { router, w, r, replaceSpy, pushSpy } = await bootHarness('/spaces/general/projects/p1/defects/d1?tab=runs')
