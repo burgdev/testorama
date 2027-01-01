@@ -91,6 +91,14 @@ def listeners(port):
 
 verb = argv[0]
 if verb == "sync":
+    if os.environ.get("FAKE_WORKZ_SECONDS"):
+        try:
+            with open(os.environ["FAKE_CLOCK"]) as f:
+                now = float(f.read())
+        except FileNotFoundError:
+            now = 0.0
+        with open(os.environ["FAKE_CLOCK"], "w") as f:
+            f.write(str(now + float(os.environ["FAKE_WORKZ_SECONDS"])))
     isolated = "--isolated" in argv
     as_json = "--json" in argv
     path = next((a for a in argv[1:] if not a.startswith("-")), os.getcwd())
@@ -211,12 +219,26 @@ def save(entries):
         json.dump(entries, f, indent=2)
 
 
+def tick(name):
+    secs = os.environ.get(name)
+    if not secs:
+        return
+    try:
+        with open(os.environ["FAKE_CLOCK"]) as f:
+            now = float(f.read())
+    except FileNotFoundError:
+        now = 0.0
+    with open(os.environ["FAKE_CLOCK"], "w") as f:
+        f.write(str(now + float(secs)))
+
+
 def flag(name, default=None):
     return argv[argv.index(name) + 1] if name in argv else default
 
 
 words = argv[:2]
 if words == ["workspace", "create"]:
+    tick("FAKE_PASEO_SECONDS")
     if "--json" not in argv:
         print("fake paseo: --json is all this stand-in answers", file=sys.stderr)
         sys.exit(2)
@@ -272,7 +294,35 @@ type laneRecord struct {
 	PortEnd          int    `json:"port_end"`
 	SharedWebModules string `json:"shared_web_modules"`
 	ProvisionedAt    string `json:"provisioned_at"`
+	laneRecordBox
+	Boxes []laneRecordBox `json:"boxes"`
 }
+
+// laneRecordBox is one time box of a workspace.
+type laneRecordBox struct {
+	Minutes int    `json:"box_minutes"`
+	EndsAt  string `json:"box_ends_at"`
+}
+
+// fakeGH is the stand-in `gh` of the lane command: it answers the merged
+// pull requests FAKE_GH_PRS names and ends FAKE_GH_RC. The real one is
+// never reached.
+const fakeGH = `#!/usr/bin/env bash
+echo "gh $*" >>"$FAKE_LOG"
+if [ -n "${FAKE_GH_PRS:-}" ]; then printf '%s\n' "$FAKE_GH_PRS"; else echo '[]'; fi
+exit "${FAKE_GH_RC:-0}"
+`
+
+// fakeDate is the clock of the lane-new bound: `date +%s.%N` reads what the
+// stand-ins of paseo and workz added to FAKE_CLOCK and nothing else; every
+// other call is the real date's.
+const fakeDate = `#!/usr/bin/env bash
+if [ "${1:-}" = "+%s.%N" ]; then
+    awk -v o="$(cat "$FAKE_CLOCK" 2>/dev/null || echo 0)" 'BEGIN { printf "%.6f\n", 1000000000 + o }'
+    exit 0
+fi
+exec "$REAL_DATE" "$@"
+`
 
 // laneBox is one machine: the shared install, the repository, the seeds and
 // the two stand-ins.
@@ -286,7 +336,7 @@ type laneBox struct {
 }
 
 // laneTreeFiles are this tree's files the repository carries, by name.
-var laneTreeFiles = []string{".gitignore", ".workz.toml", "web/.gitignore", "scripts/lane-workspace.sh", "scripts/lane-port.sh",
+var laneTreeFiles = []string{".gitignore", ".workz.toml", "web/.gitignore", "scripts/lane-workspace.sh", "scripts/lane-port.sh", "scripts/lane-base-seed.sh",
 	"scripts/web-types-seed.sh", "scripts/journey-world-seed.sh", "scripts/compile-slot.sh"}
 
 func laneBoxGit(t *testing.T, dir string, args ...string) {
@@ -335,6 +385,7 @@ func newLaneBox(t *testing.T) laneBox {
 	b.write(filepath.Join("bin", "workz"), fakeWorkz, 0o755)
 	b.write(filepath.Join("bin", "paseo"), fakePaseo, 0o755)
 	b.write(filepath.Join("bin", "pnpm"), fakePnpm, 0o755)
+	b.write(filepath.Join("bin", "gh"), fakeGH, 0o755)
 	b.write(filepath.Join("elsewhere", "filler"), "", 0o600)
 	b.write(filepath.Join("tmp", "filler"), "", 0o600)
 	b.write(filepath.Join("home", "filler"), "", 0o600)
@@ -437,13 +488,15 @@ func (b laneBox) env(extra ...string) []string {
 		"TESTORAMA_SHARED_WEB_MODULES", "TESTORAMA_WEB_TYPES_SEED_DIR", "TESTORAMA_JOURNEY_WORLD_SEED_DIR",
 		"TESTORAMA_JOURNEY_WORLD_MAX_AGE_HOURS", "TESTORAMA_COMPILE_SLOTS", "TESTORAMA_COMPILE_SLOT_DIR",
 		"FAKE_PASEO_RC", "FAKE_PASEO_BRANCH_SUFFIX", "FAKE_PASEO_HEAD", "FAKE_WORKZ_BLOCK", "FAKE_WORKZ_BASE",
-		"FAKE_WORKZ_SYNC_RC", "FAKE_WORKZ_DONE_KEEPS")
+		"FAKE_WORKZ_SYNC_RC", "FAKE_WORKZ_DONE_KEEPS", "TESTORAMA_BASE_SEED_DIR",
+		"FAKE_GH_PRS", "FAKE_GH_RC", "FAKE_CLOCK", "FAKE_PASEO_SECONDS", "FAKE_WORKZ_SECONDS")
 	return append(append(env,
 		"PATH="+b.path("bin")+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"HOME="+b.path("home"),
 		"TMPDIR="+b.path("tmp"),
 		"TESTORAMA_SHARED_WEB_MODULES="+b.shared,
 		"TESTORAMA_WEB_TYPES_SEED_DIR="+b.path("seeds-types"),
+		"TESTORAMA_BASE_SEED_DIR="+b.path("seeds-base"),
 		"TESTORAMA_JOURNEY_WORLD_SEED_DIR="+b.world.path("seeds"),
 		"TESTORAMA_JOURNEY_WORLD_MAX_AGE_HOURS=24",
 		"TESTORAMA_COMPILE_SLOTS=0",
@@ -1592,7 +1645,7 @@ func TestLaneWorkspaceScriptNeverCalls(t *testing.T) {
 	}
 }
 
-// TestLaneRecipes: the four lane recipes are one line each to the script,
+// TestLaneRecipes: the lane recipes are one line each to their script,
 // with their arguments quoted, and the justfile loads and lists them
 // outside a workspace (nothing of them is evaluated as it loads).
 func TestLaneRecipes(t *testing.T) {
@@ -1602,8 +1655,12 @@ func TestLaneRecipes(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"lane-new", "add-x"}, `bash scripts/lane-workspace.sh new "add-x" "origin/main"`},
-		{[]string{"lane-new", "add-x", "abc123"}, `bash scripts/lane-workspace.sh new "add-x" "abc123"`},
+		{[]string{"lane-new", "add-x"}, `bash scripts/lane-workspace.sh new "add-x" "origin/main" "60"`},
+		{[]string{"lane-new", "add-x", "abc123"}, `bash scripts/lane-workspace.sh new "add-x" "abc123" "60"`},
+		{[]string{"lane-new", "add-x", "abc123", "180"}, `bash scripts/lane-workspace.sh new "add-x" "abc123" "180"`},
+		{[]string{"lane-box", "add-x", "30"}, `bash scripts/lane-workspace.sh box "add-x" "30"`},
+		{[]string{"lane-seeds"}, `bash scripts/lane-workspace.sh seeds`},
+		{[]string{"lane-pr", "merge", "add-x", "--cure", "the red"}, `bash scripts/lane-pr.sh "$@"`},
 		{[]string{"lane-provision", "/a b/c"}, `bash scripts/lane-workspace.sh provision "/a b/c"`},
 		{[]string{"lane-release", "add-x"}, `bash scripts/lane-workspace.sh release "add-x"`},
 		{[]string{"lane-show", "add-x"}, `bash scripts/lane-workspace.sh show "add-x"`},
@@ -1617,9 +1674,262 @@ func TestLaneRecipes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("just --list: %v\n%s", err, out)
 	}
-	for _, want := range []string{"lane-new", "lane-provision", "lane-release", "lane-show"} {
+	for _, want := range []string{"lane-new", "lane-provision", "lane-release", "lane-show", "lane-box", "lane-seeds", "lane-pr"} {
 		if !strings.Contains(out, want+" ") {
 			t.Errorf("just --list lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// boxEnd reads a record's end and checks it lies the box's minutes after
+// the window in which it was written.
+func boxEnd(t *testing.T, why string, box laneRecordBox, minutes int, before time.Time) {
+	t.Helper()
+	if box.Minutes != minutes {
+		t.Errorf("%s: box_minutes = %d, want %d", why, box.Minutes, minutes)
+	}
+	end, err := time.Parse("2006-01-02T15:04:05Z", box.EndsAt)
+	if err != nil {
+		t.Errorf("%s: box_ends_at %q: %v", why, box.EndsAt, err)
+		return
+	}
+	d := time.Duration(minutes) * time.Minute
+	if end.Before(before.Add(d-2*time.Second)) || end.After(time.Now().Add(d+2*time.Second)) {
+		t.Errorf("%s: box_ends_at %s is not %d minutes after the run (begun %s)", why, box.EndsAt, minutes, before.UTC().Format(time.RFC3339))
+	}
+}
+
+// editRecord changes one workspace's record in place.
+func (b laneBox) editRecord(t *testing.T, ws string, change func(map[string]any)) {
+	t.Helper()
+	path := filepath.Join(ws, "_work", "lane.json")
+	var record map[string]any
+	if err := json.Unmarshal([]byte(b.get(path)), &record); err != nil {
+		t.Fatal(err)
+	}
+	change(record)
+	body, err := json.Marshal(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.put(path, string(body), 0o600)
+}
+
+// TestLaneWorkspaceTimeBox: `new` takes a box of 1 to 180 minutes, 60 when
+// none is given, and writes it with its end; a second `provision` keeps
+// both; `box` starts the next one in the same workspace and keeps the
+// earlier ones; a value outside the range is refused and changes nothing.
+// THE NAMED MUTANTS: M16, `provision` resets the box; M17, 181 accepted.
+func TestLaneWorkspaceTimeBox(t *testing.T) {
+	t.Parallel()
+	b := newLaneBox(t)
+	for _, bad := range []string{"181", "0", "-1", "1h", "1.5", "99999999999999999999"} {
+		stdout, stderr, err := b.run(b.env(), "new", "add-x", "origin/main", bad)
+		b.wantStatus("new with a box of "+bad, err, false)
+		if stdout != "" || !strings.Contains(stderr, "1 to 180") {
+			t.Errorf("a box of %s: stdout %q, stderr:\n%s", bad, stdout, stderr)
+		}
+		if got := b.lines("paseo"); len(got) != 0 {
+			t.Fatalf("a box of %s: the Paseo CLI was called (%q)", bad, got)
+		}
+	}
+
+	before := time.Now()
+	if _, stderr, err := b.run(b.env(), "new", "add-x"); err != nil {
+		t.Fatalf("new add-x: %v\n%s", err, stderr)
+	}
+	ws := b.ws("add-x")
+	first := b.record(t, ws)
+	boxEnd(t, "new with no box", first.laneRecordBox, 60, before)
+	if len(first.Boxes) != 0 {
+		t.Errorf("a new record holds earlier boxes: %+v", first.Boxes)
+	}
+
+	// a second provision keeps the box and its end: one that has ended too
+	ended := laneRecordBox{Minutes: 90, EndsAt: "2026-01-02T03:04:05Z"}
+	b.editRecord(t, ws, func(r map[string]any) { r["box_minutes"], r["box_ends_at"] = ended.Minutes, ended.EndsAt })
+	if _, stderr, err := b.run(b.env(), "provision", ws); err != nil {
+		t.Fatalf("provision again: %v\n%s", err, stderr)
+	}
+	if got := b.record(t, ws); got.laneRecordBox != ended {
+		t.Errorf("a second provision changed the box to %+v, was %+v", got.laneRecordBox, ended)
+	}
+
+	// the next lane's box keeps the earlier one
+	before = time.Now()
+	stdout, stderr, err := b.run(b.env(), "box", "add-x", "30")
+	if err != nil {
+		t.Fatalf("box add-x 30: %v\n%s", err, stderr)
+	}
+	next := b.record(t, ws)
+	boxEnd(t, "box 30", next.laneRecordBox, 30, before)
+	if len(next.Boxes) != 1 || next.Boxes[0] != ended {
+		t.Errorf("the earlier box is not kept: %+v, want %+v", next.Boxes, ended)
+	}
+	if next.Change != "add-x" || next.Port != first.Port || next.ProvisionedAt == "" {
+		t.Errorf("box lost a field of the record: %+v", next)
+	}
+	if lines := strings.Split(strings.TrimSpace(stdout), "\n"); len(lines) != 1 || !strings.Contains(lines[0], next.EndsAt) {
+		t.Errorf("box printed %q, want one line naming the end %s", stdout, next.EndsAt)
+	}
+	// a third keeps both, in order; a provision after it keeps them too
+	if _, stderr, err := b.run(b.env(), "box", "add-x", "180"); err != nil {
+		t.Fatalf("box add-x 180: %v\n%s", err, stderr)
+	}
+	if _, stderr, err := b.run(b.env(), "provision", ws); err != nil {
+		t.Fatalf("provision: %v\n%s", err, stderr)
+	}
+	third := b.record(t, ws)
+	if third.Minutes != 180 || len(third.Boxes) != 2 || third.Boxes[0] != ended || third.Boxes[1] != next.laneRecordBox {
+		t.Errorf("after a third box and a provision the record reads %+v", third)
+	}
+
+	// refused: the record is byte for byte the same
+	record := b.get(filepath.Join(ws, "_work", "lane.json"))
+	for _, args := range [][]string{{"add-x", "181"}, {"add-x", "0"}, {"add-x", "x"}, {"nope", "30"}} {
+		stdout, _, err := b.run(b.env(), "box", args[0], args[1])
+		b.wantStatus("box "+strings.Join(args, " "), err, false)
+		if stdout != "" {
+			t.Errorf("box %v: a refusal printed on stdout: %q", args, stdout)
+		}
+	}
+	if got := b.get(filepath.Join(ws, "_work", "lane.json")); got != record {
+		t.Errorf("a refused box changed the record:\n%s", got)
+	}
+
+	// a box given to new
+	b2 := newLaneBox(t)
+	before = time.Now()
+	if _, stderr, err := b2.run(b2.env(), "new", "add-x", "origin/main", "180"); err != nil {
+		t.Fatalf("new with 180: %v\n%s", err, stderr)
+	}
+	boxEnd(t, "new with 180", b2.record(t, b2.ws("add-x")).laneRecordBox, 180, before)
+}
+
+// TestLaneWorkspaceNewNamesItsSlowestStep: `new` aims at ten seconds and
+// ends within thirty; past thirty it still succeeds, and one line names its
+// slowest step. The clock is the stand-ins'. THE NAMED MUTANTS: M18, the
+// bound not read; the slowest step not the one named.
+func TestLaneWorkspaceNewNamesItsSlowestStep(t *testing.T) {
+	t.Parallel()
+	realDate, err := exec.LookPath("date")
+	if err != nil {
+		t.Skipf("date is not on PATH (%v)", err)
+	}
+	for _, c := range []struct {
+		name          string
+		paseo, workz  string
+		total         string
+		step, seconds string // empty: no line
+	}{
+		{name: "29 seconds", paseo: "20", workz: "9", total: "29.0 s"},
+		{name: "31 seconds, the create the slowest", paseo: "20", workz: "11", total: "31.0 s", step: "the create", seconds: "20.0 s"},
+		{name: "31 seconds, the port block the slowest", paseo: "6", workz: "25", total: "31.0 s", step: "the port block", seconds: "25.0 s"},
+	} {
+		b := newLaneBox(t)
+		b.write(filepath.Join("bin", "date"), fakeDate, 0o755)
+		stdout, stderr, err := b.run(b.env("REAL_DATE="+realDate, "FAKE_CLOCK="+b.path("clock"),
+			"FAKE_PASEO_SECONDS="+c.paseo, "FAKE_WORKZ_SECONDS="+c.workz), "new", "add-x")
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", c.name, err, stderr)
+		}
+		if lines := strings.Split(strings.TrimSpace(stdout), "\n"); len(lines) != 1 || !strings.HasSuffix(lines[0], c.total) {
+			t.Errorf("%s: stdout %q, want one line ending %q", c.name, stdout, c.total)
+		}
+		got := linesWith(stderr, "slowest step")
+		if c.step == "" {
+			if len(got) != 0 {
+				t.Errorf("%s: a run inside the bound named a step: %v", c.name, got)
+			}
+			continue
+		}
+		if len(got) != 1 || !strings.Contains(got[0], c.step) || !strings.Contains(got[0], c.seconds) || !strings.Contains(got[0], "30 s") {
+			t.Errorf("%s: want one line naming %q at %s past the 30 s bound, got %v\n%s", c.name, c.step, c.seconds, got, stderr)
+		}
+	}
+}
+
+// TestLaneWorkspaceStartsFromTheBaseBuild: `new` copies the stored build of
+// its base in; with none it says so in one line and succeeds. THE NAMED
+// MUTANT: the step dropped from `provision`.
+func TestLaneWorkspaceStartsFromTheBaseBuild(t *testing.T) {
+	t.Parallel()
+	b := newLaneBox(t)
+	stdout, stderr, err := b.run(b.env(), "new", "no-build")
+	if err != nil {
+		t.Fatalf("new with no stored build: %v\n%s", err, stderr)
+	}
+	if got := linesWith(stderr, "just lane-seeds"); len(got) != 1 {
+		t.Errorf("no stored build: %d line(s) name just lane-seeds, want one:\n%s%s", len(got), stdout, stderr)
+	}
+	// a box of its own: the cells' block is one workspace's
+	b = newLaneBox(t)
+	for name, body := range map[string]string{"devtool": "devtool", "testorama": "server", "dist/index.html": "page", "distembed_gen.go": "package web", "made": "1"} {
+		b.write(filepath.Join("seeds-base", b.base, filepath.FromSlash(name)), body+"\n", 0o700)
+	}
+	if _, stderr, err = b.run(b.env(), "new", "add-x"); err != nil {
+		t.Fatalf("new with a stored build: %v\n%s", err, stderr)
+	}
+	ws := b.ws("add-x")
+	for _, file := range []string{"devtool", "bin/testorama", "web/dist/index.html", "web/distembed_gen.go"} {
+		if !present(filepath.Join(ws, file)) {
+			t.Errorf("the workspace lacks %s:\n%s", file, stderr)
+		}
+	}
+	if got := b.git(t, ws, "status", "--short"); strings.TrimSpace(got) != "" {
+		t.Errorf("git status --short with the build in:\n%s", got)
+	}
+}
+
+// TestLaneWorkspaceReleaseAfterASquash: a squashed branch's tip is not in
+// origin/main; release deletes it when a merged pull request's head is that
+// tip and otherwise keeps and names it, a GitHub that does not answer
+// included. THE NAMED MUTANTS: M19, deleted without the proof; M20, a failed
+// gh read as the proof.
+func TestLaneWorkspaceReleaseAfterASquash(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name    string
+		prs     string // %s is the branch's tip
+		rc      string
+		deleted bool
+	}{
+		{name: "a merged head that is the tip", prs: `[{"headRefOid": "%s", "number": 7}]`, deleted: true},
+		{name: "the tip among two", prs: `[{"headRefOid": "1111111111111111111111111111111111111111"}, {"headRefOid": "%s"}]`, deleted: true},
+		{name: "a merged head that is another commit", prs: `[{"headRefOid": "1111111111111111111111111111111111111111", "number": 7}]`},
+		{name: "no merged pull request", prs: `[]`},
+		{name: "gh fails after printing the proof", prs: `[{"headRefOid": "%s"}]`, rc: "1"},
+		{name: "gh answers no JSON", prs: `no such thing`},
+	} {
+		b := newLaneBox(t)
+		if _, stderr, err := b.run(b.env(), "new", "add-x"); err != nil {
+			t.Fatalf("%s: new: %v\n%s", c.name, err, stderr)
+		}
+		ws := b.ws("add-x")
+		b.put(filepath.Join(ws, "work.txt"), "the lot\n", 0o600)
+		laneBoxGit(t, ws, "add", "-A")
+		laneBoxGit(t, ws, "commit", "-q", "-m", "the lot")
+		tip := strings.TrimSpace(b.git(t, ws, "rev-parse", "HEAD"))
+		id, _ := b.paseoState(t)[0]["workspaceId"].(string)
+		b.archive(t, id)
+		prs := c.prs
+		if strings.Contains(prs, "%s") {
+			prs = fmt.Sprintf(prs, tip)
+		}
+		stdout, stderr, err := b.run(b.env("FAKE_GH_PRS="+prs, "FAKE_GH_RC="+c.rc), "release", "add-x")
+		if err != nil {
+			t.Errorf("%s: release: %v\n%s", c.name, err, stderr)
+			continue
+		}
+		branch := strings.TrimSpace(b.git(t, b.repo, "branch", "--list", "add-x"))
+		if c.deleted && (branch != "" || !strings.Contains(stdout, "deleted")) {
+			t.Errorf("%s: branch %q, line %q; want it deleted and said", c.name, branch, stdout)
+		}
+		if !c.deleted && (branch == "" || !strings.Contains(stdout, "kept") || !strings.Contains(stdout, tip[:12]) || !strings.Contains(stdout, "origin/main")) {
+			t.Errorf("%s: branch %q, line %q; want it kept and named", c.name, branch, stdout)
+		}
+		if got := b.lines("gh"); len(got) != 1 || !strings.HasPrefix(got[0], "gh pr list --state merged --head add-x ") {
+			t.Errorf("%s: gh was called as %q", c.name, got)
 		}
 	}
 }

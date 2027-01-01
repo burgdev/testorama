@@ -8,8 +8,10 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/spf13/pflag"
@@ -38,47 +40,72 @@ func runSetup(ctx context.Context, args []string) error {
 
 // --- lane --------------------------------------------------------------------
 
-// laneActions maps `dev lane <action>` to its just recipe and the number of
-// arguments after it (openspec lane-workspaces-workz, lot 2): the script
-// behind them, scripts/lane-workspace.sh, is the only caller of workz and
-// of the Paseo CLI in the repository, and the master's alone.
+// laneActions maps `dev lane <action>` to its just recipe, the number of
+// arguments after it and what too few of them lack (openspec
+// lane-workspaces-workz and add-pr-workflow): behind them are
+// scripts/lane-workspace.sh, the only caller of workz and of the Paseo CLI
+// in the repository, and scripts/lane-pr.sh, the only caller of GitHub's
+// merge and status calls; all of it the master's alone. A max below zero is
+// no bound.
 var laneActions = map[string]struct {
 	recipe   string
 	min, max int
+	lacks    string
 }{
-	"new":       {recipe: "lane-new", min: 1, max: 2},
+	"new":       {recipe: "lane-new", min: 1, max: 3},
 	"provision": {recipe: "lane-provision", min: 1, max: 1},
+	"box":       {recipe: "lane-box", min: 2, max: 2, lacks: "a change and its minutes are required"},
+	"seeds":     {recipe: "lane-seeds"},
 	"release":   {recipe: "lane-release", min: 1, max: 1},
 	"show":      {recipe: "lane-show", min: 1, max: 1},
+	"pr":        {recipe: "lane-pr", min: 2, max: -1, lacks: "a verb and a change are required"},
 }
+
+const laneActionNames = "new | provision | box | seeds | release | show | pr"
 
 // planLane maps `dev lane <action> <args>` to `just lane-<action> <args>`:
 // each argument its own argv element. The recipes substitute their
 // arguments into one shell line, so an argument holding whitespace is
-// refused here rather than split there (the audit-sheets ruling).
+// refused here rather than split there (the audit-sheets ruling). `pr` is
+// the exception: its words after the action are lane-pr.sh's own, flags
+// included (--folds, --cure), and its recipe passes them as they are.
 func planLane(args []string, opts *commonOpts) (runRecipePlan, error) {
+	var passed []string
+	// the devtool's common flags are all switches: the first word that is no
+	// flag is the action
+	if i := slices.IndexFunc(args, func(a string) bool { return !strings.HasPrefix(a, "-") }); i >= 0 && args[i] == "pr" {
+		args, passed = args[:i+1], args[i+1:]
+	}
 	fs := newFlagSet("dev lane")
 	rest, err := parseCommon(fs, "lane", args, opts)
 	if err != nil {
 		return runRecipePlan{}, err
 	}
+	// a devtool flag there would reach the script as a word of its own (a
+	// --dry-run as one more fold of an approve that then runs for real)
+	for _, a := range passed {
+		if slices.Contains([]string{"--quiet", "-q", "--json", "--dry-run", "-n", "--uncapped"}, a) {
+			return runRecipePlan{}, usageErrf("lane pr: %s is the devtool's: put it before pr", a)
+		}
+	}
+	rest = append(rest, passed...)
 	if len(rest) == 0 {
-		return runRecipePlan{}, usageErrf("lane: an action is required (new | provision | release | show)")
+		return runRecipePlan{}, usageErrf("lane: an action is required (%s)", laneActionNames)
 	}
 	action := rest[0]
 	spec, ok := laneActions[action]
 	if !ok {
-		return runRecipePlan{}, usageErrf("lane: unknown action %q (new | provision | release | show)", action)
+		return runRecipePlan{}, usageErrf("lane: unknown action %q (%s)", action, laneActionNames)
 	}
 	rest = rest[1:]
 	switch {
 	case len(rest) < spec.min:
-		return runRecipePlan{}, usageErrf("lane %s: a change or a path is required", action)
-	case len(rest) > spec.max:
+		return runRecipePlan{}, usageErrf("lane %s: %s", action, cmp.Or(spec.lacks, "a change or a path is required"))
+	case spec.max >= 0 && len(rest) > spec.max:
 		return runRecipePlan{}, usageErrf("lane %s: %d argument(s) at most, got %d", action, spec.max, len(rest))
 	}
 	for _, a := range rest {
-		if strings.ContainsAny(a, " \t\n") {
+		if action != "pr" && strings.ContainsAny(a, " \t\n") {
 			return runRecipePlan{}, usageErrf("lane %s: argument %q holds whitespace (the recipe hands it to one shell line: pass it as its own word)", action, a)
 		}
 	}

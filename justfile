@@ -142,15 +142,34 @@ demo what="" runs="1" non_clean="":
 help:
     @just --list
 
-# The lane workspaces (openspec lane-workspaces-workz): the master alone
-# makes them, through scripts/lane-workspace.sh, the only caller of workz
-# and of the Paseo CLI in the repository. `dev lane <new | provision |
-# release | show>` reaches these four. Each is one line to the script: nothing
-# of them is evaluated as the justfile loads, so they load and run outside
-# a workspace like every other recipe.
+# The lane workspaces (openspec lane-workspaces-workz, add-pr-workflow): the
+# master alone makes them, through scripts/lane-workspace.sh, the only caller
+# of workz and of the Paseo CLI in the repository; scripts/lane-pr.sh is the
+# only caller of GitHub's merge and status calls. `dev lane <new | provision |
+# box | seeds | release | show | pr>` reaches these. Each is one line to its
+# script: nothing of them is evaluated as the justfile loads, so they load and
+# run outside a workspace like every other recipe.
 [group('setup')]
-lane-new change base="origin/main":
-    @bash scripts/lane-workspace.sh new "{{ change }}" "{{ base }}"
+lane-new change base="origin/main" box="60":
+    @bash scripts/lane-workspace.sh new "{{ change }}" "{{ base }}" "{{ box }}"
+
+# the next lane's time box in a change's workspace, in minutes (180 at most)
+[group('setup')]
+lane-box change minutes:
+    @bash scripts/lane-workspace.sh box "{{ change }}" "{{ minutes }}"
+
+# the base workspace to origin/main, then its build and the two seeds
+[group('setup')]
+lane-seeds:
+    @bash scripts/lane-workspace.sh seeds
+
+# open <change> | approve <change> <commit> [--folds <path>...] |
+# merge <change> [--cure <red>] | disarm <change>: the master's. The words
+# reach the script as they are (a --cure's name holds spaces).
+[group('setup')]
+[positional-arguments]
+lane-pr *args:
+    @bash scripts/lane-pr.sh "$@"
 
 [group('setup')]
 lane-provision path:
