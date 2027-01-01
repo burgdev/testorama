@@ -87,7 +87,8 @@ fi
 
 while IFS= read -r path; do
     case "$path" in
-        web/* | scripts/journey* | justfile | .github/workflows/ci.yaml)
+        # \"*: git quotes a path it has to escape; its directory is not read here
+        web/* | scripts/journey* | justfile | .github/workflows/ci.yaml | \"*)
             answer true "'$path' changed since the green run of $base"
             ;;
     esac

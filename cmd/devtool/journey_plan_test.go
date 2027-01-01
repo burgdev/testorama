@@ -9,7 +9,8 @@ package main
 // NAMED MUTANTS, each red here: `web/*` dropped from the script's paths;
 // the ancestor check dropped; `false` answered with no green base; `git
 // diff` without `--no-renames`; the recipe ignoring JOURNEY_TOUCH_FLOORS;
-// the matrix back at eight shards.
+// the matrix back at eight shards; `journeys` gated on `push` again; the
+// base taken from the push's `before`.
 
 import (
 	"bytes"
@@ -93,6 +94,7 @@ const (
 func TestJourneyPlanPaths(t *testing.T) {
 	for path, want := range map[string]string{
 		"web/src/App.vue":                     floorsRun,
+		"web/src/Grösse.vue":                  floorsRun,
 		"web/tests/journey/nav.e2e.ts":        floorsRun,
 		"web/scripts/demo-seed.sh":            floorsRun,
 		"web/pnpm-lock.yaml":                  floorsRun,
@@ -174,14 +176,15 @@ func TestJourneyPlanDoubt(t *testing.T) {
 	}
 	unknown := strings.Repeat("1", 40)
 	for name, got := range map[string]string{
-		"the API refuses":          p.run(after, http.StatusForbidden, runs),
-		"no green run":             p.run(after, http.StatusOK, []fakeActionsRun{}),
-		"a green run not in local": p.run(after, http.StatusOK, []fakeActionsRun{green(1, unknown)}),
-		"an empty diff":            p.run(after, http.StatusOK, []fakeActionsRun{green(1, after)}),
-		"no token":                 p.run(after, http.StatusOK, runs, "GH_TOKEN="),
-		"an unknown commit":        p.run(unknown, http.StatusOK, runs),
-		"all_journeys":             p.run(after, http.StatusOK, runs, "ALL_JOURNEYS=true"),
-		"a pull request":           p.run(after, http.StatusOK, runs, "EVENT_NAME=pull_request"),
+		"the API refuses":            p.run(after, http.StatusForbidden, runs),
+		"no green run":               p.run(after, http.StatusOK, []fakeActionsRun{}),
+		"an answer without its list": p.run(after, http.StatusOK, nil),
+		"a green run not in local":   p.run(after, http.StatusOK, []fakeActionsRun{green(1, unknown)}),
+		"an empty diff":              p.run(after, http.StatusOK, []fakeActionsRun{green(1, after)}),
+		"no token":                   p.run(after, http.StatusOK, runs, "GH_TOKEN="),
+		"an unknown commit":          p.run(unknown, http.StatusOK, runs),
+		"all_journeys":               p.run(after, http.StatusOK, runs, "ALL_JOURNEYS=true"),
+		"a pull request":             p.run(after, http.StatusOK, runs, "EVENT_NAME=pull_request"),
 	} {
 		if got != floorsRun {
 			t.Errorf("%s: %s, want %s", name, got, floorsRun)
