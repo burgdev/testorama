@@ -137,7 +137,7 @@ PY
     repo="$(gh repo view --json url | py 'print(d["url"])')" ||
         fail "open: the repository's https address could not be read (above): nothing was pushed or opened"
     git -C "$ws" -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
-        -c "remote.origin.pushurl=$repo.git" \
+        -c remote.origin.pushurl= -c "remote.origin.pushurl=$repo.git" \
         push -u origin "refs/heads/$change:refs/heads/$change" >&2 ||
         fail "open: git push of $change failed (above): nothing was opened"
     url="$(gh pr create --draft --base main --head "$change" --title "$title" --body-file "$work/body.md" "${labels[@]}")" ||

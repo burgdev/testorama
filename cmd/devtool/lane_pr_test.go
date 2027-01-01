@@ -458,6 +458,8 @@ func TestLanePRPushesOverHTTPSAsTheBot(t *testing.T) {
 	}
 
 	b.set(func(s *ghState) { s.Fail = nil })
+	// a pushurl of the checkout's own is replaced, never pushed to beside
+	laneBoxGit(t, b.repo, "config", "remote.origin.pushurl", "git@github.invalid:o/r.git")
 	b.done("open over an SSH origin", "open", "add-x")
 	if pushed() == "" || b.gh().Created == nil {
 		t.Errorf("open left origin's add-x %q and the draft %+v", pushed(), b.gh().Created)
