@@ -26,14 +26,14 @@ lot lands. The implementer never commits. `dev lint` and `dev web types` once, a
 
 ## 2. Lot 2: the compare's menu and head (items 2, 4, 6a)
 
-- [ ] 2.1 C4 red; the menu on the screen (R4).
-- [ ] 2.2 C5 and C6 red; the mark in view on opening (R5), `aria-current` on the run's own entry in
+- [x] 2.1 C4 red; the menu on the screen (R4).
+- [x] 2.2 C5 and C6 red; the mark in view on opening (R5), `aria-current` on the run's own entry in
       History and Defect, Matrix's mark its base row (R6).
-- [ ] 2.3 C7 red; the date gives way from 1024 up (R8).
-- [ ] 2.4 The compare heads' entry taken off the owed list, J1 red; the room above the head's first line (R13).
-- [ ] 2.5 D1 reads the back link's place in the compare head too, green at the base and at the tip, its older figures unedited.
+- [x] 2.3 C7 red; the date gives way from 1024 up (R8).
+- [x] 2.4 The compare heads' entry taken off the owed list, J1 red; the room above the head's first line (R13).
+- [x] 2.5 D1 reads the back link's place in the compare head too, green at the base and at the tip, its older figures unedited.
       M6 to M11, M17, M26 and M28. `compare-base.e2e.ts` whole.
-- [ ] 2.6 The handoff words the guide's line: a menu opens at its mark.
+- [x] 2.6 The handoff words the guide's line: a menu opens at its mark.
 
 ## 3. Lot 3: the placeholder and the owed controls (items 5, 6b to 6i)
 
