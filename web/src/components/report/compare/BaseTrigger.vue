@@ -7,8 +7,12 @@
  * history renders its attempts, matrix the parameter table, defect
  * the occurrence list. One anatomy replaces RunSwitcher-as-base and
  * the defect view's custom <details> menu (S3).
+ *
+ * THE MENU ON THE SCREEN, AT ITS MARK (openspec fix-touch-rest, R4, R5):
+ * the card shifts itself into the viewport, and on opening the list scrolls
+ * to the current base.
  */
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import TorIcon from '@/components/ui/TorIcon.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 
@@ -25,6 +29,38 @@ defineProps<{
 const open = ref(false)
 
 defineExpose({ close: () => (open.value = false) })
+
+/** the current base as the mode's picker marks it: the run's own entry
+ *  (History, Defect), the base's row of the parameter table (Matrix) */
+const MARK = '[aria-current="true"], [data-testid="pvt-base-mark"]'
+
+const menuEl = ref<HTMLElement | null>(null)
+
+const scrolls = (el: HTMLElement): boolean =>
+  el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)
+
+/** brings the mark into view by scrolling the nearest box of the menu that
+ *  scrolls, and that box alone: `scrollIntoView` would move the page too.
+ *  A mark already in view does not move */
+function showMark(menu: HTMLElement): void {
+  const found = menu.querySelector<HTMLElement>(MARK)
+  if (!found) return
+  const mark = found.closest('tr') ?? found
+  let box = mark.parentElement!
+  while (box !== menu && !scrolls(box)) box = box.parentElement!
+  const m = mark.getBoundingClientRect()
+  const b = box.getBoundingClientRect()
+  if (m.top >= b.top && m.bottom <= b.bottom) return
+  // the card may still be scaling in (tor-pop): the rects are scaled, scrollTop is not
+  const k = box.offsetHeight && b.height ? box.offsetHeight / b.height : 1
+  box.scrollTop += (m.top - b.top - (b.height - m.height) / 2) * k
+}
+
+// the menu is mounted by the opening alone, so rows that arrive while it is
+// open move nothing
+watch(menuEl, (menu) => {
+  if (menu) showMark(menu)
+}, { flush: 'post' })
 </script>
 
 <template>
@@ -35,6 +71,7 @@ defineExpose({ close: () => (open.value = false) })
       label="Pick the comparison base"
       placement="bottom-end"
       :width="460"
+      shift-into-view
     >
       <template #trigger="{ props: tp }">
         <button
@@ -57,6 +94,7 @@ defineExpose({ close: () => (open.value = false) })
         </button>
       </template>
       <div
+        ref="menuEl"
         class="bt-menu"
         data-testid="cmp-base-menu"
       >
@@ -114,6 +152,32 @@ defineExpose({ close: () => (open.value = false) })
 .bt-caret {
   color: var(--color-text-muted);
   display: inline-flex;
+}
+/* FROM 1024 UP the head's verbs stay on one line (openspec fix-touch-rest,
+ * R8): where the line is short the date gives way, never the word "Base"
+ * nor the run's id */
+@media (min-width: 1024px) {
+  .bt {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .bt-trigger {
+    max-width: 100%;
+  }
+  .bt-label,
+  .bt-value,
+  .bt-caret {
+    flex: none;
+  }
+  .bt-meta {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    /* the clip box 1px wider than the words, the layout unmoved: it cut the
+     * first glyph's anti-aliased edge */
+    padding-inline: 1px;
+    margin-inline: -1px;
+  }
 }
 /* the menu CONTENT (S6: TorPopover owns surface/positioning); wide
  * enough for the mode pickers' two-line rows */
