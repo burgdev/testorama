@@ -2,8 +2,8 @@
 
 ### Requirement: The pair header of a defect compare never guesses its base
 
-In defect mode the pair header SHALL read the base's status and test name from a row the view has
-read, or from the base the walk's answer names, from the moment the pair stands. The transition SHALL
+In defect mode the pair header SHALL read the base's status and test name from its row on a loaded
+page of the walk, or else from the base the walk's answer names, from the moment the pair stands. The transition SHALL
 be derived from that status. The header SHALL NOT state a status, a name or a transition that was not
 read, and what it says of a pair SHALL NOT change when the base's own row lands.
 

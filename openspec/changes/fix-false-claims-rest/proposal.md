@@ -37,10 +37,18 @@ of the walk lands, and the route's description gives its run window as 20 where 
 - Specs: `web-ui-defects` (one ADDED, one MODIFIED), `web-ui-reports` (one MODIFIED), `web-ui-shell`
   (one ADDED), `web-ui-compare` (one ADDED, three MODIFIED), `api-query` (one ADDED).
 - **One contract change, additive**: `base` of `GET …/defects/{id}/case-runs` gains six fields
-  (item 6). No new route, permission, migration, control or token. **The owner's question** is in
-  `design.md`.
+  (item 6). No new route, permission, migration, control or token. It waits for the owner's answer
+  to Q-O1, below.
 - One request fewer: the compare no longer asks the defect's oldest occurrence for a test run.
 - Three lots of 7, 5 and 10 files, no file in two of them: they may run side by side.
+
+## The owner's question
+
+**Q-O1 (item 6). May `GET …/defects/{id}/case-runs` describe its base in full, with six more fields
+inside `base`: `testrunId`, `runTitle`, `at`, `status`, `caseId`, `caseName`?** Today it gives an id
+alone, so the compare page guesses or fails when that result is not in the list it has read. It adds
+to the public API and removes nothing. Recommended: yes. No screen reads `runTitle` today, and a
+public field is hard to take back, so "yes, without `runTitle`" is also a good answer.
 
 ## Not in this change
 

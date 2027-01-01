@@ -254,9 +254,14 @@ Reviews: a code review a lot; the cheap UI form for lot 1, item 4 and lot 3.
 
 ## The owner's question
 
-- **Q-O1 (item 6). May `case-runs` name its base in full: six more fields in `base`?** It adds to the
-  public API and takes nothing away. Recommended: yes. If not, item 6 returns and lot 3 is the web half
-  of item 5, from the document, with R10 and R11.
+Q-O1 is asked in `proposal.md`. What each answer does to lot 3:
+
+- **Yes**: as written here.
+- **Yes, without `runTitle`**: the field is struck from R7, the `api-query` delta and Q-O1's list, and
+  "six" reads "five" wherever the fields are counted.
+- **No**: item 6 returns to the queue, and lot 3 comes back for a short spec round as the web half of
+  item 5: the base from its document, with R10 and R11, and no status, name or transition of the base
+  in the header until that document lands.
 
 ## Unsure of
 
@@ -267,6 +272,6 @@ Reviews: a code review a lot; the cheap UI form for lot 1, item 4 and lot 3.
   Enter on it does in the browser.
 - **U4. An attempt the rail does not show** as base (R12's second half) was seen on the wire, not on a
   page: in the seeded world the default attempt happened to be the row shown.
-- **U5. Postgres** was not run. R7 needs plain columns of rows already joined.
+- **U5. Postgres** was not run. R7 needs plain columns and one join by primary key.
 - **U6. `RUN-…` in the trigger at 390** is as wide as the base on page 1 makes it today. The older
   overflow of the base menu at 390 is not touched.
