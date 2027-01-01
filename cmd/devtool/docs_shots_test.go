@@ -64,6 +64,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -80,9 +81,14 @@ const (
 	shotsTableGlob  = "scripts/docs-shots.table.json"
 )
 
-// prTriggerWorkflow — the five workflows that fire on pull_request and
-// ignore the refresh pull request's paths (R-D1).
-var prTriggerWorkflow = []string{"build.yml", "ci.yaml", "docker.yml", "dogfood.yml", "security.yml"}
+// The five workflows that fire on pull_request. Three ignore the refresh pull
+// request's paths (R-D1); ci.yaml and security.yml ignore no path on a pull
+// request, since their checks are required and a workflow that never starts
+// would block its pull request (openspec add-pr-workflow, design 7).
+var (
+	prIgnoreWorkflow   = []string{"build.yml", "docker.yml", "dogfood.yml"}
+	prRequiredWorkflow = []string{"ci.yaml", "security.yml"}
+)
 
 type shotsKind struct {
 	Name   string   `json:"name"`
@@ -275,8 +281,9 @@ func TestDocsShotsSelectorRule(t *testing.T) {
 // `main` only when a page under docs-site/ moved (openspec
 // fix-micro-2026-12-29-docs-and-gates, item 6: the owner's words), else by
 // hand; the capture leaves out its own refresh directory, whose landing
-// would otherwise start the next capture. The five pull_request workflows
-// ignore that directory alone, never the shot table (R-D1).
+// would otherwise start the next capture. Of the five pull_request workflows
+// the three with no required check ignore that directory alone (R-D1), ci and
+// security ignore nothing, and none ignores the shot table.
 func TestDocsShotsWorkflowPaths(t *testing.T) {
 	raw, err := os.ReadFile(captureWorkflow)
 	if err != nil {
@@ -299,17 +306,36 @@ func TestDocsShotsWorkflowPaths(t *testing.T) {
 	if strings.Contains(text, "needs:") {
 		t.Errorf("the capture workflow shares nothing with the docs deploy: no `needs:` (design R14)")
 	}
-	for _, name := range prTriggerWorkflow {
-		raw, err := os.ReadFile(filepath.Join("../../.github/workflows", name)) //nolint:gosec // G304: the repository's own workflows, name from the fixed list above; no untrusted input
+	for _, name := range append(append([]string{}, prIgnoreWorkflow...), prRequiredWorkflow...) {
+		raw, err := os.ReadFile(filepath.Join("../../.github/workflows", name)) //nolint:gosec // G304: the repository's own workflows, name from the fixed lists above; no untrusted input
 		if err != nil {
 			t.Fatalf("%s is gone: %v", name, err)
 		}
-		wf := string(raw)
-		if !strings.Contains(wf, "paths-ignore:") || !strings.Contains(wf, "- "+shotsIgnoreGlob) {
-			t.Errorf("%s: the refresh pull request's paths-ignore does not name %s (R-D1)", name, shotsIgnoreGlob)
-		}
-		if strings.Contains(wf, "'"+shotsTableGlob+"'") {
+		if strings.Contains(string(raw), "'"+shotsTableGlob+"'") {
 			t.Errorf("%s: the shot table %s is CODE and must run CI — never in paths-ignore (the master's ruling on flag (a))", name, shotsTableGlob)
+		}
+	}
+	prTrigger := func(name string) map[string]any {
+		on, _ := readYAML(t, filepath.Join("../../.github/workflows", name))["on"].(map[string]any)
+		trigger, ok := on["pull_request"]
+		if !ok {
+			t.Errorf("%s: no pull_request trigger", name)
+		}
+		pr, _ := trigger.(map[string]any)
+		return pr
+	}
+	refresh := strings.Trim(shotsIgnoreGlob, "'")
+	for _, name := range prIgnoreWorkflow {
+		if got, _ := prTrigger(name)["paths-ignore"].([]any); !slices.Contains(got, any(refresh)) {
+			t.Errorf("%s: the refresh pull request's paths-ignore does not name %s (R-D1): %v", name, refresh, got)
+		}
+	}
+	for _, name := range prRequiredWorkflow {
+		pr := prTrigger(name)
+		for _, filter := range []string{"paths", "paths-ignore"} {
+			if got, ok := pr[filter]; ok {
+				t.Errorf("%s: pull_request carries %s %v — a required check that never starts blocks its pull request", name, filter, got)
+			}
 		}
 	}
 }

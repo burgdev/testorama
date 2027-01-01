@@ -10,7 +10,8 @@ package main
 // the ancestor check dropped; `false` answered with no green base; `git
 // diff` without `--no-renames`; the recipe ignoring JOURNEY_TOUCH_FLOORS;
 // the matrix back at eight shards; `journeys` gated on `push` again; the
-// base taken from the push's `before`.
+// base taken from the push's `before`; M11 a pull request's rule of
+// scripts/pr-plan.sh applied to a push or a manual run.
 
 import (
 	"bytes"
@@ -296,5 +297,50 @@ func TestJourneyCIShape(t *testing.T) {
 		if strings.Contains(text, banned) {
 			t.Errorf("ci.yaml still gates on %s: a manual run would skip that leg", banned)
 		}
+	}
+}
+
+// TestMainRunsTheWholeBattery: a push to main and a manual run owe every leg,
+// whatever the diff (openspec add-pr-workflow), and the coverage profiles are
+// made and merged there, the only runs that see every package (R9).
+func TestMainRunsTheWholeBattery(t *testing.T) {
+	for _, event := range []string{"push", "workflow_dispatch"} {
+		r := newPlanRepo(t)
+		r.pr("openspec/changes/x/proposal.md")
+		got, errOut, err := r.plan("EVENT_NAME="+event, "RUN=true")
+		if err != nil {
+			t.Fatalf("pr-plan.sh: %v\n%s", err, errOut)
+		}
+		for key, want := range map[string]string{
+			"web": "true", "server": "true", "dogfood": "true", "has_sweep": "true", "has_heavy": "true",
+			"sweep_shards": "[1,2,3,4,5,6]", "sweep_packages": "", "heavy_json": `["internal/heavy"]`,
+			"expected_profiles": "11", "readers": "false", "has_journeys": "false",
+		} {
+			if got[key] != want {
+				t.Errorf("a %s: %s = %q, want %q", event, key, got[key], want)
+			}
+		}
+	}
+
+	jobs := workflowJobs(t, ciWorkflowPath)
+	covering := 0
+	for _, name := range []string{"go-sweep", "go-heavy", "go-server", "ci"} {
+		for _, step := range jobSteps(t, ciWorkflowPath, jobs[name]) {
+			// the steps that keep or merge a profile; in `ci` all that follow
+			// the verdict serve the merge
+			title := fmt.Sprint(step["name"])
+			kept := strings.Contains(title, "coverage") && !strings.HasPrefix(title, "Run ")
+			if !kept && (name != "ci" || strings.HasPrefix(title, "Verify ")) {
+				continue
+			}
+			covering++
+			if got := step["if"]; got != "github.event_name != 'pull_request'" {
+				t.Errorf("%s: %v runs if %v, want every run but a pull request's", name, step["name"], got)
+			}
+		}
+	}
+	// three uploads; the aggregator's checkout, go, download, merge and upload
+	if covering < 8 {
+		t.Errorf("%d coverage steps found, want at least 8", covering)
 	}
 }
