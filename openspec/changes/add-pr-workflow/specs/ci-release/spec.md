@@ -358,12 +358,16 @@ A pull request runs of these the legs its diff selects
   and `conclusion == success` (failing closed to `run=true` on
   `cancelled`, `failure`, `timed_out`, `startup_failure`,
   `in_progress`, absent run, missing token, or API error), so a ledger
-  push that cancelled an in-flight code run runs the full matrix
+  push that cancelled an in-flight code run runs the legs of the whole diff
   (`~185–190` billed minutes in `ci.yaml`) — `~190–195`
   with the `e2e-pg-s3` leg (`add-ci-pg-s3-e2e`) while a ledger push after a
   green run skips Go and web test matrices while `ci-checks` (including
   the strict docs build) still runs and the `ci` aggregator accepts the
-  skipped test legs as satisfied (`~8–9` billed minutes);
+  skipped test legs as satisfied (`~8–9` billed minutes). The fast path
+  answers one question: may a light push skip the legs its pull request's
+  whole diff selects? Where it answers `run=true`, `plan` starts the legs
+  of the whole diff (`pull-request-flow`), which for a diff that is light
+  as a whole are none beyond `ci-checks` and `helm`;
 - Local single-box `just check` (`_ci`), `just release` (`_ci-release`),
   and `just test-server` (with `SERVER_SHARD_INDEX` unset) SHALL stay
   unchanged.
@@ -463,9 +467,9 @@ A pull request runs of these the legs its diff selects
   unreadable API); when `run=false`, Go and web test matrices skip (`e2e-pg-s3`
   with them)
   while `ci-checks` (including `just _docs-build`) still runs and `ci`
-  succeeds if and only if `plan` and `ci-checks` succeed (a broken docs
-  build still fails `ci`, a ledger push that cancelled an in-flight
-  code run executes the full matrix, pushes to `main` never
+  succeeds if and only if `plan`, `ci-checks` and `helm` succeed (a broken
+  docs build still fails `ci`, a ledger push that cancelled an in-flight
+  code run executes the legs of the whole diff, pushes to `main` never
   fast-path, and release tags never cancel or fast-path)
 
 #### Scenario: A landing pushes over a running battery

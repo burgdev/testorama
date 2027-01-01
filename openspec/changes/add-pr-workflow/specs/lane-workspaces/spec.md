@@ -205,7 +205,8 @@ SHALL copy them into a workspace when no path outside the light set
 HEAD, and SHALL otherwise copy nothing and name the cure in one line. It
 SHALL never replace a build that is there.
 
-`just lane-seeds`, run by the master after a merge in the standing
+`just lane-seeds`, run by the master after a merge, and at any beat that
+finds the newest journey world older than 12 hours, in the standing
 workspace on branch `lane-base`, SHALL bring that branch to `origin/main`
 and make the base's build, the type check's seed and, when the newest is
 older than 12 hours or its inputs moved, the journey world. No lane and

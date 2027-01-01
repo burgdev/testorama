@@ -36,7 +36,8 @@ read, and stops only itself.
 - **The full battery on `main`, once per train.** The sixteen journey
   shards and the touch-floors rule stay as they are.
 - **The master merges.** It sets `lane-review` on the reviewed commit and
-  arms the merge; GitHub squashes once `ci` is green too.
+  arms the merge; GitHub squashes once `ci`, the security gates and
+  `lane-review` are green.
 - **The setup stays fast and gives more**: at most 30 seconds, and the
   workspace starts with the base's built binary, the devtool, the type
   check's seed and a fresh journey world.
@@ -75,18 +76,32 @@ None of these blocks lots 1 and 2. Q1 and Q2 are needed at the switch.
 
 - **Q1. Who applies the GitHub settings?** They are listed in the design,
   section 7. Either you apply them, or you allow the master to.
-  Recommended: allow the master, once, with the list as written.
-- **Q2. May lanes keep a shell token with admin rights?** The token a
-  lane's shell holds today could set `lane-review` or merge. The rules
-  forbid it, but nothing stops it. Recommended: give lanes a read-only
-  token.
-- **Q3. Does the 1 hour cover the lane's work, or the whole pull request
-  up to its merge?** The spec reads it as the lane's work, up to its
-  handoff. Review, checks and merge come on top, and each pull request
-  reports its whole time. Recommended: keep that, and look at the numbers
-  after ten pull requests.
+  Recommended: allow the master, once, after the pilot has merged, with
+  the corrected list, each setting read back into the ledger.
+- **Q2. May lanes keep a shell token with admin rights?** A Claude lane's
+  shell holds the token of the account `TBxy` (a user, admin), not the
+  bot's. It could set a status or merge. The rules forbid it, but nothing
+  stops it. Recommended: give lanes a read-only token. It is a guard
+  against mistakes, not a wall: all lanes run as one user on one box.
+- **Q3. What does the 1 hour cover?** The spec reads it as one lane's
+  work, up to its handoff. On top come, by the spec's own limits: 1 hour
+  for a spec lane on the full road, 30 minutes for a fix round, and one
+  second box when the master grants it (never a third). Review, checks and
+  merge are outside it, and each pull request reports its whole time.
+  Recommended: accept these for ten pull requests, then decide on the
+  numbers.
 - **Q4. Does the small class (A20) become permanent?** Its trial is yours
-  to close. Recommended: yes.
+  to close. Recommended: yes, with one condition: the spec is logged
+  before the first code edit. The ledger names two lanes in two days that
+  coded first.
 - **Q5. A larger GitHub plan?** The free plan runs 20 jobs at once, and
   one battery on `main` takes all of them. A pull request pushed during a
-  battery waits. Recommended: measure for a week first.
+  battery waits. Recommended: measure for a week first. The free relief to
+  try first is `max-parallel` on `main`'s journey matrix, which leaves
+  runners for pull requests.
+- **Q6. Does a Dependabot pull request owe a review?** The design, section
+  7, lets the master set `lane-review` after reading `ci` alone. Hard rule
+  2 says "every change, no exceptions", and `lane-review` means "every
+  owed review approved". Recommended: patch and minor updates merge on
+  green checks by the master's reading; a major update, or one that
+  changes code, gets a review.

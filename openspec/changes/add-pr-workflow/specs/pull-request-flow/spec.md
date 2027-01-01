@@ -12,13 +12,17 @@ request. The master SHALL assign the lanes, commit by strict pathspec,
 push, and open the pull request as a draft at the branch's first commit:
 the spec for a change on the full road, the handoff for a small change.
 A lane SHALL NOT commit, push, open or merge. At most four pull requests
-SHALL be open, drafts included, Dependabot's excepted.
+SHALL be open, drafts included, Dependabot's excepted. A pull request
+opened by Dependabot or by the screenshots workflow has no lane, no
+workspace, no time box and no ledger file of its own; the next ledger
+entry names its merge.
 
 Its title SHALL be the changelog line in plain words. Its body SHALL hold
 the owner's request verbatim, what changed, the evidence, each review's
 verdict and what was queued. It SHALL carry exactly one `type:` label or
 `INTERNAL`. Each review verdict SHALL name the commit it read and SHALL
-be posted on the pull request.
+be posted on the pull request as one comment with its findings and how
+each was closed.
 
 #### Scenario: A change on the full road
 
@@ -41,18 +45,19 @@ be posted on the pull request.
 ### Requirement: A lane works inside a time box
 
 An implementing lane SHALL have a time box named in its brief: at most 1
-hour for a bugfix, 1 to 3 hours for a feature. A spec lane SHALL have 1
-hour and a fix round 30 minutes. The box SHALL run from the lane's start
-to its handoff, its end recorded in the workspace's `_work/lane.json`.
-Review, checks and merge are outside it, and the pull request SHALL
-report the whole time from assignment to merge.
+hour for a bugfix, 1 to 3 hours for a feature. The box SHALL run from the
+lane's start to its handoff, its end recorded in the workspace's
+`_work/lane.json`. Review, checks and merge are outside it, and the pull
+request SHALL report the whole time from assignment to merge.
 
 At the box's end the lane SHALL hand back, finished or not, with
 `_work/HANDOFF.md` naming each task's state, the files touched, every red
-with its log, whether the tree builds and the next command. The master
-SHALL then ship the finished items and return the rest to the queue, or
-grant one second box and name it in the ledger entry. A third box SHALL
-NOT be granted: the work is split.
+with its log, whether the tree builds and the next command.
+`_work/HANDOFF.md` SHALL open with the box's start, its end and the minute
+of the handoff, read from the clock. The master SHALL then ship the
+finished items and return the rest to the queue. A limit for a spec lane,
+a limit for a fix round and a second box are the owner's to rule
+(`add-pr-workflow`, Q3), and this requirement sets none.
 
 #### Scenario: A lane does not finish
 
@@ -60,22 +65,22 @@ NOT be granted: the work is split.
 - **THEN** it stops, the handoff names the open item and its next
   command, and a later lane resumes in the same workspace
 
-#### Scenario: A second box runs out
-
-- **WHEN** a lane's second box ends with work left
-- **THEN** the open items return to the queue by name and the pull
-  request ships without them
-
 ### Requirement: A pull request's checks are focused
 
-On a pull request `ci.yaml`'s `plan` job SHALL read the whole diff, from
-the pull request's base to its head, a rename counted on both sides, and
-SHALL start only the legs the diff selects:
+On a pull request `ci.yaml`'s `plan` job SHALL read the whole diff, read
+on the merge commit GitHub checks out, from its first parent (`main`) to
+itself: what the squash will change on `main`. A rename counts on both
+sides. It SHALL start only the legs the diff selects:
 
 - `ci-checks` and `helm`: always;
 - nothing more for the light set: `openspec/`, `_work/`, `docs/` and the
   root's `*.md`;
 - `web`, `web-security` and `e2e-pg-s3`: for any other path;
+- for any path outside `openspec/`, `_work/` and `docs/`, a root `*.md`
+  that a Go test reads included: the source readers, one leg without the
+  race detector, running by name the Go tests that read files outside
+  their own package. The list lives in `scripts/pr-plan.sh`; a test that
+  reads outside its package and is not on it SHALL fail the list's pin;
 - for a Go or SQL file, or a file under `internal/` or `cmd/`: the race
   run of each changed package, the four server shards without the slow
   families, and `e2e-dogfood`;
@@ -97,6 +102,12 @@ to `main` and a manual run SHALL run every leg, whatever the diff.
 - **THEN** that package runs at `-race`, the server shards and
   `e2e-dogfood` run, no other package's race run starts, and `ci` is
   green on their success
+
+#### Scenario: The branch is behind `main`
+
+- **WHEN** `main` moved `go.mod` after the branch was cut and the pull
+  request changes one view
+- **THEN** no Go package leg starts
 
 #### Scenario: A light pull request
 
@@ -128,11 +139,18 @@ file per line with an optional title filter after `::`. They SHALL run on
 at most four legs, whole files dealt by size, each on its own server and
 freshly seeded world, each journey step bounded at 12 minutes.
 
-`plan` SHALL fail, naming the cure, when `web/src` changed and no journey
-file is touched or named (a line `none: <reason>` is an answer), when a
-named file does not exist, and when `touch-floors.e2e.ts` is owed without
-a title filter. The mutants SHALL stay the implementer's, their logs read
-in review.
+`plan` SHALL ask for a named journey when `web/src`, or a file the
+journeys share (`web/tests/journey/` outside `*.e2e.ts`,
+`web/scripts/demo-seed.sh`), changed. It SHALL fail, naming the cure, when
+it asks and no journey file is touched or named (a line `none: <reason>`
+is an answer), and when a named file does not exist. It SHALL fail when a
+file whose cells outlast the step's bound (`touch-floors.e2e.ts`,
+`touch-floors-settings.e2e.ts`) is owed without a title filter. The
+viewer-cookie files SHALL select `e2e-dogfood` and no journey leg;
+`scale.e2e.ts` SHALL select none, and the plan's line SHALL say it is run
+by hand. A filter SHALL narrow its own file alone, and a named line that
+runs no cell SHALL fail its leg. The mutants SHALL stay the implementer's,
+their logs read in review.
 
 #### Scenario: A screen changes and names its journey
 
@@ -154,18 +172,24 @@ in review.
 
 ### Requirement: The master merges on two green checks
 
-A pull request SHALL merge by squash when `ci` and `lane-review` are both
-green on its head. `lane-review` SHALL be a commit status that the master
-sets on the commit every owed review approved. It SHALL carry over to a
-later head only when nothing outside `openspec/` moved since, a named
-verbatim fold excepted. The master SHALL arm each merge, for the exact
-head it read; GitHub SHALL execute it. No lane SHALL set `lane-review`,
-arm a merge or merge.
+A pull request SHALL merge by squash when `ci`, `lane-review` and `just
+security (all gates)` are green on its head. `lane-review` SHALL be a
+commit status that the master sets on the commit every owed review
+approved. It SHALL carry over to a later head only when the pull
+request's own diff (the head against its merge base with `main`),
+`openspec/` left out, is the one the reviewers read, a named verbatim
+fold excepted. A merge of `main` without a conflict leaves that diff as
+it was. A conflict resolved by hand changes it, and the resolved files
+owe a re-check. The master SHALL arm each merge, for the exact head it
+read; GitHub SHALL execute it. No lane SHALL set `lane-review`, arm a
+merge or merge.
 
 `scripts/lane-pr.sh` SHALL be the repository's only caller of GitHub's
-merge and commit-status calls. Its `merge` SHALL refuse a head without a
-green `lane-review`, and SHALL refuse while `main` requires no checks,
-where an automatic merge would not wait.
+merge and commit-status calls. `scripts/lane-pr.sh` SHALL act as the
+bot's app and SHALL refuse under any other identity, naming it. Its
+`merge` SHALL refuse a head without a green `lane-review`. `merge` SHALL
+refuse unless `main` requires all three by name, and SHALL name the
+missing one.
 
 A branch behind `main` SHALL merge as it is, unless GitHub reports a
 conflict or a file it changes also changed on `main` since its last green
@@ -197,7 +221,11 @@ conflict or a file it changes also changed on `main` since its last green
 Each merge SHALL start `main`'s battery and cancel the one before it. A
 train is what merged up to a battery that completed. No ready pull
 request SHALL wait to fill a train. While `main` is red only the pull
-request that cures it SHALL merge. After three merges without a completed
+request that cures it SHALL merge. `merge` SHALL refuse while the newest
+completed `ci` run on `main` is red, unless `--cure` names the red it
+cures. `scripts/lane-pr.sh disarm <change>` SHALL cancel an armed merge.
+When `main` turns red the master SHALL disarm every armed merge but the
+cure's before anything else. After three merges without a completed
 green battery the next SHALL wait for one, the cure excepted.
 
 Where a standing requirement or a test's comment says "landing", it SHALL

@@ -15,9 +15,9 @@ of 1 to 3 hours. The implementer never commits.
 ## 1. Lot 1: the CI shape
 
 - [ ] 1.1 The plan's selection (R6), red first on each row of the table;
-      M1 to M5.
+      M1 to M5, M25, M26 and M35.
 - [ ] 1.2 The pull request's journeys (R7): the touched and the named
-      files, the title filter, the three reds; M6 to M8.
+      files, the title filter, the three reds; M6 to M8, M27 to M30.
 - [ ] 1.3 The sweep shards take the plan's package list; a shard left
       empty is not started, and the docker guard reads the same list.
 - [ ] 1.4 `ci` requires every selected leg; M9 and M10. `main` and a
@@ -39,12 +39,13 @@ of 1 to 3 hours. The implementer never commits.
 - [ ] 2.3 The time box in `new` and `just lane-box` (R4); M16 and M17.
 - [ ] 2.4 The 30 s line (R17); M18.
 - [ ] 2.5 The release after a squash (R20); M19 and M20.
-- [ ] 2.6 `scripts/lane-pr.sh` with `open`, `approve` and `merge`
-      (section 3); M21 to M24.
+- [ ] 2.6 `scripts/lane-pr.sh` with `open`, `approve`, `merge`
+      and `disarm` (section 3); M21 to M24, M31 to M34 and M36.
 - [ ] 2.7 `dev lane` and the justfile carry the new verbs; the gates as
       1.8.
-- [ ] 2.8 The bot's rights are probed by the master: a commit status set
-      and read on a scratch commit of the lot's own pull request.
+- [ ] 2.8 The bot's rights are probed by the master, by the bot's app: a
+      commit status set and read, and the app's `statuses: write` named;
+      before task 4.3.
 - [ ] 2.9 The proof: a real `just lane-new` by the master, before and
       after, as section 11 says.
 
@@ -64,8 +65,8 @@ of 1 to 3 hours. The implementer never commits.
 
 ## 4. The switch (the master and the owner)
 
-- [ ] 4.1 The owner's answers to Q1 and Q2; Q4's answer decides A20's last
-      sentences.
+- [ ] 4.1 The owner's answers to Q1 and Q2; Q3's answer decides A22's
+      limits, Q4's answer A20's last sentences.
 - [ ] 4.2 The pilot, `fix-touch-rest` lot 2, merged by hand with the
       settings off; its time by step.
 - [ ] 4.3 The settings of section 7 applied and read back.

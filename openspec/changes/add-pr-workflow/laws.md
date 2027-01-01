@@ -14,6 +14,11 @@ named here keeps its text.
 > request and merges it; and the master alone makes workspaces, through
 > `just lane-new`)
 
+**A2**, "wakes on a lane's finish" becomes:
+
+> wakes on a lane's finish, on the end of a pull request's checks and on
+> the end of `main`'s battery
+
 **A7** is replaced:
 
 > - **A7 The state is parked, not the agent**: a change's workspace lives
@@ -78,20 +83,28 @@ Q4 with yes. Until then it stays. This sentence is added in either case:
 >   one pull request (A16).
 > - **A22 The time box** (the owner, 2027-01-01: "A bugfix PR is max 1h,
 >   features 1-3h"): the brief names the box, `_work/lane.json` holds its
->   end, and it runs from the lane's start to its handoff. A spec lane
->   has 1 hour. Ten minutes before the end the lane starts nothing new. At the end it
->   hands back, finished or not: `_work/HANDOFF.md` names what is done,
->   what is left, every red and the next command. The master then ships
->   the finished items, returns the rest to the queue, or grants one
->   second box and says so in the ledger entry. A fix round has 30
->   minutes.
+>   end, and it runs from the lane's start to its handoff. Ten minutes
+>   before the end the lane starts nothing new. At the end it hands back,
+>   finished or not: `_work/HANDOFF.md` names what is done, what is left,
+>   every red and the next command. The master then ships the finished
+>   items and returns the rest to the queue.
 > - **A23 The master merges**: it sets `lane-review` on the exact commit
 >   the reviewers approved, then arms the merge (`just lane-pr approve`,
->   `just lane-pr merge`); GitHub squashes when `ci` and `lane-review`
->   are both green. No lane sets `lane-review`, merges or arms a merge.
+>   `just lane-pr merge`); GitHub squashes when `ci`, the security gates
+>   and `lane-review` are green. When `main` turns red it disarms every
+>   armed merge but the cure's (`just lane-pr disarm`). No lane sets
+>   `lane-review`, merges or arms a merge.
 > - **A24 The ledger rides the pull request**: one file,
 >   `openspec/ledger/<date>-<change>.md`, ten lines (A12), with its queue
 >   lines. `openspec/FOLLOWUPS.md` stays readable and takes no new entry.
+>   A line that belongs to no pull request goes into the next one's
+>   entry; one that a release needs first gets a pull request of its own.
+
+**A22** gains these sentences only if the owner accepts the limits of Q3.
+Until then they are no law:
+
+> A spec lane has 1 hour and a fix round 30 minutes. The master may grant
+> one second box and says so in the ledger entry; there is never a third.
 
 ## 2. AGENTS.md, the hard rules
 
@@ -112,7 +125,8 @@ Q4 with yes. Until then it stays. This sentence is added in either case:
 
 **Hard rule 5** gains one sentence:
 
-> The spec is archived by the pull request's last commit.
+> The spec is archived by the last commit of the change's last pull
+> request.
 
 ## 3. The lane skills
 
@@ -129,6 +143,9 @@ Q4 with yes. Until then it stays. This sentence is added in either case:
 | `lane-master`, steps 5 to 7 | the whole text of Land, Catchup and Archive | section 4 below |
 | `lane-master`, "One check per train (A17)" | the whole item | "**One battery per train (A17)**: the pull request's checks are focused; `main`'s battery is the full one. Read it before you merge anything else on a red." |
 | `lane-master`, "The board rhythm" | "landings ready in one quiet window ship as a train (A15)" | "ready pull requests merge one after another (A15); every beat reads the open pull requests, their checks and the boxes that ended" |
+| `lane-master`, "The board rhythm" | "an implementer is PARKED until its change lands and gets its own fix round (A7); archived on landing" | "a change's workspace is parked until its pull request merges (A7)" |
+| `lane-master`, "The board rhythm" | "At most four changes in flight" | "At most four open pull requests" |
+| `lane-master`, "The board rhythm" | "the battery are the master's quiet-window job (step 6)" | "the whole-package runs on the box are the master's quiet-window job; the battery is `main`'s" |
 | `lane-code-reviewer` | "THE INDEPENDENT RUN IS THE LANDER's; whole suites and the cold-cache lint run once, at the master's quiet-window committed-tree check." | "THE INDEPENDENT RUN IS THE PULL REQUEST's `ci`: read its result on the commit you review, and name the commit in your verdict. Whole suites run on `main`'s battery." |
 | `lane-code-reviewer` | "the master applies it at landing" | "the master applies it on the branch" |
 | `lane-code-reviewer` | (added) | "Read the change's `pr-checks.txt`: a screen or a state the change moves with no journey file named is a finding." |
@@ -159,6 +176,7 @@ checklist section stays as it is, since a devtool pin reads it.
 > 7. **After the merge**: copy out of `_work/` the evidence the pull
 >    request names; `archive_workspace(<id>)` (it refuses on an
 >    uncommitted file: read the warning, never force); `just lane-release
->    <change>`; start `just lane-seeds` in the base workspace; read
+>    <change>`; start `just lane-seeds` in the base workspace. The base
+>    workspace is made once, with `just lane-new lane-base`. Read
 >    `main`'s battery when it ends. The demo stays stopped until the
 >    owner asks for it.

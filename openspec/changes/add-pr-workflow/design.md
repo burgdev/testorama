@@ -33,11 +33,11 @@ read from GitHub.
 | --- | --- | --- | --- |
 | 1. Assign | master | Regroups the queue by class (A16), names the box in the brief | |
 | 2. Worktree | master | `just lane-new <change> origin/main <box>` | 30 s |
-| 3. Spec (full road) | spec lane, then a fresh reviewer | The spec is the first commit and opens the draft | 1 h for the lane |
+| 3. Spec (full road) | spec lane, then a fresh reviewer | The spec is the first commit and opens the draft | 1 h for the lane (proposed, Q3) |
 | 4. Implement | worker lane | In the workspace; hands over at the box's end or before | 1 h a fix, 1 to 3 h a feature |
 | 5. Open | master | Commits by pathspec, pushes, marks it ready | |
 | 6. Check | CI and the reviewers, together | The focused checks; the reviews owed by tier | `ci`: 15 min with runners free |
-| 7. Fix | a lane in the same workspace | One round answers both | 30 min |
+| 7. Fix | a lane in the same workspace | One round answers both | 30 min (proposed, Q3) |
 | 8. Merge | master | Folds, archive, ledger entry, `lane-review`, the merge armed | |
 | 9. After | CI on `main` | The full battery, once per train | |
 
@@ -58,7 +58,9 @@ per lot (`<change>-lot<n>`), and the last one archives the spec.
 lane's box in the same workspace, and adds the old one to `boxes`, so the
 pull request can report what it took. The box is a clock the lane reads,
 not a kill: a stopped process leaves no handoff. The master's watcher
-asks for the handoff when a box has ended and the lane still runs.
+asks for the handoff when a box has ended and the lane still runs. The
+master dispatches the lane as soon as the workspace stands; a lane that
+starts later gets its own `just lane-box`.
 
 **What a lane owes at the box's end**, in `_work/HANDOFF.md`: each task
 done, half done or not started; the files touched; every red, with its
@@ -66,9 +68,9 @@ log; the next command; whether the tree builds. The next lane starts from
 that file and the tree.
 
 **What the master does with an unfinished lane**: ships the finished
-items and returns the rest to the queue, or grants one second box and
-says so in the ledger entry. There is no third: work that needs one is
-split.
+items and returns the rest to the queue. Three limits are proposals, not
+laws, until the owner answers Q3: 1 hour for a spec lane, 30 minutes for
+a fix round, and one second box, named in the ledger entry, never a third.
 
 ## 3. Who merges
 
@@ -80,18 +82,31 @@ Nothing merges that the master has not armed, and the master does not
 wait for a runner.
 
 `scripts/lane-pr.sh` is the only caller of GitHub's merge and status
-calls in the repository. Its verbs are the master's:
+calls in the repository. It acts as the bot's app and refuses under any
+other identity, naming it: a Claude shell's own token is a user's, and a
+required check bound to the app is not met by it. Its verbs are the
+master's:
 
 - `open <change>`: pushes the branch and opens the draft from
   `_work/pr.md`. It refuses a body without the owner's request, a title
   with an em dash, or labels without exactly one `type:` label or
   `INTERNAL`.
 - `approve <change> <reviewed commit>`: sets `lane-review` on the head.
-  It refuses when a path outside `openspec/` moved after the reviewed
-  commit, unless `--folds <path>...` names it.
+  It carries over to a later head only when the pull request's own diff
+  (the head against its merge base with `main`), `openspec/` left out, is
+  the one the reviewers read, a named verbatim fold excepted
+  (`--folds <path>...`). A merge of `main` without a conflict leaves that
+  diff as it was. A conflict resolved by hand changes it, and the
+  resolved files owe a re-check.
+- `disarm <change>`: cancels an armed merge. When `main` turns red the
+  master disarms every armed merge but the cure's before anything else.
 - `merge <change>`: arms the squash for the exact head it read. It
-  refuses without `lane-review` on that head, and refuses while `main`
-  is not protected.
+  refuses without `lane-review` on that head, refuses while the newest
+  completed `ci` run on `main` is red, unless `--cure` names the red it
+  cures, and refuses unless `main` requires all three checks by name,
+  naming the missing one. It reads the branch's rules, which needs no
+  admin right (`GET /repos/{owner}/{repo}/rules/branches/main`), so the
+  settings are better a ruleset.
 
 The last refusal matters: on a branch with no required checks the `gh`
 command merges at once. Until the settings are on, the master merges
@@ -103,14 +118,17 @@ guards against forgetting, not against a lane that holds an admin token
 
 ## 4. The checks on a pull request
 
-**R6. The plan job reads the whole diff of the pull request** (its base
-to its head, renames counted on both sides) and starts these legs:
+**R6. The plan job reads the whole diff of the pull request**, read on
+the merge commit GitHub checks out, from its first parent (`main`) to
+itself: what the squash will change on `main`. Renames count on both
+sides. It starts these legs:
 
 | The diff holds | Legs |
 | --- | --- |
 | anything | `plan`, `ci-checks`, `helm` |
 | only `openspec/`, `_work/`, `docs/`, root `*.md` (the light set) | no more |
 | anything else | `web` (type check, every unit, law and source-reading spec, eslint), `web-security`, `e2e-pg-s3` |
+| any path outside `openspec/`, `_work/` and `docs/`, a root `*.md` that a Go test reads included | the source readers: one leg without the race detector, running by name the Go tests that read files outside their own package; the list lives in `scripts/pr-plan.sh`, and a test that reads outside its package and is not on it fails the list's pin |
 | a Go or SQL file, or a file under `internal/` or `cmd/` | the race run of each changed package (a heavy row on its own runner, the others on the sweep shards that hold them), the four server shards without the slow families, `e2e-dogfood` |
 | a folder outside `web/`, `internal/` and `cmd/` | the Go packages whose test files name that folder; the server shards when `internal/server` is one |
 | `web/src`, or a journey file | the journey legs of R7 |
@@ -130,11 +148,18 @@ touch-floors.e2e.ts :: Test runs
 ```
 
 They run on up to four legs, whole files dealt by size, each leg on its
-own server and world, with a step bound of 12 minutes. The plan reds,
-naming the cure, when `web/src` moved and no journey file is named
-(`none: <reason>` is an answer, and the reviewer reads it), when a named
-file does not exist, and when `touch-floors.e2e.ts` is owed without a
-filter: its 1,256 cells take about 130 minutes.
+own server and world, with a step bound of 12 minutes. The plan asks for a
+named journey when `web/src`, or a file the journeys share
+(`web/tests/journey/` outside `*.e2e.ts`, `web/scripts/demo-seed.sh`),
+changed. It reds, naming the cure, when it asks and no journey file is
+touched or named (`none: <reason>` is an answer, and the reviewer reads
+it), when a named file does not exist, and when a file whose cells
+outlast the bound is owed without a filter: `touch-floors.e2e.ts` (1,256
+cells, about 130 minutes) and `touch-floors-settings.e2e.ts` (12.7
+minutes). The viewer-cookie files skip in the seeded world, so they
+select `e2e-dogfood` and no journey leg; `scale.e2e.ts` selects none, and
+the plan's line says it is run by hand. A filter narrows its own file
+alone, and a named line that runs no cell fails its leg.
 
 `scripts/journey-shards.sh` already runs named files alone on a fresh
 world (`JOURNEY_SHARDS_FRESH=1`), and the legs use it. `just journey
@@ -169,9 +194,11 @@ hand on the branch, which runs what `main` runs.
 
 **The cost.** A web pull request starts at most 11 jobs in `ci.yaml`; Go
 adds five and one for each heavy package or sweep shard it touches. The
-security and dogfood workflows add about five more. The longest leg is a
-server shard at 14 minutes, so the
-aim of 15 minutes holds when runners are free. While a battery runs on
+security and dogfood workflows add about five more. The longest measured
+leg is a server shard at 14 minutes. A journey leg needs about 5 minutes
+before its cells, so one that uses its whole bound ends at 17 to 18. The
+aim of 15 minutes holds when runners are free and the named journeys take
+9 minutes or less. While a battery runs on
 `main` all 20 are taken, and a pull request waits for the jobs that end
 first. That is the price of the free plan (Q5), and the reason merges
 go out together (A15).
@@ -250,7 +277,7 @@ ruling. No lane builds the docs.
 | Required checks | `ci` and `just security (all gates)` from GitHub Actions; `lane-review` from the bot |
 | Up to date before merging | off: the overlap rule covers it |
 | Force pushes, deletion | blocked |
-| Bypass | the bot, for the release commit |
+| Bypass | the bot. GitHub cannot limit it to the release commit, so whoever holds the bot's token can push to `main`: one more reason for Q2. |
 | Merge methods | squash only; message from the pull request's title and body |
 | Auto-merge; delete merged branches | on |
 
@@ -272,7 +299,7 @@ again.
 | `fix-touch-rest` lot 1 (a lane has its code) | lands the old way, with the approved spec |
 | `fix-touch-rest` lot 2 | a pull request, and the pilot; the old way only if its lane starts before lot 2 of this change lands |
 | `fix-touch-rest` lot 3 | a pull request, after lot 2 |
-| `fix-false-claims-rest` lot 3 | a pull request, once the owner answers Q-O1 |
+| `fix-false-claims-rest` lot 3 | a pull request, once the owner answers Q-O1; never open beside `fix-touch-rest` lot 2 (both write `CompareModeView.vue`, `compare-base.e2e.ts`, `defectCompareGroups.spec.ts`): the second is cut from the first's merge |
 | this change's lot 1 | a draft pull request merged by hand: it proves its own CI shape |
 | this change's lots 2 and 3 | pull requests, merged by hand |
 
@@ -315,9 +342,9 @@ What each pin reads, and the mutant that reds it. Homes are proposals.
 
 | Behaviour | Pin | Mutants |
 | --- | --- | --- |
-| R6's table, row by row, on scratch repositories | `pr_plan_test.go` | M1 a changed package dropped; M2 the server shards off on a Go change; M3 the diff taken from the last push instead of the base; M4 a rename read without its source |
+| R6's table, row by row, on scratch repositories | `pr_plan_test.go` | M1 a changed package dropped; M2 the server shards off on a Go change; M3 the diff taken from the last push instead of the base; M4 a rename read without its source; M25 a reader dropped from the list; M26 `DEVELOPMENT.md` answered light with no reader leg; M35 the diff taken from `main`'s tip to the head |
 | an unreadable diff starts everything | the same | M5 the error answers light |
-| R7: touched and named files, the filter, the three reds | the same | M6 the touched file left out; M7 `web/src` with no file passes; M8 `touch-floors` unfiltered passes |
+| R7: touched and named files, the filter, the three reds | the same | M6 the touched file left out; M7 `web/src` with no file passes; M8 `touch-floors` unfiltered passes; M27 `scale` dealt to a leg; M28 a filter matching nothing passes; M29 a filter narrows its neighbour; M30 the viewer-cookie files dealt to a seeded world |
 | `ci` fails on a selected leg that did not succeed, and on a leg skipped that the plan had selected | the same, over the aggregator's step | M9 `skipped` accepted for a selected leg; M10 a journey leg missing from `needs` |
 | `main` and a manual run still run every leg, sixteen shards, `touch_floors` | `journey_plan_test.go` | M11 a `pull_request` rule applied to a push |
 | `openspec/` is light, behind a green head only | `ci_fast_path_test.go` | M12 `openspec/` removed; M13 the head's proof skipped |
@@ -326,7 +353,8 @@ What each pin reads, and the mutant that reds it. Homes are proposals.
 | the box is written, restarted, and kept by a second `provision` | `lane_workspace_test.go` | M16 `provision` resets it; M17 181 minutes accepted |
 | `new` names its slowest step past 30 s | the same, with a slow fake | M18 the bound not read |
 | `release` deletes a squashed branch on proof, keeps it without | the same, with a fake `gh` | M19 deleted without proof; M20 a failed `gh` read as proof |
-| `approve` and `merge` refuse as section 3 says | `lane_pr_test.go`, with a fake `gh` | M21 a moved path let through; M22 the merge not tied to the head; M23 an unprotected `main` accepted |
+| `approve` and `merge` refuse as section 3 says | `lane_pr_test.go`, with a fake `gh` | M21 a moved path let through; M22 the merge not tied to the head; M23 `lane-review` not required, accepted; M31 a red `main` accepted without `--cure`; M33 `main`'s files counted as the PR's; M34 a hand-resolved file let through; M36 a user token accepted |
+| `disarm` cancels an armed merge | the same | M32 `disarm` that leaves the merge armed |
 | no script or recipe but `lane-pr.sh` merges or sets a status | the same | M24 a merge call in the justfile |
 
 **Proofs on the real thing**, named in the handoffs:
@@ -336,7 +364,8 @@ What each pin reads, and the mutant that reds it. Homes are proposals.
   run in full; the focused selection's first real run is the pilot's.
 - Lot 2: the setup, before and after. Before: the pilot's 6.5 s, plus the
   timed first `just dev-build` and `dev web bundle` a lane needs today.
-  After: a real `just lane-new` by the master at 30 s or less, with the
-  binary answering and the world there. The first red cell's minute is
-  named on both sides.
+  After: three real `just lane-new` runs by the master, one of them while
+  lanes work, each at 30 s or less, the slowest named with its slowest
+  step, with the binary answering and the world there. The first red
+  cell's minute is named on both sides.
 - The pilot: its whole time from assignment to merge, by step.
