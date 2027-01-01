@@ -335,7 +335,7 @@ not on the pull request. One of that week's three reds was of that kind.
 | Lot | Files | Count |
 | --- | --- | --- |
 | 1. The CI shape | `ci.yaml`, `security.yml`; `scripts/`: `pr-plan.sh` (new), `ci-fast-path.sh`, `journey-plan.sh`, `go-sweep-shard.sh`; `cmd/devtool/`: `pr_plan_test.go` (new), `ci_fast_path_test.go`, `journey_plan_test.go`, `docs_shots_test.go` | 10 |
-| 2. The tooling | `scripts/`: `lane-workspace.sh`, `lane-base-seed.sh` (new), `lane-pr.sh` (new); the justfile; `cmd/devtool/`: `registry.go`, `delegates.go`, `lane_workspace_test.go`, `lane_base_seed_test.go` (new), `lane_pr_test.go` (new) | 9 |
+| 2. The tooling | `scripts/`: `lane-workspace.sh`, `lane-base-seed.sh` (new), `lane-pr.sh` (new); the justfile; `cmd/devtool/`: `registry.go`, `delegates.go`, `delegates_test.go`, `lane_workspace_test.go`, `lane_base_seed_test.go` (new), `lane_pr_test.go` (new) | 10 |
 | 3. The words | AGENTS.md; five skills; `DEVELOPMENT.md`; `docs-site/docs/developers/test-strategy.md`; `openspec/FOLLOWUPS.md`; `openspec/ledger/README.md` (new) | 10 |
 
 No file is in two lots. One exception: lot 2 adds its new tests' names to the readers' list in `scripts/pr-plan.sh`, after lot 1 has merged. Lots 1 and 2 may run at once. Lot 3 goes last:

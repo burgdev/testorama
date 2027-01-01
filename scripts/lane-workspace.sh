@@ -4,23 +4,35 @@
 # the repository.
 #
 # Usage:
-#   bash scripts/lane-workspace.sh new <change> [<base>]
+#   bash scripts/lane-workspace.sh new <change> [<base>] [<box>]
 #       The master's: a Paseo worktree workspace on branch <change>, cut
-#       from <base> (origin/main by default), provisioned below. It runs
+#       from <base> (origin/main by default), provisioned below, with the
+#       lane's time box in minutes (60 by default, 180 at most). It runs
 #       from the repository's main checkout or any of its worktrees.
 #   bash scripts/lane-workspace.sh provision <path>
 #       The steps, in this order and each once: the port block (workz sync
 #       --isolated --no-install), the link to the shared install, the type
-#       check's seed, the journey world's snapshot, the record
-#       (_work/lane.json). The cure of a workspace made without it.
+#       check's seed, the journey world's snapshot, the base's build, the
+#       record (_work/lane.json). The cure of a workspace made without it.
+#   bash scripts/lane-workspace.sh box <change> <minutes>
+#       The master's: the next lane's time box in the same workspace; the
+#       earlier ones stay in the record. A box is a clock the lane reads:
+#       nothing is stopped when it ends.
+#   bash scripts/lane-workspace.sh seeds
+#       The master's, after a merge and at a beat that finds the journey
+#       world older than 12 hours: the standing workspace on branch
+#       lane-base comes to origin/main and makes the base build, the type
+#       check's seed and, when it is old or its inputs moved, the journey
+#       world. Nothing waits for it.
 #   bash scripts/lane-workspace.sh release <change>
 #       After Paseo archived the workspace: the registry entry goes
 #       (workz done --no-reap --no-compose-down --force, for the registry
-#       alone), a merged branch goes with it, nothing is signalled.
+#       alone), a merged branch goes with it (its tip in origin/main, or
+#       the head of a merged pull request), nothing is signalled.
 #   bash scripts/lane-workspace.sh show <change>
 #       What the registry, the branch and the record say.
-#   just lane-new | lane-provision | lane-release | lane-show
-#   dev lane <new | provision | release | show>
+#   just lane-new | lane-provision | lane-box | lane-seeds | lane-release | lane-show
+#   dev lane <new | provision | box | seeds | release | show>
 #
 # WHAT IT NEVER CALLS: workz reap, doctor, run or start (a reap reaches ANY
 # listener of a block, the lanes' servers included; doctor walks every
@@ -33,28 +45,49 @@
 # failure ends non-zero: a refusal before anything is made names its cure; a
 # failure after Paseo made the workspace names the step, the workspace id,
 # its path and `just lane-provision <path>`, prints no success line and
-# leaves the workspace as it is. Only the two seeds may be refused without
+# leaves the workspace as it is. Only the three seeds may be refused without
 # failing the command (one line each).
+#
+# THE BOUND. `new` aims at ten seconds and ends within thirty; past thirty
+# it still succeeds, and one line names its slowest step.
 #
 # WHO OWNS WHAT. workz owns the port blocks and their registry (a JSON file
 # under the XDG config dir, else ~/.config, keyed <repo>/<branch slug>: the
 # slug is src/isolation.rs's branch_to_slug); Paseo owns the worktree's life;
-# the two seed scripts own their seeds, run from THIS script's tree and
+# the three seed scripts own their seeds, run from THIS script's tree and
 # pointed at the workspace (the workspace may be cut from an older main).
+# `seeds` alone runs the base workspace's OWN copies, at origin/main.
 
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/.." && pwd)"
 ceiling=9129 # the lane band's last port: the evidence pairs' bands start at 9130
+box_default=60 box_max=180 # a lane's time box, in minutes
+bound=30                   # the seconds `new` ends within
 
 usage() {
-    sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '/^# Usage:/,/^# WHAT IT NEVER CALLS/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2
     exit 2
 }
 
 fail() { printf 'lane-workspace: %s\n' "$*" >&2; exit 1; }
 note() { printf 'lane-workspace: %s\n' "$*" >&2; }
+
+# lap <step>: the step that just ended; the slowest one is kept for the line
+# `new` owes past its bound.
+step_at="" slow_step="" slow_seconds=0
+since() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%.1f", b - a }'; }
+lap() {
+    local now took
+    now="$(date +%s.%N)"
+    took="$(since "${step_at:-$now}" "$now")"
+    if awk -v a="$took" -v b="$slow_seconds" 'BEGIN { exit !(a > b) }'; then
+        slow_step="$1"
+        slow_seconds="$took"
+    fi
+    step_at="$now"
+}
 
 # The run's scratch directory, removed by any exit.
 work=""
@@ -239,11 +272,29 @@ held_in_block() {
     printf '%s' "$held"
 }
 
-# provision_workspace <path>: the steps, each once; sets LANE_LINE, LANE_ID,
+# valid_box <minutes>: a whole number from 1 to box_max.
+valid_box() {
+    printf '%s' "$1" | grep -Eq '^[0-9]{1,3}$' || return 1
+    [ "$((10#$1))" -ge 1 ] && [ "$((10#$1))" -le "$box_max" ]
+}
+
+# seed_step <script> <workspace> <what follows a silent failure>: one seed
+# copied into the workspace; its lines pass through, and a refusal is one
+# line, never a failure.
+seed_step() {
+    local out
+    if ! out="$(bash "$here/$1" apply "$2" 2>&1)"; then
+        if [ -z "$out" ]; then note "$1 apply ended non-zero and said nothing: $3"; fi
+    fi
+    if [ -n "$out" ]; then printf '%s\n' "$out" >&2; fi
+}
+
+# provision_workspace <path> [<box>]: the steps, each once; sets LANE_LINE, LANE_ID,
 # LANE_PATH, LANE_PORT and LANE_PORT_END. A failing step ends the command,
 # naming the step, the id, the path and the cure.
 provision_workspace() {
-    local given="$1" path real main common shared id out code branch port port_end held existed=""
+    local given="$1" box="${2:-}" path real main common shared id out code branch port port_end held existed=""
+    if [ -z "$step_at" ]; then step_at="$(date +%s.%N)"; fi
     [ -d "$given" ] || fail "provision: $given is not a directory"
     path="$(cd "$given" && pwd)"
     real="$(cd "$given" && pwd -P)"
@@ -267,6 +318,8 @@ provision_workspace() {
         cat "$work/ls.err" >&2
         fail "the workspace's id: paseo workspace ls --json --background names no workspace at $path (archived already, or another project's). Nothing was made there. Cure: a live workspace of another project is not provisioned from here; one that was archived is made anew (just lane-new)"
     fi
+
+    lap "the workspace's id"
 
     # 1. the port block (workz owns it; the allocator reads its registry and
     #    no listener, so the block is read back and its listeners named)
@@ -300,6 +353,8 @@ provision_workspace() {
         note "the block $port-$port_end already has a listener: $(printf '%s' "$held" | paste -sd, -). Nothing is signalled: scripts/wait-own-server.sh guards every serve, and JOURNEY_PORT overrides the block"
     fi
 
+    lap "the port block"
+
     # 2. the link to the shared install, where the workspace has none
     if [ ! -d "$path/web" ]; then
         fail "the link: $path/web is missing, not a Testorama tree (workspace $id). Cure: check the path, then just lane-provision $path"
@@ -314,25 +369,25 @@ provision_workspace() {
             fail "the link: ln -s $shared $path/web/node_modules failed (workspace $id at $path). Cure: just lane-provision $path"
     fi
 
-    # 3. and 4. the two seeds, from this script's tree into the workspace:
-    #    their lines pass through; a refusal is one line and never a failure
-    if ! out="$(bash "$here/web-types-seed.sh" apply "$path" 2>&1)"; then
-        if [ -z "$out" ]; then note "web-types-seed.sh apply ended non-zero and said nothing: no seed copied, the first check is a full one"; fi
-    fi
-    if [ -n "$out" ]; then printf '%s\n' "$out" >&2; fi
-    if ! out="$(bash "$here/journey-world-seed.sh" apply "$path" 2>&1)"; then
-        if [ -z "$out" ]; then note "journey-world-seed.sh apply ended non-zero and said nothing: no world, the journey recipes seed themselves (just journey-world-seed make)"; fi
-    fi
-    if [ -n "$out" ]; then printf '%s\n' "$out" >&2; fi
+    lap "the link"
 
-    # 5. the record
+    # 3. to 5. the three seeds, from this script's tree into the workspace
+    seed_step web-types-seed.sh "$path" "no seed copied, the first check is a full one"
+    lap "the type check's seed"
+    seed_step journey-world-seed.sh "$path" "no world, the journey recipes seed themselves (just journey-world-seed make)"
+    lap "the journey world"
+    seed_step lane-base-seed.sh "$path" "no build copied, the lane builds (just lane-seeds for the next one)"
+    lap "the base build"
+
+    # 6. the record
     branch="$(git -C "$path" symbolic-ref --short HEAD 2>/dev/null)" ||
         fail "the record: $path is on no branch (a detached HEAD): a lane workspace is its change's branch. Cure: check the branch out there, then just lane-provision $path"
     if [ -f "$path/_work/lane.json" ]; then existed=1; fi
     mkdir -p "$path/_work/logs" ||
         fail "the record: mkdir $path/_work/logs failed (workspace $id at $path). Cure: just lane-provision $path"
-    write_record "$path/_work/lane.json" "$branch" "$id" "$path" "$port" "$port_end" "$shared" ||
+    write_record "$path/_work/lane.json" "$branch" "$id" "$path" "$port" "$port_end" "$shared" "${box:-$box_default}" ||
         fail "the record: writing $path/_work/lane.json failed (workspace $id at $path). Cure: just lane-provision $path"
+    lap "the record"
 
     LANE_ID="$id"
     LANE_PATH="$path"
@@ -341,12 +396,21 @@ provision_workspace() {
     LANE_LINE="lane-workspace: provisioned $branch${existed:+ again} at $path: workspace $id, ports $port-$port_end, install $shared"
 }
 
-# write_record <file> <change> <id> <path> <port> <port_end> <install>: the
-# record, by a rename (a reader never sees half a file).
+# write_record <file> <change> <id> <path> <port> <port_end> <install> <box>:
+# the record, by a rename (a reader never sees half a file). The time box a
+# record already holds stays, with its end and the earlier boxes; <box>
+# starts one where there is none.
 write_record() {
-    python3 - "$@" <<'PY'
+    python3 - "$@" <<'PY' || return 1
 import datetime, json, sys
-path, change, id_, ws, port, end, shared = sys.argv[1:8]
+path, change, id_, ws, port, end, shared, box = sys.argv[1:9]
+now = datetime.datetime.now(datetime.timezone.utc)
+stamp = "%Y-%m-%dT%H:%M:%SZ"
+try:
+    with open(path) as f:
+        old = json.load(f)
+except (OSError, ValueError):
+    old = {}
 record = {
     "change": change,
     "workspace_id": id_,
@@ -354,7 +418,10 @@ record = {
     "port": int(port),
     "port_end": int(end),
     "shared_web_modules": shared,
-    "provisioned_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "provisioned_at": now.strftime(stamp),
+    "box_minutes": old.get("box_minutes") or int(box),
+    "box_ends_at": old.get("box_ends_at") or (now + datetime.timedelta(minutes=int(box))).strftime(stamp),
+    "boxes": old.get("boxes") or [],
 }
 with open(path + ".tmp", "w") as f:
     json.dump(record, f, indent=2)
@@ -363,15 +430,18 @@ PY
     mv -f "$1.tmp" "$1"
 }
 
-# new_workspace <change> [<base>]: the checks, the create, the read-back, the
-# provisioning, one line.
+# new_workspace <change> <base> <box>: the checks, the create, the read-back,
+# the provisioning, one line.
 new_workspace() {
-    local change="$1" base="${2:-origin/main}" t0 main shared why out code id cwd branch head base_commit seconds cure
+    local change="$1" base="${2:-origin/main}" box="${3:-$box_default}" t0 main shared why out code id cwd branch head base_commit seconds cure
     t0="$(date +%s.%N)"
+    step_at="$t0"
     need git "the tree is read with git"
     need python3 "the answers of workz and Paseo are JSON"
     valid_name "$change" ||
         fail "new: $change is not a name a branch and a workspace slug share (a letter or a digit, then letters, digits, dots, underscores and hyphens). Nothing was made"
+    valid_box "$box" ||
+        fail "new: the time box $box is not a whole number of minutes from 1 to $box_max. Nothing was made, the Paseo CLI was not called"
     need workz "the port blocks are workz's (cargo install workz)"
     need paseo "the workspaces are Paseo's (the Paseo CLI)"
     main="$(main_checkout)"
@@ -383,6 +453,8 @@ new_workspace() {
         fail "new: $change is taken: $why. A live workspace of it: just lane-provision <its path>. A dead one: remove the branch (git branch -D $change) and the worktree (git worktree remove <its path>), then run this again. Nothing was made, the Paseo CLI was not called"
     fi
     scratch
+
+    lap "the checks"
 
     # the create (Paseo fetches the base first, 15 s at most, and takes the
     # cached ref when the fetch fails: the line names the commit it cut from)
@@ -415,15 +487,120 @@ new_workspace() {
         fail "new: the workspace${id:+ $id} at $cwd is on $branch at ${head:0:12}, not $change at ${base_commit:-a $base that does not resolve here}: Paseo cut it from another branch or commit. Nothing was provisioned. Cure: paseo workspace archive ${id:-<id>}, then remove the branch Paseo made (git branch -D $branch)"
     fi
 
-    provision_workspace "$cwd"
-    seconds="$(awk -v a="$t0" -v b="$(date +%s.%N)" 'BEGIN { printf "%.1f", b - a }')"
+    lap "the create"
+
+    provision_workspace "$cwd" "$((10#$box))"
+    seconds="$(since "$t0" "$(date +%s.%N)")"
+    if awk -v a="$seconds" -v b="$bound" 'BEGIN { exit !(a > b) }'; then
+        note "new took $seconds s, past the $bound s bound: the slowest step was $slow_step ($slow_seconds s)"
+    fi
     echo "lane-workspace: made $change: workspace $LANE_ID at $LANE_PATH, ports $LANE_PORT-$LANE_PORT_END ($((LANE_PORT_END - LANE_PORT + 1)) ports), base $base_commit, $seconds s"
+}
+
+# box_workspace <change> <minutes>: the next lane's time box in the change's
+# workspace; the box the record holds joins the earlier ones.
+box_workspace() {
+    local change="$1" box="$2" main key entry entry_branch entry_path rest record said
+    need python3 "the registry is JSON"
+    valid_name "$change" || fail "box: $change is not a branch name"
+    valid_box "$box" ||
+        fail "box: $box is not a whole number of minutes from 1 to $box_max: nothing changed"
+    main="$(main_checkout)"
+    key="$(slug "$(basename "$main")")/$(slug "$change")"
+    entry="$(registry_entry "$key")" || entry=""
+    IFS=$'\t' read -r entry_branch entry_path rest <<<"$entry"
+    if [ -z "$entry" ] || [ "$entry_branch" != "$change" ]; then
+        fail "box: the registry ($(registry_file)) holds no entry of this repository ($main) for branch $change: nothing changed"
+    fi
+    record="$entry_path/_work/lane.json"
+    [ -f "$record" ] || fail "box: no record at $record: nothing changed. Cure: just lane-provision $entry_path"
+    said="$(python3 - "$record" "$((10#$box))" <<'PY'
+import datetime, json, os, sys
+path, minutes = sys.argv[1], int(sys.argv[2])
+stamp = "%Y-%m-%dT%H:%M:%SZ"
+with open(path) as f:
+    record = json.load(f)
+boxes = record.get("boxes") or []
+if record.get("box_minutes"):
+    boxes.append({"box_minutes": record["box_minutes"], "box_ends_at": record.get("box_ends_at")})
+end = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=minutes)).strftime(stamp)
+record.update(box_minutes=minutes, box_ends_at=end, boxes=boxes)
+with open(path + ".tmp", "w") as f:
+    json.dump(record, f, indent=2)
+    f.write("\n")
+os.replace(path + ".tmp", path)
+print("%d minutes, ends %s (%d before it)" % (minutes, end, len(boxes)))
+PY
+)" || fail "box: the record $record could not be rewritten: read it"
+    echo "lane-workspace: the box of $change: $said"
+}
+
+# seeds_workspace: the standing workspace on branch lane-base comes to
+# origin/main and makes the seeds; a step that fails is named and the others
+# still run.
+seeds_workspace() {
+    local base dirty tip world="fresh" failed=""
+    need git "the tree is read with git"
+    need flock "two runs never share the base workspace"
+    base="$(git -C "$root" worktree list --porcelain |
+        awk '$1 == "worktree" { w = substr($0, 10) } $0 == "branch refs/heads/lane-base" { print w; exit }')"
+    if [ -z "$base" ] || [ ! -d "$base" ]; then
+        fail "seeds: no workspace is on branch lane-base: make it once (just lane-new lane-base). Nothing ran"
+    fi
+    mkdir -p "$base/_work"
+    exec 9>"$base/_work/seeds.lock"
+    if ! flock -n 9; then
+        echo "lane-workspace: seeds: another run holds $base: nothing to do"
+        return 0
+    fi
+    dirty="$(git -C "$base" status --porcelain --untracked-files=all)"
+    if [ -n "$dirty" ]; then
+        printf '%s\n' "$dirty" >&2
+        fail "seeds: $base has changes (above): the base workspace holds none. Nothing ran"
+    fi
+    git -C "$base" fetch -q origin main 9>&- ||
+        note "seeds: git fetch origin main failed: the seeds are of the origin/main that is here"
+    git -C "$base" merge -q --ff-only origin/main >&2 9>&- ||
+        fail "seeds: lane-base at $base does not fast-forward to origin/main: nothing was made"
+    tip="$(git -C "$base" rev-parse --short=12 HEAD)"
+    scratch
+
+    (cd "$base" && bash scripts/lane-base-seed.sh make) >&2 9>&- || failed="the base build"
+    (cd "$base" && bash scripts/web-types-seed.sh make) >&2 9>&- || failed="${failed:+$failed, }the type check's seed"
+    # the world's own apply, into a scratch directory, says whether the
+    # newest snapshot is under 12 hours old and of these inputs
+    if ! (cd "$base" && JOURNEY_DIR="$work/world" TESTORAMA_JOURNEY_WORLD_MAX_AGE_HOURS=12 bash scripts/journey-world-seed.sh apply "$base") >&2 9>&-; then
+        world="remade"
+        (cd "$base" && just journey-clean && just journey-world-seed make) >&2 9>&- || failed="${failed:+$failed, }the journey world"
+    fi
+    [ -z "$failed" ] || fail "seeds: failed at $tip in $base: $failed (the lines are above)"
+    echo "lane-workspace: seeds at $tip in $base: the base build and the type check's seed made, the journey world $world"
+}
+
+# merged_head <main> <branch> <tip>: GitHub names a merged pull request of the
+# branch whose head is that tip. A gh that is missing, fails or answers no
+# list is no proof.
+merged_head() {
+    local out
+    command -v gh >/dev/null 2>&1 || return 1
+    out="$(cd "$1" && gh pr list --state merged --head "$2" --json headRefOid,number)" || return 1
+    printf '%s' "$out" | LANE_TIP="$3" python3 -c '
+import json, os, sys
+merged = json.load(sys.stdin)
+sys.exit(0 if any(pr.get("headRefOid") == os.environ["LANE_TIP"] for pr in merged) else 1)
+' 2>/dev/null
+}
+
+# delete_branch <change>
+delete_branch() {
+    git -C "$root" branch -D "$1" >/dev/null 2>&1 ||
+        fail "release: the entry is gone but git branch -D $1 failed: remove it by hand"
 }
 
 # release_workspace <change>: the registry's path and branch, verified
 # before and after; workz done for the registry alone; the branch.
 release_workspace() {
-    local change="$1" main key entry entry_branch entry_path entry_port entry_count entry_at path code tip verdict
+    local change="$1" main key entry entry_branch entry_path entry_port entry_count entry_at path code tip main_ref verdict
     need git "the tree is read with git"
     need python3 "the registry is JSON"
     need workz "the entry is workz's to release"
@@ -458,21 +635,25 @@ release_workspace() {
     fi
     if [ "$code" -ne 0 ]; then note "workz done ended $code; the registry no longer names $change"; fi
 
-    # the branch: deleted when its tip is an ancestor of origin/main, else
-    # kept and named (a squash merge leaves it outside origin/main: there the
-    # merged pull request is the proof)
+    # the branch: deleted when its tip is an ancestor of origin/main or the
+    # head of a merged pull request (a squash leaves it outside origin/main),
+    # else kept and named
     if ! git -C "$root" rev-parse --verify --quiet "refs/heads/$change" >/dev/null; then
         verdict="no local branch $change"
-    elif ! git -C "$root" rev-parse --verify --quiet refs/remotes/origin/main >/dev/null; then
-        tip="$(git -C "$root" rev-parse --short=12 "refs/heads/$change")"
-        verdict="branch $change kept (its tip $tip; origin/main does not resolve here)"
-    elif git -C "$root" merge-base --is-ancestor "refs/heads/$change" refs/remotes/origin/main; then
-        git -C "$root" branch -D "$change" >/dev/null 2>&1 ||
-            fail "release: the entry is gone but git branch -D $change failed: remove it by hand"
-        verdict="branch $change deleted (its tip is in origin/main)"
     else
-        tip="$(git -C "$root" rev-parse --short=12 "refs/heads/$change")"
-        verdict="branch $change kept (its tip $tip is not in origin/main)"
+        tip="$(git -C "$root" rev-parse "refs/heads/$change")"
+        main_ref="$(git -C "$root" rev-parse --verify --quiet refs/remotes/origin/main)" || main_ref=""
+        if [ -n "$main_ref" ] && git -C "$root" merge-base --is-ancestor "$tip" "$main_ref"; then
+            delete_branch "$change"
+            verdict="branch $change deleted (its tip is in origin/main)"
+        elif merged_head "$main" "$change" "$tip"; then
+            delete_branch "$change"
+            verdict="branch $change deleted (its tip ${tip:0:12} is the head of a merged pull request)"
+        elif [ -z "$main_ref" ]; then
+            verdict="branch $change kept (its tip ${tip:0:12}; origin/main does not resolve here, and no merged pull request with it as its head was read)"
+        else
+            verdict="branch $change kept (its tip ${tip:0:12} is not in origin/main, and no merged pull request with it as its head was read)"
+        fi
     fi
     echo "lane-workspace: released $change: ports $entry_port-$((entry_port + entry_count - 1)) free again; $verdict"
 }
@@ -526,8 +707,16 @@ LANE_PORT_END=""
 
 case "${1:-}" in
     new)
-        if [ "$#" -ne 2 ] && [ "$#" -ne 3 ]; then usage; fi
-        new_workspace "$2" "${3:-origin/main}"
+        if [ "$#" -lt 2 ] || [ "$#" -gt 4 ]; then usage; fi
+        new_workspace "$2" "${3:-origin/main}" "${4:-$box_default}"
+        ;;
+    box)
+        [ "$#" -eq 3 ] || usage
+        box_workspace "$2" "$3"
+        ;;
+    seeds)
+        [ "$#" -eq 1 ] || usage
+        seeds_workspace
         ;;
     provision)
         [ "$#" -eq 2 ] || usage

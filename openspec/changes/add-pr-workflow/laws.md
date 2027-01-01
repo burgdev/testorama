@@ -141,7 +141,7 @@ Until then they are no law:
 | `lane-worker`, "Never commit." | "You are PARKED, not archived, until your change lands: expect your own fix round (A7)." | "YOUR BOX: `_work/lane.json` holds its end (A22). Read the clock before each task; ten minutes before the end start nothing new; at the end write `_work/HANDOFF.md` and stop, finished or not. An honest partial handoff is a good result. Your tree stays for the fix round (A7)." |
 | `lane-worker`, "The handoff report" | (added) | "Name the journey files that prove the change in the change's `pr-checks.txt`: the pull request runs those and the ones you touched." |
 | `lane-worker`, "FAST checks during work" | "Full suites run ONCE, post-final-review, on the committed tree (the master's catchup)" | "Full suites run on `main`'s battery (A17)" |
-| `lane-master`, step 2 | (added) | "The spec is the branch's first commit, and it opens the draft pull request (`just lane-pr open`)." |
+| `lane-master`, step 2 | (added) | "The spec is the branch's first commit, and it opens the draft pull request (`just lane-pr open`). `_work/pr.md` holds a `Title:` line, a `Labels:` line, an empty line and the body, the owner's request verbatim under a heading that says `owner's request`." |
 | `lane-master`, step 3 | "`just lane-new <change> [<base>]`" | "`just lane-new <change> origin/main <box>` (minutes: 60 for a fix, 60 to 180 for a feature)" |
 | `lane-master`, step 3 | "The lander checks the merged tree from the implementer's caches [...] and CI's web job keeps its check." | "The pull request's `web` job is the second check." |
 | `lane-master`, steps 5 to 7 | the whole text of Land, Catchup and Archive | section 4 below |
