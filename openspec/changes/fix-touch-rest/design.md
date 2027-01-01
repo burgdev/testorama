@@ -39,8 +39,9 @@ The brief named the cross. The name and the value miss for the same reason, at t
   keyboard's focus opens the bar. Under a finger nothing changes: removing stays two taps, in the card
   (the owner's ruling).
 - **R3. The press stays visible to the rest of the page**: another open popover or menu still closes
-  on it. The prototype stopped the focus by cancelling `pointerdown`, which also withholds
-  `mousedown`; a cure that cancels `mousedown`'s default alone does not. The means are the lane's, C3
+  on it, and a field focused outside the bar (a comment being written beside the list) still loses the
+  focus, as today; cancelling `mousedown`'s default alone would leave the focus there. The prototype stopped the focus by cancelling `pointerdown`, which also withholds
+  `mousedown`; a cure that cancels `mousedown`'s default does not. The means are the lane's, C3
   decides.
 
 **After** (`press-proto.log`): the first click removes at 1440 and 390; all four edge presses open the
@@ -72,9 +73,10 @@ is 1588 px tall with a mouse and 2384 under a finger.
 - **R5. The menu opens with the current base in view.** Only the menu's list scrolls, never the page,
   and only when the mark is outside it: a mark already in view does not move. It happens on opening
   alone; rows that arrive while the menu is open do not scroll it.
-- **R6. The mark is the run's own entry, and it says so**: `aria-current` on it in all three modes (it
-  was a class alone, so a screen reader heard no base). "Oldest occurrence" keeps its paint and never
-  carries `aria-current`. With the base on no entry the menu opens at its top. The focus stays where
+- **R6. The mark is the run's own entry, and it says so**: `aria-current` on it in History and Defect (it
+  was a class alone there, so a screen reader heard no base). In Matrix the mark is the base's row of the
+  parameter table, which already reads "base"; the rail and the report's Matrix tab draw the same table, so
+  it takes no attribute. "Oldest occurrence" keeps its paint and never carries `aria-current`. With the base on no entry the menu opens at its top. The focus stays where
   the engine puts it.
 
 **After** (`compare-proto.log`): 8 to 312 at 320, 8 to 382 at 390, the page no wider than the screen;
@@ -124,19 +126,22 @@ the head 207 → 253 tall on a screen 800 tall).
 
 ## Item 5. The reviews' two questions and the placeholder
 
-- **R9. Confirm and Hide stay 12 px apart: nothing is done.** Measured 12 in the rows at 1024 with
-  touch, 8 with a mouse and at 390, 4 in the table with touch. All are whole and on the spacing scale.
-  One distance everywhere needs a second copy of the 664 px line, for no floor and no lost tap. Closed
-  (the reviews' Q1).
+- **R9. Confirm and Hide stay 12 px apart under a finger: nothing is done.** Measured with touch: 12 in
+  the rows at 1024, 8 at 390, 4 in the table at 820, 1180 and 1440. All are whole and on the spacing scale.
+  One distance everywhere needs a second copy of the 664 px line, for no floor and no lost tap. Closed, as
+  the UI review of `fix-reader-visible-defects` lot 4 ruled. With a mouse the rows give 8, but in the table
+  the two touch (0 px at 820 and 1440) and at 1180 they stand on two lines: another defect, a mouse's,
+  returned.
 - **R10. The quick filter's placeholder reads "Default".** "Default value" needs 77 px; the field
   offers 46 (touch, 1024 up), 57 (mouse, 1024 up) and 56 (820). "Default" needs 43. The field's
   accessible name ("Quick filter 1 default") does not change. Refused: a wider field, which takes its
   room from the label beside it.
-- **R11. The type's editor stands 8 px in from its ground on all sides, and Save type and Cancel are
-  one group** that wraps whole (the reviews' Q2). At base "Type" stands 0 px from the edge of its
+- **R11. The type's editor stands at least 8 px in from its ground on all sides, and Save type and Cancel
+  are one group** that wraps whole (that review's Q1). In the table form the cell's own padding adds to the
+  8: 15.5 above, 16 at the right. At base "Type" stands 0 px from the edge of its
   tinted ground at every width; at 390 Save type stands at the far right and Cancel alone on a line
   under it; at 820 the two stand on two lines. This holds in the table form as in the rows, so the
-  editor is one thing. **After**: 8 px in, both verbs on one line, no sideways scroll at 390, 820, 1024, 1180 and 1440.
+  editor is one thing. **After**: 8 px in at the left, both verbs on one line, no sideways scroll at 390, 820, 1024, 1180 and 1440.
   **Cost**: the fields give up 16 px; at 1024 the verbs' line stands where it stood.
 
 ## Item 6. The controls in none of the tables
@@ -177,16 +182,16 @@ Red at the lot's base, green at its tip; a guard is green on both. Homes are pro
 |---|---|---|
 | C1 (journey, mouse, 1440 and 390) | one click on the cross removes the condition and changes the address, alone and with a second condition | M1: R1 dropped |
 | C2 (journey, mouse, 1440 and 390) | a press 4 px inside the left edge of the name opens its card, of the value its edit | M2: the rule kept to the cross alone |
-| C3 (journey, guard) | Shift selects; with a value edit open, a press on another condition commits it; a sort menu left open closes on the press; Tab opens the bar; a finger's tap on the name opens the card | M3: Shift not let through; M4: the rule applied while the bar is open; M5: the press withheld from the page |
+| C3 (journey, guard) | Shift selects; with a value edit open, a press on another condition commits it; a sort menu left open closes on the press; a field focused outside the bar loses the focus; Tab opens the bar; a finger's tap on the name opens the card | M3: Shift not let through; M4: the rule applied while the bar is open; M5: the press withheld from the page; M27: the focus left in the other field |
 | C4 (journey, 320 and 390, both pointers) | the menu's card inside the screen, the page no wider | M6: the shift dropped |
 | C5 (journey, 390, 820 and 1440) | on opening the base's entry is inside the list, for the default and a later base; the page's scroll is unmoved | M7: R5 dropped |
-| C6 (unit) | one entry carries `aria-current`, the run's own, in each mode; none where the base is not listed; rows arriving in an open menu do not scroll it | M8: the policy's entry taken as the mark; M9: the scroll run on every change of the rows |
+| C6 (unit) | in History and Defect one entry carries `aria-current`, the run's own, and none where the base is not listed; in Matrix the base's row reads "base"; with the boxes stubbed, opening scrolls the nearest scrolling box to the mark in each mode; rows arriving in an open menu do not scroll it | M8: the policy's entry taken as the mark; M9: the scroll run on every change of the rows; M26: the mark looked for by `aria-current` alone, so Matrix never scrolls |
 | C7 (journey, touch, 1024, 1180 and 1440, both rails) | the three modes' last verb ends inside the pane, the verbs on one line, the trigger's run id whole | M10: the date not giving way; M11: the id giving way |
 | C8 (unit) | the spacer counts 45 a row under a coarse pointer, 42 and 44 under a fine one, in both lists | M12, M13: one number in each list |
 | C9 (journey, both pointers, 390, 820, 1024, 1440) | the editor's first label 8 px inside its ground; Save type and Cancel share a top; no sideways scroll | M14: the inset dropped; M15: the group undone |
 | C10 (journey, both pointers, 820, 1024 and 1440) | the placeholder's measured width fits the field's content room | M16: "Default value" back |
 | J1, J2 (the floors' sweep) | a to i at the widths of the table, the rail expanded and collapsed: 44, no point stolen, nothing on the owed list | M17 to M25: each room or band dropped, one a control |
-| D1 (stands, guard) | at 1440 with a mouse no band is drawn and no box differs | the rooms not kept to the coarse pointer |
+| D1 (stands, guard) | at 1440 with a mouse no band is drawn and no box differs | M28: a room of the lot not kept to the coarse pointer (lots 2 and 3) |
 
 **Pins that move.** `listsScrollTables.spec.ts` reads the narrow list's `42` in the source. The
 placeholder's text, where a spec names it. The prototype ran 13 unit specs: that pin was the only red
@@ -202,8 +207,9 @@ with R14 in place. Another moved pin goes to the master.
 
 **Order.** 1 and 2 share no file and may run at once; 1 and 3 share none either. 3 starts after 2 has
 landed: both write the floors' two journey files. Each lot is whole without the others. The guide is
-lot 1's alone; what lots 2 and 3 owe it is one line each, written by lot 1: a menu opens at its mark,
-and the wide census wears the band.
+lot 1's alone. Lots 2 and 3 owe it one line each (a menu opens at its mark; the wide census wears the
+band): each words its line in its handoff and the master applies it at that lot's landing (A8), so the
+guide never says what is not built.
 
 **Against `fix-false-claims-rest`** (in spec): its lot 3 writes `CompareModeView.vue`,
 `compare-base.e2e.ts` and `defectCompareGroups.spec.ts`. Never beside this lot 2; the second starts
@@ -237,6 +243,7 @@ dark. Every other view of the recipe is equal by its sum.
 |---|---|---|
 | closed, nothing done | Confirm and Hide 12 px apart | R9 |
 | `fix-false-claims-rest` | a hidden test run opened by Enter or Space loses `?show=hidden` | that change holds it |
+| the queue | with a mouse, in the property keys' table, Confirm and Hide touch (0 px at 820 and 1440) and stand on two lines at 1180 | R9: a mouse's matter; 4 px more may wrap them elsewhere, so it is measured first |
 | the queue | Test cases' tree with a mouse shrinks by 49 px over 300 cases as it is scrolled: its 32 px group heads are counted at 44 | not a pointer's matter: a height per kind of row, as the report's tree has |
 
 ## Unsure of

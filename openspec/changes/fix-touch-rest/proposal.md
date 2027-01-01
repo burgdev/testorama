@@ -23,7 +23,7 @@ per item. Each was measured on `main` `5b66828c`, and each cure was tried on a b
 - **The base menu opens on the screen, at its mark** (item 2), at every width and under both pointers.
 - **A list assumes the height its rows have under the reader's pointer** (item 3): 45 under a finger.
 - **The compare head keeps its verbs inside the pane** (item 4): the date in the base trigger gives way.
-- **The quick filter's placeholder reads "Default"**, and **the type's editor stands 8 px in from its
+- **The quick filter's placeholder reads "Default"**, and **the type's editor stands at least 8 px in from its
   ground with Save type and Cancel side by side** (item 5).
 - **All nine controls are ruled into this change** (item 6). The owed list is empty after it.
 
@@ -32,12 +32,13 @@ per item. Each was measured on `main` `5b66828c`, and each cure was tried on a b
 - Specs: `web-ui-query-builder`, `web-ui-compare`, `web-ui-settings` (ADDED); `web-ui-shell`,
   `web-ui-dashboards`, `design-system` (one MODIFIED each).
 - No migration, route, field, permission, dependency, token or new control.
-- With a mouse, pixels move in four places alone: the base menu's place at 390 and below, the entry
+- With a mouse, pixels move in four places alone: the base menu's place where its 460 px do not fit, the entry
   its list opens at, the property type's editor, and one placeholder.
 - Three lots of ten files or fewer: 1 and 2 at once, 3 after 2 (`design.md`, "The lots").
 
 ## Not in this change
 
-- Confirm and Hide 12 px apart in the property keys' rows: ruled "nothing" (`design.md`, item 5).
+- Confirm and Hide 12 px apart in the property keys' rows: ruled "nothing" (`design.md`, item 5). With a
+  mouse the two touch in the table: returned to the queue.
 - A hidden test run opened by Enter or Space losing `?show=hidden`: `fix-false-claims-rest` holds it.
 - Test cases' tree with a mouse, which assumes 44 px for its 32 px group heads: returned to the queue.

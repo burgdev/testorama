@@ -10,7 +10,8 @@ today.
 
 Three things SHALL keep their behaviour: a press with Shift selects and opens the bar; a press while the
 bar is open commits an open value edit; the focus that the keyboard brings opens the bar. The press SHALL
-still reach the rest of the page: another open menu or popover SHALL close on it.
+still reach the rest of the page: another open menu or popover SHALL close on it, and a field focused outside the bar SHALL
+lose the focus.
 
 #### Scenario: The cross at the first click
 
@@ -28,5 +29,7 @@ still reach the rest of the page: another open menu or popover SHALL close on it
 #### Scenario: What keeps its behaviour
 
 - **WHEN** the reader presses a condition with Shift; presses another condition with a value edit open;
-  reaches the bar with Tab; and presses a condition while the list's sort menu is open
-- **THEN** the condition is selected; the edit is committed; the bar opens; and the menu closes
+  reaches the bar with Tab; presses a condition while the list's sort menu is open; and presses one while a
+  field outside the bar has the focus
+- **THEN** the condition is selected; the edit is committed; the bar opens; the menu closes; and the field
+  loses the focus

@@ -2,7 +2,7 @@
 
 ### Requirement: The property type's editor stands in from its ground
 
-In the property keys, in the table form and in the rows, the editor of a key's type SHALL stand 8 px in
+In the property keys, in the table form and in the rows, the editor of a key's type SHALL stand at least 8 px in
 from the edges of its tinted ground on every side. Save type and Cancel SHALL stand side by side on one
 line and SHALL wrap as one. The page SHALL NOT scroll sideways with the editor open.
 

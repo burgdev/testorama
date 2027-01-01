@@ -21,17 +21,18 @@ lot lands. The implementer never commits. `dev lint` and `dev web types` once, a
       result named in the handoff.
 - [ ] 1.3 C8 red; both lists ask the pointer (R7); the narrow list's pin on `42` re-pinned.
 - [ ] 1.4 C9 red; the editor's inset and its two verbs as one group (R11).
-- [ ] 1.5 The guide: a press on a resting condition moves nothing; a menu opens at its mark; the wide
-      census wears the band.
-- [ ] 1.6 M1 to M5 and M12 to M15.
+- [ ] 1.5 The guide: a press on a resting condition moves nothing. The lines of lots 2 and 3 are not written here.
+- [ ] 1.6 M1 to M5, M12 to M15 and M27.
 
 ## 2. Lot 2: the compare's menu and head (items 2, 4, 6a)
 
 - [ ] 2.1 C4 red; the menu on the screen (R4).
-- [ ] 2.2 C5 and C6 red; the mark in view on opening (R5), `aria-current` on the run's own entry (R6).
+- [ ] 2.2 C5 and C6 red; the mark in view on opening (R5), `aria-current` on the run's own entry in
+      History and Defect, Matrix's mark its base row (R6).
 - [ ] 2.3 C7 red; the date gives way from 1024 up (R8).
 - [ ] 2.4 The compare heads' entry taken off the owed list, J1 red; the room above the head's first line (R13).
-- [ ] 2.5 M6 to M11 and M17. `compare-base.e2e.ts` whole.
+- [ ] 2.5 M6 to M11, M17, M26 and M28. `compare-base.e2e.ts` whole.
+- [ ] 2.6 The handoff words the guide's line: a menu opens at its mark.
 
 ## 3. Lot 3: the placeholder and the owed controls (items 5, 6b to 6i)
 
@@ -39,7 +40,8 @@ lot lands. The implementer never commits. `dev lint` and `dev web types` once, a
 - [ ] 3.2 The seven entries taken off the owed list and a view added for the Regex helper with the strip
       open, J1 red on each; then the eight rooms and bands (R12 to R14).
 - [ ] 3.3 The owed list empty, its comments gone (R15). D1 green, unedited.
-- [ ] 3.4 M16 and M18 to M25.
+- [ ] 3.4 M16, M18 to M25 and M28.
+- [ ] 3.5 The handoff words the guide's line: the wide census wears the band.
 
 ## 4. The gates of each lot
 
