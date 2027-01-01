@@ -166,6 +166,8 @@ alone, and a named line that runs no cell fails its leg.
 world (`JOURNEY_SHARDS_FRESH=1`), and the legs use it. `just journey
 <file>` cannot: see section 1.
 
+Lot 1 adds three things. A leg's unfiltered files share one run and its world; each filtered line is a run of its own on its own freshly seeded world, inside the same 12 minutes. A failed journey leg uploads its shard logs. The source readers' leg builds the web bundle first, since the server's tests read it.
+
 **R8. The mutants are not a CI job.** A mutant changes the product, and
 CI checks the head as it is. The lane runs them, and the reviewer reads
 their logs (A9).
@@ -336,7 +338,7 @@ not on the pull request. One of that week's three reds was of that kind.
 | 2. The tooling | `scripts/`: `lane-workspace.sh`, `lane-base-seed.sh` (new), `lane-pr.sh` (new); the justfile; `cmd/devtool/`: `registry.go`, `delegates.go`, `delegates_test.go`, `lane_workspace_test.go`, `lane_base_seed_test.go` (new), `lane_pr_test.go` (new) | 10 |
 | 3. The words | AGENTS.md; five skills; `DEVELOPMENT.md`; `docs-site/docs/developers/test-strategy.md`; `openspec/FOLLOWUPS.md`; `openspec/ledger/README.md` (new) | 10 |
 
-No file is in two lots. Lots 1 and 2 may run at once. Lot 3 goes last:
+No file is in two lots. One exception: lot 2 adds its new tests' names to the readers' list in `scripts/pr-plan.sh`, after lot 1 has merged. Lots 1 and 2 may run at once. Lot 3 goes last:
 the words must not promise what the tools do not do yet. Each lot is a
 feature box of 1 to 3 hours.
 

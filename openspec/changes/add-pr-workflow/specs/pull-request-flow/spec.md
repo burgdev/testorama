@@ -83,7 +83,7 @@ sides. It SHALL start only the legs the diff selects:
   that a Go test reads included: the source readers, one leg without the
   race detector, running by name the Go tests that read files outside
   their own package. The list lives in `scripts/pr-plan.sh`; a test that
-  reads outside its package and is not on it SHALL fail the list's pin;
+  reads outside its package and is not on it SHALL fail the list's pin (a test that only compiles another package with `go build` imports it and does not read it);
 - for a Go or SQL file, or a file under `internal/` or `cmd/`: the race
   run of each changed package, the four server shards without the slow
   families, and `e2e-dogfood`;
@@ -98,7 +98,7 @@ sides. It SHALL start only the legs the diff selects:
 When the diff cannot be read, every Go and web leg SHALL run. `ci` SHALL
 fail when a selected leg did not succeed, a skipped one included. With
 runners free, `ci` SHALL aim to end within 15 minutes of the push. A push
-to `main` and a manual run SHALL run every leg, whatever the diff.
+to `main` and a manual run SHALL run every leg, whatever the diff; the source readers and the pull request's journeys are not legs of such a run, since the Go shards and the journey shards run their tests.
 
 #### Scenario: A fix in one Go package
 

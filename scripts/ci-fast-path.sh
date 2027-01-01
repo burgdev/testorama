@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # ci-fast-path.sh — classify a pull-request synchronize push as
-# ledger/brief/docs-only (`run=false`) vs full test matrix (`run=true`)
-# (openspec fix-ci-gates-alpha item E2, Round 5 fail-closed proof).
+# openspec/brief/docs-only (`run=false`) vs full test matrix (`run=true`)
+# (openspec fix-ci-gates-alpha item E2, Round 5 fail-closed proof; `openspec/`
+# joins the light set with openspec add-pr-workflow, R10).
 #
 # Fail-closed by construction:
 #   1. Any non-pull_request event (e.g. push to main) -> run=true.
@@ -9,11 +10,15 @@
 #   3. Missing, zero, or unreachable before/after commit -> run=true.
 #   4. Empty diff or any diff error -> run=true.
 #   5. Any changed path in `git diff --no-renames --name-only before after` outside:
-#        openspec/FOLLOWUPS.md
+#        openspec/*
 #        _work/*
 #        docs/*
 #        <root>/*.md  (no slash in path)
-#      -> run=true.
+#      -> run=true. Two light-looking files are not light: a root *.md that a
+#      Go test reads (scripts/pr-plan.sh --readers-md; a list that cannot be
+#      read answers run=true), and an openspec/ pr-checks.txt whose lines the
+#      push adds or changes (a file only moved, as the archive moves it, is
+#      light).
 #   6. Inductive proof of the superseded head (`before`): queries
 #      GET /repos/${REPO}/actions/workflows/ci.yaml/runs?head_sha=${BEFORE}
 #      with GH_TOKEN (`actions: read`). ONLY when the latest matching
@@ -31,13 +36,24 @@ set -euo pipefail
 
 is_fast_path() {
     case "$1" in
-        openspec/FOLLOWUPS.md) return 0 ;;
+        openspec/*pr-checks.txt) [ "$lists_moved" = "true" ] ;;
+        openspec/*) return 0 ;;
         _work/*) return 0 ;;
         docs/*) return 0 ;;
         */*) return 1 ;;
-        *.md) return 0 ;;
+        *.md) ! grep -qxF -- "$1" <<<"$readers_md" ;;
         *) return 1 ;;
     esac
+}
+
+# lists_only_moved: every pr-checks.txt blob the push removes, it adds again
+# elsewhere, and the other way round: no line was added or changed.
+lists_only_moved() {
+    local raw removed added
+    raw=$(git diff --no-renames --raw --abbrev=40 "$1" "$2" -- ':(glob)openspec/**/pr-checks.txt' 2>/dev/null) || return 1
+    removed=$(awk '$5 == "D" { print $3 }' <<<"$raw" | LC_ALL=C sort)
+    added=$(awk '$5 != "D" && NF { print $4 }' <<<"$raw" | LC_ALL=C sort)
+    [ "$removed" = "$added" ]
 }
 
 if [ "${1:-}" = "--diff" ]; then
@@ -94,6 +110,14 @@ if [ -z "$changed" ]; then
     exit 0
 fi
 
+if ! readers_md=$(bash "$(dirname "$0")/pr-plan.sh" --readers-md 2>/dev/null); then
+    echo "fast-path: the root *.md the Go tests read cannot be listed -> full matrix (fail-closed)" >&2
+    echo "run=true"
+    exit 0
+fi
+lists_moved=false
+if lists_only_moved "$before_full" "$after_full"; then lists_moved=true; fi
+
 count=0
 while IFS= read -r path; do
     [ -n "$path" ] || continue
@@ -105,7 +129,7 @@ while IFS= read -r path; do
     fi
 done <<<"$changed"
 
-# Inductive proof of the previous head (`before_full`): a ledger push that
+# Inductive proof of the previous head (`before_full`): a light push that
 # cancelled an in-flight code push (or follows a failed/absent run) MUST
 # run the full matrix so an unproven head can never merge green.
 GH_TOKEN="${GH_TOKEN:-}"
@@ -172,11 +196,11 @@ else:
 case "$verdict" in
 ok:*)
     run_id=${verdict#ok:}
-    echo "fast-path: all $count changed file(s) are ledger/briefs/docs/root-md AND prior head $before_full has ci.yaml run $run_id conclusion=success -> run=false" >&2
+    echo "fast-path: all $count changed file(s) are openspec/briefs/docs/root-md AND prior head $before_full has ci.yaml run $run_id conclusion=success -> run=false" >&2
     echo "run=false"
     ;;
 *)
-    echo "fast-path: all $count changed file(s) are ledger/briefs/docs/root-md BUT prior head $before_full is unproven ($verdict) -> full matrix (fail-closed)" >&2
+    echo "fast-path: all $count changed file(s) are openspec/briefs/docs/root-md BUT prior head $before_full is unproven ($verdict) -> full matrix (fail-closed)" >&2
     echo "run=true"
     ;;
 esac

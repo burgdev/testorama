@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # journey-plan.sh: does this ci.yaml run owe the touch floors
-# (openspec fix-ci-journey-speed)? Prints `touch_floors=true|false` on
-# stdout, the reason on stderr. The `plan` job publishes it and the journey
+# (openspec fix-ci-journey-speed)? It speaks for main's sixteen journey shards
+# alone; the journeys of a pull request are the files it touches or names,
+# dealt by scripts/pr-plan.sh (openspec add-pr-workflow, R7).
+# Prints `touch_floors=true|false` on stdout, the reason on stderr. The `plan` job publishes it and the journey
 # recipe reads it as JOURNEY_TOUCH_FLOORS.
 #
 # The base is NOT the push's `before`: a newer push cancels the run it
@@ -13,9 +15,9 @@
 #
 # `false` only when that base is found and the diff from it names no path of:
 #   web/*  scripts/journey*  justfile  .github/workflows/ci.yaml
-# Every doubt answers `true`: a pull request (it runs no journey), ALL_JOURNEYS
-# (a manual run's force), no token, an API or diff error, an empty diff, no
-# green ancestor among the newest 20 green runs.
+# Every doubt answers `true`: a pull request (no journey shard reads it),
+# ALL_JOURNEYS (a manual run's force), no token, an API or diff error, an
+# empty diff, no green ancestor among the newest 20 green runs.
 #
 # Usage:
 #   EVENT_NAME=... AFTER=<sha> ALL_JOURNEYS=true|false GH_TOKEN=... \
@@ -35,7 +37,7 @@ REPO="${REPO:-}"
 API_BASE="${GITHUB_API_URL:-https://api.github.com}"
 API_BASE="${API_BASE%/}"
 
-[ "$EVENT_NAME" != "pull_request" ] || answer true "a pull request runs no journey"
+[ "$EVENT_NAME" != "pull_request" ] || answer true "a pull request runs no journey shard: scripts/pr-plan.sh deals its journeys"
 [ "${ALL_JOURNEYS:-}" != "true" ] || answer true "all_journeys is set: every file"
 
 if ! after=$(git rev-parse --verify "${AFTER}^{commit}" 2>/dev/null); then

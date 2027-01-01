@@ -11,6 +11,12 @@ package main
 // Tier 2 (just check), and CI (go-sweep) with a loopback httptest
 // GitHub Actions API stub (no network, no fixed port).
 //
+// `openspec/` is light behind a green head (openspec add-pr-workflow, R10),
+// save a root *.md a Go test reads and a pr-checks.txt whose lines the push
+// adds or changes. NAMED MUTANTS: M12 `openspec/*` removed from the light set;
+// M13 the head's proof skipped; M37 DEVELOPMENT.md, or a new line in a
+// pr-checks.txt, pushed alone behind a green head answers run=false.
+//
 // NAMED MUTANT (FF-CG-1): dropping `--no-renames` from `git diff` in
 // scripts/ci-fast-path.sh hides the gated source path when a commit
 // renames a Go test/code file into `docs/`, `_work/`, or root `*.md`;
@@ -463,6 +469,59 @@ func TestCIFastPathDryProofCases(t *testing.T) {
 			}
 			if greenAPI.calls.Load() != beforeCalls {
 				t.Errorf("API should not be queried when guard already refused")
+			}
+		})
+	}
+}
+
+// TestCIFastPathOpenSpec: the archive and the ledger entry pushed behind a
+// green head cost no leg; what a leg reads is not light.
+func TestCIFastPathOpenSpec(t *testing.T) {
+	scriptAbs := fastPathTools(t)
+	const list = "openspec/changes/x/pr-checks.txt"
+	write := func(files ...string) func(*fastPathRepo) {
+		return func(r *fastPathRepo) {
+			for i := 0; i < len(files); i += 2 {
+				r.writeFile(files[i], files[i+1])
+			}
+		}
+	}
+	move := func(r *fastPathRepo) {
+		r.writeFile("openspec/changes/archive/x/.keep", "")
+		r.git("mv", list, "openspec/changes/archive/x/pr-checks.txt")
+		r.writeFile("openspec/ledger/x.md", "entry\n")
+	}
+	for name, tc := range map[string]struct {
+		push  func(*fastPathRepo)
+		state string // the superseded head's ci run
+		want  string
+	}{
+		"openspec behind a green head": {write("openspec/specs/s/spec.md", "spec\n", "openspec/ledger/x.md", "entry\n"), "success", "run=false"},
+		"openspec behind a red head":   {write("openspec/specs/s/spec.md", "spec\n"), "failure", "run=true"},
+		"openspec behind a cancelled":  {write("openspec/specs/s/spec.md", "spec\n"), "cancelled", "run=true"},
+		"a list the archive moves":     {move, "success", "run=false"},
+		"a list with a new line":       {write(list, "a.e2e.ts\nb.e2e.ts\n"), "success", "run=true"},
+		"a list that loses a line":     {write(list, ""), "success", "run=true"},
+		"a new list":                   {write("openspec/changes/y/pr-checks.txt", "c.e2e.ts\n"), "success", "run=true"},
+		"DEVELOPMENT.md":               {write("DEVELOPMENT.md", "more\n"), "success", "run=true"},
+		"another root md":              {write("README.md", "more\n"), "success", "run=false"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := newFastPathRepo(t)
+			for path, body := range map[string]string{list: "a.e2e.ts\n", "openspec/specs/s/spec.md": "old\n", "DEVELOPMENT.md": "dev\n", "README.md": "read\n"} {
+				repo.writeFile(path, body)
+			}
+			before := repo.commitAll("base")
+			tc.push(repo)
+			after := repo.commitAll("push")
+			api := newFakeActionsAPI(t, http.StatusOK, []fakeActionsRun{{
+				ID: 1, HeadSHA: before, Status: "completed", Conclusion: tc.state, CreatedAt: "2027-01-01T00:00:00Z",
+			}})
+			stdout, stderr, code := runFastPath(t, repo.dir, scriptAbs, map[string]string{
+				"GH_TOKEN": "stub-token", "REPO": "o/r", "GITHUB_API_URL": api.srv.URL,
+			}, "--diff", before, after)
+			if code != 0 || stdout != tc.want {
+				t.Errorf("exit %d, %q, want %q; stderr:\n%s", code, stdout, tc.want, stderr)
 			}
 		})
 	}

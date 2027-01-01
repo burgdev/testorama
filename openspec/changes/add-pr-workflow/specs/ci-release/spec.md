@@ -313,7 +313,7 @@ A pull request runs of these the legs its diff selects
   workflow: on a pull request every leg the plan selected is required,
   a skipped one failing `ci`; on a push to `main` and on a manual run
   every leg is, `web-security`, `journeys` (all sixteen shards) and
-  `e2e-dogfood` included; SHALL merge all shard coverage profiles on
+  `e2e-dogfood` included, the source readers and the pull request's journeys excepted (the Go shards and the journey shards run their tests); SHALL merge all shard coverage profiles on
   those full runs via
   `just _ci-merge-cover` (asserting the exact expected profile count),
   print the total coverage percentage, and upload the single
