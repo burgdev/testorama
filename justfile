@@ -2428,7 +2428,7 @@ _journey-serve:
 # Playwright deps live in web/package.json (@playwright/test);
 # browsers: `cd web && pnpm exec playwright install chromium` once.
 # ARGS pass to playwright after the gate's own file filter: ci.yaml's
-# `journeys` matrix runs `just journey --shard=N/8`, one scratch server
+# `journeys` matrix runs `just journey --shard=N/16`, one scratch server
 # and seed per shard (openspec fix-ci-split-release-tail). A file name
 # passed here does NOT narrow the run (playwright ORs positional
 # filters, so the gate's own filter still takes every file): narrow
@@ -2446,7 +2446,15 @@ journey *args: _web-check-linked-modules _journey-serve
     # product red. It runs alone, by hand on a quiet box: `just scale`.
     # (The filter is a negative lookahead on the file's path: Playwright's
     # positional filters are regular expressions.)
-    TOR_JOURNEY_BASE={{ journey_base }} pnpm --config.verify-deps-before-run=false exec playwright test -c tests/journey/playwright.config.ts '^(?!.*scale\.e2e\.ts)' {{ args }}
+    filter='^(?!.*scale\.e2e\.ts)'
+    # JOURNEY_TOUCH_FLOORS=false is ci.yaml's `plan` saying that no web
+    # change can move what touch-floors.e2e.ts reads (openspec
+    # fix-ci-journey-speed; scripts/journey-plan.sh). Unset, every file runs.
+    if [ "${JOURNEY_TOUCH_FLOORS:-}" = "false" ]; then
+        filter+='(?!.*touch-floors\.e2e\.ts)'
+        echo "journeys: touch-floors skipped by the plan (no web change)"
+    fi
+    TOR_JOURNEY_BASE={{ journey_base }} pnpm --config.verify-deps-before-run=false exec playwright test -c tests/journey/playwright.config.ts "$filter" {{ args }}
 
 # Stop the journey server (keeps .journey/ data — `just journey-clean`
 # wipes it; a fresh seed happens on the next `just journey`).
