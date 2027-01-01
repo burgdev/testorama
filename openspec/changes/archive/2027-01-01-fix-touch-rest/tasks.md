@@ -52,5 +52,5 @@ lot lands. The implementer never commits. `dev lint` and `dev web types` once, a
 - [x] 4.2 The lot's journey files; of the floors' sweep the views the lot touches, at every width, in both
       themes and with both rails.
 - [x] 4.3 The after side of the evidence; what is equal by its sum is named.
-- [ ] 4.4 The code review and the full UI review on the same commit.
-- [ ] 4.5 At the last lot: the deltas applied, the change archived.
+- [x] 4.4 The code review and the full UI review on the same commit.
+- [x] 4.5 At the last lot: the deltas applied, the change archived.
