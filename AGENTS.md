@@ -37,10 +37,11 @@ run at once and every finished one is archived each beat.
   workspace that `just lane-new` made for the change; the master's
   worktree is read-only for them by rule; in either, the agent-wide
   instruction to commit and push the lane's branch does not apply: the
-  master lands; and the master alone makes workspaces, through `just
-  lane-new`).
+  master commits, pushes, opens the pull request and merges it; and the
+  master alone makes workspaces, through `just lane-new`).
 - **A2 Event-driven master**: the master ends its turns and wakes on a
-  lane's finish; the hourly heartbeat is the fallback only.
+  lane's finish, on the end of a pull request's checks and on the end of
+  `main`'s battery; the hourly heartbeat is the fallback only.
 - **A3 No sleep while lanes run**: a `systemd-inhibit` on sleep is held
   while any lane runs; the governor is never in powersave.
 - **A4 Specs state behaviour**: rulings, behaviour and acceptance (what
@@ -53,21 +54,24 @@ run at once and every finished one is archived each beat.
   defect, named as such.
 - **A6 Re-check rounds on sonnet**: opus does round 1 and any round
   with a logic change.
-- **A7 Parked implementers**: an implementer is archived only when its
-  change lands, and its fix round goes to the same agent; the cap of
-  six counts running subagents, not parked ones.
+- **A7 The state is parked, not the agent**: a change's workspace lives
+  until its pull request merges. An implementer that still runs takes
+  its own fix round. An idle one may be archived (the owner,
+  2026-12-25: "On everyheart beat archive not used subagents. They use
+  memory otherwise"), and a fresh lane resumes in the same workspace
+  from `_work/HANDOFF.md`. The cap of six counts running subagents.
 - **A8 Verbatim-trivial folds**: a review item marked VERBATIM-TRIVIAL
   (a comment, a doc line, a citation, a message string; no logic, no
-  assertion) carries its exact patch, which the master applies at the
-  landing and names in the commit, with no fix round.
+  assertion) carries its exact patch, which the master applies on the
+  pull request's branch and names in the commit, before it sets
+  `lane-review`, with no fix round.
 - **A9 One build per lot, the reviewer reads** (the owner's ruling of
   2026-12-28): the reviewer READS the implementer's build, pair and
   logs, installs and builds nothing, and asks the implementer for any
   proof that reading cannot give. The mutants are the implementer's,
-  their logs the reviewer's. Whole suites and the cold lint run once,
-  at the quiet-window committed-tree check; the lander is the
-  independent run. The lane's logged type check is one of the gates
-  read; a handoff without it is returned.
+  their logs the reviewer's. The pull request's `ci` is the independent
+  run. Whole suites run on `main`'s battery. The lane's logged type
+  check is one of the gates read; a handoff without it is returned.
 - **A10 Code and UI reviews in parallel** on the same commit; one fix
   round answers both.
 - **A11 The compile slot**: the heavy gates (`testf`, lint, build, web
@@ -79,12 +83,14 @@ run at once and every finished one is archived each beat.
   a ledger entry is ten lines that link the records.
 - **A13 A daily micro-change**: comment, doc, citation and config
   fixes queue into one `fix-micro-<date>` change: one spec-as-list,
-  one lane, one GLM review, one landing.
-- **A14 Work in progress capped at four changes**; a slot freed by a
-  landing goes to an in-flight change's next step before any new change
-  opens.
-- **A15 Landing trains**: landings ready in one quiet window ship as a
-  train with one committed-tree check.
+  one lane, one GLM review, one pull request.
+- **A14 At most four open pull requests**, drafts included;
+  Dependabot's do not count. A slot freed by a merge goes to an open
+  pull request's next step before a new one opens.
+- **A15 Merge trains**: ready pull requests merge one after another,
+  and none waits to fill a train. Each merge starts `main`'s battery
+  and cancels the one before it. A train is what merged up to a
+  battery that completed.
 - **A16 Like items batch into one change**: findings of one class
   (one surface, one law, one tier) combine into ONE proposal and ONE
   spec with a section per item, one implementation lane, one code
@@ -92,13 +98,13 @@ run at once and every finished one is archived each beat.
   the queue by class before opening a lane; a batch names every item
   it absorbs and every item it returns; an item that outgrows the
   batch returns to the queue, never swells it.
-- **A17 One committed-tree check per landing train**: the full check
-  (the build, the journeys, the cells, the 48 spec files, the gates)
-  runs ONCE, on the train's final commit (A15); each landing reads its
-  own focused cells at its landing; a fix round's re-check is the
-  focused cells of the files it touched and their mutants, then the
-  train's check; nothing reaches the demo before its train's check
-  is green.
+- **A17 One battery per train**: a pull request runs the checks its
+  diff selects; the full battery (every journey shard, the e2e suite,
+  the slow server families) runs on `main`, once per train. A red
+  `main` stops every merge but its cure, and the cure is a pull request
+  too. After three merges without a completed green battery the next
+  merge waits for one. A release and the demo read the green battery of
+  the exact commit they take.
 - **A18 The UI review is owed where a change moves a pixel or an
   interaction**: a change that provably moves no pixel (a test, a
   comment, a doc, a gate, a spec) owes the code review alone, its
@@ -158,6 +164,34 @@ run at once and every finished one is archived each beat.
   not settled: two were micros, and one ran to eleven files by the
   master's ruling), none returned on its spec, and later changes kept
   using it; whether the trial goes on is the owner's to rule.
+  The time box (A22) does not make a change small: a one-hour fix that
+  touches a migration, a permission or a route takes the full road.
+- **A21 One change, one pull request, one worktree**: the branch is the
+  change's name (`<change>-lot<n>` for a lot). The draft opens at the
+  first commit: the spec on the full road, the handoff for a small
+  change. The title is the changelog line, in plain words. The body
+  holds the owner's request verbatim, what changed, the evidence, the
+  review verdicts and what was queued. One `type:` label, its `domain:`
+  labels, or `INTERNAL`. Smaller fixes and features of one class share
+  one pull request (A16).
+- **A22 The time box** (the owner, 2027-01-01: "A bugfix PR is max 1h,
+  features 1-3h"): the brief names the box, `_work/lane.json` holds its
+  end, and it runs from the lane's start to its handoff. Ten minutes
+  before the end the lane starts nothing new. At the end it hands back,
+  finished or not: `_work/HANDOFF.md` names what is done, what is left,
+  every red and the next command. The master then ships the finished
+  items and returns the rest to the queue.
+- **A23 The master merges**: it sets `lane-review` on the exact commit
+  the reviewers approved, then arms the merge (`just lane-pr approve`,
+  `just lane-pr merge`); GitHub squashes when `ci`, the security gates
+  and `lane-review` are green. When `main` turns red it disarms every
+  armed merge but the cure's (`just lane-pr disarm`). No lane sets
+  `lane-review`, merges or arms a merge.
+- **A24 The ledger rides the pull request**: one file,
+  `openspec/ledger/<date>-<change>.md`, ten lines (A12), with its queue
+  lines. `openspec/FOLLOWUPS.md` stays readable and takes no new entry.
+  A line that belongs to no pull request goes into the next one's
+  entry; one that a release needs first gets a pull request of its own.
 
 ## Hard rules
 
@@ -165,18 +199,18 @@ run at once and every finished one is archived each beat.
    code, identifiers, URLs and the specs; UI copy follows the
    design-system law (the two words in sentence case);
    "launch" does not exist (gate: grep = 0).
-2. **THE PIPELINE LAW**: "Spec, review, apply, check, commit, review,
-   check, commit" — every change, no exceptions: the spec exists and
-   is reviewed (opus) BEFORE implementation (a SMALL change, A20, has
-   its spec and its code reviewed in one record after the
-   implementation); a fresh-context code
-   review after (GLM for routine changes, sonnet for product code,
+2. **THE PIPELINE LAW**: spec, review, implement, pull request, checks
+   and review together, fix, merge, check `main`. Every change, no
+   exceptions: the spec exists and is reviewed (opus) BEFORE
+   implementation (a SMALL change, A20, has its spec and its code
+   reviewed in one record after the implementation); a fresh-context
+   code review after (GLM for routine changes, sonnet for product code,
    opus for specs, UI and security: the owner's ruling of 2026-12-03);
-   UX work additionally
-   gets the opus UI review; fix-first verdicts get a fix round;
-   implementers never commit — the master lands by strict pathspec,
-   then the committed tree re-checked. Skipping a review step is a
-   violation, not an optimization.
+   UX work additionally gets the opus UI review; fix-first verdicts get
+   a fix round; implementers never commit, push or merge: the master
+   commits by strict pathspec to the change's branch and merges its
+   pull request. Skipping a review step is a violation, not an
+   optimization.
 3. Parallel lanes own disjoint zones; shared files have exactly one
    owner at a time (the change's zone map or the design system's
    `zones.md`).
@@ -187,6 +221,8 @@ run at once and every finished one is archived each beat.
    `openspec/changes/` (the owner's explicit instructions ARE spec
    content, carried verbatim; deferred items come back BLOCKED with
    the user's wording, never dropped).
+   The spec is archived by the last commit of the change's last pull
+   request.
 6. **Allure parity is the default, not the law**: report/tree/icon
    surfaces match the vendored report WHEN we have no reason to
    differ; deliberate improvements are welcome and expected — but

@@ -91,3 +91,4 @@ would a dev mistake this surface for its reference oracle?
 
 APPROVED or FIX-FIRST (P0s mandatory, P1s mandatory, P2s ride along).
 Fix rounds come BACK through you. Never edit app code.
+The verdict names the commit you read.

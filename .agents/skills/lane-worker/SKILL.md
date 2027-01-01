@@ -14,23 +14,27 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   `web/node_modules` (a link to the shared install), the type check's
   seed and the journey world where it found them, a block of ten ports
   in `.env.local` (`just` and `./devtool` read it) and its record,
-  `_work/lane.json`. There is no `./devtool` yet: `just dev-build`
-  once. Your logs, your evidence pair's manifest and shots and your
-  mutants' records go under `_work/` (`_work/logs/` is made; git
-  ignores it). Where the world is there, a lane that needs a fresh one
-  runs `just journey-clean` first. A port of your block that another
-  process holds is passed over, never freed, by naming another port of
-  your own block (`JOURNEY_PORT`; the shards' base is
+  `_work/lane.json`. `./devtool`, `bin/testorama` and the web bundle of
+  your base are there when the setup's line says so; else
+  `just dev-build` and `dev web bundle` once. Your cells run red at the
+  base on that binary. Your logs, your evidence pair's manifest and
+  shots and your mutants' records go under `_work/` (`_work/logs/` is
+  made; git ignores it). Where the world is there, a lane that needs a
+  fresh one runs `just journey-clean` first. A port of your block that
+  another process holds is passed over, never freed, by naming another
+  port of your own block (`JOURNEY_PORT`; the shards' base is
   `JOURNEY_SHARD_PORT`, which lifts the block's cap on N: keep the last
   shard at or below `PORT_END`).
 - **IN A WORKSPACE YOU NEVER COMMIT, STASH, FETCH, PRUNE, DELETE A
   BRANCH, CHECK OUT A BRANCH, OR CREATE A WORKTREE**: the stash and the
   refs are the repository's. The agent-wide instruction to commit and
-  push the lane's branch does not apply: the master lands. The master
-  alone makes workspaces, through `just lane-new`: you never run
-  `paseo workspace create` or `archive`, `workz` `start`, `sync`,
-  `run`, `reap`, `doctor` or `done`, or `lane-new`, `lane-provision` or
-  `lane-release` by `just` or `dev lane`.
+  push the lane's branch does not apply: the master commits, pushes and
+  merges. You never push, never open, label or merge a pull request, and
+  never set `lane-review`. The master alone makes workspaces, through
+  `just lane-new`: you never run `paseo workspace create` or `archive`,
+  `workz` `start`, `sync`, `run`, `reap`, `doctor` or `done`, or
+  `lane-new`, `lane-provision` or `lane-release` by `just` or
+  `dev lane`.
 
 ## The discipline
 
@@ -54,10 +58,13 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   change with a spec reviewed before implementation and the code
   review at its tier — flag it to the master, never absorb it into a
   micro. Evidence: the same (the micro's item 14).
-- **Never commit.** The master lands with pathspecs. You are PARKED,
-  not archived, until your change lands: expect your own fix round
-  (A7). Test mechanics (setups, legs) are yours: the spec states what a
-  test pins and which mutant reds (A4).
+- **Never commit.** The master lands with pathspecs. YOUR BOX:
+  `_work/lane.json` holds its end (A22). Read the clock before each
+  task; ten minutes before the end start nothing new; at the end write
+  `_work/HANDOFF.md` and stop, finished or not. An honest partial
+  handoff is a good result. Your tree stays for the fix round (A7). Test
+  mechanics (setups, legs) are yours: the spec states what a test pins
+  and which mutant reds (A4).
 - **Resume, don't restart**: continuation lanes `git diff` the zone,
   verify the predecessor's claims, complete the remainder; report
   DONE-BY-PREDECESSOR (how verified) vs COMPLETED-BY-ME, honestly.
@@ -150,21 +157,14 @@ AGENTS.md's hard rules, the testorama-design skill for any web UI work.
   commit is refused (the lock gone when read). The master commits in
   your workspace too: the same holds there. Evidence: 2026-12-09,
   the micro spec's own commit refused twelve times across two tries.
-- **FAST checks during work** (the owner's ruling): the bundle,
-  focused tests, zone lint. THE TYPE CHECK runs once before the
-  handoff and once after each fix round, its log named in the handoff;
-  a reviewer, an evidence pair or a journey rebuild of that commit
-  bundles only (`dev web bundle`). Full suites run ONCE,
-  post-final-review, on the committed tree (the master's catchup) —
-  never mid-work.
-- **THE WEB GATES AT EVERY LANDING**: a landing that touches `web/`
-  runs `bash scripts/token-lint.sh` and the LAW specs by file
-  (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
-  `reportTypeFloor.spec.ts`) in its committed-tree check, never only
-  the change's own slice — name your web surfaces in the handoff so
-  the master's check reads them. Evidence: 2026-12-06, the token lint
-  red on a comment for three hours after the dashboards' landing; the
-  glyph law red after it until the band-row fix.
+- **FAST checks during work** (the owner's ruling): the bundle, focused
+  tests, zone lint. THE TYPE CHECK runs once before the handoff and once
+  after each fix round, its log named in the handoff; a reviewer, an
+  evidence pair or a journey rebuild of that commit bundles only
+  (`dev web bundle`). Full suites run on `main`'s battery (A17) — never
+  mid-work.
+- The token lint and the law specs run in the pull request's `web` job;
+  run them yourself before the handoff when you touched `web/`.
 - **Continuation on death**: provider deaths (502s, caps) are normal;
   the master revives or replaces you; your WIP lives in the tree.
 - **A HIT AREA IS MEASURED, NEVER READ OFF A STYLE**: the 44px floor
@@ -198,6 +198,9 @@ baselines, file:line for every claim); the files-touched list
 COMPLETE (the master's pathspec); zone conflicts flagged; pre-existing
 failings attributed with proof (HEAD-archive A/B, not vibes); what the
 spec was silent on + your decision (recorded for review).
+
+Name the journey files that prove the change in the change's
+`pr-checks.txt`: the pull request runs those and the ones you touched.
 
 Where the change moves a cell through the server's data, or alters
 which screen a reader settles on (A18's cheap form), the handoff names

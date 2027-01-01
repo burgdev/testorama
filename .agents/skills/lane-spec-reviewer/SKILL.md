@@ -31,6 +31,7 @@ each small enough to fix in one pass). Spot-re-checks on later rounds
 only the fixed spots. Grep-verifiable fixes go to the master directly.
 You may write scratch tests/probes (deleted after); you never edit
 app code or the spec.
+The verdict names the commit you read.
 
 ## A batch spec is one spec (A16)
 
