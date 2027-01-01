@@ -61,6 +61,8 @@ for broken in state.get("fail") or []:
 
 if argv[:2] == ["api", "graphql"]:
     print(json.dumps({"data": {"viewer": {"login": state["viewer"]}}}))
+elif argv[:2] == ["repo", "view"]:
+    print(json.dumps({"url": os.environ["FAKE_ORIGIN"].removesuffix(".git")}))
 elif argv[:2] == ["pr", "create"]:
     with open(flag("--body-file")) as f:
         body = f.read()
@@ -324,7 +326,9 @@ func (b prBox) run(args ...string) (string, string, error) {
 	cmd.Env = append(withoutEnv(os.Environ(), "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GH_TOKEN", "GITHUB_TOKEN"),
 		"PATH="+b.path("bin")+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"HOME="+b.path("home"), "TMPDIR="+b.path("tmp"),
-		"FAKE_LOG="+b.path("tools.log"), "FAKE_GH_STATE="+b.path("gh.json"), "FAKE_ORIGIN="+b.path("origin.git"))
+		"FAKE_LOG="+b.path("tools.log"), "FAKE_GH_STATE="+b.path("gh.json"), "FAKE_ORIGIN="+b.path("origin.git"),
+		// no request leaves the box: a push over SSH fails at once
+		"GIT_SSH_COMMAND=false")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
@@ -432,6 +436,34 @@ func TestLanePROpensTheDraft(t *testing.T) {
 	b.done("INTERNAL alone", "open", "add-x")
 }
 
+// TestLanePRPushesOverHTTPSAsTheBot: the checkout's origin is an SSH address,
+// where git never asks a credential helper and would push under the box's own
+// key; `open` pushes to the repository's https address as gh answers it, and
+// opens nothing when that cannot be read. THE NAMED MUTANT: the pushurl
+// override dropped.
+func TestLanePRPushesOverHTTPSAsTheBot(t *testing.T) {
+	t.Parallel()
+	b := newPRBox(t)
+	b.set(func(s *ghState) { s.PR = nil })
+	b.write("add-x/_work/pr.md", "Title: x\nLabels: INTERNAL\n\n"+prRequest, 0o600)
+	laneBoxGit(t, b.repo, "remote", "set-url", "origin", "git@github.invalid:o/r.git")
+	pushed := func() string {
+		return strings.TrimSpace((laneBox{seedBox: b.seedBox}).git(t, b.path("origin.git"), "branch", "--list", "add-x"))
+	}
+
+	b.set(func(s *ghState) { s.Fail = []string{"repo view"} })
+	b.refused("the address cannot be read", []string{"https address", "nothing was pushed or opened"}, "open", "add-x")
+	if pushed() != "" || b.gh().Created != nil {
+		t.Errorf("a refused open pushed %q or opened %+v", pushed(), b.gh().Created)
+	}
+
+	b.set(func(s *ghState) { s.Fail = nil })
+	b.done("open over an SSH origin", "open", "add-x")
+	if pushed() == "" || b.gh().Created == nil {
+		t.Errorf("open left origin's add-x %q and the draft %+v", pushed(), b.gh().Created)
+	}
+}
+
 // TestLanePRActsAsTheBotAlone: every verb refuses under any identity but the
 // bot's app, naming it, and writes nothing. THE NAMED MUTANT: M36, a user
 // token accepted.
@@ -505,6 +537,11 @@ func TestLanePRApprove(t *testing.T) {
 	b.commit(b.ws, "new code")
 	b.push()
 	refused(b, "new code after the approval", read, []string{"other.go"})
+	// a ref's name resolves to the head, which nobody read
+	refused(b, "the branch named as the reviewed commit", "add-x", []string{"add-x", "no commit id"})
+	refused(b, "the origin's branch named as the reviewed commit", "origin/add-x", []string{"no commit id"})
+	// dev lane pr passes --dry-run=true on: it is no fold
+	refused(b, "a flag among the folds", read, []string{"--dry-run=true", "a flag"}, "--folds", "other.go", "--dry-run=true")
 	approved(b, "the new code named as a fold", read, "--folds", "other.go")
 
 	b, read = made()

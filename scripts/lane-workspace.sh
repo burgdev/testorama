@@ -650,9 +650,9 @@ release_workspace() {
             delete_branch "$change"
             verdict="branch $change deleted (its tip ${tip:0:12} is the head of a merged pull request)"
         elif [ -z "$main_ref" ]; then
-            verdict="branch $change kept (its tip ${tip:0:12}; origin/main does not resolve here, and no merged pull request has it as its head)"
+            verdict="branch $change kept (its tip ${tip:0:12}; origin/main does not resolve here, and no merged pull request with it as its head was read)"
         else
-            verdict="branch $change kept (its tip ${tip:0:12} is not in origin/main, and no merged pull request has it as its head)"
+            verdict="branch $change kept (its tip ${tip:0:12} is not in origin/main, and no merged pull request with it as its head was read)"
         fi
     fi
     echo "lane-workspace: released $change: ports $entry_port-$((entry_port + entry_count - 1)) free again; $verdict"

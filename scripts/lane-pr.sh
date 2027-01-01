@@ -79,7 +79,7 @@ pull() {
 }
 
 open_draft() {
-    local change="$1" ws md title label url
+    local change="$1" ws md title label url repo
     local labels=()
     ws="$(git -C "$root" worktree list --porcelain |
         awk -v r="branch refs/heads/$change" '$1 == "worktree" { w = substr($0, 10) } $0 == r { print w; exit }')"
@@ -132,8 +132,12 @@ PY
         while IFS= read -r label; do labels+=(--label "$label"); done
     } <"$work/head"
 
-    # the push is the bot's too: git asks gh for the credential
+    # the push is the bot's too: over https git asks gh for the credential
+    # (over SSH it asks nothing and pushes under the box's own key)
+    repo="$(gh repo view --json url | py 'print(d["url"])')" ||
+        fail "open: the repository's https address could not be read (above): nothing was pushed or opened"
     git -C "$ws" -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+        -c "remote.origin.pushurl=$repo.git" \
         push -u origin "refs/heads/$change:refs/heads/$change" >&2 ||
         fail "open: git push of $change failed (above): nothing was opened"
     url="$(gh pr create --draft --base main --head "$change" --title "$title" --body-file "$work/body.md" "${labels[@]}")" ||
@@ -149,12 +153,18 @@ approve() {
         if [ "$1" != --folds ] || [ "$#" -lt 2 ]; then usage; fi
         shift
         folds=("$@")
+        for fold in "${folds[@]}"; do
+            [[ "$fold" != -* ]] || fail "approve: --folds takes paths, and $fold is a flag. Nothing was set"
+        done
     fi
     pull approve "$change"
     git -C "$root" fetch -q origin main "$change" >&2 ||
         fail "approve: git fetch origin main $change failed (above): nothing was set"
     git -C "$root" cat-file -e "$head^{commit}" 2>/dev/null ||
         fail "approve: the head $head of #$number is not here after the fetch: nothing was set"
+    # a ref's name would resolve to a head nobody read
+    [[ "$reviewed" =~ ^[0-9a-f]{7,40}$ ]] ||
+        fail "approve: $reviewed is no commit id: name the commit the reviewers read. Nothing was set"
     read_at="$(git -C "$root" rev-parse --verify --quiet "$reviewed^{commit}")" ||
         fail "approve: $reviewed is no commit here: name the commit the reviewers read. Nothing was set"
     base="$(git -C "$root" merge-base refs/remotes/origin/main "$head")" ||
