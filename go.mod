@@ -4,12 +4,12 @@ go 1.27.5
 
 require (
 	github.com/BurntSushi/toml v1.6.0
-	github.com/aws/aws-sdk-go-v2 v1.51.0
-	github.com/aws/aws-sdk-go-v2/config v1.34.1
-	github.com/aws/aws-sdk-go-v2/credentials v1.22.1
-	github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager v0.6.8
-	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.1
-	github.com/aws/smithy-go v1.31.0
+	github.com/aws/aws-sdk-go-v2 v1.51.4
+	github.com/aws/aws-sdk-go-v2/config v1.34.5
+	github.com/aws/aws-sdk-go-v2/credentials v1.22.5
+	github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager v0.6.12
+	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.5
+	github.com/aws/smithy-go v1.33.1
 	github.com/bdragon300/tusgo v0.3.0
 	github.com/charmbracelet/bubbles v1.0.1
 	github.com/charmbracelet/bubbletea v1.3.11
@@ -19,7 +19,7 @@ require (
 	github.com/dop251/goja v0.0.0-20261124180248-00ef7861e082
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/getsentry/sentry-go v0.50.1
-	github.com/jackc/pgx/v5 v5.13.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/klauspost/compress v1.21.0
 	github.com/mark3labs/mcp-go v1.10.0
 	github.com/mattn/go-isatty v0.0.24
@@ -53,19 +53,19 @@ require (
 	dario.cat/mergo v1.0.2 // indirect
 	github.com/Azure/go-ansiterm v0.0.0-20261006220739-8c912ac31dd4 // indirect
 	github.com/Microsoft/go-winio v0.6.4 // indirect
-	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.0 // indirect
-	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.15 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.18 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.18 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.18 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.30 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.19 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.18 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.0 // indirect
-	github.com/aws/aws-sdk-go-v2/service/signin v1.16.1 // indirect
-	github.com/aws/aws-sdk-go-v2/service/sso v1.41.1 // indirect
-	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.1 // indirect
-	github.com/aws/aws-sdk-go-v2/service/sts v1.57.1 // indirect
+	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.4 // indirect
+	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.19 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.22 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.22 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.22 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.34 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.23 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.22 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.4 // indirect
+	github.com/aws/aws-sdk-go-v2/service/signin v1.16.5 // indirect
+	github.com/aws/aws-sdk-go-v2/service/sso v1.41.5 // indirect
+	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.5 // indirect
+	github.com/aws/aws-sdk-go-v2/service/sts v1.57.5 // indirect
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cenkalti/backoff/v4 v4.3.0 // indirect
@@ -100,7 +100,7 @@ require (
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
-	github.com/jackc/puddle/v2 v2.2.3 // indirect
+	github.com/jackc/puddle/v2 v2.2.4 // indirect
 	github.com/kylelemons/godebug v1.1.0 // indirect
 	github.com/lucasb-eyer/go-colorful v1.3.0 // indirect
 	github.com/lufia/plan9stats v0.0.0-20260330125221-c963978e514e // indirect
