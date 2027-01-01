@@ -15,9 +15,10 @@ the address holds, and one more when the reader switches to another run, and a r
 mount is ("A refused session shows the state, never a second redirect"). Any
 other failure of this read SHALL show nothing. The refused state's Retry SHALL
 repeat it. While the run is known to have no result the mount has nothing to
-serve, and no road SHALL read it: the arrival, the switch and Retry alike. When
-the first result of that run lands while it is open, the read owed SHALL be
-made, once.
+serve, and no road SHALL make this small read: the arrival, the switch and Retry
+alike. When the first result of that run lands while it is open, the read owed
+SHALL be made, once. Leaving it for another run SHALL make that run's own one
+read and no other.
 
 #### Scenario: An arrival without a filter
 
@@ -59,3 +60,9 @@ made, once.
 - **WHEN** that run is open and its first result arrives, and then a second
 - **THEN** the mount is read once and answers 200; the read skipped for good, or
   made at each result, reds the cell
+
+#### Scenario: From a run with no result to another
+
+- **WHEN** the reader switches from a run with no result to one with results
+- **THEN** the second run's mount is read once and the first's never; a read made
+  whenever the page stops knowing its run as empty reads it twice and reds the cell

@@ -49,8 +49,9 @@ The third line is new: the record knew the term, not the category. R1 would add 
 world of 25 open and 35 fixed, 50 timelines are asked and 35 go to fixed defects, so the plot would
 count 15 open ones under "across 25 open defects".
 
-- **R2. The caption counts the defects whose timeline was asked**, among the Overview's rows. All of
-  them: "across 3 open defects". Some: "across 15 of 25 open defects". The sentence for more than 50
+- **R2. The caption counts the defects the shown bars were read for**, among the Overview's rows: the ids
+  of the timeline read that answered, kept with its answer. A filter that changes moves the caption with
+  the bars, never before them. All of them: "across 3 open defects". Some: "across 15 of 25 open defects". The sentence for more than 50
   ("the first 50 defects in the current sort") becomes that form: "across 50 of 55 open defects".
 - **R3. Under `narrowed` the word "matching" stands before the lifecycle**: "across 1 matching open
   defect", "across 50 of 55 matching open defects". `narrowed` is the standing prop, so the word holds
@@ -74,6 +75,8 @@ answers 200, and nobody asks it again.
 - **R5. The read waits for a first result.** While `freshRunMeta` holds, no road reads the mount: not
   the arrival, not the switch, not the refused state's Retry. When the run's first result lands the
   read owed is made, once. The guard sits in `readMount`, the one place all three roads pass.
+  `freshRunMeta` also falls when the reader switches to another run: that is no first result, and the
+  other run's arrival makes its own one read.
 
 The record proposed the skip alone and named its cost: a refused mount would go unseen on such a run.
 Waiting removes that cost for one small read on a run that fills while it is open. A run whose own
@@ -139,8 +142,8 @@ The selected rail row says "changed" throughout, beside "Still failing".
 - **R8. Nobody gains sight of anything.** The route keeps its gate and scope (`defects:read`), and the
   base is still an occurrence that is not hidden, in a run that is not hidden. Each value already
   stands in a row of the same route or in `occurrences`, under the same scope.
-- **R9. The view reads the base from the answer.** A loaded row wins, then a row an earlier walk read,
-  then the field. So the status, the transition, both names, the test run of the trigger and of the
+- **R9. The view reads the base from the answer.** For the base a loaded row wins, then the
+  field: it is newer than any row an earlier walk read. So the status, the transition, both names, the test run of the trigger and of the
   document, and the Side by side column stand as soon as the walk answers. The duration still comes
   from the document. `askBaseRun`, its memory and the second read when a row lands retire.
 - **R10. No status is invented.** `statusOf` answers "unknown" for a row nobody has read, not "failed".
@@ -170,7 +173,9 @@ lands.
 - **R13. The route's `runs` parameter says 30**, the default it answers (measured: 30 rows a test);
   the text says 20. The document is regenerated in this lot anyway.
 
-Cost: the base's fields come from rows the route already joins, or one read by primary key. No
+Cost: one base an answer, so nothing is read per row or per group, whatever the page holds. The status
+is a column of the occurrence walk's own result row; the test run's title and creation join that walk,
+where its hidden check already reads the run; the name is in the case list. No statement is added. No
 migration. About 200 bytes an answer, one request fewer on a default base.
 
 ## Cells and mutants
@@ -181,27 +186,29 @@ Red at the lot's base, green at its tip; a guard is green on both. Homes are pro
 |---|---|---|
 | C1 (unit, the view) | one open and one closed defect: no chip, Open, and both chips list the open one; Closed alone the closed one; the caption counts the same | M1: the rows follow the chips again |
 | C2 (journey, 1440 and 390's sheet) | a fixed defect, seen last, no chip: not in the list; a term matching it alone: "No open defect matches." | M2: the list filtered, the plot's rows not (the caption counts 1 too many) |
-| C3 (unit) | 55 open: "across 50 of 55 open defects"; a category holding 1 of 3: "across 1 of 3 open defects" | M3: the caption counts the rows |
+| C3 (unit) | 55 open: "across 50 of 55 open defects"; a category holding 1 of 3: "across 1 of 3 open defects"; the category taken off with the new timeline read held: the same words until it answers | M3: the caption counts the rows; M23: the set taken when the read is asked |
 | C4 (unit) | `narrowed`: "matching" in the caption and in the bars' label, one and many; without it the standing sentence, byte for byte | M4: the caption ignores `narrowed`; M5: the label ignores it |
 | C5 (journey) | the empty run of `filter-and-tree-addresses.e2e.ts` with its exemption gone: no failed request | M6: the skip dropped |
-| C6 (journey) | the same run's first result lands while it is open: one read of the mount, answered 200 | M7: the read skipped for good; M8: one read a result |
+| C6 (journey) | the same run's first result lands while it is open: one read of the mount, answered 200; a switch from an empty run to one with results: one read, of the second run's mount | M7: the read skipped for good; M8: one read a result; M24: a read at every fall of `freshRunMeta` |
 | C7 (unit) | the refused state's Retry on an empty run reads no mount; on a run with results it does (guard) | M9: the guard in `readMountBehind` alone |
 | C8 (journey, 1440, 820, 390) | a hidden run, flat: Enter, Space and the row's press end at the link's `href`, the run's name in the header | M10: the table's push bare |
 | C9 (journey) | the same from the grouped narrow rows and from a card | M11: the grouped push bare; M12: the card's bare |
 | C10 (journey) | a run that is not hidden, listed under `?show=hidden`: no query | M13: the page's `show` pushed |
-| C11 (Go) | the base's six fields equal its row's; a base outside the window; an explicit base; a broken one; a defect with no visible occurrence | M14: `at` from the occurrence; M15: the status of the pair's latest row |
+| C11 (Go) | the base's six fields equal its row's; a base outside the window; an explicit base; a broken one; a default base that is an earlier attempt, its status unlike the last one's; a defect with no visible occurrence | M14: `at` from the occurrence; M15: the status of the pair's latest row |
 | C12 (journey, J5 grown) | page 2 held: the header names both tests and says "Content changed", the trigger its run and "default"; no read of `occurrences` | M16: the field ignored |
 | C13 (journey) | a named base older than its test's 30 runs: the diff stands, Side by side shows the base, no failed request | M17: the run read from the rows alone; M18: `dualRow` from the rows alone |
 | C14 (unit) | the same base broken: the header says broken | M19: the "failed" fallback kept over the field |
 | C15 (unit) | page 2 lands, answering "explicit": "default" stays, "Oldest occurrence" stays marked | M20: the policy taken from every page |
 | C16 (unit) | the menu lists a base on no page, marked, by date; an attempt of a listed run adds no entry | M21: the menu of rows alone; M22: the entry always added |
 
-**Pins that move.** `defectsShellRedesign.spec.ts` ("the first 50 defects in the current sort") by R2;
+**Pins that move.** `defectsPolish.spec.ts` ("across 3 open defects" over two open and one invalid: it
+pins the false claim) by R1, to "across 2 open defects"; `defectsShellRedesign.spec.ts` ("the first 50
+defects in the current sort") by R2;
 `compare-base.e2e.ts` J5 (the occurrences read), J3's last leg (the pair of a named base now stands
 before its page lands) and the head's words, by R9; in
 `defectCompareGroups.spec.ts` the cell "a named base whose row the walk has not loaded": with the field
-the trigger names the run, and still never "oldest". A stub of `/defects/timeline` that answers fewer
-ids than it was asked is completed, not worked around. A pin that moves for another reason goes to the
+the trigger names the run, and still never "oldest". The set is the ids the
+answered read asked for, not the keys of its answer: a stub that answers fewer ids stays as it is. A pin that moves for another reason goes to the
 master.
 
 **C8 and C9 do not use `clean`**: a hidden run's tree and mount answer 404 at the right address today
@@ -224,16 +231,16 @@ No lot owes the full form. A lot that finds it must move markup or a style stops
 
 | Lot | Items | Files | Count |
 |---|---|---|---|
-| 1 | 1, 2 | `DefectsView.vue`, `DefectsOverview.vue`; `defectsFactsFx.spec.ts`, `defectsShellRedesign.spec.ts`, `defectsRoute.spec.ts`; `false-facts.e2e.ts` | 6 |
-| 2 | 3, 4 | `TestRunReportView.vue`, `TestRunsView.vue`; `filter-and-tree-addresses.e2e.ts` (C7 may live there), `list-keys.e2e.ts` | 4 |
-| 3 | 5, 6 | `internal/triage/case_runs.go`, `internal/server/routes_triage_views.go`, `internal/server/openapi.go`; `api/openapi-v1.json`, `docs-site/static/openapi-specs/2026-11-09.json`; `web/src/api/types.ts`, `CompareModeView.vue`; `it_defectview_d0_test.go`, `defectCompareGroups.spec.ts`, `compare-base.e2e.ts` | 10 |
+| 1 | 1, 2 | `DefectsView.vue`, `DefectsOverview.vue`; `defectsFactsFx.spec.ts`, `defectsShellRedesign.spec.ts`, `defectsRoute.spec.ts`, `defectsPolish.spec.ts`; `false-facts.e2e.ts` | 7 |
+| 2 | 3, 4 | `TestRunReportView.vue`, `TestRunsView.vue`; `refusedSession.spec.ts` (C7); `filter-and-tree-addresses.e2e.ts`, `list-keys.e2e.ts` | 5 |
+| 3 | 5, 6 | `internal/triage/case_runs.go`, `internal/server/routes_triage_views.go`, `internal/server/openapi.go`; `api/openapi-v1.json`, `docs-site/static/openapi-specs/2026-11-09.json`; `web/src/api/types.ts`, `CompareModeView.vue`; `it_defectview_d0_test.go`, `defectCompareGroups.spec.ts`, `compare-base.e2e.ts` | 10; an eleventh is allowed, `internal/triage/pattern_preview_test.go`, if C11's retried base is staged there |
 
 **Order.** The zones are disjoint, so any two or all three may run at once; no other change is open
 in `openspec/changes/` at the base. Lot 3 waits for the owner's answer; lots 1 and 2 do not. Inside
 lot 3 the server comes first. R1 and R2 land together: R1 alone makes the caption falser.
 
 **Costs.** One build a lot (A9). Lot 3 alone owes `dev build`, `dev openapi` and a focused Go run.
-Reviews: a code review a lot, the cheap UI form for each.
+Reviews: a code review a lot; the cheap UI form for lot 1, item 4 and lot 3.
 
 ## Returned
 
@@ -242,6 +249,8 @@ Reviews: a code review a lot, the cheap UI form for each.
 | the queue, P2, this class | A hidden run at its RIGHT address reads "no such test run: run_…" in its own tree, under its own header. `handleResultsTree` does not read `show`, which the client sends; the report's document and its mount answer 404 too | `probe2.log`, `i4-hidden-right-address.png`. A parameter on a route: the owner's |
 | the queue, P2 | Page 2 of a walk answers 400 `bad-cursor` when the default base's test run was retried: the default is the oldest ATTEMPT, the next link pins it by name, and by name it resolves to the pair's last one, so the cursor's fingerprint differs | `wire.log`, `wire2.log`, at `limit=1`; the page's own limit needs more than 50 tests |
 | the queue, P3 | The Overview's plot shares the registry's 50 timelines, so closed defects sorted first take places from open ones. True after R2, thinner than it could be | `probe2.log` |
+| the queue, P2, this class | Swap with a base on no page: the old base becomes the target, no rail row holds it, and the view compares the default target instead, without a word | by reading (`swap`, `targetRid`); older than this change, which makes such a base stand |
+| the queue, P3, this class | The tag menu of a run with no result says "The tags did not load": its index has the mount's same 404 | by reading (`stOK`, `fetchSearchIndex`) |
 
 ## The owner's question
 

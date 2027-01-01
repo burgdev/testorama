@@ -16,17 +16,18 @@ lands. The implementer never commits. `dev lint` and `dev web types` once, at th
 
 ## 1. Lot 1: the Overview (items 1, 2)
 
-- [ ] 1.1 C1 and C2 red; one value for the title and the rows (R1).
+- [ ] 1.1 C1 and C2 red; one value for the title and the rows (R1); the pin of
+      `defectsPolish.spec.ts` moved.
 - [ ] 1.2 C3 and C4 red; the counted set (R2), "matching" (R3), the bars' label (R4); the pin of
       `defectsShellRedesign.spec.ts` moved.
-- [ ] 1.3 M1 to M5.
+- [ ] 1.3 M1 to M5, and M23.
 
 ## 2. Lot 2: the empty run and the hidden run (items 3, 4)
 
 - [ ] 2.1 C5, C6 and C7 red; the read waits for a first result (R5); the journey's exemption gone.
 - [ ] 2.2 C8, C9 and C10 red; one function for the three hosts (R6); the standing "C12 @1440" cells of
       `list-keys.e2e.ts` green.
-- [ ] 2.3 M6 to M13. `web-performance.e2e.ts`' small-read cells green: one read an arrival with results.
+- [ ] 2.3 M6 to M13, and M24. `web-performance.e2e.ts`' small-read cells green: one read an arrival with results.
 
 ## 3. Lot 3: the base the walk names (items 5, 6), after Q-O1
 

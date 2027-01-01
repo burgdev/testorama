@@ -26,8 +26,8 @@ project's whole set.
 
 ### Requirement: The Overview's plot names the set it counted
 
-The plot's caption SHALL count the defects whose timeline was asked for, among those of the
-Overview's lifecycle: "across 3 open defects" when that is all of them, "across 15 of 25 open
+The plot's caption SHALL count the defects the shown bars were read for, among those of the
+Overview's lifecycle, and SHALL change with the bars, never before them: "across 3 open defects" when that is all of them, "across 15 of 25 open
 defects" when it is some. While the Overview is narrowed by a term the word "matching" SHALL stand
 before the lifecycle: "across 1 matching open defect". The accessible label of the bars SHALL name
 the same set in the same words, and SHALL claim no total.
@@ -40,8 +40,14 @@ the same set in the same words, and SHALL claim no total.
 
 #### Scenario: A category holds some of them
 
-- **WHEN** the Category filter holds 1 of 3 open defects, and the list beside it still shows 3
+- **WHEN** the Category filter holds 1 of 3 open defects, and the Overview's own list still shows 3
 - **THEN** the caption ends "across 1 of 3 open defects."; a count of the rows reds the test
+
+#### Scenario: The category just taken off
+
+- **WHEN** that Category filter is taken off and the new timeline read has not answered
+- **THEN** the caption still ends "across 1 of 3 open defects.", over the same bars; the set taken when
+  the read is asked reds the test
 
 #### Scenario: More defects than one timeline read takes
 

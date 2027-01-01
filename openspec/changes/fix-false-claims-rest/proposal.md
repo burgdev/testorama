@@ -40,10 +40,11 @@ of the walk lands, and the route's description gives its run window as 20 where 
   (item 6). No new route, permission, migration, control or token. **The owner's question** is in
   `design.md`.
 - One request fewer: the compare no longer asks the defect's oldest occurrence for a test run.
-- Three lots of 6, 4 and 10 files, no file in two of them: they may run side by side.
+- Three lots of 7, 5 and 10 files, no file in two of them: they may run side by side.
 
 ## Not in this change
 
-Three defects met while measuring go back to the queue (`design.md`, "Returned"): a hidden test run's
+Five defects met while measuring or in review go back to the queue (`design.md`, "Returned"): a hidden test run's
 tree answers 404 at its right address; page 2 of a walk answers 400 when the default base's test run
-was retried; the Overview's plot reads fewer defects than it could.
+was retried; the Overview's plot reads fewer defects than it could; Swap loses a base that is on no
+page; the tag menu of an empty run says its tags did not load.

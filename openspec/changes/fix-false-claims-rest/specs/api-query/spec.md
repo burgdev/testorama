@@ -22,6 +22,11 @@ of `runs` as the route answers it, 30.
   `base`
 - **THEN** no row of the walk is the base, and its fields are answered all the same
 
+#### Scenario: A base that is an earlier attempt
+
+- **WHEN** the default base is the first attempt of a retried test, and its status is not the last one's
+- **THEN** `status` is the first attempt's; the status of the row the rail shows reds the test
+
 #### Scenario: A defect with no visible occurrence
 
 - **WHEN** every occurrence of the defect is hidden
