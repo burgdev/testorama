@@ -448,6 +448,8 @@ const treeRows = computed<TreeRow[]>(() => {
 // in the DOM; one vlist serves both modes, the count follows the
 // rendered row set)
 const listScrollEl = ref<HTMLElement | null>(null)
+// the pointer, asked once (`matches` follows the device), as TestRunTable's
+const coarsePointer = typeof window === 'undefined' ? undefined : window.matchMedia?.('(pointer: coarse)')
 const {
     start: vStart,
     end: vEnd,
@@ -465,8 +467,9 @@ const {
     // below, the fix round's P1-1; the hand row measured 38, and the old
     // 34 estimate made deep-scroll windows drift ~12% ahead of the true
     // row — coverage held, the ordinals ran long into unmeasured rows);
-    // measured rows replace the estimate as they mount
-    estimate: 44,
+    // measured rows replace the estimate as they mount. Under a coarse
+    // pointer TorListRow stands 45 (openspec fix-touch-rest, R7)
+    estimate: () => (coarsePointer?.matches ? 45 : 44),
 })
 
 // ── THE WALK (refine-shell-and-tables R10 to R13) ────────────────────────

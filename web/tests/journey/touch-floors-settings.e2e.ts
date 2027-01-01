@@ -2122,7 +2122,10 @@ function readBoxes(lot: 1 | 2 = 1): { bands: string[]; rows: string[]; controls:
 
 /** the boxes read at the base (4e210892) with a mouse at 1440, every view
  *  of the lot at rest: each table row's height, then each control of the
- *  section by its name and size (TOR_TF_DUMP writes them) */
+ *  section by its name and size (TOR_TF_DUMP writes them). One figure moved
+ *  since, set-labels-edit's regex field (281 wide, now 358): openspec
+ *  fix-touch-rest, R11: Save type wraps with Cancel, and the growing field
+ *  takes the room it leaves on the first line */
 const BOXES_AT_1440: Record<string, { rows: string[]; controls: string[] }> = {
   'set-server': {
     rows: ['40 40 40'],
@@ -2476,7 +2479,7 @@ const BOXES_AT_1440: Record<string, { rows: string[]; controls: string[] }> = {
       "Hide 67x24",
       "semver 128x34",
       " 13x13",
-      " 281x31",
+      " 358x31",
       "Use semver preset 130x24",
       "Save type 81x24",
       "Cancel 62x24",
@@ -5388,4 +5391,62 @@ for (const size of PAIRS ? [...EVIDENCE, FLAT_TABLET] : []) {
       }
     }
   })
+}
+
+// ── C9 (openspec fix-touch-rest, R11): the type's editor stands in ────
+
+/** runs in the page: how far the editor's parts stand in from the tinted
+ *  ground (its cell), whether its two verbs share a line, and how far the
+ *  page reaches past itself */
+function readTypeEditor(): { label: number; top: number; right: number; bottom: number; verbsApart: number; over: number } {
+  const editor = document.querySelector<HTMLElement>('[data-testid="pt-editor"]')!
+  const ground = editor.closest('td')!.getBoundingClientRect()
+  const parts = [...editor.querySelectorAll<HTMLElement>('.lbl, .n-select, input, button')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
+  const box = (id: string) => editor.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.getBoundingClientRect()
+  const n = (v: number) => Math.round(v * 10) / 10
+  const main = document.getElementById('main')!
+  return {
+    label: n(editor.querySelector('.lbl')!.getBoundingClientRect().left - ground.left),
+    top: n(Math.min(...parts.map((r) => r.top)) - ground.top),
+    right: n(ground.right - Math.max(...parts.map((r) => r.right))),
+    bottom: n(ground.bottom - Math.max(...parts.map((r) => r.bottom))),
+    verbsApart: n(Math.abs(box('pt-editor-save').top - box('pt-editor-cancel').top)),
+    over: Math.max(main.scrollWidth - main.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth),
+  }
+}
+
+for (const width of [390, 820, 1024, 1180, 1440]) {
+  for (const touch of [false, true]) {
+    const pointer = touch ? 'touch' : 'mouse'
+    test.describe(`the type's editor at ${width}, ${pointer}`, () => {
+      test.use({ viewport: { width, height: 1600 }, hasTouch: touch, isMobile: touch })
+
+      for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+        test(`C9 @pair type-editor ${theme} ${width} ${pointer}`, async ({ page, clean }) => {
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await pinClock(page)
+          await labelsPage(page, false, (q) => q.getByTestId('pt-registry'))
+          if (touch) await coarse(page)
+          await press(page, page.getByTestId('pt-edit-version'), page.getByTestId('pt-editor'))
+          const regex = page.getByTestId('pt-editor-regex-on')
+          for (const on of [false, true]) {
+            const at = `C9 ${width} ${pointer} regex ${on ? 'on' : 'off'}`
+            // by its label, as a hand does (under a finger the label's band lies over the box)
+            if ((await regex.isChecked()) !== on) await page.getByTestId('pt-editor').locator('label.check').click()
+            await expect(regex).toBeChecked({ checked: on })
+            await settle(page, 300)
+            const read = await page.evaluate(readTypeEditor)
+            console.log(`${at}: ${JSON.stringify(read)}`)
+            const write = await keep(page, `type-editor-${on ? 'on' : 'off'}-${theme}-${width}-${pointer}`, undefined, page.getByTestId('pt-registry'))
+            write([], read)
+            expect.soft(read.label, `${at}: "Type" stands 8 px inside the ground`).toBeGreaterThanOrEqual(7.5)
+            expect.soft(Math.min(read.top, read.right, read.bottom), `${at}: 8 px on every other side`).toBeGreaterThanOrEqual(7.5)
+            expect.soft(read.verbsApart, `${at}: Save type and Cancel share a line`).toBeLessThanOrEqual(0.5)
+            expect.soft(read.over, `${at}: no sideways scroll`).toBeLessThanOrEqual(0)
+          }
+          clean(`C9 ${width} ${pointer}`)
+        })
+      }
+    })
+  }
 }

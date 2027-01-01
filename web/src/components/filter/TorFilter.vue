@@ -690,6 +690,23 @@ let pointerGuardUntil = 0
 function onRootPointerdown(e: PointerEvent) {
   if (rootEl.value?.contains(e.target as Node)) pointerGuardUntil = performance.now() + 400
 }
+/** A PRESS ON A RESTING CONDITION MOVES NOTHING (openspec fix-touch-rest, R1
+ *  to R3). A press gives the pressed button the focus, the focus opens the
+ *  editing bar, and its grips push every chip right before the release: the
+ *  click landed on what had slid under the pointer. So on the resting bar a
+ *  press takes no focus; a card or a value edit then opens the bar itself.
+ *  `mousedown` and not `pointerdown`: the page's outside-press listeners still
+ *  hear the press (another menu closes), and a field focused outside the bar
+ *  loses the focus by hand, as the press's own default would have done. Shift
+ *  keeps its road (selecting opens the bar); an open bar is untouched, so the
+ *  press commits an open value edit */
+function onRestingPress(e: MouseEvent) {
+  if (props.layout !== 'bar' || editing.value || e.button !== 0 || e.shiftKey) return
+  if (!(e.target instanceof Element) || !e.target.closest('button')) return
+  e.preventDefault()
+  const held = document.activeElement
+  if (held instanceof HTMLElement && !rootEl.value?.contains(held)) held.blur()
+}
 function onRootFocusin() {
   if (collapseTimer) {
     clearTimeout(collapseTimer)
@@ -1030,6 +1047,16 @@ onMounted(() => {
   )
 })
 watch([() => props.filter, () => props.layout, editing, hiddenCount], () => scheduleFit())
+// another filter is counted from nothing: `fit` can only add to the count (a
+// browser's scrollWidth is never under its clientWidth), and a condition now
+// leaves the RESTING bar (fix-touch-rest, R1), which would leave the ones that
+// stay behind the +N
+watch(
+  () => props.filter,
+  () => {
+    hiddenCount.value = 0
+  },
+)
 
 // ── the picker (§6) ───────────────────────────────────────────────────
 
@@ -2124,6 +2151,7 @@ defineExpose({
                 ref="tokensEl"
                 class="torf-tokens"
                 :data-count="items.items.length"
+                @mousedown="onRestingPress"
               >
                 <template
                   v-for="(item, i) in items.items"
