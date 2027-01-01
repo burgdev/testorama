@@ -3755,6 +3755,16 @@ button.dimchip.quick.active {
  * short last line left the middle of the title to its row. The normal line
  * height keeps a one-line title's box at its inline paint. The compact tier
  * never wraps the title: it clips it for its ellipsis */
+/* openspec fix-touch-rest (R13): a History row with defect chips keeps room
+ * round its ×N toggle, whose band else loses its foot to the next row's
+ * compare square: a row's hairline and that square's band reach further down
+ * than up, so 16 under and 12 over */
+@media (pointer: coarse) and (min-width: 1024px) {
+  .rows .row:has(> .row-defects) {
+    padding-top: var(--tor-space-3);
+    padding-bottom: var(--tor-space-4);
+  }
+}
 @media (pointer: coarse) and (min-width: 641px) {
   a.row-link {
     display: inline-block;

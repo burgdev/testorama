@@ -596,7 +596,7 @@ function openDefectsLabel(n: number): string {
                     v-for="f in ['', 'failed', 'broken', 'passed', 'unknown', 'skipped']"
                     :key="f || 'all'"
                     type="button"
-                    class="chip"
+                    class="chip tor-hit"
                     :class="{ on: casesStatus === f }"
                     @click="filterCases(m, f)"
                   >
@@ -645,7 +645,7 @@ function openDefectsLabel(n: number): string {
                       <td>
                         <router-link
                           :to="`/projects/${encodeURIComponent(project)}/testcases/${encodeURIComponent(c.caseId)}`"
-                          class="casename"
+                          class="casename tor-hit"
                           :title="c.fullName || c.caseId"
                         >{{ c.fullName || c.caseId }}</router-link>
                       </td>
@@ -665,6 +665,7 @@ function openDefectsLabel(n: number): string {
                              title, the entity's own link shape) -->
                         <TorEntityId
                           :id="c.testrunId"
+                          class="tor-hit"
                           kind="run"
                           action="link"
                           :to="{ name: 'testrun-report', params: { ...projectParams(project), testrunId: c.testrunId } }"

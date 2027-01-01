@@ -782,6 +782,13 @@ async function onDismissAskDone() {
   border-radius: var(--tor-radius-control);
   background: var(--color-bg-primary);
 }
+/* openspec fix-touch-rest (item 6d): under a finger the draft's Save and the
+ * Dismiss under it stand far enough apart for both bands */
+@media (pointer: coarse) {
+  .rdt-draft + .rdt-actions {
+    margin-top: var(--tor-space-2);
+  }
+}
 .rdt-dismiss-ask {
   margin: var(--tor-space-2) 0 0;
 }

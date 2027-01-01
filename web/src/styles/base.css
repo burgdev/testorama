@@ -1101,6 +1101,15 @@ a:hover {
   .milestones-wide-table .iconbtn {
     min-width: 44px;
   }
+  /* THE WIDE CENSUS WEARS THE BAND (openspec fix-touch-rest, R14): its
+   * status chips stand 19 tall, so their lines part by what two bands need
+   * and the filter keeps 13 px above and below, as the narrow census's
+   * chips do. The case names and run links wear the band alone: their rows
+   * stand 44.5 apart already */
+  .milestones-wide-table .census .census-filter {
+    row-gap: calc(44px - 19px);
+    padding-block: 13px;
+  }
 }
 
 /* ── A SETTINGS TABLE THAT DOES NOT FIT BECOMES ROWS (openspec

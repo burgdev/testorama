@@ -37,13 +37,13 @@ lot lands. The implementer never commits. `dev lint` and `dev web types` once, a
 
 ## 3. Lot 3: the placeholder and the owed controls (items 5, 6b to 6i)
 
-- [ ] 3.1 C10 red; "Default" (R10).
-- [ ] 3.2 The seven entries taken off the owed list and a view added for the Regex helper with the strip
+- [x] 3.1 C10 red; "Default" (R10).
+- [x] 3.2 The seven entries taken off the owed list and a view added for the Regex helper with the strip
       open, J1 red on each; then the eight rooms and bands (R12 to R14).
-- [ ] 3.3 The owed list empty, its comments gone (R15). D1 reads the boxes of c to f and i too, green at the
+- [x] 3.3 The owed list empty, its comments gone (R15). D1 reads the boxes of c to f and i too, green at the
       base and at the tip, its older figures unedited.
-- [ ] 3.4 M16, M18 to M25 and M29.
-- [ ] 3.5 The handoff words the guide's line: the wide census wears the band.
+- [x] 3.4 M16, M18 to M25 and M29.
+- [x] 3.5 The handoff words the guide's line: the wide census wears the band.
 
 ## 4. The gates of each lot
 

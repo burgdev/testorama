@@ -627,6 +627,10 @@ section for the living FLIP / expand / reveal demos.
   shorter band (verbs that wrap, rows of one verb each, a row of
   actions over a description button). A control that stands ON a row or
   in a field is no neighbour of it.
+- **The wide census wears the band** (openspec fix-touch-rest, R14): the
+  Milestones census's status chips, case names and run links wear `tor-hit`
+  in the wide table as in the narrow rows, and the chips' lines part by two
+  bands' need (`base.css`, under the table's marker class).
 - **A settings table that does not fit becomes rows** (openspec
   fix-touch-floors-settings, R1, R2): the List anatomy's two-line rows are
   the list pages' own; a table inside a Settings or Preferences topic stays

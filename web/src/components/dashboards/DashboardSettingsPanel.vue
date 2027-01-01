@@ -242,7 +242,7 @@ function doDelete() {
           v-model="v.default"
           type="text"
           maxlength="256"
-          placeholder="Default value"
+          placeholder="Default"
           :aria-label="`Quick filter ${i + 1} default`"
           :data-testid="`settings-var-default-${i}`"
           @change="varChanged"
