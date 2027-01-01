@@ -70,12 +70,11 @@ it commits the pairs and the manifest on ONE branch,
 `docs/screenshots-refresh`, opens or updates ONE pull request
 (`type:docs`, `INTERNAL`; only `docs-site/static/screenshots/` rides
 it) and publishes its verdict as a check run on the pull request's
-head, `docs screenshots capture`. The standing pull request is found OPEN only: after a merge the next capture opens a new one, and while the repository setting "Allow GitHub Actions to create and approve pull requests" is off the job cannot — it prints `docs-shots: refresh pushed; the pull request is the master's to open`, stays green on the capture's outcome, and the master's hourly beat opens it. The five `pull_request` workflows
-ignore that directory (`paths-ignore`), so the refresh pull request
-creates no run that would wait for approval; the master's merge rule
-reads a workflow with no run because its paths are ignored as skipped
-— its one documented exception — and merges on the capture's check run
-and the landing's committed-tree check. The job never pushes to `main`.
+head, `docs screenshots capture`. The standing pull request is found OPEN only: after a merge the next capture opens a new one, and while the repository setting "Allow GitHub Actions to create and approve pull requests" is off the job cannot — it prints `docs-shots: refresh pushed; the pull request is the master's to open`, stays green on the capture's outcome, and the master's hourly beat opens it. `ci.yaml` and
+`security.yml` ignore no path on a pull request; the other three
+`pull_request` workflows keep their `paths-ignore` of that directory.
+The refresh then runs the legs of its folder. Its runs wait for an
+approval, which the master gives. The job never pushes to `main`.
 
 ### Dogfooding (Testorama on its own tests)
 
@@ -109,7 +108,7 @@ Layered gates, each seeing what the others cannot:
 | Build badge | `just web build` stamp | stale embedded dist served as fresh (sidenav footer + About on Settings, Global scope, Server) |
 | Parity pairs | `just parity-capture` | OUR report vs the vendored AWESOME report, same seeded run (review evidence, not a gate) |
 | Saturated run | `just test-saturated` | Tier 1 under one busy loop per core for the whole run; a test red only there is a load-class defect of the test (the rig runs on the shared box only). Tier 2 and Tier 3 instead promise green on a quiet box with a race slot held at `RACE_P`, and make no promise under the rig |
-| CI PR/release matrix | `.github/workflows/ci.yaml` & `release.yml` (`_ci-checks`, `_test-tier2-sweep`, `_test-tier2-heavy`, `_test-tier2-server`, `_ci-merge-cover`) | On 2-vCPU GitHub runners, the race-slot rule fixes `RACE_P=1` and `RACE_SLOTS=1` per runner. Rather than serializing ~140–240 min of Tier 2 onto one runner, CI shards Tier 2 across parallel 2-vCPU legs (6 LPT sweep shards via `scripts/go-sweep-shard.sh`, 1 runner per `scripts/test-heavy.txt` row, 4 `internal/server` shards via `SERVER_SHARD_INDEX` at `SERVER_SHARD_PARALLEL=2` after `just web build`, `ci-checks`, and `web`) and merges all shard profiles into `go-coverage-profile` in the `ci` gate job; pushes to `main` keep full `internal/server` (`TESTORAMA_SKIP_SLOW=0`) plus the Tier-3 tail in two jobs: `journeys` (`just journey --shard=N/16`, sixteen runners, each with its own scratch server and seed; `touch-floors.e2e.ts` is left out, and the log says so, when nothing under `web/`, `scripts/journey*`, the justfile or `ci.yaml` changed since the last green `main` run: `scripts/journey-plan.sh`) and `e2e-dogfood` (`just e2e`, `just dogfood-loop`, `just journey-viewer-cookie`); the web gates and the docs build are the `web` and `ci-checks` jobs'. The `ci` gate requires every other job, `web-security` included. `ci.yaml` cancels superseded runs, pushes to `main` included (a superseded commit on `main` shows a failed `ci` job and no green run: that is the cancellation, not a red tree; the demo and a release cut read the EXACT commit's green run; after three landings without a completed green battery on `main` the next push waits for one, the cure of a red battery excepted); `release.yml` tag runs are never cancelled. A manual run of `ci.yaml` (`gh workflow run ci.yaml -f all_journeys=true`) runs what a push runs, with every journey file. `scripts/ci-fast-path.sh` skips Go/web matrices on ledger/brief/docs-only PR `synchronize` pushes ONLY when the previous head's latest `ci.yaml` run concluded `success` (failing closed otherwise) while keeping `ci-checks` (strict docs build) active. Local single-box `just check` and `just release` stay unchanged |
+| CI PR/release matrix | `.github/workflows/ci.yaml` & `release.yml` (`_ci-checks`, `_test-tier2-sweep`, `_test-tier2-heavy`, `_test-tier2-server`, `_ci-merge-cover`) | On 2-vCPU GitHub runners, the race-slot rule fixes `RACE_P=1` and `RACE_SLOTS=1` per runner. Rather than serializing ~140–240 min of Tier 2 onto one runner, CI shards Tier 2 across parallel 2-vCPU legs (6 LPT sweep shards via `scripts/go-sweep-shard.sh`, 1 runner per `scripts/test-heavy.txt` row, 4 `internal/server` shards via `SERVER_SHARD_INDEX` at `SERVER_SHARD_PARALLEL=2` after `just web build`, `ci-checks`, and `web`). **A pull request's checks are focused**: the `plan` job reads the whole diff (`scripts/pr-plan.sh`) and starts only the legs the diff selects, the journey files the pull request touches or names (`pr-checks.txt`) run on at most four legs, `ci` requires every selected leg, a skipped one failing it, and no coverage profile is merged. **The full battery runs on `main`, once per train**: a push to `main` runs every leg, merges all shard profiles into `go-coverage-profile` in the `ci` gate job, and keeps full `internal/server` (`TESTORAMA_SKIP_SLOW=0`) plus the Tier-3 tail in two jobs: `journeys` (`just journey --shard=N/16`, sixteen runners, each with its own scratch server and seed; `touch-floors.e2e.ts` is left out, and the log says so, when nothing under `web/`, `scripts/journey*`, the justfile or `ci.yaml` changed since the last green `main` run: `scripts/journey-plan.sh`) and `e2e-dogfood` (`just e2e`, `just dogfood-loop`, `just journey-viewer-cookie`); the web gates and the docs build are the `web` and `ci-checks` jobs'. There the `ci` gate requires every leg, `web-security` included (the source readers and the pull request's journeys excepted: the Go shards and the journey shards run their tests). `ci.yaml` cancels superseded runs, pushes to `main` included (a superseded commit on `main` shows a failed `ci` job and no green run: that is the cancellation, not a red tree). Each merge starts `main`'s battery and cancels the one before it; a train is what merged up to a battery that completed. A red `main` stops every merge but its cure, and the cure is a pull request too. After three merges without a completed green battery the next merge waits for one. A release and the demo read the green battery of the exact commit they take. `release.yml` tag runs are never cancelled. A manual run of `ci.yaml` (`gh workflow run ci.yaml -f all_journeys=true`) runs what a push runs, with every journey file. `scripts/ci-fast-path.sh` skips Go/web matrices on ledger/brief/docs-only PR `synchronize` pushes ONLY when the previous head's latest `ci.yaml` run concluded `success` (failing closed otherwise) while keeping `ci-checks` (strict docs build) active; two light-looking files are not light for it, a root `*.md` that a Go test reads and a `pr-checks.txt` whose lines the push adds or changes. Local single-box `just check` and `just release` stay unchanged |
 
 The [test strategy](https://burgdev.github.io/testorama/developers/test-strategy/)
 is the law these gates are written by: the tiers and what each may
@@ -186,8 +185,8 @@ workspace's) whose `node_modules` is a link. Run the check through these or
 `pnpm run`, never `vue-tsc` by hand: a direct run skips the guard. A lane's
 script needs neither `--force`, which discards the cache, nor `rm -rf
 node_modules/.tmp`, which holds no cache of ours and reaches into every
-tree's install through the link. `--force` belongs to the landing's
-committed-tree check and to the seed.
+tree's install through the link. `--force` belongs to the seed's `make`
+and to `just check committed-full`.
 
 **Types are checked once per lane.** A commit that is checked is not
 checked again by everyone who builds it:
@@ -196,9 +195,9 @@ checked again by everyone who builds it:
 | --- | --- |
 | the implementer, once before the handoff and after each fix round | `dev web types`, its log named in the handoff; a handoff without it is returned |
 | a reviewer, an evidence pair, a journey rebuild of that commit | the bundle alone: `dev web bundle` |
-| the lander, on the merged tree | the check from the implementer's caches (`apply <tree> <from>`, then `dev web types`) |
-| the seed's `make`, once per landing train | the full check with `--force` |
-| CI's web job | its check |
+| the master, where it checks a merged tree on the box | the check from the implementer's caches (`apply <tree> <from>`, then `dev web types`) |
+| the seed's `make`, run by `just lane-seeds` after a merge | the full check with `--force` |
+| CI's web job, on the pull request and again on `main` | its check |
 
 `dev web bundle` (`just web bundle`) writes the build stamp, runs `pnpm
 run build:bundle` (`vite build` and nothing else), embeds the app and
@@ -214,14 +213,14 @@ the real `node_modules`, so trees of one layout share one seed. Lane
 workspaces have one layout (`web/node_modules` a link to the shared
 install); a clone elsewhere is another layout, with its own seed or none.
 
-**A new tree starts from a seed, a landing from the implementer's
-caches.** `scripts/web-types-seed.sh` has two verbs:
+**A new tree starts from a seed, a merged tree checked on the box from
+the implementer's caches.** `scripts/web-types-seed.sh` has two verbs:
 
 | Verb | Who and when | What it does |
 | --- | --- | --- |
-| `make` | the lander, once per landing train, in a landing workspace at the landed commit | refuses a tree with changes under `web/`, runs the forced check, and only when it is green replaces the seed |
+| `make` | `just lane-seeds`, in the base workspace at the merged commit | refuses a tree with changes under `web/`, runs the forced check, and only when it is green replaces the seed |
 | `apply <tree>` | whoever creates a tree (`just lane-new` for a workspace), once `web/node_modules` is in place | copies the seed's caches in with their times at the epoch, so the first check compares contents with them; keeps a cache that is there |
-| `apply <tree> <from>` | the lander, before its type check; `<from>` is the implementer's tree | the same with `<from>`'s caches, or the seed where it has none; adds nothing beside caches another checker or configuration made |
+| `apply <tree> <from>` | the master, where it checks a merged tree on the box, before its type check; `<from>` is the implementer's tree | the same with `<from>`'s caches, or the seed where it has none; adds nothing beside caches another checker or configuration made |
 
 Seeds live under `$TMPDIR/testorama-web-types-seed/`
 (`TESTORAMA_WEB_TYPES_SEED_DIR` names another directory), one per path to
@@ -243,7 +242,9 @@ stores) applies nothing, and in a workspace, which is provisioned with the
 snapshot, drops it: `just journey-clean`, then the journey recipe
 seeds as always. The key refuses the first two by itself; it cannot see
 the third. Snapshots live under `$TMPDIR/testorama-journey-world-seed/`
-(`TESTORAMA_JOURNEY_WORLD_SEED_DIR`).
+(`TESTORAMA_JOURNEY_WORLD_SEED_DIR`). `just lane-seeds` remakes the
+snapshot when the newest is older than half the age bound or of other
+inputs.
 
 **Journey files on local shards.** `just journey-shards <N> <file>...`
 runs the named files on N servers and N worlds at once, one Playwright
@@ -265,9 +266,10 @@ share one shots directory.
 
 A lane works in a workspace: a Paseo worktree workspace on the change's own
 branch, provisioned by one command, `just lane-new <change>`, with the shared
-install linked, the two seeds copied in and a block of ports of its own
-(openspec lane-workspaces-workz). A workspace is not a clone: it lives
-until its change lands, and nothing it starts sits on another lane's port.
+install linked, the three seeds copied in (the type check's, the journey
+world and the base's build) and a block of ports of its own (openspec
+lane-workspaces-workz). A workspace is not a clone: it lives until its
+pull request merges, and nothing it starts sits on another lane's port.
 
 **A block of ten ports.** workz gives each workspace the lowest free block
 of ten from the repository's base port, 8960 (`.workz.toml`, which workz
@@ -324,9 +326,10 @@ it is the owner's alone. The repository's scripts and recipes never call
 
 **The command.** `scripts/lane-workspace.sh` is the only caller of workz and
 of the Paseo CLI in the repository, and the master alone runs it: `just
-lane-new <change> [<base>]` (`dev lane new`), `just lane-provision <path>`,
-`just lane-release <change>` and `just lane-show <change>`, four recipes of
-the `setup` group that are each one line to the script. A lane never makes a
+lane-new <change> [<base>] [<box>]` (`dev lane new`), `just lane-provision
+<path>`, `just lane-box <change> <minutes>`, `just lane-seeds`, `just
+lane-release <change>` and `just lane-show <change>`, six recipes of the
+`setup` group that are each one line to the script. A lane never makes a
 workspace (the rule against a nested worktree stands), and the master's
 brief names the workspace.
 
@@ -349,7 +352,7 @@ ends non-zero, naming
 the workspace and `paseo workspace archive <id>`), and provisions. When the
 Paseo CLI itself fails, nothing of the provisioning runs.
 
-`provision <path>` runs five steps, each once: the port block (`workz sync
+`provision <path>` runs six steps, each once: the port block (`workz sync
 --isolated --no-install --json <path>`, from the main checkout; a block that
 ends above 9129 is refused and names `just lane-release`; a port of the
 block that already has a listener is named in one line and nothing is
@@ -358,10 +361,12 @@ workspace has none: a link is left as it is, a real directory is a private
 install and is left alone); the type check's seed and the journey world's
 snapshot (`scripts/web-types-seed.sh apply` and
 `scripts/journey-world-seed.sh apply`, run from the script's tree into the
-workspace; a refusal is one line and never a failure); and the record,
+workspace; a refusal is one line and never a failure); the base's build
+(`scripts/lane-base-seed.sh apply`, where a refusal is one line and no
+failure); and the record,
 `_work/lane.json`, naming the change, the workspace id (read from Paseo by
-the path), the path, the first and the last port, the shared install and
-the moment. A step that fails ends the command non-zero, names the step, the
+the path), the path, the first and the last port, the shared install, the
+moment and the time box with its end. A step that fails ends the command non-zero, names the step, the
 workspace id, the path and `just lane-provision <path>`, prints no success
 line and leaves the workspace as it is. Run twice, provision changes nothing
 that is there. `_work/` is ignored, so the workspace's `git status --short`
@@ -371,46 +376,110 @@ The streams: stdout is one line on success (the workspace made or released,
 its id, its path, its ports and the base's commit); stderr carries every
 note, warning and failure.
 
-**The flow.** The master runs `just lane-new <change>` from its own
-worktree (ten seconds is the aim; the base's commit is in the line, since
-Paseo may have cut from the cached ref) and dispatches the lane with the
-workspace id (`create_agent({ workspaceId, initialPrompt, settings: { modeId:
-"auto" } })`), or runs it in that workspace; the lane's cwd is the worktree,
-where `just`, `./devtool` and the recipes read the port block through
-`scripts/lane-port.sh`. The lot's logs, the evidence pair's manifest and
-shots and the mutants' records live under the workspace's `_work/`; the
-implementer is parked there until the change lands (A7) and never commits,
-stashes, fetches, prunes, deletes or checks out a branch there, nor makes
-another worktree. Reviewers read `_work` and the tree through `git
---no-optional-locks -C <path>` and build nothing.
+**The time box.** A bugfix PR is max 1h, features 1-3h (the owner,
+2027-01-01). `lane-new` takes the box in minutes (60 by default, 180 at
+most) and writes `box_minutes` and `box_ends_at` into `_work/lane.json`.
+`just lane-box <change> <minutes>` starts the next lane's box in the same
+workspace, and adds the old one to `boxes`, so the pull request can
+report what it took. The box is a clock the lane reads, not a kill: a
+stopped process leaves no handoff. It runs from the lane's start to its
+handoff. Ten minutes before the end the lane starts nothing new. At the
+end it hands back, finished or not: `_work/HANDOFF.md` opens with the
+box's start, its end and the minute of the handoff, read from the clock,
+and names what is done, what is left, every red and the next command.
+The master then ships the finished items and returns the rest to the
+queue.
 
-**The landing.** The master commits by pathspec in the workspace, on
-`<change>`. The read by zone runs there when the merged tree is the tested
-tip, else in a landing workspace made by the same command (`just lane-new
-<change>-landing <commit>`), provisioned the same way. The landing train
-makes the type seed there (`web-types-seed.sh make`, in the lanes' layout,
-so one seed serves every workspace) and, when the newest snapshot is older
-than half the age bound, remakes the world after the landing's own journeys
-(`just journey-clean`, then `just journey-world-seed make`, since `make`
-refuses a tree that holds a world and the provisioning put one there). A
-workspace never installs: its build is `dev web bundle`, its check `dev web
-types`.
+**The base build.** `scripts/lane-base-seed.sh make` stores the devtool,
+the binary, the web bundle and its embed file of one commit; `apply`
+copies them in when no path outside `openspec/`, `_work/`, `docs/` and
+the root's `*.md` differs between that commit and the workspace's.
+Otherwise it says so in one line and the lane builds. So a cell can run
+red at the base in the lane's first minute.
 
-Then, in order: the master copies out the evidence the ledger or the pull
-request names (Paseo's archive removes `_work/` with the tree, unasked);
-`archive_workspace(<id>)` (Paseo refuses on uncommitted files or a running
-agent: the master reads the warning and never forces past an uncommitted
-file); then `just lane-release <change>`, for the lot's workspace and the
-landing's. The release reads the path and the branch from workz's registry
-(this repository's entry, keyed `<repository>/<branch slug>`), refuses while
-the path exists or a worktree on disk has the branch checked out, runs
-`workz done --no-reap --no-compose-down --force <change>` from the main
-checkout, reads the registry again (non-zero while the entry stands), and
-deletes the local branch when its tip is an ancestor of `origin/main`, else
-keeps and names it (a squash merge leaves the tip outside `origin/main`:
-there the merged pull request is the proof). A second `sync` keeps a
-workspace's block, so `lane-provision` alone moves none: the workspace that
-took a block above the ceiling is archived, released and made anew.
+**The seeds.** `just lane-seeds`, run by the master after a merge, and at
+any beat that finds the newest journey world older than 12 hours, in a
+standing workspace on branch `lane-base` (made once, with `just lane-new
+lane-base`), fast-forwards to `origin/main`, then makes the base build,
+the type check's seed and, when it is older than 12 hours or its inputs
+moved, the journey world. No lane and no merge waits for it.
+
+**The flow.** The master runs `just lane-new <change> origin/main <box>`
+from its own worktree (ten seconds is the aim and thirty the bound: past
+it one line names the slowest step; the base's commit is in the line,
+since Paseo may have cut from the cached ref) and dispatches the lane
+with the workspace id (`create_agent({ workspaceId, initialPrompt,
+settings: { modeId: "auto" } })`), or runs it in that workspace; the
+lane's cwd is the worktree, where `just`, `./devtool` and the recipes
+read the port block through `scripts/lane-port.sh`. The lot's logs, the
+evidence pair's manifest and shots and the mutants' records live under
+the workspace's `_work/`; the workspace lives until the pull request
+merges (A7), and the implementer never commits, pushes, stashes, fetches,
+prunes, deletes or checks out a branch there, nor makes another worktree.
+Reviewers read `_work` and the tree through `git --no-optional-locks -C
+<path>` and build nothing. A workspace never installs: its build is
+`dev web bundle`, its check `dev web types`.
+
+**The pull request.** One change, one pull request, one worktree: the
+branch is the change's name (`<change>-lot<n>` for a lot). The draft
+opens at the first commit: the spec on the full road, the handoff for a
+small change. At the handoff the master reads the zone, runs the cheap
+gates, commits by strict pathspec in the change's workspace, pushes, and
+marks the pull request ready. The reviews are dispatched on that commit
+at once: CI and the reviewers run together. One fix round answers both.
+
+**`just lane-pr <verb>`** (`dev lane pr`). `scripts/lane-pr.sh` is the
+only caller of GitHub's merge and status calls in the repository. It acts
+as the bot's app and refuses under any other identity, naming it. Its
+verbs are the master's:
+
+- `open <change>`: pushes the branch and opens the draft from
+  `_work/pr.md` (a `Title:` line, a `Labels:` line, an empty line and the
+  body, the owner's request verbatim under a heading that says `owner's
+  request`). It refuses a body without the owner's request, a title with
+  an em dash, or labels without exactly one `type:` label or `INTERNAL`.
+- `approve <change> <reviewed commit>`: sets `lane-review` on the head.
+  It carries over to a later head only when the pull request's own diff
+  (the head against its merge base with `main`), `openspec/` left out, is
+  the one the reviewers read, a named verbatim fold excepted
+  (`--folds <path>...`). A merge of `main` without a conflict leaves that
+  diff as it was. A conflict resolved by hand changes it, and the
+  resolved files owe a re-check.
+- `merge <change>`: arms the squash for the exact head it read. It
+  refuses without `lane-review` on that head, refuses while the newest
+  `ci` run on `main` that completed and was not cancelled is red, unless
+  `--cure` names the red it cures, and refuses unless `main` requires all
+  three checks by name, naming the missing one. Until the settings are
+  on, the master merges by hand after reading all three checks.
+- `disarm <change>`: cancels an armed merge. When `main` turns red the
+  master disarms every armed merge but the cure's before anything else.
+
+**The merge.** When the reviews approve and `ci` and the security gates
+are green, the master applies the verbatim folds (A8), archives the spec
+on the branch, adds the ledger entry
+(`openspec/ledger/<date>-<change>.md`), pushes, then approves and merges.
+A branch behind `main` merges as it is, unless GitHub reports a conflict
+or a file of it changed on `main` since its last green `ci`: then `main`
+is merged into it and `ci` runs again. A lot that is not the change's
+last leaves the spec open.
+
+**After the merge**, in order: the master copies out the evidence the
+ledger or the pull request names (Paseo's archive removes `_work/` with
+the tree, unasked); `archive_workspace(<id>)` (Paseo refuses on
+uncommitted files or a running agent: the master reads the warning and
+never forces past an uncommitted file); then `just lane-release
+<change>`. The release reads the path and the branch from workz's
+registry (this repository's entry, keyed `<repository>/<branch slug>`),
+refuses while the path exists or a worktree on disk has the branch checked
+out, runs `workz done --no-reap --no-compose-down --force <change>` from
+the main checkout, reads the registry again (non-zero while the entry
+stands), and deletes the local branch when its tip is an ancestor of
+`origin/main`, or when GitHub names a merged pull request whose head is
+that tip (a squash leaves the tip outside `origin/main`), and otherwise,
+a GitHub that does not answer included, keeps and names it. A second
+`sync` keeps a workspace's block, so `lane-provision` alone moves none:
+the workspace that took a block above the ceiling is archived, released
+and made anew.
 
 ### Database dialect floor
 
@@ -616,6 +685,10 @@ Every merged PR becomes a changelog entry based on its labels (seed list:
 | Type | `type:feature` `type:bug` `type:deprecation` `type:refactor` `type:docs` `type:deps` `type:tooling` `type:others` | **required, exactly one** | CHANGELOG.md group (🚀 Features, 🐛 Fixes, ⏳ Deprecations, 🏭 Refactor, …) |
 | Breaking | `BREAKING` | optional | Entry moves to the 💥 Breaking changes group (first) and forces a higher bump level (see below) |
 | Domain | `domain:api` `domain:cli` `domain:web` `domain:plugin` `domain:core` `domain:db` `domain:infra` | optional, multiple | Rendered as chips (`api` `db`) on the entry; `domain:api`/`cli`/`web`/`plugin` also list the PR in the matching `changelogs/*.md` |
+
+A pull request's title is the changelog line, in plain words. It carries
+one `type:` label, its `domain:` labels, or `INTERNAL`; `just lane-pr
+open` refuses labels without exactly one `type:` label or `INTERNAL`.
 
 Two more: `INTERNAL` skips a PR from every changelog entirely, and PRs
 with no type label fall back to 🌀 Others — nothing is silently dropped.

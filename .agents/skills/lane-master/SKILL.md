@@ -30,9 +30,14 @@ testorama-design.
    master); a third round needs a new logic defect; re-check rounds on
    sonnet (A5, A6). Specs state behaviour, cite symbols, target 400
    lines (A4).
+   The spec is the branch's first commit, and it opens the draft pull
+   request (`just lane-pr open`). `_work/pr.md` holds a `Title:` line, a
+   `Labels:` line, an empty line and the body, the owner's request
+   verbatim under a heading that says `owner's request`.
 3. **Implement** (zai, lane-worker): openspec-apply-change drives the
    tasks; zone-disciplined; never commits. A LANE WORKS IN ITS CHANGE'S
-   WORKSPACE: `just lane-new <change> [<base>]` from your own worktree
+   WORKSPACE: `just lane-new <change> origin/main <box>` (minutes: 60
+   for a fix, 60 to 180 for a feature) from your own worktree
    (`origin/main` by default) makes the Paseo worktree workspace on
    branch `<change>`, links the shared install, copies the type check's
    seed and the journey world in and gives it a block of ten ports. Its
@@ -55,79 +60,37 @@ testorama-design.
    Reviewers build nothing: they read the workspace's `_work` and tree,
    the implementer's build, pair and logs (A9); a probe the master
    grants by name, an evidence pair or a journey rebuild bundles only
-   (`dev web bundle`). The lander checks
-   the merged tree from the implementer's
-   caches (`bash scripts/web-types-seed.sh apply <landing> <lane>`, then
-   `dev web types`), the train's forced check stays in the seed's make
-   (step 5), and CI's web job keeps its check.
+   (`dev web bundle`). The pull request's `web` job is the second check.
 4. **Code review** (lane-code-reviewer) + the **UI review**
    (lane-ui-reviewer) for UX surfaces DISPATCHED TOGETHER on the same
    commit (A10); one zai fix round answers both; re-shoots honored;
    VERBATIM-TRIVIAL items the master folds at landing (A8). A FIX
    ROUND TO AN ARCHIVED AUTHOR GOES THROUGH A NEW LANE THAT RESUMES,
    OR A SEND IN THE BACKGROUND (the CLI's send blocks).
-5. **Land**: the master verifies targeted gates itself, commits by
-   STRICT PATHSPEC in the change's workspace, on its branch, pushes.
-   THE READ BY ZONE runs there when the merged tree is the tested tip,
-   else in a landing workspace (`just lane-new <change>-landing
-   <commit>`). A workspace never installs: its build is `dev web
-   bundle`, its check `dev web types`; the battery with an install
-   stays CI's and the quiet window's. EACH LANDING TRAIN REFRESHES THE
-   TYPE CHECK's SEED, once: `bash scripts/web-types-seed.sh make` in a
-   landing workspace at the landed commit (it runs the forced check;
-   where the train's check runs there too, it is one check, not two).
-   A LANDING REMAKES THE JOURNEY WORLD's SNAPSHOT when the newest is
-   older than half the age bound (12 of 24 hours): after the landing's
-   own journeys, in that workspace, `just journey-clean`, then `just
-   journey-world-seed make` (`make` refuses a tree that holds a world,
-   and the provisioning put one there). THE LANDING ASKS "what does the
-   reader see differently?" BEFORE "does a pixel move?" (the owner's ruling
-   of 2026-12-20, "Screen decides.": A18). A LANDING MAY PUSH OVER A
-   RUNNING BATTERY (the owner's speed ruling of 2026-12-24: the newer
-   push cancels the older run and only the last tree's battery counts;
-   the demo and a release cut read the EXACT commit's green run; after
-   three landings without a completed green battery on `main` the next
-   push waits for one, the cure of a red battery excepted). THE
-   LEDGER-ONLY PUSH still waits while a battery runs.
-6. **Catchup — the master's own verification** (the table):
-   server-affecting (Go/migrations) → the full battery on a git
-   archive/clone of HEAD; web-only → the web gates (vue-tsc, vitest,
-   the law suites) on the clone; a coupled train → both.
-   THE WEB GATES AT EVERY LANDING: a landing that touches `web/` runs
-   `bash scripts/token-lint.sh` and the LAW specs by file
-   (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
-   `reportTypeFloor.spec.ts`) in its committed-tree check, never only
-   the change's own slice. Evidence: 2026-12-06, the token lint red on
-   a comment for three hours after the dashboards' landing; the glyph
-   law red after it until the band-row fix. Long batteries may
-   dispatch a worker lane to run them (the master reads the tails);
-   findings route back through the pipeline (worker + code-reviewer),
-   never side-fixed.
-7. **Archive** — THE MASTER DOES ALL OF IT: `git mv` the change to
-   openspec/changes/archive/ (openspec-archive-change), tick the
-   tasks, remove the agent from the roster, rebuild the demo after
-   server-affecting landings (fresh dist + HEAD binary, UI-verified
-   by title; stop-then-swap, never cp over a running binary).
-   THE ARCHIVE STAGES THE REMOVAL: an archive stages with `git add -A
-   openspec/changes/<name> openspec/changes/archive
-   openspec/specs`, the change's directory removal included; the
-   check: `ls openspec/changes | grep -v archive` names it no more.
-   Evidence: 2026-12-06, a change stood twice on the branch for
-   fifteen minutes. THEN THE WORKSPACE GOES, once the change has
-   landed, in this order: (i) copy out of `_work/` the evidence the
-   ledger or the pull request names (the archive removes `_work/` with
-   the tree, unasked); (ii) `archive_workspace(<id>)`: it refuses on an
-   uncommitted file or a running agent; read the warning and never
-   force past an uncommitted file; (iii) `just lane-release <change>`
-   for the lot's workspace, and `just lane-release <change>-landing`
-   for the landing's, archived the same way. The release frees the
-   port block and reaps nothing; it deletes a branch only when its tip
-   is in `origin/main`. THE MERGE AND THE LEDGER GO AS ONE PUSH (the
-   merge commit made locally over `main` with the pull request's head
-   as a parent, the archive and the ledger commit on top, pushed
-   once): one push a landing. A ledger-only push starts no run and
-   cancels none; a landing pushed over a running battery cancels that
-   run (Land, above).
+5. **Open and check**: at the handoff read the zone (`git diff
+   --name-only` against the brief's list), run the cheap gates, commit
+   by STRICT PATHSPEC in the change's workspace, push, and mark the
+   pull request ready. Dispatch the reviews on that commit at once: CI
+   and the reviewers run together. One fix round answers both.
+6. **Merge**: when the reviews approve and `ci` and the security gates
+   are green, apply the
+   verbatim folds (A8), archive the spec on the branch
+   (`openspec-archive-change`), add the ledger entry (A24), push, then
+   `just lane-pr approve <change> <reviewed commit>` and `just lane-pr
+   merge <change>`. A branch behind `main` merges as it is, unless
+   GitHub reports a conflict or a file of it changed on `main` since
+   its last green `ci`: then merge `main` into it and let `ci` run
+   again; files resolved by hand owe a re-check before `approve`. A lot that is not the change's last leaves the spec open.
+7. **After the merge**: copy out of `_work/` the evidence the pull
+   request names; `archive_workspace(<id>)` (it refuses on an
+   uncommitted file: read the warning, never force); `just lane-release
+   <change>`; start `just lane-seeds` in the base workspace. The base
+   workspace is made once, with `just lane-new lane-base`. Read
+   `main`'s battery when it ends. The demo stays stopped until the
+   owner asks for it.
+
+The token lint and the law specs run in the pull request's `web` job;
+run them yourself before the handoff when you touched `web/`.
 
 ## The release checklist
 
@@ -155,12 +118,9 @@ The cut's order, read before every cut (the handbook's: `DEVELOPMENT.md`,
   review, one UI review where pixels move; the batch names every
   item it absorbs and every item it returns; an item that outgrows
   it returns to the queue, never swells it.
-- **One check per train (A17)**: the full committed-tree check (the
-  build, the journeys, the cells, the 48 spec files, the gates) runs
-  ONCE, on the train's final commit; each landing reads its own
-  focused cells at its landing; a fix round's re-check is the focused
-  cells of the files it touched and their mutants, then the train's
-  check; nothing reaches the demo before its train's check is green.
+- **One battery per train (A17)**: the pull request's checks are
+  focused; `main`'s battery is the full one. Read it before you merge
+  anything else on a red.
 - **No pixel, no UI review (A18)**: a change that provably moves no
   pixel (a test, a comment, a doc, a gate, a spec) owes the code
   review alone — demand its proof (a pixel-identical pair or an empty
@@ -257,22 +217,23 @@ The cut's order, read before every cut (the handbook's: `DEVELOPMENT.md`,
   returns. Evidence: 2026-12-10, the picker spec's fourth review hung
   five hours.
 - **At most SIX RUNNING subagents at once** (the owner's law,
-  2026-12-03; GLM's ceiling about seven: 429s at nine); an
-  implementer is PARKED until its change lands and gets its own fix
-  round (A7); archived on landing. **At most four changes in flight**
-  (A14): a freed slot goes to an in-flight change's next step first.
-  Lanes run in bypass mode until the allowlist plugin answers
-  permissions (A1); the master ends its turns and wakes on finishes
-  (A2); a sleep inhibitor is held while lanes run (A3); briefs of 200
-  words, ledger lines of ten (A12); micro items queue into the daily
-  `fix-micro-<date>` (A13); landings ready in one quiet window ship as
-  a train (A15). THE BOX: every lane caps its compiles
-  (`GOFLAGS="-p=4 -trimpath" GOMAXPROCS=4`), lints once at the end, and the heavy
-  whole-package runs and the battery are the master's quiet-window job
-  (step 6). A PRODUCT REFACTOR IS NEVER A MICRO ITEM: A13's class is
-  comment, doc, citation and config — a refactor opens as its own
-  change with a spec reviewed before implementation and the code
-  review at its tier; route it there, never into the daily micro.
+  2026-12-03; GLM's ceiling about seven: 429s at nine); a change's
+  workspace is parked until its pull request merges (A7). **At most four
+  open pull requests** (A14): a freed slot goes to an in-flight change's
+  next step first. Lanes run in bypass mode until the allowlist plugin
+  answers permissions (A1); the master ends its turns and wakes on
+  finishes (A2); a sleep inhibitor is held while lanes run (A3); briefs
+  of 200 words, ledger lines of ten (A12); micro items queue into the
+  daily `fix-micro-<date>` (A13); ready pull requests merge one after
+  another (A15); every beat reads the open pull requests, their checks
+  and the boxes that ended. THE BOX: every lane caps its compiles
+  (`GOFLAGS="-p=4 -trimpath" GOMAXPROCS=4`), lints once at the end, and
+  the heavy whole-package runs on the box are the master's quiet-window
+  job; the battery is `main`'s. A PRODUCT REFACTOR IS NEVER A MICRO
+  ITEM: A13's class is comment, doc, citation and config — a refactor
+  opens as its own change with a spec reviewed before implementation and
+  the code review at its tier; route it there, never into the daily
+  micro.
   Evidence: 2026-12-07, the micro's item 14 (a handful became 75
   files inside a micro item). A LANE KILLS ONLY ITS OWN — and the
   master enforces it at every kill request: a lane kills only

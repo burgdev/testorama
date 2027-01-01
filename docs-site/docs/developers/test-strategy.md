@@ -23,15 +23,15 @@ smoke-fast loop.
 | Gate | What it runs | Timeout | Where it runs |
 | --- | --- | --- | --- |
 | Tier 1, `just test` | the Go sweep of every non-server package (unit and integration, no race), then the serial manifest's packages one at a time, then the server package's unit tests with the smoke manifest, then web vitest | `go test -count=1 -timeout 10m` per package; vitest 20 s per test and hook (`testTimeout` and `hookTimeout` in `web/vitest.config.ts`) | the lane's inner loop, by hand; under 5 minutes on a quiet box; takes no slot |
-| Tier 2, `just check` | format, lint (`scripts/lint-directives.sh`, then the plain `golangci-lint run ./...`), the race battery (every non-server package at `-race` with coverage, the heavy packages of `scripts/test-heavy.txt` alone under their ceilings, the server battery with the slow families carved out), vitest, two builds, the strict docs build, then the skill-links check, the layout check and the quarantine check | `-race -count=1 -p RACE_P -timeout 20m` for the sweep of non-server packages, the manifest's ceiling per heavy package, `SERVER_SHARD_TIMEOUT` (20 m) per server shard | the lane gate and CI's pull-request gate (`.github/workflows/ci.yaml`, its `ci` job); the sweep in 15 to 20 minutes on a quiet box, a heavy package under its own ceiling; takes a race slot |
-| Tier 3, `just release` | format, lint (`scripts/lint-directives.sh`, then the plain `golangci-lint run ./...`), the builds, the full race suite with every server IT (the sweep at `-p RACE_P`, then the heavy packages of `scripts/test-heavy.txt` alone under their ceilings), the e2e package, the journeys, the dogfood loop, the full web gates, the docs build | the race suite as Tier 2; the e2e package `-timeout 5m` (`just e2e`); each journey 30 s (`timeout` in `web/tests/journey/playwright.config.ts`) | the merge-to-main gate and CI's push gate (`.github/workflows/ci.yaml`, the `ci` job's push-only legs `journeys`, sixteen shards, and `e2e-dogfood`); hours; takes a race slot |
+| Tier 2, `just check` | format, lint (`scripts/lint-directives.sh`, then the plain `golangci-lint run ./...`), the race battery (every non-server package at `-race` with coverage, the heavy packages of `scripts/test-heavy.txt` alone under their ceilings, the server battery with the slow families carved out), vitest, two builds, the strict docs build, then the skill-links check, the layout check and the quarantine check | `-race -count=1 -p RACE_P -timeout 20m` for the sweep of non-server packages, the manifest's ceiling per heavy package, `SERVER_SHARD_TIMEOUT` (20 m) per server shard | the lane gate; a pull request runs of its legs those its diff selects (`.github/workflows/ci.yaml`, its `ci` job); the sweep in 15 to 20 minutes on a quiet box, a heavy package under its own ceiling; takes a race slot |
+| Tier 3, `just release` | format, lint (`scripts/lint-directives.sh`, then the plain `golangci-lint run ./...`), the builds, the full race suite with every server IT (the sweep at `-p RACE_P`, then the heavy packages of `scripts/test-heavy.txt` alone under their ceilings), the e2e package, the journeys, the dogfood loop, the full web gates, the docs build | the race suite as Tier 2; the e2e package `-timeout 5m` (`just e2e`); each journey 30 s (`timeout` in `web/tests/journey/playwright.config.ts`) | `main`'s battery, once per train: CI's push gate (`.github/workflows/ci.yaml`, its `ci` job: the `journeys` legs, sixteen shards, and `e2e-dogfood`, which a pull request runs too when its diff selects it); hours; takes a race slot |
 
 Beside the ladder sit the batteries and the lane's own runs:
 
 | Recipe | What it runs | Timeout | Where it runs |
 | --- | --- | --- | --- |
 | `just test-saturated` | Tier 1 under the rig: one busy loop per core for the whole run | Tier 1's; only the per-package timeout is promised | the shared box only, by hand and when a change lands a load-class fix; takes no slot |
-| `just check committed-full` | the committed tree at HEAD: build, vet, lint (the guard and the plain run, the same `just lint`), the full race suite, the web gates, the token lint, the vocabulary gate, the layout gate, the quarantine gate, then the docs leg (`just battery-docs`) | the race suite's | the master's battery after every landing; its race suite takes a slot |
+| `just check committed-full` | the committed tree at HEAD: build, vet, lint (the guard and the plain run, the same `just lint`), the full race suite, the web gates, the token lint, the vocabulary gate, the layout gate, the quarantine gate, then the docs leg (`just battery-docs`) | the race suite's | for a box of one's own and for the days CI cannot run; its race suite takes a slot |
 | `just battery-docs [SHA]` | the docs leg: a local clone at the sha, offline installs, the whole docs build, a drift check, then the include-freshness probe: a marker planted on a file a page embeds, a second build, and a red naming the page, the file and the marker when the second build kept the first's content | two cold docs builds (about 100 s each on a quiet box; 156 s and 111 s under a load of 4 to 5) plus the installs | inside the committed-tree battery, and by hand after a landing that touches no Go |
 | `just testf '<focus>' <pkg> [timeout]` | the focused run: one package's tests matching a pattern, at `-race` | the third argument, default 20 m | the lane's inner loop; takes no slot |
 | `just check fast` | cached `go test` on the packages named, no forced race | `go test`'s default | the lane's inner loop; honours `GOFLAGS` |
@@ -1083,11 +1083,13 @@ finding); a recorded exclusion is a ruling written in
 
 ## The last gate: the committed tree
 
-After every landing the committed tree at the landed sha is checked
-on a pristine copy of the commit, `just check committed-full`:
-a `git archive` of HEAD runs build, vet, lint (the
-void-directive guard and the plain run, the same `just lint`: the
-section above), the
+After every merge the committed tree is checked by `main`'s `ci`
+battery, whose runners each start from a pristine checkout; the battery
+that completes is the train's. The local form, `just check
+committed-full`, on a pristine copy of the commit, stays for a box of
+one's own and for the days CI cannot run: there a `git archive` of HEAD
+runs build, vet, lint (the void-directive guard and the plain run, the
+same `just lint`: the section above), the
 full race suite (`_test-full`, which takes a slot), the web gates,
 the token lint, the vocabulary gate, the layout gate and the quarantine gate, and its
 last line is `committed tree OK`. The working tree is never used
@@ -1123,9 +1125,7 @@ battery-docs: cd479e914167b1edf096735e9982e1c88e68638b (a local clone under /hom
 battery-docs: green at cd479e914167b1edf096735e9982e1c88e68638b (the docs build 156 s, the include-freshness probe 111 s (a second build, 111 s of it), the leg 275 s; no clone left under /home/tobias/.tmp-ci)
 ```
 
-Why it exists: no pull request is open by the owner's choice and CI
-is dormant, so nothing else checks a committed tree, and a landing by
-pathspec can leave the committed tree without a regenerated file the
+Why it exists: a commit by pathspec can leave the committed tree without a regenerated file the
 working tree had. A Tier 2 green in the working tree does not prove
 the commit builds.
 

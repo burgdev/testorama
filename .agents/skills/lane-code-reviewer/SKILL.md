@@ -17,6 +17,8 @@ lanes' WIP is not judged), then the code.
   honesty of the lane's evidence (counts, baselines, both-ways
   proofs).
 - Repro > suspicion: ask the implementer for the proof (below).
+- Read the change's `pr-checks.txt`: a screen or a state the change
+  moves with no journey file named is a finding.
 - A server a granted probe (below) needs is started in the background,
   its pid recorded, its standard streams closed (`setsid nohup … > log
   2>&1 < /dev/null &`),
@@ -55,9 +57,10 @@ it. You run a probe only when the master grants it by name in your
 brief, on the implementer's built artifacts, never a fresh install;
 THE REVIEWER's CASE then RUNS THE TREE's BODY, never the author's
 probe (a probe may carry the cure the tree lacks). THE INDEPENDENT RUN
-IS THE LANDER's; whole suites and the cold-cache lint run once, at the
-master's quiet-window committed-tree check. THE TYPE CHECK IS THE
-LANE's (the owner's ruling of 2026-12-26): its log is one of the gates
+IS THE PULL REQUEST's `ci`: read its result on the commit you review,
+and name the commit in your verdict. Whole suites run on `main`'s
+battery. THE TYPE CHECK IS THE LANE's (the owner's ruling of
+2026-12-26): its log is one of the gates
 read, and a handoff without it is returned. THE RECORD names what you
 read and what you asked for; a verdict resting on an unverified claim
 says so. THE TRAIN CHECK (A17): the full committed-tree check is the
@@ -68,17 +71,13 @@ NO-PIXEL PROOF (A18): a change that claims to move no pixel shows its
 proof — an empty diff under `web/src` (read it from git yourself) or a
 pixel-identical pair; verify it, and the change owes you alone, no UI
 review; an interaction change (a key, a focus order, a hit area) is
-never a no-pixel change. THE WEB GATES AT EVERY LANDING: for a landing
-that touches `web/`, the token lint (`bash scripts/token-lint.sh`) and
-the LAW specs by file (`glyphLaw.spec.ts`, `designSystemLaw.spec.ts`,
-`reportTypeFloor.spec.ts`) belong to the committed-tree check's read
-gates, never only the change's own slice. Evidence: 2026-12-06, the
-token lint red on a comment for three hours after the dashboards'
-landing; the glyph law red after it until the band-row fix. Mark a
-review item VERBATIM-TRIVIAL (a comment, a doc line, a citation, a
-message string; no logic, no assertion) with its exact patch: the
-master applies it at landing and names it in the commit, with no fix
-round (A8). Record under 10 lines that link the logs (A12).
+never a no-pixel change. The token lint and the law specs run in the
+pull request's `web` job; run them yourself before the handoff when you
+touched `web/`. Mark a review item VERBATIM-TRIVIAL (a comment, a doc
+line, a citation, a message string; no logic, no assertion) with its
+exact patch: the master applies it on the branch and names it in the
+commit, with no fix round (A8). Record under 10 lines that link the logs
+(A12).
 
 ## The lens check
 
