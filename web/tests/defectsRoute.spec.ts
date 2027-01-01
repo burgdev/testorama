@@ -604,6 +604,50 @@ describe('the Overview holds the lifecycle it names, and counts what its bars we
     })
     w.unmount()
   })
+
+  it('a term committed: "matching" waits for the rows read under it', async () => {
+    const answer = apiMock.getMockImplementation()!
+    const open = [defect('d1', 'login 500s', 'new'), defect('d2', 'checkout flake', 'known')]
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    let held = 0
+    apiMock.mockImplementation((path: string, opts?: Opts) => {
+      if (path.endsWith('/defects/timeline')) return Promise.resolve(timelineOf({ d1: tick(1), d2: tick(2) }, opts))
+      if (path.endsWith('/defects') && (opts?.method ?? 'GET') === 'GET') {
+        const closed = opts?.params?.state === 'closed'
+        if (opts?.params?.filter) {
+          held++
+          return gate.then(() => env(closed ? [] : open.slice(0, 1)))
+        }
+        return Promise.resolve(env(closed ? [] : open))
+      }
+      return answer(path, opts)
+    })
+    const { router, w } = await boot('/spaces/general/projects/p1/defects')
+    const label = () => overview(w).find('[data-testid="defect-bars-plot"]').attributes('aria-label')
+    const before = { caption: 'Occurrences in the 1 most recent runs that fired, across 2 open defects.', bars: ['nightly #1: 3×'] }
+    expect(said(w)).toMatchObject(before)
+    // the word goes into the one bar: the view reads ?filter= at its mount only
+    const input = w.find('[data-testid="filter-input"]')
+    await input.setValue('login')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(router.currentRoute.value.query.filter, 'the term is committed').toBe('title~=login')
+    expect(said(w), 'nothing is read under the term').toMatchObject(before)
+    expect(label()).not.toContain('matching')
+    await new Promise((r) => setTimeout(r, 400))
+    await flushPromises()
+    expect(held, 'the read is out').toBeGreaterThan(0)
+    expect(said(w), 'the read has not answered').toMatchObject(before)
+    expect(label()).not.toContain('matching')
+    release()
+    await flushPromises()
+    await nextTick()
+    await flushPromises()
+    expect(said(w)).toMatchObject({ caption: 'Occurrences in the 1 most recent runs that fired, across 1 matching open defect.', bars: ['nightly #1: 1×'] })
+    expect(label()).toContain('across 1 matching open defect')
+    w.unmount()
+  })
 })
 
 describe('useDefectsRoute: the ?tab= detail-tab key (R2/D1; U1: detail-only)', () => {

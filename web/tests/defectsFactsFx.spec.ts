@@ -474,6 +474,7 @@ describe('the Overview never reads a narrowed list as the whole', () => {
       openRows: rows,
       timelines: Object.fromEntries(read.map((id) => [id, ticks])),
       timelineIds: read,
+      matching: narrowed,
     })
     expect(w.find('[data-testid="ov-plot-cap"]').text()).toBe(
       `Occurrences in the 3 most recent runs that fired, across ${set}.`,

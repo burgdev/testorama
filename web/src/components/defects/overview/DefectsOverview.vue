@@ -61,6 +61,9 @@ const props = defineProps<{
    *  fix-reader-visible-defects, R7 to R9): the counts are whole-set reads
    *  and stay, and the rows claim no more than that they match */
   narrowed?: boolean
+  /** the shown rows were read under a term: the plot then counts "matching"
+   *  ones. `narrowed` stands from the moment the bar holds a term */
+  matching?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -111,14 +114,14 @@ const cappedNote = computed(() => {
 
 /** the set the plot counted, in words (openspec fix-false-claims-rest, R2
  *  to R4): the rows the bars were read for, beside all the rows where that
- *  is only some of them; "matching" while the Overview is narrowed. The
+ *  is only some of them; "matching" when the rows were read under a term. The
  *  caption and the bars' label both end in it */
 const plotSet = computed(() => {
   const read = new Set(props.timelineIds ?? [])
   const all = props.rows.length
   const counted = props.rows.filter((d) => read.has(d.id)).length
   const some = counted < all ? `${counted} of ` : ''
-  const matching = props.narrowed ? 'matching ' : ''
+  const matching = props.matching ? 'matching ' : ''
   return `${some}${all} ${matching}${props.lifecycle} defect${all === 1 ? '' : 's'}`
 })
 

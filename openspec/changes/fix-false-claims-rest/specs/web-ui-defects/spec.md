@@ -28,7 +28,7 @@ project's whole set.
 
 The plot's caption SHALL count the defects the shown bars were read for, among those of the
 Overview's lifecycle, and SHALL change with the bars, never before them: "across 3 open defects" when that is all of them, "across 15 of 25 open
-defects" when it is some. While the Overview is narrowed by a term the word "matching" SHALL stand
+defects" when it is some. While the shown rows were read under a term the word "matching" SHALL stand
 before the lifecycle: "across 1 matching open defect". The accessible label of the bars SHALL name
 the same set in the same words, and SHALL claim no total.
 
@@ -37,6 +37,12 @@ the same set in the same words, and SHALL claim no total.
 - **WHEN** a term matches 1 of 2 open defects
 - **THEN** the caption ends "across 1 matching open defect." and the bars' label with the same set; the
   narrowing ignored in either reds the test
+
+#### Scenario: A term not yet read under
+
+- **WHEN** a term is committed and the read under it has not answered
+- **THEN** the caption and the bars' label keep the set without "matching", over the same bars; the
+  word taken from the bar reds the test
 
 #### Scenario: A category holds some of them
 
@@ -63,7 +69,8 @@ more of its list of latest defects than that they match: with none it SHALL
 read "No open defect matches." ("No closed defect matches." for the closed
 ones); it SHALL show no "most recent of" note, with a match or without; and
 its "Oldest open" fact SHALL leave, as it does under a refused filter; and
-its plot SHALL say "matching" of the defects it counts. The
+its plot SHALL say "matching" of the defects it counts once rows read under a term are shown, never
+before. The
 open, closed, suggested and mutes counts SHALL keep reading the project's
 whole set. With no term, and rows read without one, the Overview SHALL read as before.
 

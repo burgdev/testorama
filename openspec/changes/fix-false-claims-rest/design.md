@@ -53,9 +53,10 @@ count 15 open ones under "across 25 open defects".
   of the timeline read that answered, kept with its answer. A filter that changes moves the caption with
   the bars, never before them. All of them: "across 3 open defects". Some: "across 15 of 25 open defects". The sentence for more than 50
   ("the first 50 defects in the current sort") becomes that form: "across 50 of 55 open defects".
-- **R3. Under `narrowed` the word "matching" stands before the lifecycle**: "across 1 matching open
-  defect", "across 50 of 55 matching open defects". `narrowed` is the standing prop, so the word holds
-  until a read without the term has painted.
+- **R3. Over rows read under a term the word "matching" stands before the lifecycle**: "across 1 matching open
+  defect", "across 50 of 55 matching open defects". It is not `narrowed`, which stands from the moment
+  the bar holds the term: it arrives with that read's rows and holds until a read without the term has
+  painted.
 - **R4. The bars' label names the same set**: "Occurrences in each of the 3 most recent runs that
   fired, across 1 matching open defect". "Total" leaves: no total was read. One function builds the
   set's words for both.
