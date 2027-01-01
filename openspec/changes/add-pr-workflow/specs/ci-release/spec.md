@@ -350,7 +350,9 @@ A pull request runs of these the legs its diff selects
   (requiring `fetch-depth: 0` with `persist-credentials: false`,
   failing closed to `run=true` on any non-PR event, non-`synchronize`
   action, unreachable SHA, or diff outside `openspec/*`,
-  `_work/*`, `docs/*`, and root `*.md`) AND SHALL prove the superseded
+  `_work/*`, `docs/*`, and root `*.md`; a root `*.md` that a Go test reads
+  and a `pr-checks.txt` whose lines the push adds or changes count as
+  outside, while the archive's move of that file changes no line) AND SHALL prove the superseded
   `before` head by querying
   `GET /repos/{owner}/{repo}/actions/workflows/ci.yaml/runs?head_sha=<before>`:
   `plan` SHALL emit `run=false` ONLY when every changed path matches
@@ -359,8 +361,8 @@ A pull request runs of these the legs its diff selects
   `cancelled`, `failure`, `timed_out`, `startup_failure`,
   `in_progress`, absent run, missing token, or API error), so a ledger
   push that cancelled an in-flight code run runs the legs of the whole diff
-  (`~185–190` billed minutes in `ci.yaml`) — `~190–195`
-  with the `e2e-pg-s3` leg (`add-ci-pg-s3-e2e`) while a ledger push after a
+  (`~190–195` billed minutes in `ci.yaml`, `e2e-pg-s3` included, as measured
+  for the full matrix before a pull request's legs followed its diff), while a ledger push after a
   green run skips Go and web test matrices while `ci-checks` (including
   the strict docs build) still runs and the `ci` aggregator accepts the
   skipped test legs as satisfied (`~8–9` billed minutes). The fast path
@@ -450,13 +452,14 @@ A pull request runs of these the legs its diff selects
   into one `go-coverage-profile` artifact — the `e2e-pg-s3` leg
   (`add-ci-pg-s3-e2e`: a Postgres in the `C` collation and a path-style
   Garage, `TESTORAMA_AUTH=keys`, tus, the read sweep and the log scan)
-  runs in parallel with them on every `run=true` pull request and on
-  every push to `main`
+  runs in parallel with them on every pull request whose diff selects it
+  and on every push to `main`
 
 #### Scenario: Ledger-only PR push fast-paths only after a proven previous head
 - **WHEN** a pull-request `synchronize` push changes only paths under
-  `openspec/`, `_work/`, `docs/`, or root `*.md` (the diff read with
-  rename detection off, so a rename counts its source path as well as its
+  `openspec/`, `_work/`, `docs/`, or root `*.md`, none of them a root
+  `*.md` that a Go test reads or a `pr-checks.txt` with an added or changed
+  line (the diff read with rename detection off, so a rename counts its source path as well as its
   destination)
 - **THEN** `ci.yaml`'s `concurrency` group cancels any superseded
   in-flight PR run, `plan` (`scripts/ci-fast-path.sh`, with

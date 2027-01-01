@@ -200,8 +200,8 @@ worktree.
 
 `scripts/lane-base-seed.sh make` SHALL store one clean commit's devtool,
 server binary, web bundle and embed file, named by the commit. `apply`
-SHALL copy them into a workspace when no path outside the light set
-(`pull-request-flow`) differs between that commit and the workspace's
+SHALL copy them into a workspace when no path outside `openspec/`,
+`_work/`, `docs/` and the root's `*.md` differs between that commit and the workspace's
 HEAD, and SHALL otherwise copy nothing and name the cure in one line. It
 SHALL never replace a build that is there.
 

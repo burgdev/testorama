@@ -59,7 +59,8 @@ read, and stops only itself.
   coverage profile's place, the last gate, the lane throughput budget.
 - `lane-workspaces`: the setup's bound, the base build, the time box,
   the release after a squash.
-- `journey-battery`: who remakes the journey world's snapshot.
+- `journey-battery`: who remakes the journey world's snapshot; the touch
+  floors' rule is `main`'s, and a pull request runs the cells it names.
 
 ## Impact
 
@@ -99,9 +100,9 @@ None of these blocks lots 1 and 2. Q1 and Q2 are needed at the switch.
   battery waits. Recommended: measure for a week first. The free relief to
   try first is `max-parallel` on `main`'s journey matrix, which leaves
   runners for pull requests.
-- **Q6. Does a Dependabot pull request owe a review?** The design, section
-  7, lets the master set `lane-review` after reading `ci` alone. Hard rule
-  2 says "every change, no exceptions", and `lane-review` means "every
-  owed review approved". Recommended: patch and minor updates merge on
+- **Q6. Does a Dependabot pull request owe a review?** Hard rule 2
+  says "every change, no exceptions", and `lane-review` means "every owed
+  review approved", so until you answer each one owes a review.
+  Recommended: patch and minor updates merge on
   green checks by the master's reading; a major update, or one that
   changes code, gets a review.

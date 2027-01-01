@@ -63,7 +63,8 @@ a limit for a fix round and a second box are the owner's to rule
 
 - **WHEN** a bugfix lane's hour ends with one of three items open
 - **THEN** it stops, the handoff names the open item and its next
-  command, and a later lane resumes in the same workspace
+  command, and the item goes back to the queue; a lane that takes it up
+  while the pull request is open resumes in the same workspace
 
 ### Requirement: A pull request's checks are focused
 
@@ -73,9 +74,11 @@ itself: what the squash will change on `main`. A rename counts on both
 sides. It SHALL start only the legs the diff selects:
 
 - `ci-checks` and `helm`: always;
-- nothing more for the light set: `openspec/`, `_work/`, `docs/` and the
-  root's `*.md`;
-- `web`, `web-security` and `e2e-pg-s3`: for any other path;
+- nothing more for the light set (`openspec/`, `_work/`, `docs/` and the
+  root's `*.md` that no Go test reads), save the journeys that an added or
+  edited `pr-checks.txt` names;
+- `web`, `web-security` and `e2e-pg-s3`: for any path outside `openspec/`,
+  `_work/`, `docs/` and the root's `*.md`;
 - for any path outside `openspec/`, `_work/` and `docs/`, a root `*.md`
   that a Go test reads included: the source readers, one leg without the
   race detector, running by name the Go tests that read files outside
@@ -87,7 +90,8 @@ sides. It SHALL start only the legs the diff selects:
 - for a folder outside `web/`, `internal/` and `cmd/`: the Go packages
   whose test files name that folder, the server shards when
   `internal/server` is one of them;
-- for `web/src` or a journey file: the pull request's journeys;
+- for `web/src`, a journey file, a file the journeys share, or an added or
+  edited `pr-checks.txt`: the pull request's journeys;
 - for `go.mod`, `go.sum`, the justfile, `ci.yaml`, or a script or manifest
   that the plan or a leg's split reads: every Go leg.
 
@@ -111,8 +115,8 @@ to `main` and a manual run SHALL run every leg, whatever the diff.
 
 #### Scenario: A light pull request
 
-- **WHEN** a pull request changes only files under `openspec/`, from its
-  opening
+- **WHEN** a pull request changes only files under `openspec/`, no
+  `pr-checks.txt` among them, from its opening
 - **THEN** `plan`, `ci-checks` and `helm` run and `ci` can be green
 
 #### Scenario: A code change under a later light push
@@ -120,6 +124,13 @@ to `main` and a manual run SHALL run every leg, whatever the diff.
 - **WHEN** the last push touches `openspec/` alone and the commit before
   it has no green `ci`
 - **THEN** the legs of the whole diff run
+
+#### Scenario: A late push that a leg reads
+
+- **WHEN** a push behind a green head changes `DEVELOPMENT.md` alone, or
+  adds a line to a `pr-checks.txt` alone
+- **THEN** the legs of the whole diff run, the source readers or the newly
+  named journey among them
 
 #### Scenario: A selected leg was skipped
 
@@ -170,7 +181,7 @@ their logs read in review.
   filter for it
 - **THEN** `plan` fails and says that the file needs one
 
-### Requirement: The master merges on two green checks
+### Requirement: The master merges on the required checks
 
 A pull request SHALL merge by squash when `ci`, `lane-review` and `just
 security (all gates)` are green on its head. `lane-review` SHALL be a
@@ -222,7 +233,7 @@ Each merge SHALL start `main`'s battery and cancel the one before it. A
 train is what merged up to a battery that completed. No ready pull
 request SHALL wait to fill a train. While `main` is red only the pull
 request that cures it SHALL merge. `merge` SHALL refuse while the newest
-completed `ci` run on `main` is red, unless `--cure` names the red it
+`ci` run on `main` that completed and was not cancelled is red, unless `--cure` names the red it
 cures. `scripts/lane-pr.sh disarm <change>` SHALL cancel an armed merge.
 When `main` turns red the master SHALL disarm every armed merge but the
 cure's before anything else. After three merges without a completed

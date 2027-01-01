@@ -66,7 +66,11 @@ become:
 >   the exact commit they take.
 
 **A20**, the text from "THE TRIAL" to the end goes, if the owner answers
-Q4 with yes. Until then it stays. This sentence is added in either case:
+Q4 with yes, and this sentence takes its place. Until then it stays.
+
+> The lane logs its spec before its first code edit.
+
+This sentence is added in either case:
 
 > The time box (A22) does not make a change small: a one-hour fix that
 > touches a migration, a permission or a route takes the full road.
@@ -145,7 +149,7 @@ Until then they are no law:
 | `lane-master`, "The board rhythm" | "landings ready in one quiet window ship as a train (A15)" | "ready pull requests merge one after another (A15); every beat reads the open pull requests, their checks and the boxes that ended" |
 | `lane-master`, "The board rhythm" | "an implementer is PARKED until its change lands and gets its own fix round (A7); archived on landing" | "a change's workspace is parked until its pull request merges (A7)" |
 | `lane-master`, "The board rhythm" | "At most four changes in flight" | "At most four open pull requests" |
-| `lane-master`, "The board rhythm" | "the battery are the master's quiet-window job (step 6)" | "the whole-package runs on the box are the master's quiet-window job; the battery is `main`'s" |
+| `lane-master`, "The board rhythm" | "the heavy whole-package runs and the battery are the master's quiet-window job (step 6)" | "the heavy whole-package runs on the box are the master's quiet-window job; the battery is `main`'s" |
 | `lane-code-reviewer` | "THE INDEPENDENT RUN IS THE LANDER's; whole suites and the cold-cache lint run once, at the master's quiet-window committed-tree check." | "THE INDEPENDENT RUN IS THE PULL REQUEST's `ci`: read its result on the commit you review, and name the commit in your verdict. Whole suites run on `main`'s battery." |
 | `lane-code-reviewer` | "the master applies it at landing" | "the master applies it on the branch" |
 | `lane-code-reviewer` | (added) | "Read the change's `pr-checks.txt`: a screen or a state the change moves with no journey file named is a finding." |
@@ -165,14 +169,15 @@ checklist section stays as it is, since a devtool pin reads it.
 >    by STRICT PATHSPEC in the change's workspace, push, and mark the
 >    pull request ready. Dispatch the reviews on that commit at once: CI
 >    and the reviewers run together. One fix round answers both.
-> 6. **Merge**: when the reviews approve and `ci` is green, apply the
+> 6. **Merge**: when the reviews approve and `ci` and the security gates
+>    are green, apply the
 >    verbatim folds (A8), archive the spec on the branch
 >    (`openspec-archive-change`), add the ledger entry (A24), push, then
 >    `just lane-pr approve <change> <reviewed commit>` and `just lane-pr
 >    merge <change>`. A branch behind `main` merges as it is, unless
 >    GitHub reports a conflict or a file of it changed on `main` since
 >    its last green `ci`: then merge `main` into it and let `ci` run
->    again. A lot that is not the change's last leaves the spec open.
+>    again; files resolved by hand owe a re-check before `approve`. A lot that is not the change's last leaves the spec open.
 > 7. **After the merge**: copy out of `_work/` the evidence the pull
 >    request names; `archive_workspace(<id>)` (it refuses on an
 >    uncommitted file: read the warning, never force); `just lane-release

@@ -75,9 +75,10 @@ a fix round, and one second box, named in the ledger entry, never a third.
 ## 3. Who merges
 
 **R5. The master decides, GitHub executes.** The master sets
-`lane-review`, then arms auto-merge; GitHub squashes when `ci` is green
-too. This joins the owner's two rulings: the master is "in charge of
-assigning and merge PRs", and the merge is automatic on two green checks.
+`lane-review`, then arms auto-merge; GitHub squashes when `ci` and the
+security gates are green too. This joins the owner's two rulings: the master is "in charge of
+assigning and merge PRs", and the merge is automatic on green checks
+(the ruling names two; the security gates are the third, section 7).
 Nothing merges that the master has not armed, and the master does not
 wait for a runner.
 
@@ -102,7 +103,7 @@ master's:
   master disarms every armed merge but the cure's before anything else.
 - `merge <change>`: arms the squash for the exact head it read. It
   refuses without `lane-review` on that head, refuses while the newest
-  completed `ci` run on `main` is red, unless `--cure` names the red it
+  `ci` run on `main` that completed and was not cancelled is red, unless `--cure` names the red it
   cures, and refuses unless `main` requires all three checks by name,
   naming the missing one. It reads the branch's rules, which needs no
   admin right (`GET /repos/{owner}/{repo}/rules/branches/main`), so the
@@ -110,7 +111,7 @@ master's:
 
 The last refusal matters: on a branch with no required checks the `gh`
 command merges at once. Until the settings are on, the master merges
-by hand after reading both checks.
+by hand after reading all three checks.
 
 `lane-review` is a commit status, so a new push starts without it. It
 guards against forgetting, not against a lane that holds an admin token
@@ -126,12 +127,12 @@ sides. It starts these legs:
 | The diff holds | Legs |
 | --- | --- |
 | anything | `plan`, `ci-checks`, `helm` |
-| only `openspec/`, `_work/`, `docs/`, root `*.md` (the light set) | no more |
-| anything else | `web` (type check, every unit, law and source-reading spec, eslint), `web-security`, `e2e-pg-s3` |
+| only `openspec/`, `_work/`, `docs/`, root `*.md` that no Go test reads (the light set) | no more, save the journeys that an added or edited `pr-checks.txt` names |
+| any path outside `openspec/`, `_work/`, `docs/` and the root's `*.md` | `web` (type check, every unit, law and source-reading spec, eslint), `web-security`, `e2e-pg-s3` |
 | any path outside `openspec/`, `_work/` and `docs/`, a root `*.md` that a Go test reads included | the source readers: one leg without the race detector, running by name the Go tests that read files outside their own package; the list lives in `scripts/pr-plan.sh`, and a test that reads outside its package and is not on it fails the list's pin |
 | a Go or SQL file, or a file under `internal/` or `cmd/` | the race run of each changed package (a heavy row on its own runner, the others on the sweep shards that hold them), the four server shards without the slow families, `e2e-dogfood` |
 | a folder outside `web/`, `internal/` and `cmd/` | the Go packages whose test files name that folder; the server shards when `internal/server` is one |
-| `web/src`, or a journey file | the journey legs of R7 |
+| `web/src`, a journey file, a file the journeys share, or an added or edited `pr-checks.txt` | the journey legs of R7 |
 | `go.mod`, `go.sum`, the justfile, `ci.yaml`, or a script or manifest the plan or a leg's split reads | every Go leg, and R7 where it applies |
 
 When the plan cannot read the diff, it starts every Go and web leg. The
@@ -175,7 +176,9 @@ every package.
 **R10. The light set gains `openspec/`.** The master's last push (the
 archive and the ledger entry) then costs the 5 minutes of `ci-checks`
 instead of a full round. The fast path's other condition stays: the head
-before it must be green.
+before it must be green. Two light-looking files are not light for it: a
+root `*.md` that a Go test reads, and a `pr-checks.txt` whose lines the
+push adds or changes. The archive moves that file and changes no line.
 
 **R11. A wider check is one command**: the master starts `ci.yaml` by
 hand on the branch, which runs what `main` runs.
@@ -192,7 +195,7 @@ hand on the branch, which runs what `main` runs.
 3. *Required by name*: `ci`, `lane-review` and `just security (all
    gates)`. Never `build`, `docker` or `dogfood`, whose jobs may not run.
 
-**The cost.** A web pull request starts at most 11 jobs in `ci.yaml`; Go
+**The cost.** A web pull request starts at most 12 jobs in `ci.yaml`; Go
 adds five and one for each heavy package or sweep shard it touches. The
 security and dogfood workflows add about five more. The longest measured
 leg is a server shard at 14 minutes. A journey leg needs about 5 minutes
@@ -239,13 +242,14 @@ seconds, and when it took longer it names its slowest step.
 
 **R18. A workspace starts from a base build.** `scripts/lane-base-seed.sh
 make` stores the devtool, the binary, the web bundle and its embed file
-of one commit; `apply` copies them in when no path outside the light set
-differs between that commit and the workspace's. Otherwise it says so in
+of one commit; `apply` copies them in when no path outside
+`openspec/`, `_work/`, `docs/` and the root's `*.md` differs between that commit and the workspace's. Otherwise it says so in
 one line and the lane builds. So a cell can run red at the base in the
 lane's first minute.
 
 **R19. One command keeps every seed fresh.** `just lane-seeds`, run by
-the master after a merge in a standing workspace on branch `lane-base`,
+the master after a merge, and at any beat that finds the newest journey
+world older than 12 hours, in a standing workspace on branch `lane-base`,
 fast-forwards to `origin/main`, then makes the base build, the type
 check's seed and, when it is older than 12 hours or its inputs moved, the
 journey world. It runs in the background and nothing waits for it. Today
@@ -281,8 +285,8 @@ ruling. No lane builds the docs.
 | Merge methods | squash only; message from the pull request's title and body |
 | Auto-merge; delete merged branches | on |
 
-Dependabot's pull requests get no lane and no worktree: the master reads
-their `ci`, sets `lane-review` and merges. No merge queue: it would add a
+Dependabot's pull requests get no lane and no worktree. Each owes a review
+(hard rule 2) until the owner answers Q6. No merge queue: it would add a
 battery to each merge.
 
 **The overlap rule.** A branch behind `main` merges as it is, unless
@@ -342,18 +346,18 @@ What each pin reads, and the mutant that reds it. Homes are proposals.
 
 | Behaviour | Pin | Mutants |
 | --- | --- | --- |
-| R6's table, row by row, on scratch repositories | `pr_plan_test.go` | M1 a changed package dropped; M2 the server shards off on a Go change; M3 the diff taken from the last push instead of the base; M4 a rename read without its source; M25 a reader dropped from the list; M26 `DEVELOPMENT.md` answered light with no reader leg; M35 the diff taken from `main`'s tip to the head |
+| R6's table, row by row, on scratch repositories | `pr_plan_test.go` | M1 a changed package dropped; M2 the server shards off on a Go change; M3 the last push's diff read instead of the whole pull request's; M4 a rename read without its source; M25 a reader dropped from the list; M26 `DEVELOPMENT.md` answered light with no reader leg; M35 the diff taken from `main`'s tip to the head |
 | an unreadable diff starts everything | the same | M5 the error answers light |
-| R7: touched and named files, the filter, the three reds | the same | M6 the touched file left out; M7 `web/src` with no file passes; M8 `touch-floors` unfiltered passes; M27 `scale` dealt to a leg; M28 a filter matching nothing passes; M29 a filter narrows its neighbour; M30 the viewer-cookie files dealt to a seeded world |
+| R7: touched and named files, the filter, the three reds | the same | M6 the touched file left out; M7 `web/src` with no file passes; M8 `touch-floors` unfiltered passes; M27 `scale` dealt to a leg; M28 a filter matching nothing passes; M29 a filter narrows its neighbour; M30 the viewer-cookie files dealt to a seeded world; M38 `web/scripts/demo-seed.sh`, or a Go file alone, changed with a journey named, and no journey leg starts |
 | `ci` fails on a selected leg that did not succeed, and on a leg skipped that the plan had selected | the same, over the aggregator's step | M9 `skipped` accepted for a selected leg; M10 a journey leg missing from `needs` |
 | `main` and a manual run still run every leg, sixteen shards, `touch_floors` | `journey_plan_test.go` | M11 a `pull_request` rule applied to a push |
-| `openspec/` is light, behind a green head only | `ci_fast_path_test.go` | M12 `openspec/` removed; M13 the head's proof skipped |
+| `openspec/` is light, behind a green head only | `ci_fast_path_test.go` | M12 `openspec/` removed; M13 the head's proof skipped; M37 `DEVELOPMENT.md`, or a new line in a `pr-checks.txt`, pushed alone behind a green head answers `run=false` |
 | `ci.yaml` and `security.yml` ignore no path on a pull request; the other three do | `docs_shots_test.go` | M14 the ignore put back |
 | the base build is applied for an equal tree, refused in one line for another | `lane_base_seed_test.go` | M15 the commit not compared |
 | the box is written, restarted, and kept by a second `provision` | `lane_workspace_test.go` | M16 `provision` resets it; M17 181 minutes accepted |
 | `new` names its slowest step past 30 s | the same, with a slow fake | M18 the bound not read |
 | `release` deletes a squashed branch on proof, keeps it without | the same, with a fake `gh` | M19 deleted without proof; M20 a failed `gh` read as proof |
-| `approve` and `merge` refuse as section 3 says | `lane_pr_test.go`, with a fake `gh` | M21 a moved path let through; M22 the merge not tied to the head; M23 `lane-review` not required, accepted; M31 a red `main` accepted without `--cure`; M33 `main`'s files counted as the PR's; M34 a hand-resolved file let through; M36 a user token accepted |
+| `approve` and `merge` refuse as section 3 says | `lane_pr_test.go`, with a fake `gh` | M21 a moved path let through; M22 the merge not tied to the head; M23 `lane-review` not required, accepted; M31 a red `main` accepted without `--cure`, a cancelled run after the red one included; M33 `main`'s files counted as the PR's; M34 a hand-resolved file let through; M36 a user token accepted |
 | `disarm` cancels an armed merge | the same | M32 `disarm` that leaves the merge armed |
 | no script or recipe but `lane-pr.sh` merges or sets a status | the same | M24 a merge call in the justfile |
 

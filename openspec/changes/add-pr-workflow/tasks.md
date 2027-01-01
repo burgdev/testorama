@@ -17,12 +17,13 @@ of 1 to 3 hours. The implementer never commits.
 - [ ] 1.1 The plan's selection (R6), red first on each row of the table;
       M1 to M5, M25, M26 and M35.
 - [ ] 1.2 The pull request's journeys (R7): the touched and the named
-      files, the title filter, the three reds; M6 to M8, M27 to M30.
+      files, the title filter, the three reds; M6 to M8, M27 to M30
+      and M38.
 - [ ] 1.3 The sweep shards take the plan's package list; a shard left
       empty is not started, and the docker guard reads the same list.
 - [ ] 1.4 `ci` requires every selected leg; M9 and M10. `main` and a
       manual run as today; M11.
-- [ ] 1.5 `openspec/` in the light set (R10); M12 and M13.
+- [ ] 1.5 `openspec/` in the light set (R10); M12, M13 and M37.
 - [ ] 1.6 Coverage on the full runs (R9).
 - [ ] 1.7 `ci.yaml` and `security.yml` drop the `pull_request`
       `paths-ignore`; M14. The comments of the workflows follow.
@@ -46,8 +47,8 @@ of 1 to 3 hours. The implementer never commits.
 - [ ] 2.8 The bot's rights are probed by the master, by the bot's app: a
       commit status set and read, and the app's `statuses: write` named;
       before task 4.3.
-- [ ] 2.9 The proof: a real `just lane-new` by the master, before and
-      after, as section 11 says.
+- [ ] 2.9 The proof: the pilot's time before; after, three real `just
+      lane-new` runs by the master, as section 11 says.
 
 ## 3. Lot 3: the words
 
@@ -66,11 +67,11 @@ of 1 to 3 hours. The implementer never commits.
 ## 4. The switch (the master and the owner)
 
 - [ ] 4.1 The owner's answers to Q1 and Q2; Q3's answer decides A22's
-      limits, Q4's answer A20's last sentences.
+      limits and the last sentence of `pull-request-flow`'s time box, Q4's answer A20's last sentences.
 - [ ] 4.2 The pilot, `fix-touch-rest` lot 2, merged by hand with the
       settings off; its time by step.
 - [ ] 4.3 The settings of section 7 applied and read back.
-- [ ] 4.4 The next pull request merges by itself on two green checks.
+- [ ] 4.4 The next pull request merges by itself on the three required checks.
 - [ ] 4.5 After ten pull requests the master reports to the owner: the
       time of each, the wait for runners, the reds on `main`.
 
