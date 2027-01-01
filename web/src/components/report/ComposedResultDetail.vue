@@ -3750,6 +3750,17 @@ button.dimchip.quick.active {
   color: var(--color-text-muted);
   cursor: default;
 }
+/* A TITLE THAT WRAPS IS ONE BOX under a finger (openspec fix-ci-red-shards-2):
+ * the hit band of an inline link takes its width from its last line, so a
+ * short last line left the middle of the title to its row. The normal line
+ * height keeps a one-line title's box at its inline paint. The compact tier
+ * never wraps the title: it clips it for its ellipsis */
+@media (pointer: coarse) and (min-width: 641px) {
+  a.row-link {
+    display: inline-block;
+    line-height: normal;
+  }
+}
 .row-meta {
   color: var(--color-text-muted);
   font-size: var(--tor-text-xs);

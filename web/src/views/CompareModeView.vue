@@ -21,7 +21,7 @@
  * ?mode=dual (the C6 law). The legacy URLs redirect in (CompareEntry
  * for ?left/?right links; /defects/:id/compare for defect links).
  */
-import { computed, ref, shallowReactive, watch } from 'vue'
+import { computed, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { isSafeQueryKey } from '@/lib/chromeFlags'
 import { api } from '@/api/client'
@@ -872,8 +872,33 @@ const docsError = ref('')
 const docCache = new Map<string, ResultDetail>()
 let pairSeq = 0
 
+/** the run a result is under, as the rail or an earlier walk showed its row */
+const readRun = (rid: string): string | undefined => railRows.value.find((r) => r.rid === rid)?.run ?? readRows.get(rid)?.row.testrunId
+
+/** the default base's run, asked when no page has shown its row */
+const askedBase = shallowRef({ rid: '', run: '' })
+
+/** '' for a defect's row that nothing has named: no run stands in for it but
+ *  the address's own, for the address's own result */
 function runOf(rid: string): string {
-  return railRows.value.find((r) => r.rid === rid)?.run ?? readRows.get(rid)?.row.testrunId ?? runParam.value
+  const read = readRun(rid) ?? (askedBase.value.rid === rid ? askedBase.value.run : undefined)
+  if (read) return read
+  return mode.value !== 'defect' || rid === resultParam.value ? runParam.value : ''
+}
+
+/** the default base is the defect's oldest occurrence (the walk's own order),
+ *  which can be on no page: a later one, older than its test's run window, an
+ *  earlier attempt. The occurrences list names its run */
+async function askBaseRun(rid: string): Promise<string> {
+  const env = await api<{ data: { resultId: string; testrunId: string }[] }>(
+    `/api/v1/projects/${encodeURIComponent(project.value)}/defects/${encodeURIComponent(defectParam.value)}/occurrences`,
+    { params: { order: 'asc', limit: 1 } },
+  )
+  const oldest = env.data[0]
+  // another base on no read row: no document is asked under no run
+  if (oldest?.resultId !== rid) throw new Error()
+  askedBase.value = { rid, run: oldest.testrunId }
+  return oldest.testrunId
 }
 
 async function loadPairDocs() {
@@ -891,7 +916,7 @@ async function loadPairDocs() {
   docsError.value = ''
   docsLoading.value = true
   const load = async (rid: string): Promise<ResultDetail> => {
-    const run = runOf(rid)
+    const run = runOf(rid) || (await askBaseRun(rid))
     const key = `${run}:${rid}`
     const cached = docCache.get(key)
     if (cached) return cached
@@ -912,7 +937,16 @@ async function loadPairDocs() {
   }
 }
 
-watch([baseRid, targetRid], () => void loadPairDocs(), { immediate: true })
+watch(
+  // a base's row can land with a later page than the base's name
+  [baseRid, targetRid, () => (mode.value === 'defect' ? readRun(baseRid.value) : undefined)],
+  ([b, t, run], [wasB, wasT]) => {
+    // the row landing matters only while the base's side is still unread
+    if (b === wasB && t === wasT && (!run || baseDoc.value)) return
+    void loadPairDocs()
+  },
+  { immediate: true },
+)
 
 // --- the PairHeader adapter ------------------------------------------------------------------------
 

@@ -21,9 +21,11 @@
  * row of the former base, the base trigger and its menu name no base, the menu
  * lists no run of the former walk; the answer lands the new base.
  *
- * THE SECOND FIXTURE: `zz-compare-base-pages`: one run of 52 tests failing with
- * one message (two pages of the walk, 50 cases each), and a later run in which
- * the first of them passed.
+ * THE SECOND FIXTURE: `zz-compare-base-pages`: 52 tests failing with one
+ * message (two pages of the walk, 50 cases each): the last by name alone in the
+ * first run, so the oldest occurrence, the default base, is on page 2 (openspec
+ * fix-ci-red-shards-2); the other 51 in the second; a later run in which the
+ * first of them passed.
  *
  * J3: the base picked from page 2, the new walk's page 2 held: the pair stands
  * from what the view has read, its documents asked under their own run, and the
@@ -91,10 +93,11 @@ async function seedPages(api: APIRequestContext): Promise<void> {
       ...(status === 'failed' ? { message: 'ConnectionError: the order service refused' } : {}),
     }
   }
-  await mkRun(api, PAGES, `${PAGES}#1`, {
-    results: Array.from({ length: CASES }, (_, n) => result(n, 'failed', start + n * 1000)),
-    finish: true,
-  })
+  // the LAST test by name fails first, alone: its occurrence is the defect's
+  // oldest, so the default base sits on page 2 of the walk in every world
+  // (one run's occurrences share their instant, and which of them is the
+  // oldest is then the draw of their ids)
+  await mkRun(api, PAGES, `${PAGES}#1`, { results: [result(CASES - 1, 'failed', start)], finish: true })
   const get = async <T>(url: string) => (await (await api.get(url)).json()) as T
   let defect = (await get<{ data?: { id: string }[] }>(`${path}/defects?limit=1&state=open`)).data?.[0]?.id
   if (!defect) {
@@ -109,22 +112,29 @@ async function seedPages(api: APIRequestContext): Promise<void> {
     expect(confirmed.ok(), 'the suggestion is confirmed').toBe(true)
     defect = ((await confirmed.json()) as { data: { defectId: string } }).data.defectId
   }
-  await mkRun(api, PAGES, `${PAGES}#2`, { results: [result(0, 'passed', start + 3_600_000)], finish: true })
-  interface Walk { data?: { caseName: string; runs: PagedRow[] }[]; links?: { next?: string } }
+  await mkRun(api, PAGES, `${PAGES}#2`, {
+    results: Array.from({ length: CASES - 1 }, (_, n) => result(n, 'failed', start + 60_000 + n * 1000)),
+    finish: true,
+  })
+  await mkRun(api, PAGES, `${PAGES}#3`, { results: [result(0, 'passed', start + 3_600_000)], finish: true })
+  interface Walk { data?: { caseName: string; runs: PagedRow[] }[]; base?: { rid: string }; links?: { next?: string } }
   const rowsOf = (w: Walk) => (w.data ?? []).flatMap((g) => g.runs.map((r) => ({ ...r, caseName: g.caseName })))
   let first: PagedRow[] = []
   let second: PagedRow[] = []
+  let oldest = ''
   await expect
     .poll(async () => {
       const one = await get<Walk>(`${path}/defects/${defect}/case-runs?limit=50`)
       first = rowsOf(one)
+      oldest = one.base?.rid ?? ''
       second = one.links?.next ? rowsOf(await get<Walk>(one.links.next)) : []
       return [...first, ...second].filter((r) => r.match).length
     }, { message: 'every failure is an occurrence', timeout: 30_000 })
     .toBe(CASES)
+  expect(second.map((r) => r.rid), 'the default base is on page 2').toContain(oldest)
   paged = {
     defect: defect!,
-    later: second.find((r) => r.match)!,
+    later: second.find((r) => r.match && r.rid !== oldest)!,
     passed: [...first, ...second].find((r) => r.status === 'passed')!,
   }
 }
@@ -179,7 +189,8 @@ test.beforeAll(async ({ playwright }) => {
  *  direct child of the `role="tree"` element (`aria-required-children`,
  *  critical), and the selected row's "changed" tag fails contrast in the light
  *  poses. Read on the base build with a page held (the lane's probe), so the
- *  held walk's shots NAME them, by rule and node, and assert every other
+ *  held walk's shots and the paged arrival (the contrast one stands with
+ *  both pages in) NAME them, by rule and node, and assert every other
  *  finding absent; every other shot reads axe whole. The queue holds their
  *  cures; prune this the day they land */
 const RAIL_OWN_AXE = new Set([
@@ -263,11 +274,13 @@ async function holdNewWalk(page: Page) {
 }
 
 /** the paged defect's compare, both pages in (Only matches walks on by itself) */
-async function openPaged(page: Page, hash = ''): Promise<void> {
-  await page.goto(`/projects/${PAGES}/compare/defect?defect=${paged.defect}${hash}`)
+async function openPaged(page: Page, arrival = ''): Promise<void> {
+  await page.goto(`/projects/${PAGES}/compare/defect?defect=${paged.defect}`)
   await appReady(page)
   await expect(page.getByTestId('crg-chip-matches')).toContainText(String(CASES))
   await expect(page.getByTestId('crg-more-row')).toHaveCount(0)
+  // the arrival shot, inside the condition, before any assertion of the pair
+  if (arrival) await shot(page, arrival, true)
   await expect(page.getByTestId('pair-diff-pane')).toContainText('ConnectionError')
 }
 
@@ -329,7 +342,7 @@ for (const p of POSES) {
         const path = new URL(r.url()).pathname
         if (path.endsWith('/document')) asked.push(path)
       })
-      await openPaged(page)
+      await openPaged(page, `arrival-paged-${p.tag}`)
       let release!: () => void
       const gate = new Promise<void>((r) => (release = r))
       let held = 0
@@ -377,6 +390,14 @@ for (const p of POSES) {
       await soft.poll(() => baseEntries(page), { message: `${where}: with page 2 in` }).toEqual(atRest)
       await page.keyboard.press('Escape')
       await soft(page.getByTestId('cmp-base-menu')).toBeHidden()
+      // the same address opened afresh: a named base on page 2, read when its
+      // page lands
+      await page.reload()
+      await appReady(page)
+      await expect(page.getByTestId('crg-more-row')).toHaveCount(0)
+      await soft(page.getByTestId('pair-diff-pane'), `${where}: opened afresh, the pair stands`).toContainText('ConnectionError')
+      await soft(trigger.locator('.bt-value')).toHaveText(shortRun(later.testrunId))
+      expect.soft(asked.filter((a) => a.includes('/testruns//')), `${where}: opened afresh, no document under no run`).toEqual([])
       clean(where)
     })
 

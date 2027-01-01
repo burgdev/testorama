@@ -1007,15 +1007,30 @@ test.describe('the late parts', () => {
   // openspec fix-ci-journey-shards-and-cases-budget: the help's text is no part
   // of a first visit (the Test cases view's budget has no room for it); the
   // dialog is, so a fetch that fails says so inside it, from either opener
-  async function refusedHelp(page: Page, path: string, ready: string) {
+  async function refusedHelp(page: Page, path: string, ready: string, lateStyle = false) {
     const help = { refuse: false, asked: 0 }
     await page.setViewportSize(SIZE)
+    let refused = () => {}
+    if (lateStyle) {
+      // openspec fix-ci-red-shards-2: the text's stylesheet lands after its
+      // script was refused, and the import asks for the script again
+      const scriptRefused = new Promise<void>((r) => (refused = r))
+      await page.route(/\/assets\/FilterHelpBody-[^/]+\.css$/, async (route) => {
+        await scriptRefused
+        // the refusal reaches the page first
+        await new Promise((r) => setTimeout(r, 250))
+        await route.continue()
+      })
+    }
     await page.route('**/*.js', async (route) => {
       const response = await route.fetch()
       const body = await response.text()
       if (!body.includes(FILTER_HELP)) return route.fulfill({ response, body })
       help.asked++
-      if (help.refuse) return route.abort()
+      if (help.refuse) {
+        await route.abort()
+        return refused()
+      }
       await route.fulfill({ response, body })
     })
     const quiet = quietNetwork(page)
@@ -1047,11 +1062,17 @@ test.describe('the late parts', () => {
       .toBe(true)
     const dialog = page.getByTestId('filter-help-dialog')
     await expect(dialog.getByRole('alert')).toHaveText('The filter syntax help did not load')
+    // one load at the open: the build's preload of the script, and the
+    // import's own request where that preload had failed before the
+    // stylesheet landed. The alert stands once the import has answered
+    const atOpen = help.asked
+    expect(atOpen, 'asked by the open').toBeGreaterThanOrEqual(1)
+    expect(atOpen, 'one load at the open').toBeLessThanOrEqual(2)
     help.refuse = false
     await dialog.getByRole('button', { name: 'Retry' }).click()
     await expect(dialog.locator('table.ops')).toBeVisible()
     await expect(page.locator('.late-failed')).toHaveCount(0)
-    expect(help.asked, 'asked at the open and again by Retry').toBe(2)
+    expect(help.asked - atOpen, 'asked once by Retry').toBe(1)
     expect(await dialog.evaluate((el) => el.contains(document.activeElement)), 'focus stays in the dialog').toBe(true)
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
@@ -1059,7 +1080,7 @@ test.describe('the late parts', () => {
   }
 
   test('the filter syntax help is asked for when first opened from the picker; refused, the dialog offers Retry', async ({ page }) => {
-    const help = await refusedHelp(page, `${HOME}/testcases`, '[data-case-row]')
+    const help = await refusedHelp(page, `${HOME}/testcases`, '[data-case-row]', true)
     await page.getByTestId('filter-add').click()
     await page.getByTestId('filter-picker-help').click()
     await retryAndClose(page, help, page.getByTestId('filter-input'))
