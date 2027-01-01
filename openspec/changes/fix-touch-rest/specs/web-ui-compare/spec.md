@@ -7,7 +7,7 @@ every width from 320 up, and opening it SHALL NOT widen the page. On opening, th
 base SHALL be in view: where it is not, the menu's list SHALL scroll to it; the page SHALL NOT scroll, and
 a menu whose mark is in view SHALL NOT move. Rows that arrive while the menu is open SHALL NOT scroll it.
 In History and Defect mode the run's own entry SHALL be the mark, and it alone SHALL carry `aria-current`:
-"Oldest occurrence", the default's entry, SHALL NOT. In Matrix mode the mark SHALL be the base's row of the
+"Oldest occurrence", the default's entry, SHALL NOT, and SHALL keep its paint while the default stands. In Matrix mode the mark SHALL be the base's row of the
 parameter table, which reads "base". Where the base is on no entry the menu SHALL open at its top.
 
 #### Scenario: A phone

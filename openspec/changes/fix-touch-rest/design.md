@@ -191,7 +191,7 @@ Red at the lot's base, green at its tip; a guard is green on both. Homes are pro
 | C9 (journey, both pointers, 390, 820, 1024, 1440) | the editor's first label 8 px inside its ground; Save type and Cancel share a top; no sideways scroll | M14: the inset dropped; M15: the group undone |
 | C10 (journey, both pointers, 820, 1024 and 1440) | the placeholder's measured width fits the field's content room | M16: "Default value" back |
 | J1, J2 (the floors' sweep) | a to i at the widths of the table, the rail expanded and collapsed: 44, no point stolen, nothing on the owed list | M17 to M25: each room or band dropped, one a control |
-| D1 (stands, guard) | at 1440 with a mouse no band is drawn and no box differs | M28: a room of the lot not kept to the coarse pointer (lots 2 and 3) |
+| D1 (guard) | at 1440 with a mouse no band is drawn and no box differs; its figures stand, and each lot adds the boxes its rooms size, read at its base: lot 2 how far the compare head's back link stands under the head's top (the row's 44 px minimum hides the room from its height); lot 3 the height of a History row with chips, of a twin's row and of the census's chips, and the distance under a draft's first line and under the Regex helper | M28 (lot 2): a's room not kept to the coarse pointer; M29 (lot 3): the rooms of c to f and i not kept to it, each box red |
 
 **Pins that move.** `listsScrollTables.spec.ts` reads the narrow list's `42` in the source. The
 placeholder's text, where a spec names it. The prototype ran 13 unit specs: that pin was the only red
