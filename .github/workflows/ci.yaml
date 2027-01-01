@@ -29,6 +29,15 @@ on:
     # above is untouched.
     paths-ignore:
       - 'openspec/FOLLOWUPS.md'
+  # A manual run is a push-like run (openspec fix-ci-journey-speed): every
+  # gate below that is not a pull request's applies to it. `all_journeys`
+  # forces every journey file; unset, `plan` decides as it does for a push.
+  workflow_dispatch:
+    inputs:
+      all_journeys:
+        description: 'Run every journey file, the touch floors included'
+        type: boolean
+        default: false
 # Minutes economy (openspec fix-ci-gates-alpha E1, widened by
 # fix-ci-split-release-tail): a newer push cancels the run it supersedes,
 # on a pull request and on main alike, so a landing may push over a
@@ -73,6 +82,7 @@ jobs:
       heavy_json: ${{ steps.plan.outputs.heavy_json }}
       has_heavy: ${{ steps.plan.outputs.has_heavy }}
       expected_profiles: ${{ steps.plan.outputs.expected_profiles }}
+      touch_floors: ${{ steps.journeys.outputs.touch_floors }}
     steps:
       # fetch-depth: 0 keeps before/after commits locally available for
       # `git diff --no-renames --name-only before after` without persisting credentials.
@@ -92,6 +102,21 @@ jobs:
         run: |
           line=$(bash scripts/ci-fast-path.sh)
           echo "$line" >> "$GITHUB_OUTPUT"
+      # Whether the journey shards run touch-floors.e2e.ts (openspec
+      # fix-ci-journey-speed): the script's header states the rule. Every
+      # doubt answers true. Its pin: cmd/devtool/journey_plan_test.go.
+      - name: Decide the journey file set (touch floors)
+        id: journeys
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          AFTER: ${{ github.sha }}
+          ALL_JOURNEYS: ${{ inputs.all_journeys }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          line=$(bash scripts/journey-plan.sh)
+          echo "$line" >> "$GITHUB_OUTPUT"
+          echo "plan: $line"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: steps.fastpath.outputs.run == 'true'
         with:
@@ -437,7 +462,7 @@ jobs:
       # Tier 3 (push to main): full 810-test server battery (202-203/shard,
       # zero carve-outs -> 45m Go / 60m step).
       - name: Run server shard (Tier 3 — full server battery)
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         timeout-minutes: 60
         env:
           SHARD: ${{ matrix.shard }}
@@ -475,34 +500,33 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # The Tier-3 non-Go-race tail on pushes to main, in two parallel jobs
+  # The Tier-3 non-Go-race tail on pushes to main (and manual runs), in two parallel jobs
   # beside the sharded Go race matrix above (openspec
   # fix-ci-split-release-tail): the journeys, dealt by playwright's
-  # --shard over eight runners, and everything else the tail ran that is
+  # --shard over sixteen runners, and everything else the tail ran that is
   # not a journey file. The full web gates are the `web` job's and the
   # strict docs build and the skill-link check are `ci-checks`'s, on the
   # same commit. `just _ci-release-tail` keeps the whole serial sequence
   # for a box of your own.
   journeys:
     name: journeys (${{ matrix.shard }}/${{ strategy.job-total }})
-    if: github.event_name == 'push'
+    needs: plan
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     env:
       NODE_OPTIONS: '--max-old-space-size=4096'
-      # Each shard owns its scratch server and seed, on its own port.
-      JOURNEY_PORT: '889${{ matrix.shard }}'
     strategy:
       fail-fast: false
       # Playwright deals WHOLE files here (fullyParallel: false), by cell
       # count, not by time. One file is the exception: touch-floors.e2e.ts
-      # outgrew a shard (1251 cells, about two hours) and runs in parallel
+      # outgrew a shard (1256 cells, about 130 minutes) and runs in parallel
       # mode, so --shard cuts it into chunks of ceil(cells / shards)
-      # (openspec fix-ci-journey-shards-and-cases-budget). At eight it lies on
-      # shards 5 to 8. Read the deal with `playwright test --list --shard=i/N`
-      # before changing the count, and when a file grows; the port above takes
-      # one digit.
+      # (openspec fix-ci-journey-shards-and-cases-budget). At sixteen it lies
+      # on shards 10 to 16, and the slowest shard is about 33 minutes
+      # (openspec fix-ci-journey-speed). Read the deal with `playwright test
+      # --list --shard=i/N` before changing the count, and when a file grows.
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -545,15 +569,19 @@ jobs:
         timeout-minutes: 10
         run: just web build
       - name: Run journey shard on its own seeded server
-        timeout-minutes: 90
+        timeout-minutes: 60
         env:
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ strategy.job-total }}
-        run: just journey "--shard=$SHARD/$SHARDS"
+          # false only when no web change since the last green run: the
+          # recipe then leaves touch-floors.e2e.ts out, and says so.
+          JOURNEY_TOUCH_FLOORS: ${{ needs.plan.outputs.touch_floors }}
+        # Each shard owns its scratch server and seed, on its own port.
+        run: JOURNEY_PORT=$((8890 + SHARD)) just journey "--shard=$SHARD/$SHARDS"
 
   e2e-dogfood:
     name: e2e, dogfood, viewer-cookie cells
-    if: github.event_name == 'push'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     env:
       NODE_OPTIONS: '--max-old-space-size=4096'
@@ -755,7 +783,7 @@ jobs:
             echo "::error::Required CI leg 'go-heavy' ended with '$RES_HEAVY'"
             exit 1
           fi
-          if [ "$EVENT_NAME" = "push" ]; then
+          if [ "$EVENT_NAME" != "pull_request" ]; then
             for pair in "journeys:$RES_JOURNEYS" "e2e-dogfood:$RES_E2E_DOGFOOD"; do
               name=${pair%%:*}; res=${pair#*:}
               if [ "$res" != "success" ]; then
