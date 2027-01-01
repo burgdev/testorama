@@ -82,7 +82,7 @@ the list only shrinks. After openspec fix-touch-rest it SHALL hold nothing.
 - **WHEN** the nine controls of the `fix-touch-rest` line render at 1024, 1180 and 1440 with touch on, the
   rail expanded and collapsed, the Regex helper at 390 and 820 too
 - **THEN** each answers over 44 px, the comment editor's tools over 44 px of width too, and no point of a
-  neighbour's paint answers to it; the room or the band of any one taken away reds its view
+  neighbour's paint answers to it; the room or the band of any one taken away reds its view, but for the census chips' room, which the seed's one line of chips does not need for a tap: the cell that reads the filter's box reds instead
 
 #### Scenario: The owed list is empty
 - **WHEN** the sweep runs on every view with no control on the owed list

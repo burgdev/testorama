@@ -9,7 +9,7 @@
  *
  * THE OWED LIST (`OWED`): what a later lot or a named change still owes,
  * by class and view, each with its owner. An entry with no short control
- * left on its view reds J1 too, so the list only shrinks.
+ * left on its view reds J1 too, so the list only shrinks. It is empty.
  *
  * THE FIXTURE is made here, in a project of its own (`touchfloors`), so no
  * other journey's data and no visual baseline reads it. The labels view is the
@@ -589,42 +589,16 @@ function inertBands(arg: { sel: string }): string[] {
 // ── the owed list ───────────────────────────────────────────────────────
 
 /** fix-touch-floors-rest, lot 6's wide pages (1024 and up), read whole with
- *  the rail expanded and collapsed: the names the owed list reads (K3) */
+ *  the rail expanded and collapsed */
 export const LOT6_PAGES = ['w-defects', 'w-defects-table', 'w-defect', 'w-defect-picker', 'w-defect-cases', 'w-report'] as const
 /** the same page with the rail collapsed (the `nav_collapsed` pref) */
 export const miniRail = (name: string): string => `${name}-mini`
 
-/** the wide tier's reads (openspec fix-touch-floors-rest, lot 5): a view at
- *  each width it is read at with touch from 1024 up; `rail` "mini" or
- *  "expanded" names one state of the rail alone, else both */
-const at = (views: string[], widths: number[] = [1024, 1180, 1440], rail?: 'mini' | 'expanded'): string[] =>
-  views.flatMap((v) => widths.map((w) => `${rail ? `${rail} ` : ''}${v}@${w}`))
-
 /** what this change does not cure, each with its owner (design: "Returned").
- *  A selector that matches a control that passes reds J1 */
-const OWED: { sel: string; owner: string; at: string[] }[] = [
-  // NOT READ by the `split-strip` view (its scope is the strip), and owed by
-  // the queue: with the strip open the pattern editor's "Regex helper"
-  // (`.rxh-toggle`) answers 34 px tall at 390 and 42 at 820, as at b89e212c.
-  // The text search's clear and the conditions on the board's filter sheet were
-  // fix-touch-floors-rest lot 3's; its lane cured them and their entries left
-  // with it (K3: the list only shrinks)
-  // FROM 1024 UP WITH TOUCH (openspec fix-touch-floors-rest, lot 5, which
-  // reads the wide tier before lots 3 and 6 land): what those lots still owe
-  // there, by class, view, width and state of the rail, each with its owner;
-  // each lot deletes its own. Owed by the queue, standing in none of the
-  // design's tables and named in lot 5's handoff: the comment editor's tool
-  // (21 wide), the History row's ×2 toggle under three chips, the suggestion
-  // drawer's Save draft, the Twins tab's Copy fingerprint and the wide
-  // census's chips, case names and run ids
-  { sel: '.tor-copy', owner: 'fix-touch-floors-rest — the queue', at: [...at(['defect-twins'], [1440], 'expanded')] },
-  { sel: '[data-testid="pattern-draft-save"]', owner: 'fix-touch-floors-rest — the queue', at: [...at(['result-defects'])] },
-  { sel: '.row-toggle', owner: 'fix-touch-floors-rest — the queue', at: [...at(['history-many-defects'], [1024]), ...at(['history-many-defects'], [1180], 'expanded')] },
-  { sel: '.census-filter button.chip', owner: 'fix-touch-floors-rest — the queue', at: [...at(['milestones-census'])] },
-  { sel: '.census-table a.casename', owner: 'fix-touch-floors-rest — the queue', at: [...at(['milestones-census'])] },
-  { sel: '.census-table .tor-eid-link', owner: 'fix-touch-floors-rest — the queue', at: [...at(['milestones-census'])] },
-  { sel: '.tme-tool', owner: 'fix-touch-floors-rest — the queue', at: [...at(['case-comments', 'case-comments-reply'], [1024], 'expanded')] },
-]
+ *  A selector that matches a control that passes reds J1. EMPTY since
+ *  openspec fix-touch-rest, lot 3 (R15): the last seven entries left with
+ *  their cures */
+const OWED: { sel: string; owner: string; at: string[] }[] = []
 
 /** K7's debts: a view whose sideways scroll is another lot's file. Its cell
  *  is `fixme` until the owner cures the file and takes the entry off; the

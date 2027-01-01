@@ -7,12 +7,12 @@ lot lands. The implementer never commits. `dev lint` and `dev web types` once, a
 
 ## 0. The start of each lot
 
-- [ ] 0.1 The lane names its base on `main` and reads what moved there in the lot's files. It asks the
+- [x] 0.1 The lane names its base on `main` and reads what moved there in the lot's files. It asks the
       master who holds `STYLEGUIDE.md`, `CompareModeView.vue` and the floors' two journey files.
-- [ ] 0.2 The lot's figures are read again at the base. One that differs from the design in kind, or by
+- [x] 0.2 The lot's figures are read again at the base. One that differs from the design in kind, or by
       more than 2 px, goes to the master before any code.
-- [ ] 0.3 The before side of the evidence, its sums and commit in its log.
-- [ ] 0.4 The file count is taken again. More than ten stops the lot and goes to the master.
+- [x] 0.3 The before side of the evidence, its sums and commit in its log.
+- [x] 0.4 The file count is taken again. More than ten stops the lot and goes to the master.
 
 ## 1. Lot 1: the press, the heights, the type's editor (items 1, 3, 5)
 
@@ -47,10 +47,10 @@ lot lands. The implementer never commits. `dev lint` and `dev web types` once, a
 
 ## 4. The gates of each lot
 
-- [ ] 4.1 The token lint; `designSystemLaw`, `glyphLaw`, `reportTypeFloor`; the unit specs that mount the
+- [x] 4.1 The token lint; `designSystemLaw`, `glyphLaw`, `reportTypeFloor`; the unit specs that mount the
       lot's components (lot 3: `milestones.spec.ts` whole).
-- [ ] 4.2 The lot's journey files; of the floors' sweep the views the lot touches, at every width, in both
+- [x] 4.2 The lot's journey files; of the floors' sweep the views the lot touches, at every width, in both
       themes and with both rails.
-- [ ] 4.3 The after side of the evidence; what is equal by its sum is named.
+- [x] 4.3 The after side of the evidence; what is equal by its sum is named.
 - [ ] 4.4 The code review and the full UI review on the same commit.
 - [ ] 4.5 At the last lot: the deltas applied, the change archived.
