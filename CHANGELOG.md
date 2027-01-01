@@ -10,6 +10,87 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Per-surface changelogs (API, CLI, plugin, web) live in changelogs/ and on the docs site.
 
+## [0.1.0-alpha.8] - 2027-01-01
+
+> Pre-release (alpha) — not the stable cut; the client's archives on the GitHub prerelease v0.1.0-alpha.8, images tagged v0.1.0-alpha.8
+
+> Notes for this pre-release: two small database migrations run at the first start and rewrite no data. Data read in the last 14 days is now kept past its delete age, so the storage may shrink more slowly; `access_grace_days: 0` in `retention.yaml` restores the old rule. Cold storage stays off until you set `TESTORAMA_STORAGE_COLD`; set it two weeks after the upgrade, because reads from before it are unknown and older files would move at once. `--batch-files` is 50 again by default (alpha.7 had raised it to 500); pass 500 to keep the larger batches. A stop can take up to 49 seconds: use `docker stop -t 60`; the Helm chart (0.1.1) sets this itself. If you use Umami, it must be v2.1.0 or newer; earlier Testorama builds let trackers older than v3.2.0 record page paths with project names and run ids, so clear that data if it matters. Settings has no Space scope any more: spaces are edited under Global, Spaces, and old links open the right section. If a maintainer had clicked Manual on a project's version label, the label stays off there until someone picks Inherit. Known: while the cold root is unmounted or wrong, a file stored there answers a plain server error that does not name the cause (nothing is lost; a 503 of its own is the first change after this release); two attachments with the same name and different contents in one test can open swapped; some touch targets are still small (dashboards, filter chips, a defect's Test runs tab, touch screens from 1024 pixels up); and the browser's own find sees only the report rows on screen, so use the report's search.
+
+#### Settings
+- List for a project and for Global only the settings each can change, and drop the empty Space scope
+- Stop a maintainer's click on Manual from turning the global version label off for a project
+#### The run, the test and the test case
+- Name a run's failures first and offer "Compare with previous run" in its menu
+- Open a test on its results and move tags, description, labels and links to a Metadata tab
+- Show steps as Allure does, open along the path to a failure, and each attachment once, in its step
+- Show an attachment the same way in its row and full size, with formatted JSON and rendered Markdown
+- Show a test case's runs once, one row per run, with earlier attempts opening in place
+#### The touch floors
+- Give the shared controls, the shell and the lists tap areas of 44 pixels on phones and tablets
+- Turn the Settings and Preferences tables into rows on narrow screens, with tap areas of 44 pixels
+#### Loading states
+- Show no zero, no "none" and no other run's numbers before the answer has arrived
+- Open the report tree at the first failure whichever answer arrives first
+- Keep large reports fast: mount only the rows in view and load the heavy parts when they are needed
+- Mark the remaining loading lines as busy for screen readers
+#### The shell, the tables and the lists
+- Name the project in the rail, give column heads and statuses one form, and make each list one tab stop
+- Show only the name on the user menu's control
+- Name every page in the browser tab and say what to do at an unknown address
+- Keep the filter picker inside its card and offer Edit and Clear on a filter the server refuses
+- Put Sort, Group by and the quick filters in one row on phones for test runs, test cases and defects
+- Shorten the suggestion rows in Defects and offer the right actions for a mixed selection
+- Use the app's font on every control and tell a live neutral control from a disabled one
+- Replace internal terms with plain words in Storage, Settings, the sign-in page and the run cards
+#### The server
+- Keep recently read data past its delete age, with a grace of 14 days by default
+- Add an optional cold storage root for files nobody has read for 14 days
+- Keep a test run forever from the CLI and from the run's menu
+- Return the default of `--batch-files` to 50 for `testo-client run` and `testo-client watch`
+- Answer 503 with `Retry-After` when the storage is too slow for an attachment read, and flag nothing as missing
+- Bound the client's last upload to a slow storage, name the files not sent, and let accepted batches finish at shutdown
+- Say in the refusal of a half-filled `repo` in the projects file which two keys belong together
+#### The gates and the build
+- Retry the download of `just` in every CI workflow
+- Start no CI run for a push that changes only the ledger
+- Split the journey tests into parallel shards and cancel superseded CI runs
+- Check formatting across the whole Go tree and document a stop timeout of 60 seconds
+- Write the cold storage query as a constant the security scan accepts
+- Use the shared toast helper in one web test
+- Wait for a notice to finish closing in its copy test
+- Wait for the scroll lock's release in the attachment dialog's test
+- Wait for a closing popover before measuring the controls in Defects
+- Wait for the focus to return before the flat list's test scrolls
+- Wait for the filter bar to rest before the list keyboard test presses a key
+- Test the run's external reference by behaviour and correct a phone loading test
+- Stop leaking timers in the web tests and refuse another process's server in the journey recipe
+- Build a test token at run time so the secret scan stays clean
+- Reuse compiled Go packages across clones and make the web type check incremental
+- Check types once per change and build without a type check for reviews
+- Reuse the type check's cache on the merged tree
+- Upgrade vue-tsc to 3.4.5, about 1 GB less memory for a full type check
+- Copy a seeded test world in place of seeding it, and run journey files on several servers
+- Run the journey tests in seven shards and give one Settings label its tap area
+- Deploy the docs only when a page changes, and give the Helm chart a stop grace of 60 seconds
+#### The fixes
+- Save no file when the embedded Allure report's attachment download is refused
+- Keep the embedded report's shortcuts quiet behind an open notice, and close one layer per Escape
+- Correct false statements about dashboards, start times, live verdicts and project health
+- Print a pass rate of 100% in the web interface only when every test passed, and 0% only when none did
+- Draw the Allure summary's ring correctly and show the failed icon's cross in the dark theme
+- Cure the serious accessibility findings on the result view
+- Turn off Umami's own tracking and send route names only
+- Drop late answers from a project the reader has left, and keep a History row inside its edge
+- Call a restarted plugin no second time for a detection pass that is already done
+
+#### 🌀 Others
+- Go: bump the gomod-production group across 1 directory with 7 updates ([#82](https://github.com/burgdev/testorama/pull/82))
+- Web: bump the npm-web group across 1 directory with 8 updates ([#81](https://github.com/burgdev/testorama/pull/81))
+- Docker: bump debian from `8aa5a7b` to `faa19aa` in /docker in the docker-ui group across 1 directory ([#77](https://github.com/burgdev/testorama/pull/77))
+- Ci: bump the actions group across 1 directory with 2 updates ([#78](https://github.com/burgdev/testorama/pull/78))
+
+[0.1.0-alpha.8]: https://github.com/burgdev/testorama/compare/v0.1.0-alpha.7..v0.1.0-alpha.8
+
 ## [0.1.0-alpha.7] - 2026-12-24
 
 > Pre-release (alpha) — not the stable cut; the client's archives on the GitHub prerelease v0.1.0-alpha.7, images tagged v0.1.0-alpha.7
