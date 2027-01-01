@@ -6,7 +6,8 @@ While the filter bar is at rest, a primary press on a condition, a named filter 
 move nothing in the bar before the release, so the click lands on what was pressed: a condition's cross
 SHALL remove the condition at the first click, its name SHALL open its card and its value SHALL do what
 it does today, wherever inside them the press falls. The bar SHALL open when a card or an edit opens, as
-today.
+today. When a condition leaves the resting bar, the +N count SHALL be taken again: no other condition stays
+behind it while it fits.
 
 Three things SHALL keep their behaviour: a press with Shift selects and opens the bar; a press while the
 bar is open commits an open value edit; the focus that the keyboard brings opens the bar. The press SHALL
@@ -25,6 +26,12 @@ lose the focus.
 - **WHEN** the reader presses 4 px inside the left edge of a condition's name, and then of its value, each
   from the bar at rest
 - **THEN** the name opens its card and the value its edit; the rule kept to the cross alone reds the cell
+
+#### Scenario: A condition removed beside a counted one
+
+- **WHEN** at 390 with a mouse the resting bar shows one condition and counts a second behind +1, and the
+  reader removes the shown one by its cross
+- **THEN** the second is shown and no +N stands; the count kept from before the removal reds the cell
 
 #### Scenario: What keeps its behaviour
 

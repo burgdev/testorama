@@ -17,7 +17,7 @@ lands on what slid under the pointer. Under a finger the bar draws no grip and n
 touch-floors change, R6), so nothing moves.
 
 **Measured** (`items-base.log`, `press.log`; mouse, `title~=checkout`, alone and with a second
-condition):
+condition; the lists refuse that filter with a 400, so the cells use `title==checkout`):
 
 | Press | 1440 | 390 |
 |---|---|---|
@@ -36,8 +36,9 @@ The brief named the cross. The name and the value miss for the same reason, at t
   leaves it today. A name's card and a value's edit then open the bar themselves, as today.
 - **R2. Three things keep their road.** A press with Shift selects, and selecting opens the bar. A
   press while the bar is open is untouched, so an open value edit is still committed by it. The
-  keyboard's focus opens the bar. Under a finger nothing changes: removing stays two taps, in the card
-  (the owner's ruling).
+  keyboard's focus opens the bar. Under a finger removing stays two taps, in the card
+  (the owner's ruling). The rule reads the press, not the pointer: a tap takes no focus either, so a card
+  or an edit opens as before and a connector's tap leaves the bar at rest.
 - **R3. The press stays visible to the rest of the page**: another open popover or menu still closes
   on it, and a field focused outside the bar (a comment being written beside the list) still loses the
   focus, as today; cancelling `mousedown`'s default alone would leave the focus there. The prototype stopped the focus by cancelling `pointerdown`, which also withholds
