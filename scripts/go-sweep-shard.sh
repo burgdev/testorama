@@ -19,6 +19,13 @@
 # Usage:
 #   bash scripts/go-sweep-shard.sh <shard_index> <total_shards>
 #       Print the module-prefixed packages for 1-based shard_index/total_shards.
+#   SWEEP_PACKAGES="<pkg>..." (either form, space or newline separated) narrows
+#       a shard to those of its packages that are named; the deal itself does
+#       not move. Unset or empty, the shard is whole. A pull request's plan
+#       sets it (scripts/pr-plan.sh), and the sweep step and the docker guard
+#       read the same list through it.
+#   bash scripts/go-sweep-shard.sh --shards-json <total_shards>
+#       Print a JSON array of the shards that hold a named package.
 #   bash scripts/go-sweep-shard.sh --heavy-json
 #       Print a JSON array of package paths from scripts/test-heavy.txt.
 #   bash scripts/go-sweep-shard.sh --heavy-ceiling <pkg>
@@ -93,17 +100,20 @@ fi
 
 idx_raw=$1
 tot_raw=$2
+# --shards-json is shard 0: which shards hold a named package
+if [ "$idx_raw" = "--shards-json" ]; then idx_raw=0; fi
 case "$idx_raw" in ''|*[!0-9]*) echo "go-sweep-shard: shard_index must be a positive integer (got '$idx_raw')" >&2; exit 2 ;; esac
 case "$tot_raw" in ''|*[!0-9]*) echo "go-sweep-shard: total_shards must be a positive integer (got '$tot_raw')" >&2; exit 2 ;; esac
 idx=$((10#$idx_raw))
 tot=$((10#$tot_raw))
-if [ "$tot" -lt 1 ] || [ "$idx" -lt 1 ] || [ "$idx" -gt "$tot" ]; then
+if [ "$1" = "--shards-json" ]; then lowest=0; else lowest=1; fi
+if [ "$tot" -lt 1 ] || [ "$idx" -lt "$lowest" ] || [ "$idx" -gt "$tot" ]; then
     echo "go-sweep-shard: require 1 <= shard_index <= total_shards (got $idx/$tot)" >&2
     exit 2
 fi
 
 python3 - "$module" "$idx" "$tot" "$all" <<'PY'
-import pathlib, sys
+import json, os, pathlib, sys
 
 module = sys.argv[1]
 idx = int(sys.argv[2])
@@ -125,6 +135,19 @@ for p in ordered:
     buckets[k].append(p)
     loads[k] += test_loc(p)
 
-for p in sorted(buckets[idx - 1]):
-    print(p)
+want = {
+    p if p == module or p.startswith(module + "/") else f"{module}/{p}"
+    for p in os.environ.get("SWEEP_PACKAGES", "").split()
+}
+
+
+def named(bucket):
+    return sorted(p for p in bucket if not want or p in want)
+
+
+if idx == 0:
+    print(json.dumps([i + 1 for i in range(tot) if named(buckets[i])], separators=(",", ":")))
+else:
+    for p in named(buckets[idx - 1]):
+        print(p)
 PY

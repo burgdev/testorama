@@ -2,19 +2,12 @@ name: ci
 permissions:
   contents: read
 on:
+  # No paths-ignore on a pull request (openspec add-pr-workflow): `ci` is a
+  # required check, and a workflow that never starts would block its pull
+  # request for ever. The docs screenshots refresh runs the legs of its folder
+  # (`plan` reads the whole diff); its runs wait for the approval a
+  # GITHUB_TOKEN-opened pull request needs, which the master gives.
   pull_request:
-    # The docs screenshots refresh (openspec add-docs-screenshots-ci, the
-    # master's ruling R-D1): its pull request carries only the captured pairs
-    # and the manifest under docs-site/static/screenshots/, opened by the
-    # capture workflow with the run's own token — a GITHUB_TOKEN-opened
-    # pull request's runs wait for approval. Ignored here, the refresh
-    # creates no pull_request run at all; a workflow with no run because its
-    # paths are ignored reads as skipped by the master's merge rule (its one
-    # documented exception). The capture's verdict is its own check run on
-    # the head. Any other path on a pull request runs as before — the shot
-    # table is code and stays unignored (a hand edit of the table runs CI).
-    paths-ignore:
-      - 'docs-site/static/screenshots/**'
   push:
     branches: [main]
     # The ledger-only push (openspec
@@ -25,8 +18,7 @@ on:
     # docs-screenshots run only for a page under docs-site/. GitHub skips a
     # workflow on an ignore list only when EVERY changed file of the push
     # matches it, so a landing pushed together with its ledger runs what a
-    # landing runs, as the landing law has it. The pull_request ignore
-    # above is untouched.
+    # landing runs, as the landing law has it.
     paths-ignore:
       - 'openspec/FOLLOWUPS.md'
   # A manual run is a push-like run (openspec fix-ci-journey-speed): every
@@ -59,12 +51,16 @@ jobs:
   #   (6 LPT sweep shards + 1 leg per scripts/test-heavy.txt row + 4
   #   internal/server shards at parallel=2) satisfies the guard on every
   #   runner, runs every test with -race and atomic coverage, merges all
-  #   shard profiles into one go-coverage-profile artifact in `ci`, and
-  #   keeps PR wall time around ~18-25 min.
-  #   On PR synchronize pushes that touch only ledger/briefs/docs/root-md
-  #   (scripts/ci-fast-path.sh), `plan` emits `run=false` so Go and web
-  #   test matrices skip while `ci-checks` (incl. strict docs build) still
-  #   runs and `ci` closes green (~8-9 billed min vs ~185-190 min).
+  #   shard profiles into one go-coverage-profile artifact in `ci` on a
+  #   push to main or a manual run.
+  #   A PULL REQUEST'S LEGS ARE FOCUSED (openspec add-pr-workflow, R6, R7):
+  #   `plan` reads the whole diff (scripts/pr-plan.sh) and starts only the
+  #   legs it selects, its journeys included; `ci` requires every selected
+  #   one. A push to main and a manual run start every leg.
+  #   On PR synchronize pushes that touch only openspec/briefs/docs/root-md
+  #   behind a green head (scripts/ci-fast-path.sh), `plan` emits `run=false`
+  #   so no test leg starts while `ci-checks` (incl. strict docs build) still
+  #   runs and `ci` closes green.
   #   The `helm` job runs unconditionally (no `if`, no `needs`): seconds
   #   of Helm lint and render over the chart, on every event, through the
   #   fast path too (openspec add-helm-chart).
@@ -72,25 +68,35 @@ jobs:
   #   stay unchanged.
 
   plan:
-    name: ci plan (fast-path + heavy manifest)
+    name: ci plan (fast-path + the legs)
     runs-on: ubuntu-latest
     permissions:
       actions: read # query prior head's ci.yaml run conclusion (E2 fail-closed proof)
       contents: read # checkout
     outputs:
       run: ${{ steps.fastpath.outputs.run }}
-      heavy_json: ${{ steps.plan.outputs.heavy_json }}
+      web: ${{ steps.plan.outputs.web }}
+      readers: ${{ steps.plan.outputs.readers }}
+      has_sweep: ${{ steps.plan.outputs.has_sweep }}
+      sweep_shards: ${{ steps.plan.outputs.sweep_shards }}
+      sweep_packages: ${{ steps.plan.outputs.sweep_packages }}
       has_heavy: ${{ steps.plan.outputs.has_heavy }}
+      heavy_json: ${{ steps.plan.outputs.heavy_json }}
+      server: ${{ steps.plan.outputs.server }}
+      dogfood: ${{ steps.plan.outputs.dogfood }}
       expected_profiles: ${{ steps.plan.outputs.expected_profiles }}
+      has_journeys: ${{ steps.plan.outputs.has_journeys }}
+      journeys_json: ${{ steps.plan.outputs.journeys_json }}
       touch_floors: ${{ steps.journeys.outputs.touch_floors }}
     steps:
       # fetch-depth: 0 keeps before/after commits locally available for
-      # `git diff --no-renames --name-only before after` without persisting credentials.
+      # `git diff --no-renames --name-only before after`, and the merge
+      # commit's first parent for the plan, without persisting credentials.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Classify push (ledger/briefs/docs fast path vs full matrix)
+      - name: Classify push (openspec/briefs/docs fast path vs full matrix)
         id: fastpath
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -121,29 +127,19 @@ jobs:
         if: steps.fastpath.outputs.run == 'true'
         with:
           go-version: '1.27.5'
-      - name: Read validated heavy-package manifest
+      # Which legs this run owes (openspec add-pr-workflow, R6, R7): the
+      # script's header states the rules. It reds, naming the cure, when a
+      # pull request's journeys are not stated. Its pin:
+      # cmd/devtool/pr_plan_test.go.
+      - name: Plan the legs
         id: plan
         env:
-          RUN_TESTS: ${{ steps.fastpath.outputs.run }}
+          EVENT_NAME: ${{ github.event_name }}
+          RUN: ${{ steps.fastpath.outputs.run }}
         run: |
-          if [ "$RUN_TESTS" != "true" ]; then
-            echo "heavy_json=[]" >> "$GITHUB_OUTPUT"
-            echo "has_heavy=false" >> "$GITHUB_OUTPUT"
-            echo "expected_profiles=0" >> "$GITHUB_OUTPUT"
-            echo "plan: fast-path (run=false); skipping Go & web matrices (ci-checks still runs)"
-            exit 0
-          fi
-          heavy_json=$(bash scripts/go-sweep-shard.sh --heavy-json)
-          count=$(python3 -c 'import json,sys; print(len(json.loads(sys.argv[1])))' "$heavy_json")
-          echo "heavy_json=$heavy_json" >> "$GITHUB_OUTPUT"
-          if [ "$count" -gt 0 ]; then
-            echo "has_heavy=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_heavy=false" >> "$GITHUB_OUTPUT"
-          fi
-          # 6 sweep shards + heavy count + 4 server shards
-          echo "expected_profiles=$((6 + count + 4))" >> "$GITHUB_OUTPUT"
-          echo "plan: run=true heavy_count=$count expected_profiles=$((6 + count + 4)) heavy=$heavy_json"
+          plan=$(bash scripts/pr-plan.sh)
+          echo "$plan" >> "$GITHUB_OUTPUT"
+          echo "$plan"
 
   ci-checks:
     name: ci checks (lint, sqlc, builds, docs)
@@ -228,7 +224,7 @@ jobs:
   go-sweep:
     name: go race sweep (${{ matrix.shard }}/6)
     needs: plan
-    if: needs.plan.outputs.run == 'true'
+    if: needs.plan.outputs.has_sweep == 'true'
     runs-on: ubuntu-latest
     # shell: bash as the job's default run shell — -eo pipefail, so a tee'd
     # test step answers the recipe's exit (openspec add-ci-pg-s3-e2e, R14);
@@ -242,10 +238,15 @@ jobs:
       RACE_P: '1'
       RACE_SLOTS: '1'
       GOFLAGS: '-v'
+      # A pull request's changed packages: the sweep step and the guard below
+      # read their list from the shard script, which narrows to it. Empty, the
+      # shard is whole.
+      SWEEP_PACKAGES: ${{ needs.plan.outputs.sweep_packages }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        # every shard of six; on a pull request those that hold a changed package
+        shard: ${{ fromJson(needs.plan.outputs.sweep_shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -291,8 +292,8 @@ jobs:
           bash scripts/ci/pg-skip-guard.sh --repo . \
             --packages "$(bash scripts/go-sweep-shard.sh "$SHARD" 6)" \
             --leg "go-sweep-$SHARD" --log "${{ runner.temp }}/leg-sweep.log"
-      - name: Upload sweep coverage shard (Tier 2)
-        if: github.event_name == 'pull_request'
+      - name: Upload sweep coverage shard
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cover-part-sweep-${{ matrix.shard }}
@@ -304,7 +305,7 @@ jobs:
   go-heavy:
     name: go race heavy (${{ matrix.pkg }})
     needs: plan
-    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.has_heavy == 'true'
+    if: needs.plan.outputs.has_heavy == 'true'
     runs-on: ubuntu-latest
     # shell: bash as the job's default run shell — -eo pipefail, so a tee'd
     # test step answers the recipe's exit (openspec add-ci-pg-s3-e2e, R14);
@@ -376,8 +377,8 @@ jobs:
             --leg "go-heavy-$HEAVY_PKG" --log "${{ runner.temp }}/leg-heavy.log"
       # include-hidden-files: true is required by actions/upload-artifact v4+/v7
       # whenever `path` carries a wildcard under dot-directory `/home/runner/.tmp-ci/`.
-      - name: Upload heavy coverage shard (Tier 2)
-        if: github.event_name == 'pull_request'
+      - name: Upload heavy coverage shard
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cover-part-heavy-${{ strategy.job-index }}
@@ -389,7 +390,7 @@ jobs:
   go-server:
     name: go race server (${{ matrix.shard }}/4)
     needs: plan
-    if: needs.plan.outputs.run == 'true'
+    if: needs.plan.outputs.server == 'true'
     runs-on: ubuntu-latest
     # Carry the web job's heap/worker env alongside the server shard knobs:
     # `just web build` runs `vue-tsc -b` (~2.8-3.15 GiB peak RSS) before
@@ -490,8 +491,8 @@ jobs:
             --leg "go-server-$SHARD" --log "$HOME/.tmp-ci/server-shard-$((SHARD - 1)).log"
       # include-hidden-files: true is required by actions/upload-artifact v4+/v7
       # whenever `path` carries a wildcard under dot-directory `/home/runner/.tmp-ci/`.
-      - name: Upload server coverage shard (Tier 2)
-        if: github.event_name == 'pull_request'
+      - name: Upload server coverage shard
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cover-part-server-${{ matrix.shard }}
@@ -499,6 +500,70 @@ jobs:
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
+
+  # THE SOURCE READERS (openspec add-pr-workflow, R6): the Go tests that read
+  # files outside their own package, by name, without the race detector. A
+  # pull request starts them for any path outside openspec/, _work/ and docs/;
+  # main runs them all in the shards above. The list: scripts/pr-plan.sh
+  # --readers; its pin: cmd/devtool/pr_plan_test.go.
+  go-readers:
+    name: go source readers (no race)
+    needs: plan
+    if: needs.plan.outputs.readers == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      TESTORAMA_WEB_WORKERS: '2'
+      NODE_OPTIONS: '--max-old-space-size=4096'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.28.2
+          run_install: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Install just (dispatcher entry)
+        run: |
+          # just-download-retry: three attempts, five seconds apart, a loud failure after the last.
+          just_url=https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          for attempt in 1 2 3; do
+            status=0
+            (set -o pipefail; curl -fsSL "$just_url" | sudo tar xz -C /usr/local/bin just) || status=$?
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::just: all 3 download attempts failed (last exit $status): $just_url"
+              exit 1
+            fi
+            echo "::warning::just: download attempt $attempt of 3 failed (exit $status); retrying in 5 s: $just_url"
+            sleep 5
+          done
+      # internal/db's TestSqlcGeneratedIsCurrent requires pinned sqlc when CI is set.
+      - name: Install sqlc (pinned)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/sqlc.tgz" https://github.com/sqlc-dev/sqlc/releases/download/v1.30.0/sqlc_1.30.0_linux_amd64.tar.gz
+          echo "468aecee071bfe55e97fcbcac52ea0208eeca444f67736f3b8f0f3d6a106132e  $RUNNER_TEMP/sqlc.tgz" | sha256sum -c -
+          sudo tar xzf "$RUNNER_TEMP/sqlc.tgz" -C /usr/local/bin sqlc
+          sqlc version
+      # the server's readers read the built shell, as the server shards do
+      - name: Build embedded web bundle (gen-web-buildinfo + web build + gen-embed)
+        timeout-minutes: 10
+        run: just web build
+      - name: Run the source readers
+        timeout-minutes: 30
+        run: bash scripts/pr-plan.sh --readers-run
 
   # The Tier-3 non-Go-race tail on pushes to main (and manual runs), in two parallel jobs
   # beside the sharded Go race matrix above (openspec
@@ -579,9 +644,82 @@ jobs:
         # Each shard owns its scratch server and seed, on its own port.
         run: JOURNEY_PORT=$((8890 + SHARD)) just journey "--shard=$SHARD/$SHARDS"
 
+  # THE PULL REQUEST'S JOURNEYS (openspec add-pr-workflow, R7): the journey
+  # files it touches plus those its pr-checks.txt names, dealt whole by `plan`
+  # onto at most four legs. Each file's server and world are its run's own
+  # (scripts/journey-shards.sh, freshly seeded). The lines are the pull
+  # request's text: they reach the script through the environment alone.
+  pr-journeys:
+    name: journeys of the pull request (${{ matrix.leg.number }})
+    needs: plan
+    if: needs.plan.outputs.has_journeys == 'true'
+    runs-on: ubuntu-latest
+    env:
+      NODE_OPTIONS: '--max-old-space-size=4096'
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: ${{ fromJson(needs.plan.outputs.journeys_json) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+      - name: Install just (dispatcher entry)
+        run: |
+          # just-download-retry: three attempts, five seconds apart, a loud failure after the last.
+          just_url=https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
+          for attempt in 1 2 3; do
+            status=0
+            (set -o pipefail; curl -fsSL "$just_url" | sudo tar xz -C /usr/local/bin just) || status=$?
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::just: all 3 download attempts failed (last exit $status): $just_url"
+              exit 1
+            fi
+            echo "::warning::just: download attempt $attempt of 3 failed (exit $status); retrying in 5 s: $just_url"
+            sleep 5
+          done
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.28.2
+          run_install: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Install web deps
+        run: just web install
+      - name: Install chromium (the Playwright cells)
+        run: cd web && pnpm exec playwright install --with-deps chromium
+      # The binaries the cells serve embed the built SPA.
+      - name: Build embedded web bundle (gen-web-buildinfo + web build + gen-embed)
+        timeout-minutes: 10
+        run: just web build
+      - name: Run the leg's journeys on their own seeded server
+        timeout-minutes: 12
+        env:
+          JOURNEY_LINES: ${{ matrix.leg.lines }}
+        run: bash scripts/pr-plan.sh --journeys-run
+      # the summary names the failed cells; their errors are in the shard logs
+      - name: The logs of the leg (on failure)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-journeys-${{ matrix.leg.number }}-${{ github.run_attempt }}
+          path: /home/runner/.tmp-ci/journey-shards/
+          include-hidden-files: true
+          if-no-files-found: ignore
+
   e2e-dogfood:
     name: e2e, dogfood, viewer-cookie cells
-    if: github.event_name != 'pull_request'
+    needs: plan
+    if: needs.plan.outputs.dogfood == 'true'
     runs-on: ubuntu-latest
     env:
       NODE_OPTIONS: '--max-old-space-size=4096'
@@ -648,7 +786,7 @@ jobs:
         run: just journey-viewer-cookie
 
   # Postgres (C collation) + S3 (Garage, path style) end to end on every
-  # run=true pull request and push to main (openspec add-ci-pg-s3-e2e, R4):
+  # pull request outside the light set and push to main (openspec add-ci-pg-s3-e2e, R4):
   # the alpha.3 report's two P0 defects reached a release because no job ran
   # `serve` under that pair. The script owns its containers (R1) and
   # generates every credential per run (R9: nothing secret lives here); it
@@ -659,7 +797,7 @@ jobs:
   e2e-pg-s3:
     name: e2e (Postgres C + Garage, keys auth, tus)
     needs: plan
-    if: needs.plan.outputs.run == 'true'
+    if: needs.plan.outputs.web == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -726,30 +864,37 @@ jobs:
       - name: Lint and render the chart (the rendered facts)
         run: bash scripts/ci/helm-chart.sh deploy/helm/testorama
 
-  # Single required gate job (preserves the `ci` check name): fails closed
-  # if any required leg did not succeed; treats skipped Go/web legs as
-  # satisfied ONLY when `plan` emitted `run=false` on a ledger/brief/docs-
-  # only PR synchronize push (while `ci-checks` still ran); on full PR runs
-  # merges all shard coverage profiles into `go-coverage-profile`.
+  # Single required gate job (preserves the `ci` check name): fails closed.
+  # Every leg `plan` selected must have succeeded, a skipped one included; a
+  # leg it did not select may be skipped. On a push to main and a manual run
+  # every leg is required, whatever `plan` says, and the shard coverage
+  # profiles are merged into `go-coverage-profile`.
   ci:
     name: ci
     if: always()
-    needs: [plan, ci-checks, go-sweep, go-heavy, go-server, web, web-security, journeys, e2e-dogfood, e2e-pg-s3, helm]
+    needs: [plan, ci-checks, go-sweep, go-heavy, go-server, go-readers, web, web-security, journeys, pr-journeys, e2e-dogfood, e2e-pg-s3, helm]
     runs-on: ubuntu-latest
     steps:
       - name: Verify all required CI legs succeeded
         env:
           EVENT_NAME: ${{ github.event_name }}
-          RUN_TESTS: ${{ needs.plan.outputs.run }}
+          WEB: ${{ needs.plan.outputs.web }}
+          READERS: ${{ needs.plan.outputs.readers }}
+          HAS_SWEEP: ${{ needs.plan.outputs.has_sweep }}
           HAS_HEAVY: ${{ needs.plan.outputs.has_heavy }}
+          SERVER: ${{ needs.plan.outputs.server }}
+          DOGFOOD: ${{ needs.plan.outputs.dogfood }}
+          HAS_JOURNEYS: ${{ needs.plan.outputs.has_journeys }}
           RES_PLAN: ${{ needs.plan.result }}
           RES_CHECKS: ${{ needs.ci-checks.result }}
           RES_SWEEP: ${{ needs.go-sweep.result }}
           RES_HEAVY: ${{ needs.go-heavy.result }}
           RES_SERVER: ${{ needs.go-server.result }}
+          RES_READERS: ${{ needs.go-readers.result }}
           RES_WEB: ${{ needs.web.result }}
           RES_WEB_SECURITY: ${{ needs.web-security.result }}
           RES_JOURNEYS: ${{ needs.journeys.result }}
+          RES_PR_JOURNEYS: ${{ needs.pr-journeys.result }}
           RES_E2E_DOGFOOD: ${{ needs.e2e-dogfood.result }}
           RES_E2E_PG_S3: ${{ needs.e2e-pg-s3.result }}
           RES_HELM: ${{ needs.helm.result }}
@@ -761,47 +906,40 @@ jobs:
               exit 1
             fi
           done
-          if [ "$EVENT_NAME" = "pull_request" ] && [ "$RUN_TESTS" = "false" ]; then
-            for pair in "go-sweep:$RES_SWEEP" "go-heavy:$RES_HEAVY" "go-server:$RES_SERVER" "web:$RES_WEB" "web-security:$RES_WEB_SECURITY" "e2e-pg-s3:$RES_E2E_PG_S3"; do
-              name=${pair%%:*}; res=${pair#*:}
-              if [ "$res" != "skipped" ] && [ "$res" != "success" ]; then
-                echo "::error::Fast-path CI leg '$name' ended unexpectedly with '$res'"
-                exit 1
-              fi
-            done
-            echo "::notice::Fast-path PR check: only ledger/briefs/docs/root-md changed since previous head; Go and web test matrices skipped (ci-checks including strict docs build passed)."
-            exit 0
-          fi
-          for pair in "go-sweep:$RES_SWEEP" "go-server:$RES_SERVER" "web:$RES_WEB" "web-security:$RES_WEB_SECURITY" "e2e-pg-s3:$RES_E2E_PG_S3"; do
-            name=${pair%%:*}; res=${pair#*:}
-            if [ "$res" != "success" ]; then
-              echo "::error::Required CI leg '$name' ended with '$res'"
-              exit 1
-            fi
-          done
-          if [ "$HAS_HEAVY" = "true" ] && [ "$RES_HEAVY" != "success" ]; then
-            echo "::error::Required CI leg 'go-heavy' ended with '$RES_HEAVY'"
-            exit 1
-          fi
+          # leg <name> <result> <selected>: anything but "false" is selected
+          failed=0
+          leg() {
+            if [ "$2" = "success" ]; then return; fi
+            if [ "$3" = "false" ] && [ "$2" = "skipped" ]; then return; fi
+            echo "::error::CI leg '$1' ended with '$2' (selected: $3)"
+            failed=1
+          }
+          journeys=false
           if [ "$EVENT_NAME" != "pull_request" ]; then
-            for pair in "journeys:$RES_JOURNEYS" "e2e-dogfood:$RES_E2E_DOGFOOD"; do
-              name=${pair%%:*}; res=${pair#*:}
-              if [ "$res" != "success" ]; then
-                echo "::error::Required Tier-3 leg '$name' ended with '$res'"
-                exit 1
-              fi
-            done
+            # main and a manual run: every leg, whatever the diff
+            WEB=true SERVER=true DOGFOOD=true HAS_SWEEP=true journeys=true
           fi
+          leg go-sweep "$RES_SWEEP" "$HAS_SWEEP"
+          leg go-heavy "$RES_HEAVY" "$HAS_HEAVY"
+          leg go-server "$RES_SERVER" "$SERVER"
+          leg go-readers "$RES_READERS" "$READERS"
+          leg web "$RES_WEB" "$WEB"
+          leg web-security "$RES_WEB_SECURITY" "$WEB"
+          leg e2e-pg-s3 "$RES_E2E_PG_S3" "$WEB"
+          leg e2e-dogfood "$RES_E2E_DOGFOOD" "$DOGFOOD"
+          leg pr-journeys "$RES_PR_JOURNEYS" "$HAS_JOURNEYS"
+          leg journeys "$RES_JOURNEYS" "$journeys"
+          exit "$failed"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'pull_request' && needs.plan.outputs.run == 'true'
+        if: github.event_name != 'pull_request'
         with:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: github.event_name == 'pull_request' && needs.plan.outputs.run == 'true'
+        if: github.event_name != 'pull_request'
         with:
           go-version: '1.27.5'
       - name: Install just (dispatcher entry)
-        if: github.event_name == 'pull_request' && needs.plan.outputs.run == 'true'
+        if: github.event_name != 'pull_request'
         run: |
           # just-download-retry: three attempts, five seconds apart, a loud failure after the last.
           just_url=https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
@@ -818,21 +956,21 @@ jobs:
             echo "::warning::just: download attempt $attempt of 3 failed (exit $status); retrying in 5 s: $just_url"
             sleep 5
           done
-      - name: Download coverage shards (Tier 2)
-        if: github.event_name == 'pull_request' && needs.plan.outputs.run == 'true'
+      - name: Download coverage shards
+        if: github.event_name != 'pull_request'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: cover-part-*
           merge-multiple: true
           path: cover-parts
-      - name: Merge coverage profiles and print total (Tier 2)
-        if: github.event_name == 'pull_request' && needs.plan.outputs.run == 'true'
+      - name: Merge coverage profiles and print total
+        if: github.event_name != 'pull_request'
         timeout-minutes: 15
         env:
           EXPECTED: ${{ needs.plan.outputs.expected_profiles }}
         run: just _ci-merge-cover cover-parts "$EXPECTED"
-      - name: Upload merged coverage profile (Tier 2)
-        if: github.event_name == 'pull_request' && needs.plan.outputs.run == 'true'
+      - name: Upload merged coverage profile
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: go-coverage-profile
@@ -845,7 +983,7 @@ jobs:
   # web/package.json "packageManager"; web/pnpm-lock.yaml, frozen installs).
   web:
     needs: plan
-    if: needs.plan.outputs.run == 'true'
+    if: needs.plan.outputs.web == 'true'
     runs-on: ubuntu-latest
     # Two vitest workers + 4 GiB Node old-space cap: vue-tsc -b peaks at
     # ~3.15 GiB RSS (exceeding Node's default ~2 GiB cap on standard
@@ -898,7 +1036,7 @@ jobs:
   # the playwright cache action below.
   web-security:
     needs: plan
-    if: needs.plan.outputs.run == 'true'
+    if: needs.plan.outputs.web == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
