@@ -2347,6 +2347,49 @@ test.describe('the wide census, a finger at 1024', () => {
   })
 })
 
+// openspec fix-touch-rest, lot 3's fix round: the copy row's 44 px keeps its
+// label on the value's line
+test.describe('the Signature tab, a finger at 1440', () => {
+  test.use({ viewport: { width: 1440, height: 900 }, hasTouch: true, isMobile: true })
+
+  test('P1 1440: Fingerprint stands on the line of its hash', async ({ page, clean }) => {
+    await VIEWS.find((v) => v.name === 'defect-twins')!.open(page)
+    await coarse(page)
+    const row = page.locator('.krow', { has: page.getByTestId('signature-copy-fingerprint') })
+    // the top of the first line of text, not of the box round it
+    const textTop = (el: Element): number => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return range.getClientRects()[0]!.top
+    }
+    const label = await row.locator('dt').evaluate(textTop)
+    const hash = await row.locator('dd code').evaluate(textTop)
+    expect(Math.abs(label - hash), `the label's text at ${label}, the hash's at ${hash}`).toBeLessThanOrEqual(4)
+    clean('the Signature tab, its label')
+  })
+})
+
+// openspec fix-touch-rest, lot 3's fix round: Preview removes the tools, and
+// the switch stays under the finger that pressed it
+test.describe('the markdown editor, a finger at 1024', () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true })
+
+  test('P2 1024: Preview stays where it was pressed', async ({ page, clean }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openComments(page)
+    await coarse(page)
+    const preview = page.getByRole('button', { name: 'Preview', exact: true }).first()
+    await preview.scrollIntoViewIfNeeded()
+    const before = (await preview.boundingBox())!.y
+    await preview.tap()
+    await expect(preview).toHaveAttribute('aria-pressed', 'true')
+    await settle(page, 300)
+    const after = (await preview.boundingBox())!.y
+    expect(Math.abs(after - before), `Preview at ${before}, then at ${after}`).toBeLessThanOrEqual(1)
+    clean('the markdown editor, its switch')
+  })
+})
+
 /** D1's figures of openspec fix-touch-rest, lot 3: one a room */
 const LOT3_ROOMS: Record<string, { what: string; read: () => number; px: number }> = {
   'history-many-defects': {

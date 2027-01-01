@@ -1639,7 +1639,10 @@ const splitPhrase = computed(
    * next row's Remove takes the foot of Copy fingerprint's band */
   .kcopy-row {
     min-height: 44px;
-    align-items: center;
+    padding-top: 10px;
+  }
+  .krow:has(> .kcopy-row) > dt {
+    padding-top: 11px;
   }
 }
 </style>

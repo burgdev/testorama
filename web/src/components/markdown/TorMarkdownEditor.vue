@@ -819,6 +819,14 @@ function onKeydown(e: KeyboardEvent) {
     flex-wrap: wrap;
   }
 }
+/* openspec fix-touch-rest (item 6b): the mode switch keeps to the bar's first
+ * line: Preview removes the tools, and a centred switch would move up */
+@media (hover: none) and (pointer: coarse) and (min-width: 641px) {
+  .tme-mode {
+    align-self: flex-start;
+    margin-top: calc((44px - 38px) / 2);
+  }
+}
 /* fix-touch-floors, lot 3 */
 @media (pointer: coarse) {
   /* the segmented switch: its clip box cut the bands, so it lets them
