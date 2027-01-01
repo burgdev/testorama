@@ -10,10 +10,10 @@ no run.
 
 #### Scenario: The default base is on a later page
 
-- **WHEN** a defect compare opens and the oldest occurrence's test sorts past
-  the walk's first page
+- **WHEN** a defect compare opens, the oldest occurrence's test sorts past the
+  walk's first page, and no later page has been read
 - **THEN** the pair stands; without the read of the oldest occurrence the pane
-  says "no such route" and the cell reds
+  says "a side could not be loaded" and the cell reds
 
 #### Scenario: A named base on a later page, opened from its address
 

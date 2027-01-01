@@ -33,9 +33,11 @@ result id's random bits pick the oldest, and in 2 draws of 52 it is on page 2.
 - Not done: `base.testrunId` in the walk's answer would cover every base in one
   read; it is a new response field, outside the small class.
 
-The fixture now puts the default base on page 2 in every world (J3, J4), and J3
-opens its address afresh for the named base. Mutants: no occurrences read reds
-J3 and J4; no re-read when the row lands reds J3's last leg.
+The fixture now puts the default base on page 2 in every world (J3, J4), J3
+opens its address afresh for the named base, and J5 holds page 2, so the base
+is on no page read. Mutants: a base's run never asked for reds J5; a document
+asked under no run reds J3 and J4; no re-read when the row lands reds J3's last
+leg.
 
 ## R3: a run title that answers one line
 

@@ -35,6 +35,9 @@
  * the rail's own two axe findings (RAIL_OWN_AXE, below): they name those
  * and assert every other finding absent.
  * J4: the passed run as target: Swap is disabled and says why.
+ * J5: page 2 held from the open: the default base is on no page read, its run
+ * is read from the defect's occurrences and the pair stands (openspec
+ * fix-ci-red-shards-2).
  */
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -415,6 +418,31 @@ for (const p of POSES) {
       await shot(page, `swap-no-occurrence-${p.tag}`)
       await soft(swap, `${where}: Swap is disabled`).toBeDisabled()
       await soft(swap, `${where}: and says why`).toHaveAttribute('title', 'Only an occurrence of the defect can be the base')
+      clean(where)
+    })
+
+    test('J5: page 2 held from the open: the default base is on no page read, and the pair stands', async ({ page, clean }) => {
+      test.setTimeout(90_000)
+      const where = `J5 ${p.tag}`
+      let release!: () => void
+      const gate = new Promise<void>((r) => (release = r))
+      let held = 0
+      await page.route(
+        (url) => url.pathname.endsWith('/case-runs') && url.searchParams.has('cursor'),
+        async (route) => {
+          held++
+          await gate
+          await route.continue().catch(() => {})
+        },
+      )
+      await page.goto(`/projects/${PAGES}/compare/defect?defect=${paged.defect}`)
+      await appReady(page)
+      await soft.poll(() => held, { message: `${where}: the walk's page 2 is held` }).toBe(1)
+      await soft(page.getByTestId('pair-diff-pane'), `${where}: the pair stands`).toContainText('ConnectionError')
+      await soft(page.getByTestId('cmp-pair-error'), `${where}: no failed side`).toHaveCount(0)
+      await soft(page.getByTestId('crg-more-row'), `${where}: page 2 is not in`).toHaveCount(1)
+      await shot(page, `unread-base-${p.tag}`, true)
+      release()
       clean(where)
     })
   })
