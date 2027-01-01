@@ -1224,6 +1224,9 @@ describe('the base menu opens at its mark (fix-touch-rest)', () => {
   /** where the mark stands on the stubbed screen: far under its box, unless a
    *  row says otherwise */
   let markTop = 1000
+  let markHeight = 30
+  /** the menu's rect height: under its layout height while the card scales in */
+  let menuHeight = 420
   const undo: (() => void)[] = []
 
   const rect = (top: number, height: number) => ({ top, bottom: top + height, height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) }) as DOMRect
@@ -1238,12 +1241,14 @@ describe('the base menu opens at its mark (fix-touch-rest)', () => {
   beforeEach(() => {
     writes = []
     markTop = 1000
+    markHeight = 30
+    menuHeight = 420
     // the boxes: the menu 420 tall; the matrix table's own box 360 tall and
     // scrolling inside it
     const boxes = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      if (isMark(this)) return rect(markTop, 30)
+      if (isMark(this)) return rect(markTop, markHeight)
       if (table(this)) return rect(20, 360)
-      return this.classList.contains('bt-menu') ? rect(0, 420) : rect(0, 0)
+      return this.classList.contains('bt-menu') ? rect(0, menuHeight) : rect(0, 0)
     })
     const real = window.getComputedStyle.bind(window)
     const styles = vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
@@ -1302,6 +1307,21 @@ describe('the base menu opens at its mark (fix-touch-rest)', () => {
     expect(current()).toEqual(['cmp-base-cr-base true'])
     expect(document.querySelector('[data-testid="cmp-base-oldest"]')!.classList, 'the default keeps its paint').toContain('on')
     expect(writes, 'the list, centred on the mark').toEqual([['bt-menu', 805]])
+    w.unmount()
+  })
+
+  it('a box still scaling in: the scroll is in layout pixels, not in the scaled rects’', async () => {
+    // tor-pop's 0.98: the menu is 420 tall in layout, 411.6 on the screen
+    menuHeight = 411.6
+    markTop = 980
+    markHeight = 29.4
+    const was = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return this.classList.contains('bt-menu') ? 420 : 0 } })
+    undo.push(() => (was ? Object.defineProperty(HTMLElement.prototype, 'offsetHeight', was) : Reflect.deleteProperty(HTMLElement.prototype, 'offsetHeight')))
+    const w = await mountView([envelope([sketchGroup()])])
+    await openMenu(w)
+    expect(writes).toEqual([['bt-menu', expect.any(Number)]])
+    expect(writes[0][1]).toBeCloseTo(805)
     w.unmount()
   })
 

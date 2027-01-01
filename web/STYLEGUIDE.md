@@ -770,6 +770,9 @@ section for the living FLIP / expand / reveal demos.
   cancelled, never `pointerdown`: an open menu closes, and a field focused
   outside the bar is blurred). Shift selects and opens the bar as before, and
   an open bar is untouched, so a press commits an open value edit.
+- The compare base menu stands inside the screen and opens at its mark: the
+  current base is in view, only the menu's list scrolls, and rows that arrive
+  while it is open move nothing.
 - **A tile in the editor shows one verb under a finger** (openspec
   fix-touch-floors-rest, R4): under a coarse pointer a tile's bar in the
   board's editor draws ONE icon verb, 44 by 44 at the bar's right end,

@@ -51,7 +51,9 @@ function showMark(menu: HTMLElement): void {
   const m = mark.getBoundingClientRect()
   const b = box.getBoundingClientRect()
   if (m.top >= b.top && m.bottom <= b.bottom) return
-  box.scrollTop += m.top - b.top - (b.height - m.height) / 2
+  // the card may still be scaling in (tor-pop): the rects are scaled, scrollTop is not
+  const k = box.offsetHeight && b.height ? box.offsetHeight / b.height : 1
+  box.scrollTop += (m.top - b.top - (b.height - m.height) / 2) * k
 }
 
 // the menu is mounted by the opening alone, so rows that arrive while it is
