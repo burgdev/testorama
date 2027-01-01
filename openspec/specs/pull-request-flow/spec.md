@@ -1,7 +1,7 @@
 # pull-request-flow Specification
 
 ## Purpose
-TBD - created by archiving change add-pr-workflow. Update Purpose after archive.
+How a change reaches `main`: one change per pull request and per worktree, focused checks on the pull request, the full battery on `main` once per train, the master assigning, reviewing and merging (the owner's rulings of 2026-01-01).
 ## Requirements
 ### Requirement: A change travels as one pull request from one worktree
 
@@ -275,4 +275,3 @@ the last SHALL leave the spec open.
 - **WHEN** the last lot of a change merges
 - **THEN** the same squash carries the archived spec and its deltas are
   in `openspec/specs/`
-
