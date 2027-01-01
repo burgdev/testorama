@@ -28,7 +28,6 @@ import DefectBars from '@/components/defects/overview/DefectBars.vue'
 import type { BarPoint } from '@/components/defects/overview/defectBarsGeometry'
 import DefectStatusGlyph from '@/components/entity/DefectStatusGlyph.vue'
 import {
-  TIMELINE_IDS_CAP,
   latestDefects,
   oldestOpenDefect,
   runFrequency,
@@ -50,6 +49,9 @@ const props = defineProps<{
   queueTotal: number
   mutesTotal: number
   timelines: DefectTimelines
+  /** the ids the read behind `timelines` asked for: the defects the bars
+   *  were read for (openspec fix-false-claims-rest, R2) */
+  timelineIds?: string[]
   /** the server refuses the list's filter (openspec
    *  simplify-defects-list, R4/R5): the four counts are whole-set reads
    *  and stay; what needs the filtered rows (the oldest open fact, the
@@ -107,17 +109,29 @@ const cappedNote = computed(() => {
   return total > shown ? `showing the ${shown} most recent of ${total} ${props.lifecycle} defects` : ''
 })
 
+/** the set the plot counted, in words (openspec fix-false-claims-rest, R2
+ *  to R4): the rows the bars were read for, beside all the rows where that
+ *  is only some of them; "matching" while the Overview is narrowed. The
+ *  caption and the bars' label both end in it */
+const plotSet = computed(() => {
+  const read = new Set(props.timelineIds ?? [])
+  const all = props.rows.length
+  const counted = props.rows.filter((d) => read.has(d.id)).length
+  const some = counted < all ? `${counted} of ` : ''
+  const matching = props.narrowed ? 'matching ' : ''
+  return `${some}${all} ${matching}${props.lifecycle} defect${all === 1 ? '' : 's'}`
+})
+
 /** the plot caption (m1, the sweep): ONE short sentence. The old
  *  2-line run-on restated the feed cap, the exclusion rule and a
- *  teaching tail; the counted set survives (the honest cap note) and
- *  "runs that fired" carries the exclusion rule in three words. */
-const plotCaption = computed(() => {
-  const set =
-    props.rows.length > TIMELINE_IDS_CAP
-      ? `the first ${TIMELINE_IDS_CAP} defects in the current sort`
-      : `${props.rows.length} ${props.lifecycle} defect${props.rows.length === 1 ? '' : 's'}`
-  return `Occurrences in the ${freq.value.length} most recent runs that fired, across ${set}.`
-})
+ *  teaching tail; the counted set survives and "runs that fired"
+ *  carries the exclusion rule in three words. */
+const plotCaption = computed(
+  () => `Occurrences in the ${freq.value.length} most recent runs that fired, across ${plotSet.value}.`,
+)
+const plotAria = computed(
+  () => `Occurrences in each of the ${freq.value.length} most recent runs that fired, across ${plotSet.value}`,
+)
 
 /** no defects anywhere: the pane shows its head and its facts line
  *  ONLY (the one empty state of the page is the registry's, beside
@@ -253,7 +267,7 @@ const emptyNote = computed(() => {
           :points="plotPoints"
           :height="56"
           :max-bar-width="24"
-          :aria="`Total defect occurrences in each of the ${freq.length} most recent runs that fired`"
+          :aria="plotAria"
           @pick="(i) => freq[i] && emit('run', freq[i]!.testrunId)"
         />
         <p

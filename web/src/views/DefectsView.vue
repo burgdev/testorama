@@ -586,6 +586,10 @@ function toggleAll(on: boolean) {
 // --- the batched timeline feed (S0): defect rows' sparklines + the overview --
 
 const timelines = ref<DefectTimelines>({})
+/** the ids the read behind `timelines` asked for, set with its answer and
+ *  never before it (openspec fix-false-claims-rest, R2): the defects the
+ *  Overview's bars were read for, which its caption counts */
+const timelineIds = ref<string[]>([])
 let timelineSeq = 0
 
 async function loadTimelines() {
@@ -596,6 +600,7 @@ async function loadTimelines() {
   const seq = ++timelineSeq
   if (!ids.length) {
     timelines.value = {}
+    timelineIds.value = []
     return
   }
   try {
@@ -603,17 +608,20 @@ async function loadTimelines() {
       `/api/v1/projects/${project.value}/defects/timeline`,
       { params: { ids: ids.join(','), runs: String(SPARK_RUNS) } },
     )
-    if (seq === timelineSeq) timelines.value = res.data ?? {}
+    if (seq !== timelineSeq) return
+    timelines.value = res.data ?? {}
+    timelineIds.value = ids
   } catch {
-    if (seq === timelineSeq) timelines.value = {} // sparklines degrade to none
+    if (seq !== timelineSeq) return
+    timelines.value = {} // sparklines degrade to none
+    timelineIds.value = []
   }
 }
 
 /** the fed id set, canonically keyed (sorted): a re-sort reorders ids
  *  but rarely changes WHO is fed — the fetch memoizes by SET, so only
  *  a real membership change (chip switch, filter, a >cap reorder)
- *  refires the endpoint, never a bare re-sort. The overview's plot
- *  caption counts THIS set, never rows.length. */
+ *  refires the endpoint, never a bare re-sort. */
 const timelineIdKey = computed(() =>
   [...rows.value.filter((r) => r.kind === 'defect').map((r) => r.id).slice(0, TIMELINE_IDS_CAP)].sort().join(','),
 )
@@ -1414,18 +1422,20 @@ watch(selectionId, () => {
   attachedResultId.value = ''
 })
 
-/** the overview's defect feed (U1): the merged list's defect rows —
- *  the chips filter it, so the pane follows the active filter */
+/** the lifecycle the Overview names: closed under the Closed chip without
+ *  Open, open under every other set of chips, none included. One value
+ *  decides its title and its rows (openspec fix-false-claims-rest, R1). A
+ *  KIND chip (Queue/Muted) scopes the list beside it, never this: "latest
+ *  defects" is defect truth */
+const overviewLifecycle = computed<'open' | 'closed'>(() =>
+  chips.value.has('closed') && !chips.value.has('open') ? 'closed' : 'open',
+)
+/** the overview's defect feed (U1): the merged list's defect rows of that
+ *  lifecycle */
 const overviewDefectRows = computed(() => {
-  // a KIND chip (Queue/Muted) scopes the list to suggestions/mutes, but
-  // the overview's "latest defects" is defect truth: it follows the
-  // STATE chips only (else Queue on says "No open defects" over a
-  // non-empty Open total)
-  const stateOnly = new Set<RegistryChip>(
-    [...chips.value].filter((c) => c === 'open' || c === 'closed'),
-  )
+  const named = new Set<RegistryChip>([overviewLifecycle.value])
   return allRows.value
-    .filter((r) => r.kind === 'defect' && matchesChips(r, stateOnly))
+    .filter((r) => r.kind === 'defect' && matchesChips(r, named))
     .map((r) => r.defect!)
 })
 
@@ -1749,12 +1759,13 @@ watch(project, (p, old) => {
           v-else
           :rows="overviewDefectRows"
           :open-rows="openRows"
-          :lifecycle="chips.has('closed') && !chips.has('open') ? 'closed' : 'open'"
+          :lifecycle="overviewLifecycle"
           :open-total="openTotal"
           :closed-total="closedTotal"
           :queue-total="queueTotal"
           :mutes-total="mutesTotal"
           :timelines="timelines"
+          :timeline-ids="timelineIds"
           :refused="!!filterError"
           :narrowed="narrowed"
           @open="openDefect"
@@ -1789,12 +1800,13 @@ watch(project, (p, old) => {
         v-else
         :rows="overviewDefectRows"
         :open-rows="openRows"
-        :lifecycle="chips.has('closed') && !chips.has('open') ? 'closed' : 'open'"
+        :lifecycle="overviewLifecycle"
         :open-total="openTotal"
         :closed-total="closedTotal"
         :queue-total="queueTotal"
         :mutes-total="mutesTotal"
         :timelines="timelines"
+        :timeline-ids="timelineIds"
         :refused="!!filterError"
         :narrowed="narrowed"
         @open="onOverviewOpenDefect"

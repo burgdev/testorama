@@ -16,11 +16,11 @@ lands. The implementer never commits. `dev lint` and `dev web types` once, at th
 
 ## 1. Lot 1: the Overview (items 1, 2)
 
-- [ ] 1.1 C1 and C2 red; one value for the title and the rows (R1); the pin of
+- [x] 1.1 C1 and C2 red; one value for the title and the rows (R1); the pin of
       `defectsPolish.spec.ts` moved.
-- [ ] 1.2 C3 and C4 red; the counted set (R2), "matching" (R3), the bars' label (R4); the pin of
+- [x] 1.2 C3 and C4 red; the counted set (R2), "matching" (R3), the bars' label (R4); the pin of
       `defectsShellRedesign.spec.ts` moved.
-- [ ] 1.3 M1 to M5, and M23.
+- [x] 1.3 M1 to M5, and M23.
 
 ## 2. Lot 2: the empty run and the hidden run (items 3, 4)
 

@@ -355,7 +355,7 @@ describe('m1: the overview plot caps its bars and keeps one caption sentence', (
     const w = await mountDefects()
     const cap = w.find('[data-testid="ov-plot-cap"]')
     expect(cap.text()).toBe(
-      'Occurrences in the 2 most recent runs that fired, across 3 open defects.',
+      'Occurrences in the 2 most recent runs that fired, across 2 open defects.',
     )
     // the old run-on's pieces are gone
     expect(cap.text()).not.toContain('never appear')

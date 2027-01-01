@@ -834,3 +834,103 @@ for (const p of OVER_POSES) {
     clean('q off')
   })
 }
+
+// ── 10. the Overview holds the lifecycle it names (openspec
+//        fix-false-claims-rest, items 1 and 2) ────────────────────────────
+
+const LIFE = 'zz-ff-life'
+/** two open defects and one fixed one, which was seen last */
+const LIFE_OPEN = ['alpha basket keeps a removed item', 'bravo invoice prints no total']
+const LIFE_FIXED = 'gamma voucher applies twice'
+
+async function lifeWorld(request: APIRequestContext): Promise<void> {
+  const base = `/api/v1/projects/${LIFE}`
+  const t0 = Date.now() - DAY
+  const fail = (name: string, message: string, start: number): Result => ({ name, status: 'failed', start, message })
+  await mkRun(request, LIFE, 'ff-life#1', {
+    results: [
+      fail('basket', 'AssertionError: basket keeps the item', t0),
+      fail('invoice', 'ValueError: invoice has no total', t0 + 1000),
+      fail('voucher', 'RuntimeError: voucher applied twice', t0 + 2000),
+    ],
+    finish: true,
+  })
+  await mkRun(request, LIFE, 'ff-life#2', {
+    results: [fail('voucher', 'RuntimeError: voucher applied twice', t0 + 60_000)],
+    finish: true,
+  })
+  const have = (await (await request.get(`${base}/defects?limit=50&state=all`)).json()) as { data?: { title: string; state: string; id: string }[] }
+  const made = new Map((have.data ?? []).map((d) => [d.title, d]))
+  const titles = { basket: LIFE_OPEN[0]!, invoice: LIFE_OPEN[1]!, voucher: LIFE_FIXED }
+  if (made.size < 3) {
+    type Sug = { id: string; sampleMessage?: string }
+    let queue: Sug[] = []
+    await expect
+      .poll(async () => {
+        queue = ((await (await request.get(`${base}/triage/queue?limit=10`)).json()) as { data?: Sug[] }).data ?? []
+        return queue.length + made.size
+      }, { message: 'the failures are suggested', timeout: 30_000 })
+      .toBe(3)
+    for (const q of queue) {
+      const word = (Object.keys(titles) as (keyof typeof titles)[]).find((k) => q.sampleMessage?.includes(k))!
+      const ok = await request.post(`${base}/triage/queue/${q.id}/confirm`, { data: { title: titles[word] } })
+      expect(ok.ok(), titles[word]).toBe(true)
+    }
+  }
+  const all = (await (await request.get(`${base}/defects?limit=50&state=all`)).json()) as { data?: { title: string; state: string; id: string }[] }
+  const gamma = all.data!.find((d) => d.title === LIFE_FIXED)!
+  if (gamma.state !== 'fixed') {
+    const moved = await request.post(`${base}/defects/${gamma.id}/transition`, { data: { to: 'fixed', note: 'false-facts lifecycle' } })
+    expect(moved.ok(), 'one fixed').toBe(true)
+  }
+}
+
+const openLife = async (page: Page, p: Pose, query: string) => {
+  await pose(page, p)
+  await page.goto(`/projects/${LIFE}/defects${query}`)
+  await appReady(page)
+  await expect(page.getByTestId('status-total')).toBeEnabled()
+  const ov = await overviewOf(page, p)
+  await expect(ov.getByTestId('ov-open')).toHaveText('Open 2')
+  await expect(ov.getByTestId('ov-closed')).toHaveText('Closed 1')
+  return ov
+}
+
+for (const p of OVER_POSES) {
+  test(`defects Overview: no chip lists no fixed defect among the open ones (${p.tag})`, async ({ page, request, clean }) => {
+    await lifeWorld(request)
+    const ov = await openLife(page, p, '')
+    await expect(ov.getByTestId('ov-plot-cap')).toBeVisible()
+    await shot(page, `life-nochip-${p.tag}`)
+    await axeClean(page, `overview lifecycle ${p.tag}`)
+    await expect(ov.locator('.ov-rows .dname')).toHaveCount(2)
+    for (const title of LIFE_OPEN) await expect(ov.locator('.ov-rows .dname', { hasText: title })).toHaveCount(1)
+    await expect(ov.getByTestId('ov-plot-cap')).toContainText(', across 2 open defects.')
+    await noSidewaysScroll(page)
+    clean('overview lifecycle')
+  })
+
+  test(`defects Overview: a term matching the fixed defect alone matches no open one (${p.tag})`, async ({ page, request, clean }) => {
+    await lifeWorld(request)
+    const ov = await openLife(page, p, '?filter=title~%3Dgamma')
+    await expect(page.getByTestId('defect-list').locator('li[data-defect]')).toContainText(LIFE_FIXED)
+    await shot(page, `life-fixed-term-${p.tag}`)
+    await axeClean(page, `overview fixed term ${p.tag}`)
+    await expect(ov.getByTestId('ov-latest-empty')).toHaveText('No open defect matches.')
+    await expect(ov.getByTestId('ov-plot-cap')).toHaveCount(0)
+    await expect(ov.getByTestId('ov-page-note')).toHaveCount(0)
+    clean('overview fixed term')
+  })
+
+  test(`defects Overview: under a term the plot counts matching defects (${p.tag})`, async ({ page, request, clean }) => {
+    await lifeWorld(request)
+    const ov = await openLife(page, p, '?filter=title~%3Dbravo')
+    await expect(ov.locator('.ov-rows .dname')).toHaveText([LIFE_OPEN[1]!])
+    await expect(ov.getByTestId('ov-plot-cap')).toBeVisible()
+    await shot(page, `life-open-term-${p.tag}`)
+    await axeClean(page, `overview open term ${p.tag}`)
+    await expect(ov.getByTestId('ov-plot-cap')).toContainText(', across 1 matching open defect.')
+    await expect(ov.getByTestId('defect-bars-plot')).toHaveAttribute('aria-label', /, across 1 matching open defect$/)
+    clean('overview open term')
+  })
+}
