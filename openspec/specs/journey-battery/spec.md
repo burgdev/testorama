@@ -638,13 +638,14 @@ cannot see it), a tree that already holds a world, and a port another
 process holds, and SHALL write no snapshot when it refuses.
 
 The provisioning of a lane workspace SHALL apply the snapshot and SHALL
-go on without a world when it is refused, keeping the line. A landing
-SHALL remake the snapshot, in a lane workspace at the landed commit,
-when the newest is older than half the age bound, so that a lane on a
-working day finds one within the bound: after the landing's own journeys
-it runs `just journey-clean`, then `just journey-world-seed make`, since
-`make` refuses a tree that holds a world and the provisioning put one
-there.
+go on without a world when it is refused, keeping the line. `just
+lane-seeds`, run by the master after a merge, and at any beat that finds
+the newest journey world older than 12 hours (`lane-workspaces`, "A
+workspace starts from its base's build"), SHALL remake the snapshot in
+the base workspace at the merged commit when the newest is older than
+half the age bound or of other inputs, so that a lane on a working day
+finds one within the bound: it runs `just journey-clean`, then `just
+journey-world-seed make`, since `make` refuses a tree that holds a world.
 
 A lane that needs a fresh world (a migration, a fixture change, a change
 to what ingest or triage stores) SHALL seed it itself, as before.
@@ -674,9 +675,8 @@ to what ingest or triage stores) SHALL seed it itself, as before.
 
 #### Scenario: The snapshot nears the bound
 
-- **WHEN** a landing runs and the newest snapshot is 13 hours old
-- **THEN** the landing runs `just journey-clean`, then remakes it,
-  before the workspace of the next lane is provisioned
+- **WHEN** `just lane-seeds` runs and the newest snapshot is 13 hours old
+- **THEN** it runs `just journey-clean`, then remakes it
 
 ### Requirement: Journey files run on local shards
 
@@ -790,7 +790,7 @@ touched. The server still sees one cell at a time (one worker).
 
 ### Requirement: The touch floors run when a change can move them
 
-The journey gate in CI SHALL run `touch-floors.e2e.ts` when the run's
+The journey gate on `main` SHALL run `touch-floors.e2e.ts` when the run's
 commit differs, in `web/`, in `scripts/journey*`, in the `justfile` or in
 `.github/workflows/ci.yaml`, from the newest of its ancestors whose `ci`
 push run on `main` ended `success`; it SHALL skip that one file only when
@@ -801,6 +801,8 @@ run it. A skip SHALL be said in the journey job's log:
 `journeys: touch-floors skipped by the plan (no web change)`. Every other
 file of the gate SHALL run on every run that runs the gate, and `just
 journey` with `JOURNEY_TOUCH_FLOORS` unset SHALL run every one of them.
+A pull request runs the cells of that file it names
+(`pull-request-flow`).
 
 #### Scenario: A server-only push behind a green one
 - **WHEN** a push to `main` changes Go, docs or specs alone and the run of

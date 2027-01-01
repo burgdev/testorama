@@ -61,7 +61,10 @@ On standard two-vCPU GitHub Actions runners (`ubuntu-latest`, 7 GiB
 RAM), `.github/workflows/ci.yaml` and `.github/workflows/release.yml`
 SHALL execute Tier 2 (and Tier 3 on pushes to `main`) through a
 parallel matrix of `just` recipes rather than serializing the whole
-race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
+race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1).
+A pull request runs of these the legs its diff selects
+(`pull-request-flow`, "A pull request's checks are focused"); a push to
+`main` runs them all:
 - Every Go race runner SHALL enforce the race-slot guard with
   `RACE_P=1` and `RACE_SLOTS=1` (`1 x 1 <= 2/2`);
 - Non-server, non-heavy packages SHALL partition deterministically
@@ -111,10 +114,11 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   a box of one's own;
 - The `ci` aggregator job SHALL fail closed whenever any required leg
   does not succeed, its `needs` carrying every other job of the
-  workflow: `web-security` required on every push and every full
-  pull-request run (skipped only where the fast path skips the web
-  matrices), `journeys` (all sixteen shards) and `e2e-dogfood` required
-  on every push to `main` and every manual run; SHALL merge all shard coverage profiles on PRs via
+  workflow: on a pull request every leg the plan selected is required,
+  a skipped one failing `ci`; on a push to `main` and on a manual run
+  every leg is, `web-security`, `journeys` (all sixteen shards) and
+  `e2e-dogfood` included, the source readers and the pull request's journeys excepted (the Go shards and the journey shards run their tests); SHALL merge all shard coverage profiles on
+  those full runs via
   `just _ci-merge-cover` (asserting the exact expected profile count),
   print the total coverage percentage, and upload the single
   `go-coverage-profile` artifact;
@@ -149,8 +153,10 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   `scripts/ci-fast-path.sh` over `git diff --no-renames --name-only before after`
   (requiring `fetch-depth: 0` with `persist-credentials: false`,
   failing closed to `run=true` on any non-PR event, non-`synchronize`
-  action, unreachable SHA, or diff outside `openspec/FOLLOWUPS.md`,
-  `_work/*`, `docs/*`, and root `*.md`) AND SHALL prove the superseded
+  action, unreachable SHA, or diff outside `openspec/*`,
+  `_work/*`, `docs/*`, and root `*.md`; a root `*.md` that a Go test reads
+  and a `pr-checks.txt` whose lines the push adds or changes count as
+  outside, while the archive's move of that file changes no line) AND SHALL prove the superseded
   `before` head by querying
   `GET /repos/{owner}/{repo}/actions/workflows/ci.yaml/runs?head_sha=<before>`:
   `plan` SHALL emit `run=false` ONLY when every changed path matches
@@ -158,24 +164,29 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   and `conclusion == success` (failing closed to `run=true` on
   `cancelled`, `failure`, `timed_out`, `startup_failure`,
   `in_progress`, absent run, missing token, or API error), so a ledger
-  push that cancelled an in-flight code run runs the full matrix
-  (`~185–190` billed minutes in `ci.yaml`) — `~190–195`
-  with the `e2e-pg-s3` leg (`add-ci-pg-s3-e2e`) while a ledger push after a
+  push that cancelled an in-flight code run runs the legs of the whole diff
+  (`~190–195` billed minutes in `ci.yaml`, `e2e-pg-s3` included, as measured
+  for the full matrix before a pull request's legs followed its diff), while a ledger push after a
   green run skips Go and web test matrices while `ci-checks` (including
   the strict docs build) still runs and the `ci` aggregator accepts the
-  skipped test legs as satisfied (`~8–9` billed minutes);
+  skipped test legs as satisfied (`~8–9` billed minutes). The fast path
+  answers one question: may a light push skip the legs its pull request's
+  whole diff selects? Where it answers `run=true`, `plan` starts the legs
+  of the whole diff (`pull-request-flow`), which for a diff that is light
+  as a whole are none beyond `ci-checks` and `helm`;
 - Local single-box `just check` (`_ci`), `just release` (`_ci-release`),
   and `just test-server` (with `SERVER_SHARD_INDEX` unset) SHALL stay
   unchanged.
 
 #### Scenario: PR and merge gates
 - **WHEN** CI runs on a pull request
-- **THEN** it runs Tier 2 (`just check`), the strict docs build
-  included (the PR job installs pnpm, node and the docs-site
-  dependencies, as the push job does), and uploads the merged coverage
-  profile as an artifact
+- **THEN** it runs the Tier 2 legs its diff selects, the strict docs
+  build always included (the PR job installs pnpm, node and the docs-site
+  dependencies, as the push job does), and the pull request's own
+  journeys
 - **WHEN** CI runs on a push to main
-- **THEN** it runs Tier 3 (`just release`)
+- **THEN** it runs Tier 3 (`just release`) and uploads the merged
+  coverage profile as an artifact
 
 #### Scenario: No test is deleted by the ladder
 - **WHEN** any test exists in the server package
@@ -230,8 +241,9 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   `journey` gate the same cells skip, naming the recipe
 
 #### Scenario: CI shards Tier 2 across parallel two-vCPU runners without skipping coverage
-- **WHEN** `.github/workflows/ci.yaml` runs on a pull request against a
-  two-vCPU `ubuntu-latest` runner pool
+- **WHEN** `.github/workflows/ci.yaml` runs on a pull request whose diff
+  selects every Go leg (`go.mod`, the justfile) against a two-vCPU
+  `ubuntu-latest` runner pool
 - **THEN** `ci-checks`, 6 `go-sweep` shards (`scripts/go-sweep-shard.sh`),
   1 `go-heavy` leg per `scripts/test-heavy.txt` row, 4 `go-server`
   shards (building the embedded web bundle via `just web build` before
@@ -240,17 +252,18 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   and `RACE_SLOTS=1` satisfying the race-slot guard on every Go runner,
   every non-server and non-carved server test runs with `-race` and
   atomic coverage, and the `ci` gate job fails closed on any non-success
-  leg and merges all expected shard profiles into one
-  `go-coverage-profile` artifact — the `e2e-pg-s3` leg
+  leg; on a push to `main` it also merges all expected shard profiles
+  into one `go-coverage-profile` artifact — the `e2e-pg-s3` leg
   (`add-ci-pg-s3-e2e`: a Postgres in the `C` collation and a path-style
   Garage, `TESTORAMA_AUTH=keys`, tus, the read sweep and the log scan)
-  runs in parallel with them on every `run=true` pull request and on
-  every push to `main`
+  runs in parallel with them on every pull request whose diff selects it
+  and on every push to `main`
 
 #### Scenario: Ledger-only PR push fast-paths only after a proven previous head
 - **WHEN** a pull-request `synchronize` push changes only paths under
-  `openspec/FOLLOWUPS.md`, `_work/`, `docs/`, or root `*.md` (the diff read with
-  rename detection off, so a rename counts its source path as well as its
+  `openspec/`, `_work/`, `docs/`, or root `*.md`, none of them a root
+  `*.md` that a Go test reads or a `pr-checks.txt` with an added or changed
+  line (the diff read with rename detection off, so a rename counts its source path as well as its
   destination)
 - **THEN** `ci.yaml`'s `concurrency` group cancels any superseded
   in-flight PR run, `plan` (`scripts/ci-fast-path.sh`, with
@@ -261,9 +274,9 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   unreadable API); when `run=false`, Go and web test matrices skip (`e2e-pg-s3`
   with them)
   while `ci-checks` (including `just _docs-build`) still runs and `ci`
-  succeeds if and only if `plan` and `ci-checks` succeed (a broken docs
-  build still fails `ci`, a ledger push that cancelled an in-flight
-  code run executes the full matrix, pushes to `main` never
+  succeeds if and only if `plan`, `ci-checks` and `helm` succeed (a broken
+  docs build still fails `ci`, a ledger push that cancelled an in-flight
+  code run executes the legs of the whole diff, pushes to `main` never
   fast-path, and release tags never cancel or fast-path)
 
 #### Scenario: A landing pushes over a running battery
@@ -297,7 +310,8 @@ race battery onto one runner (`openspec fix-ci-gates-alpha` FF-R2-1):
   every journey file runs
 
 #### Scenario: A red browser security suite reds `ci`
-- **WHEN** `web-security` fails on a push or on a full pull-request run
+- **WHEN** `web-security` fails on a push, or on a pull request that
+  selected it
 - **THEN** the `ci` job fails, naming `web-security`
 
 ### Requirement: Smoke IT manifest
@@ -337,8 +351,9 @@ families SHALL NOT be carved from Tier 2.
 
 Tier 2 SHALL run the Go tests with `-cover` and merge every battery
 shard profile with the rest-packages profile into a single profile
-file, printing the total coverage percentage. CI SHALL upload the
-profile as an artifact.
+file, printing the total coverage percentage. CI SHALL merge and upload
+the profile on `main`'s battery and on a manual run, the runs that see
+every package; a pull request's focused run SHALL merge none.
 
 #### Scenario: The merged profile reports the total
 
@@ -774,8 +789,9 @@ and stays theirs.
   (`fix-test-mechanics-batch-8`, `internal/healthcheck`)
 
 ### Requirement: CI pipeline
-GitHub Actions SHALL run build, lint, and tests on every PR (integration tests included),
-per docs/specs/09 tiers (single job is enough at this size).
+GitHub Actions SHALL run build, lint, and the tests the diff selects on
+every PR (integration tests included; `pull-request-flow`, "A pull
+request's checks are focused"), and every test on `main`.
 
 Every CI test leg SHALL reach the same pass/fail verdict regardless of
 the runner's ambient CI provider environment variables and host
@@ -801,7 +817,7 @@ timezone (`openspec fix-runner-exposed-tests`):
   wall-clock formatting as a database primary key). Before a release
   cut, the master SHALL run one quiet-window full-battery sweep under
   `TZ=UTC` (Go battery with embedded web bundle plus the web unit
-  suite) at the train's committed-tree check and return any exposed
+  suite) on the commit to be cut and return any exposed
   UTC-only failure under the same per-test law.
 - **Zero silent weakenings**: a runner-exposed failure SHALL NOT be
   skipped, muted, or masked with a blindly widened deadline; a
@@ -812,7 +828,8 @@ timezone (`openspec fix-runner-exposed-tests`):
 
 #### Scenario: PR triggers CI
 - **WHEN** a PR is opened
-- **THEN** CI runs `just check` and blocks merge on failure
+- **THEN** CI runs the legs its diff selects and `ci` blocks the merge on
+  failure
 
 #### Scenario: Upload and e2e tests isolate ambient CI provider variables
 - **WHEN** `cmd/testorama` e2e tests or `internal/commands` upload and
@@ -1481,9 +1498,13 @@ holding a slot SHALL NOT invoke the other slotted battery.
 
 ### Requirement: The committed tree is the last gate
 
-After every landing the committed tree at the landed sha SHALL be
-checked on a pristine copy of the commit (`just check committed-full`,
-the master's battery), and that battery SHALL include a docs leg,
+After every merge the committed tree SHALL be checked by `main`'s `ci`
+battery, whose runners each start from a pristine checkout; the battery
+that completes is the train's (`pull-request-flow`, "The full battery
+runs on main once per train"). The local form (`just check
+committed-full`, on a pristine copy of the commit) SHALL stay for a box
+of one's own and for the days CI cannot run, and that battery SHALL
+include a docs leg,
 `just battery-docs`: a local clone with its history checked out at
 that sha, the web and docs-site dependencies installed from the
 machine's shared store without the network, the whole docs build with
@@ -2088,11 +2109,11 @@ one implementation lane, one code review, and one UI review where the
 change moves a pixel or an interaction. A batch SHALL name every item
 it absorbs and every item it returns, and an item that outgrows its
 batch SHALL return to the queue, never swell it. The full
-committed-tree check SHALL run once per landing train, on the train's
-final commit; each landing SHALL read its own focused cells at its
-landing, and a fix round's re-check SHALL be the focused cells of the
-files it touched and their mutants, then the train's check. Nothing
-SHALL reach the demo before its train's check is green. A change that
+battery SHALL run on `main` once per train of merged pull requests;
+each pull request SHALL run its own focused checks, and a fix round's
+re-check SHALL be the focused cells of the files it touched and their
+mutants, then the pull request's checks. Nothing
+SHALL reach the demo before its train's battery is green. A change that
 provably moves no pixel (a test, a comment, a doc, a gate, a spec)
 SHALL owe the code review alone, its proof a pixel-identical pair or
 an empty diff under `web/src`, verified by the reviewer and never
@@ -2156,19 +2177,20 @@ reset, named in the ledger.
 
 #### Scenario: One check per train
 
-- **WHEN** a train's landings are ready in one quiet window
-- **THEN** the full check runs once, on the train's final commit, and
-  each landing has already read its own focused cells at its landing
+- **WHEN** several pull requests merge before a battery on `main`
+  completes
+- **THEN** the full battery completes once, on the last merged commit,
+  and each pull request has already passed its own focused checks
 
 #### Scenario: A fix round's re-check
 
-- **WHEN** a fix round lands mid-train
+- **WHEN** a fix round is pushed to a pull request
 - **THEN** its re-check is the focused cells of the files it touched
-  and their mutants, then the train's check on the final commit
+  and their mutants, then the pull request's checks on the new head
 
 #### Scenario: Nothing ships before the train's check
 
-- **WHEN** a train's check is not green
+- **WHEN** a train's battery is not green
 - **THEN** nothing in the train reaches the demo
 
 #### Scenario: A no-pixel change owes the code review alone
@@ -2866,8 +2888,8 @@ count as fresh from the moment that check started, before it looked at
 any file, also when the check rewrote it; after a red or an interrupted
 one, or a run that checked nothing (`--dry`), it SHALL not.
 
-`--force` SHALL read no cache. The landing train's committed-tree check
-SHALL use it; a lane's own checks SHALL not need it.
+`--force` SHALL read no cache. The seed's `make` and `just check
+committed-full` SHALL use it; a lane's own checks SHALL not need it.
 
 The type check SHALL run once per lane (the lane law). The implementer
 SHALL check the types once before the handoff and once after each fix
@@ -2875,9 +2897,8 @@ round, through `dev web types` or `pnpm run check`, the log named in
 the handoff. The lane's logged type check is one of the gates read; a
 handoff without it SHALL be returned. A reviewer's build, an evidence
 pair and a journey rebuild of that commit SHALL bundle only: their
-commit is already checked. The lander SHALL check the merged tree in
-the landing train from the implementer's caches, without `--force`, and
-CI's web job SHALL keep its check, which has no cache and is full.
+commit is already checked. The merged tree's check SHALL be CI's web job,
+on the pull request and again on `main`, which has no cache and is full.
 
 The web app SHALL have a bundle-only build that runs no type check:
 `pnpm run build:bundle` is `vite build` and nothing else, and `pnpm run
@@ -2968,8 +2989,10 @@ over a million.
 
 ### Requirement: A new clone starts from a seeded type check
 
-A landing SHALL refresh a machine-wide seed of the type check's cache,
-made by a forced, green check of a tree with no change under `web/`; a
+After a merge `just lane-seeds` SHALL refresh a machine-wide seed of the
+type check's cache (`lane-workspaces`, "A workspace starts from its
+base's build"), made by a forced, green check of a tree with no change
+under `web/`; a
 red check or a changed tree SHALL leave the previous seed as it was.
 Creating a clone, or provisioning a lane workspace
 (`scripts/lane-workspace.sh provision`), SHALL copy the seed into it
@@ -2980,8 +3003,8 @@ any other tree, and a machine with no seed, SHALL get none, with one
 line saying why and no failure. The seed SHALL carry the record of
 what made its caches. A cache already in the tree SHALL never be
 replaced. The lane workspaces SHALL have one layout (a Paseo worktree
-workspace), and the seed SHALL be made in that layout: the landing
-train runs `make` in a lane workspace at the landed commit, so one
+workspace), and the seed SHALL be made in that layout: `just lane-seeds`
+runs `make` in the standing base workspace at the merged commit, so one
 seed serves them all. A clone of another layout gets none, as before.
 
 #### Scenario: A new tree's first check
@@ -3005,12 +3028,12 @@ seed serves them all. A clone of another layout gets none, as before.
 
 #### Scenario: The seed is made where the lanes run
 
-- **WHEN** the landing train makes the seed in a lane workspace at the
-  landed commit
+- **WHEN** `just lane-seeds` makes the seed in the base workspace at the
+  merged commit
 - **THEN** a new lane workspace's `apply` seeds its caches, and a clone
   under the scratch root gets none
 
-#### Scenario: The landing's check is red
+#### Scenario: The forced check is red
 
 - **WHEN** the forced check that makes the seed fails
 - **THEN** no seed is written and the previous one stays
@@ -3061,7 +3084,9 @@ stay reusable.
 
 ### Requirement: A landing's type check starts from the implementer's cache
 
-A landing's type check SHALL run on the merged tree from the caches of
+The merged tree's type check SHALL be the pull request's `web` job, which
+runs on GitHub's merge of the branch and `main`. Where the master checks
+a merged tree on the box, that check SHALL run from the caches of
 the implementer's tree (its lane workspace, or a clone), copied with
 their record at the epoch (`scripts/web-types-seed.sh apply <tree>
 <from>`), so that it compares contents and looks again only at what
@@ -3070,8 +3095,8 @@ when those caches are refused or there are none. A `<from>` with no
 cache SHALL fall back to the seed, with a line saying so; a `<from>`
 that is no tree SHALL be an error. Caches SHALL never be added beside
 caches that another record covers. The seed's `make` SHALL stay a
-forced check, run once per landing train in a lane workspace at the
-landed commit.
+forced check, run by `just lane-seeds` in the base workspace at the
+merged commit.
 
 #### Scenario: The merged tree equals the tested tip
 
