@@ -23,7 +23,7 @@ built prototype.
 - **An open condition card follows its condition** (item 1), by place and by content, and closes when the
   condition is gone or the filter is replaced from outside.
 - **The last part of a dialog wears the panel's corners** (item 4).
-- **The base menu ends on the screen** at every height from 320 px up (item 5), in the three modes.
+- **The base menu ends on the screen** wherever its trigger's foot stands in the upper half (item 5), in the three modes.
 - **The editor's two panels are headed at level 2** (item 6): the settings panel and, pulled in, the widget's.
 - **On a phone a milestone's lifecycle word stands on the row's second line** (item 7), so the name has room.
 - **A failed tag load is said aloud** while the menu is open (item 8).

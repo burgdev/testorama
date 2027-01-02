@@ -161,8 +161,8 @@ The same line squeezes the rename field: at 320 and at 390, under both pointers,
   and below the verdict's extra 6 px go: no word follows it, and the name gains them.
 
 **Cost**: a milestone that wears "manual" stands three lines at 320 (45 to 69 px), and at 360 when it is released;
-a row being renamed grows from 47 to 69 px (mouse) and 64 to 86 (touch). "unknown / not run" with its lock still cuts the name at 320 touch
-(26 px: "Re…"); the whole name stays in the `title` and in the census.
+a row being renamed grows from 47 to 69 px (mouse) and 64 to 86 (touch). "unknown / not run" still cuts the name at 320 touch
+(26 px released, with its lock: "Re…"; 44 open); the whole name stays in the `title` and in the census.
 
 **Refused**: a shorter verdict (the standing text keeps its words); a cut verdict ("nothing cut", the status
 rows); dropping the word beside the lock (it does not tell released from archived); dropping "manual" (the
@@ -204,7 +204,7 @@ Red at the lot's base, green at its tip; a guard is green on both. Homes are pro
 | C9 (guard, 1440x900) | the menu stands 420 in Defect and 360 in Matrix | M13: half the screen without the 420 |
 | C10 (journey) | the index refused with the menu open: the live region says the sentence, and again after a Retry that fails; refused under a label filter alone: it says nothing | M14: nothing said; M15: said whatever the menu |
 | C11 (journey, 1024 and 1440) | axe's `heading-order` is clean with the settings and with a widget selected, each panel's heading at level 2 | M16, M17: an `h3` back in either panel |
-| C12 (journey, 320, 360 and 390, both pointers, item 7's twelve rows staged) | at 390 every name is whole; at 320 and 360 a name is at least 60 px, "unknown / not run" released at 320 touch at least 20; no part overlaps another or passes the row's edge; the word stands on line 2 | M18: the word back on line 1; M19: line 2 not wrapping (a "manual" row at 320) |
+| C12 (journey, 320, 360 and 390, both pointers, item 7's twelve rows staged) | at 390 every name is whole; at 320 and 360 a name is at least 60 px, "unknown / not run" at 320 touch at least 20 released and 40 open; no part overlaps another or passes the row's edge; the word stands on line 2 | M18: the word back on line 1; M19: line 2 not wrapping (a "manual" row at 320) |
 | C13 (journey, 820) | the verdict and the word stand on one line, 12 px apart | M20: the gap's rule dropped (6) |
 | C14 (journey, 320 and 390, both pointers) | the rename field is at least 60 px wide and overlaps neither the chevron nor the verdict | M18 |
 
@@ -238,7 +238,7 @@ commit and every shot's sha256. Light and dark.
 
 | Lot | Form | Shots |
 |---|---|---|
-| 1 | cheap: an interaction changes, no markup, style or control moves | the dialog after the first "or" with the card open, and after the card's verb: 390 touch, 1440 mouse. Items 2 and 3 owe the code review alone |
+| 1 | cheap: an interaction changes, no markup, style or control moves | the dialog after the first "or" with the card open, and after the card's verb: 390 touch, 1440 mouse; at 1440 also the card after a value is crossed out under it (R2), and the bar after the card's condition is removed by its cross (R3). Items 2 and 3 owe the code review alone |
 | 2 | full: a style moves | filter help and the "Discard changes?" strip at 820 and 1440, and at 390 equal by sum; the base menu in Defect and Matrix at C8's screens, and at 1440x900 equal by sum. Item 8 moves no pixel: the code review alone, C10 its proof |
 | 3 | full: a row's layout moves | the twelve staged rows at 320, 360 and 390, both pointers, and at 820 and 1440 equal by sum; one row being renamed at 320 and 390; the two panels at 1024 and 1440, equal by sum, with axe's lists |
 
@@ -246,15 +246,16 @@ commit and every shot's sha256. Light and dark.
 
 | To | What | Why |
 |---|---|---|
-| the queue, `fix-filter-selection-stale-places` | the filter's selection for Group names places too: in the dialog `b` and `c` selected of `a,b,c,d`, `a` removed by its cross, Group: `c` and `d` are grouped (measured) | the same cause in another state; a selected group has no identity across an edit, so it needs a ruling of its own (follow, or let go). It can reuse lot 1's means |
-| the queue, to be read first | the grip's Up arrow on a row of one condition leaves the order as it was (`verdict==failed,branch==main,branch==dev`, `dev` armed, Up) | seen in item 1's probe, not chased: what it should do there is not written |
+| the queue, `fix-filter-selection-stale-places` | the filter's selection for Group names places too: in the dialog `b` and `c` selected of `a,b,c,d`, `a` removed by its cross, Group: `c` and `d` are grouped (measured); the armed grip is a place as well: `c` armed by Space in `failed,b,c,d`, the first "or" switched: `d` reads pressed (measured) | the same cause in another state; a selected group has no identity across an edit, so it needs a ruling of its own (follow, or let go). It can reuse lot 1's means |
+| the queue, to be read first | the grip's Up arrow on a row of one condition leaves the order as it was (`verdict==failed,branch==main,branch==dev`, `dev` armed, Up) | read in `keyboardTarget`: Up anchors on the row before with "or", and a row of one lands in its own slot; what it should do there is not written |
 | the queue, as it stands | `RegistryLane`'s `search` prop and the report's `defectSearch`, which only ever hold "" | tooling, a removal over two hosts; item 3 folds the comment alone |
 
 ## Unsure of
 
 - **No real finger and one engine**: touch is Chromium's emulation; a phone's own bars move `dvh`, and were not read.
-- **The trigger's place**: R8's half screen holds where the trigger stood in the probes (its foot at 114 to 201).
-  A head pushed lower than about half the screen is not covered; the engine's flip was not read there.
+- **The trigger's place**: R8 holds while the trigger's foot stands in the screen's upper half (114 to 201 in the
+  probes). Below it, read on the prototype: at 320x320 with a mouse (foot 171) the menu ends 6 px under the screen;
+  at 320x360 with touch (foot 201) the engine turns it upward and its top stands 2 px over. The entry is reachable in both.
 - **Group with a card open** (item 1) was seen to close the card on the prototype, never to follow: C1 settles it.
 - **Two figures of item 7's "after" are sums**: 66 px at 320 with a mouse is the 60 read before R13's 6 px were
   given, and "whole" for the four shorter verdicts is the 69 to 75 read then. "unknown" and "new failed" were

@@ -3,7 +3,8 @@
 ### Requirement: The part that ends a dialog wears its corners
 
 The last part of a `TorDialog`'s panel SHALL take its lower corners from the panel where it paints a ground (the
-body of a reading dialog, the "Discard changes?" strip), so nothing is painted over the panel's rounded border. The panel's radius token SHALL be the one source: at 640 and below, where the panel is square, its parts
+body of a reading dialog, the "Discard changes?" strip), so nothing is painted over the panel's rounded border.
+The panel's radius token SHALL be the one source: at 640 and below, where the panel is square, its parts
 SHALL be square. The panel SHALL NOT clip its content: the footer's verbs SHALL keep their 44 px under a finger.
 
 #### Scenario: Filter help and the discard strip
@@ -40,7 +41,7 @@ List table's body SHALL render as the two-line form (status, title and
 meta on the first line; counts and chips on the second; hairline
 separators; no horizontal scroll): this tier switch is the List
 tables' only. One List row departs from that order: at 640 and below
-a milestone's meta, its lifecycle word, leads the second line
+a milestone's meta, its lifecycle word, leads the second line, which wraps where it does not fit
 (`web-ui-shell`, "A milestone's name keeps its room on a phone"). A Workspace row (`as="li"`, the default) SHALL keep its
 host's line form at every tier and SHALL NOT switch. No host file
 SHALL set its rows' height by a rule of its own: L30's CSS arm

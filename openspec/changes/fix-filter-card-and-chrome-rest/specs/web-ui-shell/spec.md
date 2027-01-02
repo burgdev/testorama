@@ -12,9 +12,9 @@ the verdict and the lifecycle word SHALL stand on the first line, 12 px apart.
 
 - **WHEN** milestones named "Release 1.3" with each of the six verdicts, open and released, render at 320, 360
   and 390 with a mouse and with touch on
-- **THEN** every name is whole at 390, and at least 60 px wide at 320 and 360, but for a released "unknown / not
-  run" at 320 with touch on, at least 20; the lifecycle word on the first line leaves that one 0 px and reds the
-  cell
+- **THEN** every name is whole at 390, and at least 60 px wide at 320 and 360, but for "unknown / not run" at 320
+  with touch on: at least 20 released and at least 40 open; the lifecycle word on the first line leaves the
+  released one 0 px and reds the cell
 
 #### Scenario: A milestone made by hand at 320
 

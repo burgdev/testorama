@@ -21,7 +21,8 @@ The implementer never commits. `dev lint` and `dev web types` once, at the end o
 
 ## 2. Lot 2: the dialog's corners, the base menu, the tag menu (items 4, 5, 8)
 
-- [ ] 2.1 C7 red; the last part's corners (R7); the guide's page says it.
+- [ ] 2.1 C7 red; the last part's corners (R7); the guide's page says it. The comment over the inline ask in
+      `ui/TorDialog.vue` ("This panel declares nothing of its own for it") is corrected: the corners are the panel's.
 - [ ] 2.2 C8 red, C9 green; the menu's bound (R8) and the inner list's (R9). The 24 variants are a fixture of
       the journey's own.
 - [ ] 2.3 C10 red; the sentence said while the menu is open (R14, R15).
@@ -30,7 +31,8 @@ The implementer never commits. `dev lint` and `dev web types` once, at the end o
 ## 3. Lot 3: the milestone row, the editor's headings (items 6, 7)
 
 - [ ] 3.1 C12 and C14 red, C13 green; the word and the hint on line 2 at 640 and below (R11), the wrap (R12), the
-      gap where the two share a line (R13). The two moved pins re-pinned.
+      gap where the two share a line (R13). The two moved pins re-pinned. The comments in
+      `MilestonesTable.vue` that describe the narrow lines say what stands on each at 640 and below.
 - [ ] 3.2 C11 red; both panels at level 2 (R10).
 - [ ] 3.3 The guide's `TorListRow` page names the phone row of Milestones.
 - [ ] 3.4 M16 to M20. `milestones.spec.ts` and `ds-milestones-list.e2e.ts` whole; of the floors' sweep the

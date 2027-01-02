@@ -3,8 +3,9 @@
 ### Requirement: The base menu opens on the screen, at its mark
 
 In the three compare modes the base menu SHALL stand whole between the screen's left and right edges at
-every width from 320 up, and opening it SHALL NOT widen the page. It SHALL end on the screen at every height
-from 320 up: its list SHALL be no taller than half the screen less 16 px, and never taller than 420 px (360 for
+every width from 320 up, and opening it SHALL NOT widen the page. Where the trigger's foot stands in the
+screen's upper half the menu SHALL end on the screen: its list SHALL be no taller than half the screen less
+16 px, and never taller than 420 px (360 for
 Matrix's table), with no second list inside it that ends past it. On opening, the entry of the current
 base SHALL be in view: where it is not, the menu's list SHALL scroll to it; the page SHALL NOT scroll, and
 a menu whose mark is in view SHALL NOT move. Rows that arrive while the menu is open SHALL NOT scroll it.
