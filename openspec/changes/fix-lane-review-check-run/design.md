@@ -56,6 +56,8 @@ approve <change> <reviewed commit> (--ui <commit> | --no-ui "<why>") [--folds <p
   read both, as for a small change, is named twice.
 - `--no-ui` says why A18 owes no UI review. The reason is required and lands in the check's summary.
 - Neither, or both: refused. The refusal names both flags.
+- Each commit is a commit id. A ref's name is refused, for `--ui` as for the code review: it would
+  resolve to a head nobody read.
 
 **Each commit named is held to today's carry-over rule on its own**: the head, `openspec/` left out, is
 what that review read, or that with `main` merged in without a conflict; a named verbatim fold is
@@ -79,14 +81,16 @@ It goes on only when that one is completed, its conclusion is `success` and its 
 `tbxy-agent`. Otherwise it arms nothing and says which it met: no mark, a mark that is not a success,
 or a mark by another App, whose slug it names. An answer it cannot read is a refusal.
 
-The newest is the one created last, whatever the order of GitHub's answer. A foreign mark that is newer
+The newest is the one with the highest id, whatever the order of GitHub's answer: a check run carries no
+creation time, and its `started_at` is not one (a queued job's moves when it starts). A foreign mark that is newer
 than the App's refuses, although the App's own is still there: somebody wrote it, and the master should
 look. The cure is a new `approve`. A foreign mark that is older changes nothing.
 
 ### R4. `merge` reads the required check's source (item 3)
 
 `merge` refuses today unless `main` requires all three checks by name. For `lane-review` it also
-refuses unless the rule names the App 5155956 as the check's source. A rule with no source is met by a
+refuses unless a rule that requires it names the App 5155956 as the check's source (one is enough: GitHub
+applies every rule). A rule with no source is met by a
 status that any user's token can set, which would undo this change. The refusal names `lane-review`,
 the App and the settings' place in `DEVELOPMENT.md`.
 
@@ -130,7 +134,8 @@ Exact texts. A passage not named here stays.
 **W1. AGENTS.md, A23**, from "it sets `lane-review`" to "`just lane-pr merge`);" becomes:
 
 > it sets `lane-review`, a check run of the bot's App, on the pull request's head, and names one commit
-> for each owed review: the code review's, and the UI review's or why A18 owes none. The head may
+> for each owed review: the code review's (where the master's reading is enough, the commit the master
+> read), and the UI review's or why A18 owes none. The head may
 > differ from each of them only under `openspec/`, in a named verbatim fold and by a merge of `main`
 > without a conflict. It then arms the merge (`just lane-pr approve`, `just lane-pr merge`);
 
@@ -146,11 +151,13 @@ Exact texts. A passage not named here stays.
 > A DEPENDABOT PULL REQUEST owes the master's reading alone when it holds only patch and minor updates
 > and touches only manifests, lockfiles or pins (the advisor's ruling on the owner's delegation,
 > 2027-01-02). It owes a fresh-context review for a major update, a minor one of a 0.x package, any
-> code change, or a GitHub Actions bump in a workflow that holds secrets.
+> code change, or a GitHub Actions bump in a workflow that holds secrets. A grouped update is judged by
+> its strictest member: one 0.x module that moves by a minor makes the whole group owe the review. A
+> digest re-pin of the same tag counts as a patch.
 
 **W4. The `lane-master` skill, step 5**, gains after its first sentence:
 
-> BEFORE EVERY PUSH (this one, a fix round's, the archive's) compare `git status` with the handoff's
+> BEFORE EVERY PUSH (this one, a fix round's, the archive's) compare `git status --short -uall` with the handoff's
 > pathspec, plus the folds, the archive and the ledger entry you wrote yourself: before the commit it
 > lists exactly those files, after the commit it lists none. A difference either way stops the push: a
 > file left out is committed, a file nobody named goes back to the lane.
@@ -166,7 +173,7 @@ Exact texts. A passage not named here stays.
 **W6. `DEVELOPMENT.md`**, where it describes `just lane-pr`: the first sentence says that the script is
 the only caller of GitHub's merge calls and the only creator of the review mark; the `approve` bullet
 says R1 and R2; the `merge` bullet says R3 and R4; one sentence says R5; the sentence on merging by hand until the settings are on stays. A new paragraph, "The settings
-on `main`", holds section 3's table. The refusals of `merge` that name the settings point there, and no
+on `main`", holds section 3's table, its order, and that no release is pushed until its path has its own change. The refusals of `merge` that name the settings point there, and no
 longer to an archived design.
 
 **W7. Two comments and a header**: the justfile's note above the lane recipes and the one above
@@ -176,20 +183,25 @@ the usage text of `lane-pr.sh`. Each says "status calls" or shows the old form t
 ## 3. The settings on `main`
 
 The owner applies them once, after this change has merged (the advisor's D3). The bot cannot: its App
-has no administration permission.
+has no administration permission. The order: the permission, the three checks by name, then their sources.
+The mark stays a check run although the App may then set a status: only a check run is out of reach of a
+user's token.
 
 | Setting | Value |
 |---|---|
+| The App's permission, first | commit statuses: read AND WRITE, accepted on the installation. GitHub's rule for a ruleset: an App is a check's source only when it holds `statuses:write`, has recently submitted a check run, and the check is already required by name. The App reads statuses only today |
 | Form | a ruleset on `main`: `merge` reads the branch's rules, which an older branch protection does not show |
 | Pull request required | yes, 0 approvals |
 | Required checks | `ci` and `just security (all gates)` from GitHub Actions (15368); `lane-review` from the App `tbxy-agent` (5155956) |
+| Branches up to date before merging | OFF: GitHub's default is on, and a branch behind `main` merges as it is |
 | Force push, deletion | blocked |
 | Merge | squash only; the message from the pull request's title and body |
 | Auto-merge, delete merged branches | on |
 | Bypass | none for now |
 
-With no bypass the release commit, which is pushed straight to `main`, is refused. That is to settle
-before the next release.
+With no bypass the release commit, which is pushed straight to `main`, is refused, while
+the tag in the same `git push` may be accepted and start the release from a commit that is not on `main`.
+So no release is pushed once the settings are on until the release path has its own change.
 
 A pull request already open when the settings go on needs one `approve` in the new form. None carries an
 old mark, since no status was ever set.
@@ -222,11 +234,11 @@ holds.
 | Cell | What it pins | Mutants |
 |---|---|---|
 | C1 (R1) | `approve` on a head that moved under `openspec/` since the review creates one completed, successful `lane-review` on the HEAD; the title names both commits and the number | M1 the mark put on the reviewed commit; M2 a commit left out of the title |
-| C2 (R2) | neither `--ui` nor `--no-ui`, both, and an empty reason: each refused naming the flags, nothing created | M3 a missing answer read as "none owed" |
-| C3 (R2) | #84's shape: the code read at A, product code changed at B, the UI read at B: refused naming the code review, A and the file. The mirror names the UI review. Both read at B: created | M4 the code review's commit not checked; M5 the UI review's not checked |
+| C2 (R2) | neither `--ui` nor `--no-ui`, both, and an empty or blank reason: each refused naming the flags, nothing created | M3 a missing answer read as "none owed" |
+| C3 (R2) | #84's shape: the code read at A, product code changed at B, the UI read at B: refused naming the code review, A and the file. The mirror names the UI review. Both read at B: created. `--ui` with the branch's name: refused as no commit id | M4 the code review's commit not checked; M5 the UI review's not checked; M16 a ref's name taken for the UI review's commit |
 | C4 (R1, R2) | the summary holds the reason and each fold. The standing carry-over cells (the archive, new code, a fold, a moved path, a clean merge, a rebase, a conflict by hand) hold in the new form | M6 the reason or a fold dropped; the standing M21, M33, M34 |
 | C5 (R1) | GitHub refuses the creation: non-zero, no success line | M7 the failure swallowed |
-| C6 (R3) | `merge` refuses: no mark; a mark on another commit; the newest not a success, in either order of the answer; the newest by another App, its slug named; an unreadable answer. It arms on the App's newest success, an older foreign mark beside it | M8 the App not read; M9 the first in the answer taken for the newest; M10 any success on the head accepted; the standing M23 |
+| C6 (R3) | `merge` refuses: no mark; a mark on another commit; the newest not a success, in either order of the answer; the newest by another App, its slug named; an unreadable answer. It arms on the App's newest success, an older foreign mark beside it | M8 the App not read; M9 the first in the answer, or the latest `started_at`, taken for the newest; M10 any success on the head accepted; the standing M23 |
 | C7 (R4) | `merge` refuses when `main` requires `lane-review` from no source, and from another App | M11 the source not read |
 | C8 (R5) | `approve`, `merge` and `disarm` work on `dependabot/go_modules/gomod-1a2b`. `open` refuses it. A leading slash, a trailing one, an empty part, a part with a leading hyphen, a colon, a plus and a space are refused by every verb, with no call made | M12 a slash refused; M13 a colon accepted; M14 `open` accepts a slash |
 | C9 (R6) | the pin matches a call that creates or changes a check run, by REST and by GraphQL, and not one that reads; it finds the script's own three calls (the arm, the disarm, the mark) and no status call in any file | M15 a status call put back into `lane-pr.sh`; the standing M24 |

@@ -3,7 +3,8 @@
 ### Requirement: The master compares the tree before each push
 
 Before every push to a change's branch the master SHALL compare `git
-status` in the change's workspace with the handoff's pathspec, the files
+status`, every untracked file listed by its own name, in the change's
+workspace with the handoff's pathspec, the files
 the master wrote itself (a fold, the archive, the ledger entry) added to
 it. While they differ nothing SHALL be pushed.
 
@@ -42,7 +43,9 @@ A Dependabot pull request SHALL merge on the master's reading alone when
 it holds only patch and minor updates and touches only manifests,
 lockfiles or pins. It SHALL owe a fresh-context review when it holds a
 major update, a minor update of a 0.x package, any code change, or a
-GitHub Actions bump in a workflow that holds secrets.
+GitHub Actions bump in a workflow that holds secrets. A grouped update
+SHALL be judged by its strictest member. A digest re-pin of the same tag
+SHALL count as a patch.
 
 #### Scenario: A patch of a stable package
 
@@ -66,7 +69,9 @@ owed review approved. Its title SHALL name the pull request and the
 commit each review read.
 
 `approve` SHALL take one commit for each owed review: the code review's
-always, and the UI review's or the reason why none is owed. Without that
+always (where the master's reading is enough, the commit the master
+read), and the UI review's or the reason why none is owed. Each SHALL be
+a commit id, never a ref's name. Without that
 answer it SHALL refuse. Each review SHALL carry over to a later head only
 when the pull request's own diff (the head against its merge base with
 `main`), `openspec/` left out, is the one that review read, a named

@@ -47,7 +47,7 @@ it, and two rulings that AGENTS.md must carry. They ride along (A16).
 - Specs: `pull-request-flow` (one MODIFIED, three ADDED).
 - Seven files, one lot (`design.md`, section 4). No product code, route, migration or screen.
 - `approve` has a new form, and the old form is refused. The master is its only caller.
-- **After the merge the owner applies the settings on `main`**, once (`design.md`, section 3). Until
+- **After the merge the owner grants the App `statuses: write` and applies the settings on `main`**, once (`design.md`, section 3). Until
   then `merge` refuses and the master merges by hand, this change's own pull request included.
 
 ## Not in this change
