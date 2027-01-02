@@ -71,7 +71,13 @@ The two hosts' bindings, as the styleguide shows them:
   line, the title on line 2 (the owner's id-first order,
   `RegistryRow.vue`'s "OWNER RULING 2");
 - **the List table's narrow form** (A1, A1b, F): `[['status', 'title',
-  'meta'], ['counts']]` with `separated`.
+  'meta'], ['counts']]` with `separated`. Milestones leads with the
+  name, `[['title', 'status', 'meta'], ['counts']]`, and on a phone
+  (640 and below) binds `[['title', 'status'], ['meta', 'counts']]`:
+  the lifecycle word, and while renaming the hint, take line 2 before
+  the counts, and that line wraps where both do not fit, the word
+  first. A recipe may change with the tier where line 1 cannot hold its
+  parts; the host owns the wrap.
 
 ## The heights (stated so a virtualized host passes the tier's value as `useVirtualList`'s `estimate`)
 

@@ -1101,8 +1101,8 @@ describe('MilestonesTable on the List anatomy: the tier switch', () => {
       'tor-list-row-meta',
       'tor-list-row-actions',
     ])
-    // the recipe at source
-    expect(milestonesTableSrc).toMatch(/const NARROW_LINES[^\n]*\[\['title', 'status', 'meta'\], \['counts'\]\]/)
+    // the recipe at source: from 641 up the word on line 1, at 640 and below on line 2
+    expect(milestonesTableSrc).toMatch(/compact\.value \? \[\['title', 'status'\], \['meta', 'counts'\]\] : \[\['title', 'status', 'meta'\], \['counts'\]\]/)
     // line 2: the counts with their nouns (a bare figure means nothing
     // without a column head), and the date line at this tier
     const counts = first.find('.tor-list-row-counts').text()
@@ -1113,6 +1113,28 @@ describe('MilestonesTable on the List anatomy: the tier switch', () => {
     // the released row: the lifecycle word in meta, the relative stamp
     expect(rows[1]!.find('.tor-list-row-meta .statusword').text()).toBe('released')
     expect(rows[1]!.find('.tor-list-row-counts .datestamp').text()).toContain('released')
+    w.unmount()
+  })
+
+  it('at 640 and below the lifecycle word, and while renaming the hint, stand on line 2 before the counts; line 1 keeps the name, the verdict and the menu (fix-filter-card-and-chrome-rest R11)', async () => {
+    stubTier('compact')
+    stubApi({})
+    const w = mount(MilestonesTable, {
+      props: { project: 'demo', milestones: [milestone()] },
+      global: { stubs: { RouterLink: RouterLinkStub, teleport: true } },
+    })
+    await flushPromises()
+    const lines = () => w.find('[data-testid="milestone-row-1.4.0"]').findAll(':scope > .tor-list-row-line')
+      .map((l) => l.findAll(':scope > .tor-list-row-part').map((p) => p.classes().find((c) => c.startsWith('tor-list-row-') && c !== 'tor-list-row-part')))
+    expect(lines()).toEqual([
+      ['tor-list-row-title', 'tor-list-row-status', 'tor-list-row-actions'],
+      ['tor-list-row-meta', 'tor-list-row-counts'],
+    ])
+    await w.find('[data-testid="milestone-menu-1.4.0"]').trigger('click')
+    await flushPromises()
+    await w.findAll('[role="menuitem"]').find((i) => i.text().startsWith('Rename'))!.trigger('click')
+    await flushPromises()
+    expect(w.findAll(':scope .tor-list-row-line')[1]!.find('.rename-hint').exists()).toBe(true)
     w.unmount()
   })
 

@@ -23,6 +23,9 @@
  * a previously failed gate run accumulates copies, and the empty-state
  * landing assumes none.
  */
+import { createHash } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { test, expect, appReady, samplePopoverFrames, assertPickerKeepsPageInside } from './helpers'
 import { DAY, pose, shot, mkRun, noSidewaysScroll, axeClean } from './falseFactsWorld'
 import type { Pose } from './falseFactsWorld'
@@ -863,4 +866,56 @@ for (const p of [DEFAULT_POSES[0]!, DEFAULT_POSES[4]!]) {
     clean('the saved board')
     await boardless(request, 'zz-ff-default-save')
   })
+}
+
+// ── fix-filter-card-and-chrome-rest, R10 (C11): the editor's two panels, which
+// take turns in the aside, are headed at level 2. With TOR_SHOTS_DIR set each
+// panel is shot (A18: both sides by this recipe) before the cell asserts, and
+// its sum and axe's whole list are logged.
+
+async function panelShot(page: Page, name: string) {
+  const dir = process.env.TOR_SHOTS_DIR
+  if (!dir) return
+  const side = process.env.TOR_SHOTS_SIDE ?? 'after'
+  mkdirSync(join(dir, side), { recursive: true })
+  await page.mouse.move(0, 0)
+  await page.waitForTimeout(700)
+  const png = await page.locator('aside.panel').screenshot({ path: join(dir, side, `${name}.png`), animations: 'disabled', caret: 'hide' })
+  const axe = await new AxeBuilder({ page }).analyze()
+  console.log(`shot ${side}/${name}.png commit=${process.env.TOR_SHOTS_COMMIT ?? ''} sha256=${createHash('sha256').update(png).digest('hex')} axe=${JSON.stringify(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`))}`)
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+  for (const width of [1024, 1440]) {
+    test(`C11: the editor's panels are headed at level 2 (${width}, ${scheme}): axe's heading-order is clean with the settings and with a widget selected`, async ({ page, baseURL, clean }) => {
+      const base = baseURL!
+      await unseedBoards(base, /^Last test runs/)
+      const board = await seedBoard(base, 'last-test-runs')
+      const headingOrder = async () =>
+        (await new AxeBuilder({ page }).withRules(['heading-order']).analyze()).violations.flatMap((v) => v.nodes.map((n) => n.target.join(' ')))
+      try {
+        await page.setViewportSize({ width, height: 900 })
+        await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+        await page.goto(`/projects/demo/dashboards/${board.id}/edit`)
+        await appReady(page)
+        const settings = page.getByTestId('dashboard-settings')
+        await expect(settings).toBeVisible()
+        await page.waitForLoadState('networkidle')
+        await panelShot(page, `panel-settings-${width}-${scheme}`)
+        expect.soft(await headingOrder(), 'the settings panel: heading-order').toEqual([])
+        await expect.soft(settings.getByRole('heading', { level: 2 }), 'the settings panel is headed at level 2').toHaveText('Dashboard settings', { timeout: 1000 })
+
+        await page.locator('[data-testid^="builder-config-"]').first().click()
+        const config = page.getByTestId('widget-config')
+        await expect(config).toBeVisible()
+        await page.waitForLoadState('networkidle')
+        await panelShot(page, `panel-widget-${width}-${scheme}`)
+        expect.soft(await headingOrder(), 'the widget panel: heading-order').toEqual([])
+        await expect.soft(config.getByRole('heading', { level: 2 }), 'the widget panel is headed at level 2').toContainText('Widget', { timeout: 1000 })
+        clean('the editor\u2019s panels')
+      } finally {
+        await unseedBoards(base, /^Last test runs/)
+      }
+    })
+  }
 }

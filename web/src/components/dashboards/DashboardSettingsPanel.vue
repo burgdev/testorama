@@ -128,9 +128,9 @@ function doDelete() {
     class="settings"
     data-testid="dashboard-settings"
   >
-    <h3 class="s-title">
+    <h2 class="s-title">
       Dashboard settings
-    </h3>
+    </h2>
 
     <label class="f">
       <span>Name</span>
