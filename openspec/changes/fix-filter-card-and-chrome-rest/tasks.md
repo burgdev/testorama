@@ -30,12 +30,12 @@ The implementer never commits. `dev lint` and `dev web types` once, at the end o
 
 ## 3. Lot 3: the milestone row, the editor's headings (items 6, 7)
 
-- [ ] 3.1 C12 and C14 red, C13 green; the word and the hint on line 2 at 640 and below (R11), the wrap (R12), the
+- [x] 3.1 C12 and C14 red, C13 green; the word and the hint on line 2 at 640 and below (R11), the wrap (R12), the
       gap where the two share a line (R13). The two moved pins re-pinned. The comments in
       `MilestonesTable.vue` that describe the narrow lines say what stands on each at 640 and below.
-- [ ] 3.2 C11 red; both panels at level 2 (R10).
-- [ ] 3.3 The guide's `TorListRow` page names the phone row of Milestones.
-- [ ] 3.4 M16 to M20. `milestones.spec.ts` and `ds-milestones-list.e2e.ts` whole; of the floors' sweep the
+- [x] 3.2 C11 red; both panels at level 2 (R10).
+- [x] 3.3 The guide's `TorListRow` page names the phone row of Milestones.
+- [x] 3.4 M16 to M20. `milestones.spec.ts` and `ds-milestones-list.e2e.ts` whole; of the floors' sweep the
       milestones views at every width, in both themes and with both rails. At 320 with touch on, the verbs of a
       "manual" row (the chevron, the menu, "N runs") measured once, 44 each, the figures in the handoff.
 

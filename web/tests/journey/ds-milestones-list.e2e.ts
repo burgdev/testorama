@@ -10,9 +10,12 @@
  *   two-line rows        each milestone is a two-line TorListRow: the
  *                        name leads line 1 (the chevron before it:
  *                        every name at one x), the verdict, the
- *                        lifecycle word and the row menu follow; the
- *                        counts read on line 2 with their nouns and the
- *                        "manual" origin chip (manual milestones)
+ *                        lifecycle word (641 and up) and the row menu
+ *                        follow; the counts read on line 2 with their
+ *                        nouns and the "manual" origin chip (manual
+ *                        milestones), at 640 and below after the word
+ *                        (fix-filter-card-and-chrome-rest, C12 to C14
+ *                        below)
  *   the header           the h1, the count line under it ("2
  *                        milestones"), the actions in the header's
  *                        toolbar with "Show archived" an aria-pressed
@@ -134,11 +137,13 @@ for (const [tier, width] of Object.entries(VW)) {
     await expect(sprint).toHaveClass(/is-two-line/)
     await expect(sprint).toHaveClass(/tor-list-row-sep/)
     // line 1 in visual order: the chevron and the name, the verdict, the
-    // lifecycle word, the ⋮ (the names start at one x: the chevron is a
+    // lifecycle word (on line 2 at a phone's width), the ⋮ (the names start at one x: the chevron is a
     // fixed 24px)
     const line1 = await sprint.locator(':scope > .tor-list-row-line').first().evaluate((el) =>
       Array.from(el.children).map((c) => c.className.split(' ').find((x) => /^tor-list-row-(title|status|meta|counts|actions)$/.test(x))))
-    expect(line1, 'line 1: title, status, meta, actions').toEqual(['tor-list-row-title', 'tor-list-row-status', 'tor-list-row-meta', 'tor-list-row-actions'])
+    expect(line1, 'line 1: title, status, meta (641 and up), actions').toEqual(width === 390
+      ? ['tor-list-row-title', 'tor-list-row-status', 'tor-list-row-actions']
+      : ['tor-list-row-title', 'tor-list-row-status', 'tor-list-row-meta', 'tor-list-row-actions'])
     const names = await rows.evaluateAll((els) =>
       els.map((r) => {
         const name = r.querySelector('.tor-list-row-title .name')
@@ -680,6 +685,207 @@ for (const theme of ['light', 'dark'] as const) {
     clean(`the status rows (${theme})`)
   })
 }
+
+// ── fix-filter-card-and-chrome-rest, R11 to R13 (C12, C13, C14): a milestone's
+// name on a phone. At 640 and below the lifecycle word, and while renaming the
+// hint, stand on line 2 before the counts; line 2 wraps where it does not fit.
+
+/** item 7's twelve rows: six verdicts, each released and open, every other
+ *  verdict's pair "manual" */
+const PHONE_ROWS = ['failed', 'broken', 'known', 'unknown', 'passed', ''].flatMap((verdict, i) =>
+  (['released', 'open'] as const).map((status, j) => ({
+    ...stagedMilestone(i * 2 + j, `Release ${j + 1}.${i}`, verdict, status),
+    origin: i % 2 ? 'ingest' : 'manual',
+    runCount: 2,
+    openDefects: 3,
+  })))
+
+async function stagePhoneRows(page: Page): Promise<void> {
+  await page.route((u) => u.pathname === `/api/v1/projects/${PROJECT}/milestones`, (r) =>
+    r.request().method() === 'GET' ? r.fulfill({ json: { data: PHONE_ROWS } }) : r.fallback())
+}
+
+const openPhoneRows = async (page: Page): Promise<void> => {
+  await page.goto(`/projects/${PROJECT}/milestones`)
+  await appReady(page)
+  // both tiers' rows: the evidence pair opens the wide table too
+  await expect(page.locator('[data-testid="milestones-table"] [data-testid^="milestone-row-"]')).toHaveCount(PHONE_ROWS.length)
+  await page.evaluate(() => document.fonts.ready)
+}
+
+/** every row as drawn: the name's visible px, the line the word stands on,
+ *  the parts that overlap one another and the parts past the row's edge */
+const readPhoneRows = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('[data-testid="milestones-table"] ul > li.tor-list-row')].map((li) => {
+      const edge = li.getBoundingClientRect()
+      const lines = [...li.querySelectorAll(':scope > .tor-list-row-line')]
+      const lineOf = (el: Element | null) => (el ? lines.indexOf(el.closest('.tor-list-row-line')!) + 1 : 0)
+      const name = li.querySelector<HTMLElement>('.name')
+      const parts = (['.exp', '.name', '.name-input', '.verdict', '.statusword', '.rename-hint', '.tor-list-row-actions button', '.readiness', '.runlink', '.opendefects', '.origin'] as const)
+        .flatMap((sel) => {
+          const el = li.querySelector<HTMLElement>(sel)
+          return el ? [{ sel, r: el.getBoundingClientRect() }] : []
+        })
+      const overlaps: string[] = []
+      parts.forEach((a, i) => parts.slice(i + 1).forEach((b) => {
+        const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left)
+        const y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top)
+        if (x > 0.5 && y > 0.5) overlaps.push(`${a.sel} on ${b.sel}`)
+      }))
+      return {
+        row: li.dataset.testid!.replace('milestone-row-', ''),
+        verdict: li.querySelector('.verdict')!.textContent!.trim(),
+        status: li.querySelector('.statusword')?.textContent!.trim() ?? '',
+        name: name?.clientWidth ?? -1,
+        whole: !!name && name.scrollWidth <= name.clientWidth,
+        wordLine: lineOf(li.querySelector('.statusword')),
+        hintLine: lineOf(li.querySelector('.rename-hint')),
+        overlaps,
+        past: parts.filter((p) => p.r.right > edge.right + 0.5 || p.r.left < edge.left - 0.5).map((p) => `${p.sel} to ${Math.round(p.r.right)} of ${Math.round(edge.right)}`),
+        height: Math.round(edge.height),
+      }
+    }))
+
+const PHONE_HEIGHTS: Record<number, number> = { 320: 568, 360: 740, 390: 844, 820: 1180, 1440: 900 }
+
+for (const touch of [true, false]) {
+  const pointer = touch ? 'touch' : 'mouse'
+  for (const width of [320, 360, 390]) {
+    test(`C12: a milestone's name at ${width} with ${pointer}: the word on line 2, the name readable, nothing over another or past the row`, async ({ browser, baseURL, clean }) => {
+      const context = await browser.newContext({ baseURL, viewport: { width, height: PHONE_HEIGHTS[width]! }, hasTouch: touch, isMobile: touch, reducedMotion: 'reduce' })
+      const page = await context.newPage()
+      await stagePhoneRows(page)
+      await openPhoneRows(page)
+      const rows = await readPhoneRows(page)
+      console.log(`C12 ${width} ${pointer}: ${rows.map((r) => `${r.verdict}/${r.status} name ${r.name} word on ${r.wordLine} tall ${r.height}`).join('; ')}`)
+      for (const r of rows) {
+        const at = `${width} ${pointer}, "${r.row}" (${r.verdict}, ${r.status})`
+        const cut = width === 320 && touch && r.verdict === 'unknown / not run'
+        if (width === 390) expect.soft(r.whole, `${at}: the name is whole (${r.name} px)`).toBe(true)
+        else expect.soft(r.name, `${at}: the name's visible px`).toBeGreaterThanOrEqual(cut ? (r.status === 'released' ? 20 : 40) : 60)
+        expect.soft(r.wordLine, `${at}: the word stands on line 2`).toBe(2)
+        expect.soft(r.overlaps, `${at}: no part stands on another`).toEqual([])
+        expect.soft(r.past, `${at}: no part past the row's edge`).toEqual([])
+      }
+      // the three-line row under a finger: "N runs" hangs its band upward from the row's last line, so the
+      // three verbs of every "manual" row (PHONE_ROWS' even verdicts) are swept where a tap lands
+      if (width === 320 && touch) {
+        for (const name of PHONE_ROWS.filter((m) => m.origin === 'manual').map((m) => m.name)) {
+          const row = page.getByTestId(`milestone-row-${name}`)
+          await row.evaluate((r) => r.scrollIntoView({ block: 'center' }))
+          const hits = []
+          for (const verb of [row.getByTestId(`milestone-expand-${name}`), row.getByTestId(`milestone-menu-${name}`), row.locator('.runlink')]) {
+            const h = await hitBoxOf(verb)
+            hits.push(h ? [h.w, h.h] : null)
+          }
+          console.log(`C12 320 touch, "${name}" (manual): chevron, menu, "2 runs" hit ${JSON.stringify(hits)}`)
+          const [chevron, menu, runs] = hits
+          for (const h of [chevron, menu]) expect.soft(Math.min(...(h ?? [0, 0])), `"${name}": the chevron and the menu answer 44 (${JSON.stringify(hits)})`).toBeGreaterThanOrEqual(44)
+          // the house band is as wide as its control, never sideways (base.css): the link answers 44 tall and its own width
+          const painted = (await row.locator('.runlink').boundingBox())!.width
+          expect.soft(runs?.[1] ?? 0, `"${name}": "2 runs" answers 44 tall`).toBeGreaterThanOrEqual(44)
+          expect.soft(runs?.[0] ?? 0, `"${name}": nothing takes a part of "2 runs"'s width (${painted})`).toBeGreaterThanOrEqual(Math.floor(painted))
+        }
+      }
+      clean(`the phone rows at ${width} with ${pointer}`)
+      await context.close()
+    })
+  }
+
+  for (const width of [320, 390]) {
+    test(`C14: the rename field at ${width} with ${pointer} is usable, over neither the chevron nor the verdict; the hint stands on line 2`, async ({ browser, baseURL, clean }) => {
+      const context = await browser.newContext({ baseURL, viewport: { width, height: PHONE_HEIGHTS[width]! }, hasTouch: touch, isMobile: touch, reducedMotion: 'reduce' })
+      const page = await context.newPage()
+      await stagePhoneRows(page)
+      await openPhoneRows(page)
+      // the open "new failed" row
+      await page.getByTestId('milestone-menu-Release 2.0').click()
+      await page.getByRole('menuitem', { name: 'Rename' }).click()
+      const field = page.getByRole('textbox', { name: 'Milestone name' })
+      await expect(field).toBeFocused()
+      const row = (await readPhoneRows(page)).find((r) => r.hintLine > 0)!
+      const w = await field.evaluate((el) => el.getBoundingClientRect().width)
+      console.log(`C14 ${width} ${pointer}: the field ${w} wide, the hint on line ${row.hintLine}, the row ${row.height} tall`)
+      expect.soft(w, `${width} ${pointer}: the field is at least 60 px wide`).toBeGreaterThanOrEqual(60)
+      expect.soft(row.overlaps, `${width} ${pointer}: nothing stands on the field, the chevron or the verdict`).toEqual([])
+      expect.soft(row.past, `${width} ${pointer}: no part past the row's edge`).toEqual([])
+      expect.soft(row.hintLine, `${width} ${pointer}: the hint stands on line 2`).toBe(2)
+      clean(`the rename field at ${width} with ${pointer}`)
+      await context.close()
+    })
+  }
+
+  test(`C13: at 820 with ${pointer} the verdict and the word share a line, 12 px apart`, async ({ browser, baseURL, clean }) => {
+    const context = await browser.newContext({ baseURL, viewport: { width: 820, height: 1180 }, hasTouch: touch, reducedMotion: 'reduce' })
+    const page = await context.newPage()
+    await stagePhoneRows(page)
+    await openPhoneRows(page)
+    const gaps = await page.locator('[data-testid="milestones-table"] ul > li.tor-list-row').evaluateAll((els) =>
+      els.map((li) => {
+        const v = li.querySelector('.verdict')!.getBoundingClientRect()
+        const s = li.querySelector('.statusword')!.getBoundingClientRect()
+        return { gap: Math.round((s.left - v.right) * 10) / 10, level: Math.abs(v.top + v.height / 2 - (s.top + s.height / 2)) <= 2 }
+      }))
+    expect(gaps, `820 ${pointer}: one line, 12 px between`).toEqual(PHONE_ROWS.map(() => ({ gap: 12, level: true })))
+    clean(`the verdict and the word at 820 with ${pointer}`)
+    await context.close()
+  })
+}
+
+// the pair of R11 to R13 (A18), both sides by this recipe, on request only:
+//   TOR_SHOTS_DIR=<dir> TOR_SHOTS_SIDE=before|after TOR_SHOTS_COMMIT=<sha>
+//   TOR_SHOTS_NOW=<epoch ms> ... --grep "phone rows pair"
+// It asserts nothing: the base answers it too.
+test('phone rows pair (evidence): the twelve rows and one row being renamed', async ({ browser, baseURL }) => {
+  const dir = process.env.TOR_SHOTS_DIR
+  test.skip(!dir, 'the evidence pair is shot on request (TOR_SHOTS_DIR)')
+  test.setTimeout(600_000)
+  const side = process.env.TOR_SHOTS_SIDE ?? 'after'
+  mkdirSync(join(dir!, side), { recursive: true })
+  const shots: Array<Record<string, unknown>> = []
+  const poses = [
+    ...[320, 360, 390].flatMap((width) => [{ width, touch: true }, { width, touch: false }]),
+    { width: 820, touch: true },
+    { width: 1440, touch: false },
+  ]
+  for (const { width, touch } of poses) {
+    for (const theme of ['light', 'dark'] as const) {
+      // tall: the shell scrolls inside itself, so a phone's height would shoot four of the twelve rows
+      const context = await browser.newContext({ baseURL, viewport: { width, height: 1400 }, hasTouch: touch, isMobile: touch && width < 820, colorScheme: theme, reducedMotion: 'reduce' })
+      const page = await context.newPage()
+      await clearStoredTheme(page)
+      await page.clock.setFixedTime(Number(process.env.TOR_SHOTS_NOW ?? Date.now()))
+      await stagePhoneRows(page)
+      const take = async (screen: string) => {
+        await page.mouse.move(0, 0)
+        await page.waitForTimeout(1000)
+        const file = `${screen}-${width}-${touch ? 'touch' : 'mouse'}-${theme}.png`
+        const png = await page.screenshot({
+          path: join(dir!, side, file),
+          fullPage: true,
+          animations: 'disabled',
+          caret: 'hide',
+          mask: ['[data-testid="nav-info-text"]', '[data-testid="about-ui-build"]', '.tor-live-dot'].map((s) => page.locator(s)),
+        })
+        const axe = await new AxeBuilder({ page }).analyze()
+        const sha256 = createHash('sha256').update(png).digest('hex')
+        console.log(`shot ${side}/${file} commit=${process.env.TOR_SHOTS_COMMIT ?? ''} sha256=${sha256}`)
+        shots.push({ file: `${side}/${file}`, sha256, axe: axe.violations.map((v) => ({ id: v.id, impact: v.impact, targets: v.nodes.map((n) => n.target.join(' ')) })) })
+      }
+      await openPhoneRows(page)
+      await take('rows')
+      if (width === 320 || width === 390) {
+        await page.getByTestId('milestone-menu-Release 2.0').click()
+        await page.getByRole('menuitem', { name: 'Rename' }).click()
+        await expect(page.getByRole('textbox', { name: 'Milestone name' })).toBeFocused()
+        await take('rename')
+      }
+      await context.close()
+    }
+  }
+  writeFileSync(join(dir!, `manifest.rows.${side}.json`), `${JSON.stringify({ side, commit: process.env.TOR_SHOTS_COMMIT ?? '', now: process.env.TOR_SHOTS_NOW ?? '', shots }, null, 2)}\n`)
+})
 
 // ── THE EVIDENCE PAIR (A18): Milestones with an open census and Unassigned
 // runs, shot on the base's build and on the tip's over one world, on the demo's

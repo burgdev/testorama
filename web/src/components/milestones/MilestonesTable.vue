@@ -11,8 +11,9 @@
  * body is the table (a real <table>: the sortable heads, the <tr>
  * semantics) and each milestone a `TorListRow as="tr"` whose default
  * slot carries the nine cells; below 1024 the SAME rows render as the
- * two-line `as="li"` form (status, title and meta on the first line,
- * the counts on the second; hairlines through `separated`): the List
+ * two-line `as="li"` form (title, status and meta on the first line,
+ * the counts on the second, and at 640 and below the meta before them;
+ * hairlines through `separated`): the List
  * tables' tier switch, and this one is a plain table, so no window to
  * keep. The two bodies are mounted alone (`v-if` on the tier), each in
  * its literal container (a tbody, a ul): L30's structural arm reads
@@ -48,7 +49,7 @@ const { projectParams } = useSpaceNav()
 // ── the tier (lib/viewport: the one source): wide is the table, below it
 // the two-line rows. jsdom computes no media query and defaults wide ──
 
-const { wide } = useViewport()
+const { wide, compact } = useViewport()
 
 /** the two-line form's recipe (TorListRow's chapter: the List table's
  *  narrow form): the name leads line 1 as the title (the chevron before
@@ -57,8 +58,12 @@ const { wide } = useViewport()
  *  left out of the recipe and follows on line 1. The verdict LED before
  *  the anatomy's fix round: a pill of varying width before the name read
  *  as a breadcrumb, and the names started at different x (the opus UI
- *  review's P1-2; design 2: the host decides the slot order) */
-const NARROW_LINES: readonly (readonly TorListRowSlot[])[] = [['title', 'status', 'meta'], ['counts']]
+ *  review's P1-2; design 2: the host decides the slot order). At 640 and
+ *  below the word (while renaming, the hint) leaves line 1 for line 2,
+ *  before the counts: on a phone it took the name's width
+ *  (fix-filter-card-and-chrome-rest R11) */
+const NARROW_LINES = computed<readonly (readonly TorListRowSlot[])[]>(() =>
+  compact.value ? [['title', 'status'], ['meta', 'counts']] : [['title', 'status', 'meta'], ['counts']])
 
 // ── census expand (one open row at a time) ────────────────────────────────
 
@@ -747,8 +752,9 @@ function openDefectsLabel(n: number): string {
     </table>
 
     <!-- ══ THE NARROW TIER (below 1024): the same rows as two-line
-         TorListRow (status, title and meta on the first line, the
-         counts on the second; hairlines through `separated`); no head,
+         TorListRow (title, status and meta on the first line, the
+         counts on the second; at 640 and below meta stands on the
+         second, before the counts; hairlines through `separated`); no head,
          no scroller, no fade, no pinned column (R-U6). The in-place
          rows are the row's list-item siblings ══ -->
     <ul
@@ -834,7 +840,8 @@ function openDefectsLabel(n: number): string {
             >{{ m.status }}</span>
           </template>
           <template #counts>
-            <!-- line 2: the readiness, the figures with their nouns, and
+            <!-- line 2 (at 640 and below after the meta, wrapping under it
+                 where both do not fit): the readiness, the figures with their nouns, and
                  the date line (the compact tier drops the date: the
                  line's budget, D6 "mobile shows less"); a milestone with
                  no case stamps reads it once, on its verdict (the
@@ -1394,8 +1401,9 @@ button.chip.on {
  * own content. TorListRow owns the row box, the two lines, the
  * hairlines and the hover; the table owns what each slot holds. The
  * counts line's budget at 390 (about 344px of line): the bar (56) + the
- * total + "1 run" + "0 open defects" fits; the date line waits for 641
- * (D6: the compact tier shows less) ──────────────────────────────── */
+ * total + "1 run" + "0 open defects" fits, and at 640 and below the word
+ * stands before them (the line wraps where that is too much); the date line
+ * waits for 641 (D6: the compact tier shows less) ──────────────────────────────── */
 .narrow .rows {
   margin: 0;
   padding: 0;
@@ -1403,7 +1411,8 @@ button.chip.on {
   min-width: 0;
 }
 /* the verdict and the lifecycle word are two facts: with no pill between
- * them the line's own 6px reads as a word space, so the gap doubles */
+ * them the line's own 6px reads as a word space, so the gap doubles (641
+ * and up; at 640 and below no word follows the verdict) */
 .narrow .verdict {
   margin-right: var(--tor-space-1-5);
 }
@@ -1531,7 +1540,8 @@ button.chip.on {
     top: calc(50% - 12px);
     bottom: calc(50% - 32px);
   }
-  /* "1 run" stands on line 2, its centre 9 px over the row's foot: a centred
+  /* "1 run" stands on the counts line, the row's last (line 2; line 3 where
+   * the word takes line 2 alone), its centre 9 px over the row's foot: a centred
    * band would run 13 px under the row, where the next row takes it (a
    * "1 run" that is not the last answered 32; the fix round, D-1), so it
    * hangs from the line upward and ends inside the row. Nothing stands
@@ -1551,6 +1561,15 @@ button.chip.on {
   }
 }
 @media (max-width: 640px) {
+  /* line 2 holds the word (or the rename hint) and the counts, and wraps
+   * where they do not fit, the word first; the name takes the verdict's
+   * extra gap (fix-filter-card-and-chrome-rest R12, R13) */
+  .narrow :deep(.tor-list-row-line:nth-child(2)) {
+    flex-wrap: wrap;
+  }
+  .narrow .verdict {
+    margin-right: 0;
+  }
   /* the compact line's budget: the date waits for the next tier */
   .datestamp {
     display: none;

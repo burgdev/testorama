@@ -180,10 +180,10 @@ function toggleIgnore(layer: IgnoreLayer) {
     class="cfg"
     data-testid="widget-config"
   >
-    <h3 class="cfg-title">
+    <h2 class="cfg-title">
       Widget
       <span class="cfg-type tor-mono">{{ widget.type }}</span>
-    </h3>
+    </h2>
 
     <label class="f">
       <span>Title</span>
