@@ -343,10 +343,47 @@ watch(
 
 // ── edits: ONE update:filter per change ───────────────────────────────
 
+/** an edit of this bar: the edited tree, which still holds each untouched
+ *  condition's own object (`cloneChains`), and the text it is emitted as */
+interface Edit { list: FilterToken[][]; rsql: string }
+const edited = (list: FilterToken[][]): Edit => ({ list, rsql: toRsqlChains(list) })
+
+/** the conditions in reading order, brackets aside: writing and reading the
+ *  text keep it, so a condition's rank survives the round trip */
+function leavesOf(list: FilterToken[][]) {
+  const leaves: { t: FilterToken; at: TermHop[] }[] = []
+  walkTerms(list, (t, at) => {
+    if (!isGroup(t)) leaves.push({ t, at })
+  })
+  return leaves
+}
+
+/** what `replaceTerm` put in a condition's place: still that condition */
+const heirs = new WeakMap<FilterToken, FilterToken>()
+
+/** THE CARD FOLLOWS ITS CONDITION (openspec fix-filter-card-and-chrome-rest,
+ *  R1 to R3): where the last edit left the open card's condition, read once
+ *  when the host's filter lands (the watch beside `condWork`) */
+let carried: { rsql: string; rank: number; changed: boolean } | null = null
+
+/** every edit of the conditions leaves by this one door */
+function emitEdit(edit: Edit) {
+  const w = condWork.value
+  if (w?.at && !w.spent && edit.rsql !== props.filter) {
+    // the condition itself, or what this edit put in its place
+    const held = resolveToken(chains.value, w.at)!
+    const leaves = leavesOf(edit.list)
+    const kept = leaves.findIndex((l) => l.t === held)
+    const rank = kept >= 0 ? kept : leaves.findIndex((l) => l.t === heirs.get(held))
+    carried = { rsql: edit.rsql, rank, changed: kept < 0 }
+  }
+  emit('update:filter', edit.rsql)
+}
+
 function update(mutate: (list: FilterToken[][]) => void) {
   const list = cloneChains(chains.value)
   mutate(list)
-  emit('update:filter', toRsqlChains(list))
+  emitEdit(edited(list))
 }
 
 function removeCoords(coords: TermRef[]) {
@@ -528,8 +565,10 @@ function replaceTerm(list: FilterToken[][], addr: TermHop[], next: FilterToken |
   const c = containerAt(list, addr.slice(0, -1))
   const h = addr[addr.length - 1]
   if (!c || !h) return
-  if (next) c[h.ci]!.splice(h.ti, 1, next)
-  else {
+  if (next) {
+    heirs.set(c[h.ci]![h.ti]!, next)
+    c[h.ci]!.splice(h.ti, 1, next)
+  } else {
     c[h.ci]!.splice(h.ti, 1)
     if (!c[h.ci]!.length) c.splice(h.ci, 1)
   }
@@ -1101,14 +1140,7 @@ const condAtKey = computed(() => (condWork.value?.at && !condWork.value.spent ? 
 async function openCondition(at: TermHop[] | null, key: string) {
   namedCard.value = null
   showPanel('cond')
-  const t = at ? resolveToken(chains.value, at) : null
-  condWork.value = {
-    key,
-    op: t && isChip(t) ? t.op : '==',
-    values: t ? valuesOf(t) : [],
-    noValue: t ? noValue(t) : false,
-    at,
-  }
+  condWork.value = { key, ...condReading(at ? resolveToken(chains.value, at) : undefined), at }
   condValues.value = []
   const vocab = closedVocab(key)
   if (vocab) {
@@ -1123,6 +1155,37 @@ async function openCondition(at: TermHop[] | null, key: string) {
   condLoading.value = false
 }
 
+/** what the card shows of a condition: operator, ticks, "No value" */
+function condReading(t: FilterToken | undefined) {
+  return {
+    op: t ? opOf(t) : ('==' as Op),
+    values: t ? valuesOf(t) : [],
+    noValue: t ? noValue(t) : false,
+  }
+}
+
+// the host's filter landed. After an edit of this bar the card takes its
+// condition's new address, and reads it again where the edit changed it
+// (R1, R2). With no condition to follow (removed, or the filter replaced
+// from outside) it is spent and closes, writing nothing (R3)
+watch(
+  () => props.filter,
+  (filter) => {
+    const edit = carried
+    carried = null
+    const w = condWork.value
+    if (!w?.at || w.spent) return
+    const leaf = edit?.rsql === filter ? leavesOf(chains.value)[edit.rank] : undefined
+    if (!leaf) {
+      w.spent = true
+      closePopovers()
+      return
+    }
+    w.at = leaf.at
+    if (edit!.changed) Object.assign(w, condReading(leaf.t))
+  },
+)
+
 function commitCond() {
   const w = condWork.value
   if (!w || w.spent) return
@@ -1134,6 +1197,8 @@ function commitCond() {
   }
   if (w.at) {
     update((list) => replaceTerm(list, w.at!, chip))
+    // the card's own write: it holds this already, and keeps its operator
+    if (carried) carried.changed = false
   } else {
     addTerm(chip, nextConn.value)
   }
@@ -1564,7 +1629,7 @@ function announceMove(token: FilterToken, hops: TermHop[], list: FilterToken[][]
  *    into:        append at the end of the anchor group's last chain
  *  Returns the new RSQL, or null when refused (dropping a bracket
  *  into itself, past the depth cap, or onto its own slot). */
-function moveTerm(from: TermHop[], anchor: TermHop[], mode: 'before' | 'after' | 'or' | 'into'): string | null {
+function moveTerm(from: TermHop[], anchor: TermHop[], mode: 'before' | 'after' | 'or' | 'into'): Edit | null {
   const same = keyOf(from) === keyOf(anchor)
   if (same) return null // onto its own slot (before/after) or a self-drop
   // (into/or): a clean no-op — the dragged block never swallows or
@@ -1622,7 +1687,7 @@ function moveTerm(from: TermHop[], anchor: TermHop[], mode: 'before' | 'after' |
       chain.splice(mode === 'after' ? a.ti + 1 : a.ti, 0, token)
     }
   }
-  return toRsqlChains(list)
+  return edited(list)
 }
 
 /** attribute-value-safe form for [data-rsql="..."] selectors
@@ -1651,7 +1716,7 @@ const dragPreview = computed(() => {
   const d = drag.value
   if (!d || !d.overKey) return ''
   const [anchorKey, mode] = d.overKey.split('|') as [string, 'before' | 'after' | 'or' | 'into']
-  return moveTerm(d.from, hopsOf(anchorKey), mode) ?? ''
+  return moveTerm(d.from, hopsOf(anchorKey), mode)?.rsql ?? ''
 })
 
 function zoneAt(e: PointerEvent): Element | null {
@@ -1716,12 +1781,13 @@ function gripDown(e: PointerEvent, addr: TermHop[]) {
 function applyDrop(from: TermHop[], key: string) {
   const [anchorKey, mode] = key.split('|') as [string, 'before' | 'after' | 'or' | 'into']
   const anchor = hopsOf(anchorKey)
-  const next = moveTerm(from, anchor, mode)
-  if (next === null) {
+  const move = moveTerm(from, anchor, mode)
+  if (move === null) {
     moveLive.value = 'Cannot drop there'
     return
   }
-  emit('update:filter', next)
+  const next = move.rsql
+  emitEdit(move)
   // re-locate the moved token (its serialized form survives the round
   // trip) to announce position and keep keyboard flow on its grip.
   // THE LANDED LIST IS THE EMITTED RSQL, never props.filter: URL-synced
@@ -1841,12 +1907,13 @@ function gripKey(e: KeyboardEvent, addr: TermHop[]) {
     moveLive.value = target.note
     return
   }
-  const next = moveTerm(addr, target.anchor, target.mode)
-  if (next === null) {
+  const move = moveTerm(addr, target.anchor, target.mode)
+  if (move === null) {
     moveLive.value = 'Cannot move there'
     return
   }
-  emit('update:filter', next)
+  const next = move.rsql
+  emitEdit(move)
   const token = resolveToken(chains.value, addr)
   const label = token ? tokenToRsql(token) : ''
   // THE LANDED ADDRESS comes from the EMITTED RSQL, never props.filter
@@ -1884,28 +1951,28 @@ function clearSelection() {
  *  same-chain selection → an OR group at the first slot (the preview
  *  title shows the connector flip); a contiguous run of ENTIRE chains
  *  → brackets around the or-run, semantics preserved exactly. */
-function wrapSelection(): { rsql: string | null; why: string } {
+function wrapSelection(): { edit: Edit | null; why: string } {
   const keys = [...selected.value]
-  if (keys.length < 2) return { rsql: null, why: 'Select two or more conditions to group' }
+  if (keys.length < 2) return { edit: null, why: 'Select two or more conditions to group' }
   const list = cloneChains(chains.value)
   const spots: Array<{ hops: TermHop[]; ci: number; ti: number; token: FilterToken }> = []
   walkTerms(list, (t, addr) => {
     if (selected.value.has(keyOf(addr))) spots.push({ hops: addr.slice(0, -1), ci: addr[addr.length-1]!.ci, ti: addr[addr.length-1]!.ti, token: t })
   })
-  if (spots.length < 2) return { rsql: null, why: 'Select two or more conditions to group' }
+  if (spots.length < 2) return { edit: null, why: 'Select two or more conditions to group' }
   // the depth cap: wrapping inside a bracket is depth 2 at most
-  if (spots.some((s) => s.hops.length > 1)) return { rsql: null, why: 'Brackets nest two levels deep at most' }
+  if (spots.some((s) => s.hops.length > 1)) return { edit: null, why: 'Brackets nest two levels deep at most' }
   const first = spots[0]!
   const allSameChain = spots.every((s) => keyOf(s.hops) === keyOf(first.hops) && s.ci === first.ci)
   if (allSameChain) {
     const c = containerAt(list, first.hops)
-    if (!c) return { rsql: null, why: 'Cannot group there' }
+    if (!c) return { edit: null, why: 'Cannot group there' }
     const chain = c[first.ci]!
     const taken = new Set(spots.map((s) => s.ti))
     const tokens = spots.map((s) => s.token)
     chain.splice(first.ti, chain.length - first.ti, ...chain.slice(first.ti).filter((_, ti) => !taken.has(ti + first.ti)))
     chain.splice(first.ti, 0, { group: tokens.map((t) => [t]) })
-    return { rsql: toRsqlChains(list), why: '' }
+    return { edit: edited(list), why: '' }
   }
   // cross-chain: the selected terms must cover ENTIRE contiguous chains
   const byChain = new Map<number, { hopsKey: string; chain: FilterToken[] }>()
@@ -1913,19 +1980,19 @@ function wrapSelection(): { rsql: string | null; why: string } {
     const key = keyOf(s.hops)
     if (!byChain.has(s.ci)) {
       const c = containerAt(list, s.hops)
-      if (!c) return { rsql: null, why: 'Cannot group there' }
+      if (!c) return { edit: null, why: 'Cannot group there' }
       byChain.set(s.ci, { hopsKey: key, chain: c[s.ci]! })
     }
   }
   const chainIdxs = [...byChain.keys()].sort((a, b) => a - b)
   const contiguous = chainIdxs.every((ci, i) => i === 0 || ci === chainIdxs[i - 1]! + 1)
-  if (!contiguous) return { rsql: null, why: 'Group needs conditions from one row or adjacent rows' }
+  if (!contiguous) return { edit: null, why: 'Group needs conditions from one row or adjacent rows' }
   const c = containerAt(list, first.hops)
-  if (!c) return { rsql: null, why: 'Cannot group there' }
+  if (!c) return { edit: null, why: 'Cannot group there' }
   for (const ci of chainIdxs) {
     const covered = spots.filter((s) => s.ci === ci).length
     if (covered !== byChain.get(ci)!.chain.length) {
-      return { rsql: null, why: 'Grouping across rows needs every condition of those rows selected' }
+      return { edit: null, why: 'Grouping across rows needs every condition of those rows selected' }
     }
   }
   const taken = new Set(spots.map((s) => `${keyOf(s.hops)}|${s.ci}`))
@@ -1933,40 +2000,40 @@ function wrapSelection(): { rsql: string | null; why: string } {
   const lo = chainIdxs[0]!
   c.splice(lo, chainIdxs.length, [{ group: body }])
   void taken
-  return { rsql: toRsqlChains(list), why: '' }
+  return { edit: edited(list), why: '' }
 }
 
-const wrapResult = computed(() => (selected.value.size >= 2 ? wrapSelection() : { rsql: null, why: '' }))
+const wrapResult = computed(() => (selected.value.size >= 2 ? wrapSelection() : { edit: null, why: '' }))
 
 function applyWrap() {
-  const r = wrapResult.value
-  if (!r.rsql) return
+  const { edit } = wrapResult.value
+  if (!edit) return
   clearSelection()
-  emit('update:filter', r.rsql)
+  emitEdit(edit)
   moveLive.value = 'Grouped the selection with brackets'
 }
 
 /** ungroup: split the group's chains back into its container at the
  *  group's slot (the title previews the resulting RSQL) */
 function ungroupAt(addr: TermHop[]) {
-  const next = ungroupRsql(addr)
-  if (next) emit('update:filter', next)
+  const edit = ungroupEdit(addr)
+  if (edit) emitEdit(edit)
 }
-function ungroupRsql(addr: TermHop[]): string {
+function ungroupEdit(addr: TermHop[]): Edit | null {
   const list = cloneChains(chains.value)
   const hops = addr.slice(0, -1)
   const h = addr[addr.length - 1]!
   const c = containerAt(list, hops)
   const g = c?.[h.ci]?.[h.ti]
-  if (!c || !isGroup(g)) return ''
+  if (!c || !isGroup(g)) return null
   const chain = c[h.ci]!
   const before = chain.slice(0, h.ti)
   const after = chain.slice(h.ti + 1)
   c.splice(h.ci, 1, ...[before, ...g.group, after].filter((ch) => ch.length > 0))
-  return toRsqlChains(list)
+  return edited(list)
 }
 function ungroupTitle(addr: TermHop[]): string {
-  const next = ungroupRsql(addr)
+  const next = ungroupEdit(addr)?.rsql
   return next ? `Ungroup to ${next}` : 'Ungroup'
 }
 
@@ -2534,8 +2601,8 @@ defineExpose({
                 <button
                   class="named-btn tor-hit primary"
                   type="button"
-                  :disabled="!wrapResult.rsql"
-                  :title="wrapResult.rsql ? `Group to ${wrapResult.rsql}` : wrapResult.why"
+                  :disabled="!wrapResult.edit"
+                  :title="wrapResult.edit ? `Group to ${wrapResult.edit.rsql}` : wrapResult.why"
                   data-testid="filter-group-wrap"
                   @click.stop="applyWrap"
                 >

@@ -1055,3 +1055,71 @@ for (const c of SHOTS
     }
   }
 }
+
+// ── C5, C6: the condition card follows its condition (fix-filter-card-and-chrome-rest,
+// R1 to R4). The dialog holds a draft, so the card stays up while the bar is edited
+// beside it: the verb must take the condition the card was opened on. The same cells
+// shoot the lot's evidence pair (A18, the cheap form) ─────────────────────
+
+const THREE = 'verdict==failed,branch==main,branch==dev'
+
+/** the filter dialog over the runs at a filter, its card open on the n-th `branch` condition */
+async function dialogCard(page: Page, filter: string, n = 0) {
+  await resting(page, filter)
+  await page.getByTestId('filter-expand').click()
+  const dialog = page.getByTestId('filter-dialog')
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: /^Edit condition branch / }).nth(n).click()
+  await expect(dialog.getByTestId('filter-popover')).toBeVisible()
+  await page.waitForTimeout(500)
+  return dialog
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  for (const size of [WIDE, PHONE]) {
+    cell(size, theme, () => {
+      test(`C5 the first "or", then the card's verb: its own condition goes (${theme} ${size.width})`, async ({ page, clean }) => {
+        const dialog = await dialogCard(page, THREE)
+        await dialog.getByTestId('filter-conn-0').click()
+        await page.waitForTimeout(500)
+        await shot(page, `c5-after-or-${size.width}-${theme}`, { axe: await axeLines(page) })
+        // a finger has the card's own verb; a mouse has the crosses, so the card's "No value" speaks for it
+        if (size.touch) await dialog.getByTestId('filter-cond-remove').click()
+        else await dialog.getByTestId('filter-no-value').click()
+        await page.waitForTimeout(500)
+        await shot(page, `c5-after-verb-${size.width}-${theme}`, { axe: await axeLines(page) })
+        await dialog.getByTestId('filter-dialog-apply').click()
+        await expect(dialog).toHaveCount(0)
+        await expect.poll(() => filterOf(page), { message: 'C5: the other branch stands' }).toContain('branch==dev')
+        expect.soft(filterOf(page), 'C5: the card\'s condition took the verb').not.toContain('branch==main')
+        clean('C5')
+      })
+    })
+  }
+  cell(WIDE, theme, () => {
+    test(`E the card reads its condition again, and closes without it (${theme})`, async ({ page, clean }) => {
+      const dialog = await dialogCard(page, 'verdict==failed,branch=in=(main,dev)')
+      await dialog.getByRole('button', { name: 'Remove value main from branch' }).click()
+      await page.waitForTimeout(500)
+      await shot(page, `r2-value-crossed-1440-${theme}`, { axe: await axeLines(page) })
+      await expect.soft(dialog.getByTestId('filter-popover').locator('.vstep-check input:checked'), 'R2: one tick stands').toHaveCount(1)
+      await dialog.getByRole('button', { name: 'Remove value dev from branch' }).click()
+      await page.waitForTimeout(500)
+      await shot(page, `r3-condition-removed-1440-${theme}`, { axe: await axeLines(page) })
+      await expect.soft(dialog.getByTestId('filter-popover'), 'R3: no card without its condition').toHaveCount(0)
+      clean('E card')
+    })
+  })
+}
+
+cell(WIDE, 'light', () => {
+  test('C6 on a page bar the card closes when a connector changes the address', async ({ page, clean }) => {
+    await resting(page, THREE)
+    await page.locator(`${BAR} [aria-label="Edit condition branch ="]`).first().click()
+    await expect(page.locator(POPOVER)).toBeVisible()
+    await page.locator('[data-testid="filter-conn-0"]').first().click()
+    await expect.poll(() => filterOf(page)).toBe('verdict==failed;branch==main,branch==dev')
+    await expect(page.locator(POPOVER), 'C6: the card left with the address').toHaveCount(0)
+    clean('C6')
+  })
+})

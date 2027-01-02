@@ -26,6 +26,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useFilterEditStore } from '@/stores/filterEdit'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import TorFilter from '@/components/filter/TorFilter.vue'
+import TorFilterValueStep from '@/components/filter/TorFilterValueStep.vue'
 import TorFilterQuickChips from '@/components/filter/TorFilterQuickChips.vue'
 import TorPopover from '@/components/ui/TorPopover.vue'
 import TorDialog from '@/components/ui/TorDialog.vue'
@@ -2215,5 +2216,188 @@ describe("fix-touch-floors-rest, lot 3: the condition's card removes (R6; the ow
     for (const cls of ['tok named tor-hit', 'tok conn tor-hit', 'tok conn next tor-hit', 'tok more tor-hit', 'pop-segbtn tor-hit', 'pop-primary tor-hit', 'named-btn tor-hit primary', 'tok-xbtn grp-act tor-hit', 'tok-xbtn tor-hit', 'torf-clear tor-hit']) {
       expect(SFC, `${cls} wears the band`).toContain(`class="${cls}"`)
     }
+  })
+})
+
+// fix-filter-card-and-chrome-rest item 1 (C1 to C4): the condition card follows its condition. A host that
+// holds a draft (the expand dialog's own bar): the card stays up while the bar is edited beside it
+describe('the condition card follows its condition (fix-filter-card-and-chrome-rest, R1 to R3)', () => {
+  type Wrapper = Awaited<ReturnType<typeof mountFilter>>
+  async function draftHost(filter: string) {
+    const emitted: string[] = []
+    const w: Wrapper = await mountFilter(filter, {
+      layout: 'block',
+      pickersInline: true,
+      embedded: true,
+      'onUpdate:filter': (v: string) => {
+        emitted.push(v)
+        void w.setProps({ filter: v })
+      },
+    })
+    return { w, emitted }
+  }
+  const card = (w: Wrapper) => w.find('[data-testid="filter-popover"]')
+  const fields = (w: Wrapper) => w.findAll('.tok.field')
+  async function openCard(w: Wrapper, n: number) {
+    await fields(w)[n]!.trigger('click')
+    await flushPromises()
+    expect(card(w).exists(), 'the card is open').toBe(true)
+  }
+  /** the opened chips, each by its place among the field names and the text of its condition */
+  const expanded = (w: Wrapper) =>
+    fields(w).flatMap((f, n) => (f.attributes('aria-expanded') === 'true' ? [`${n} ${f.element.parentElement!.textContent!.replace(/\s+/g, '')}`] : []))
+  async function press(w: Wrapper, selector: string, init: Record<string, unknown> = {}) {
+    await w.get(selector).trigger('click', init)
+    await flushPromises()
+  }
+  const verb = (w: Wrapper) => press(w, '[data-testid="filter-cond-remove"]')
+  const ticked = (w: Wrapper) =>
+    card(w).findAll<HTMLInputElement>('.vstep-check input').filter((i) => i.element.checked)
+      .map((i) => i.element.parentElement!.querySelector('.tor-mono')!.textContent!)
+  async function addFree(w: Wrapper, value: string) {
+    await card(w).get('[data-testid="filter-value-search"]').setValue(value)
+    await card(w).get('[data-testid="filter-value-search"]').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+  }
+  async function grip(w: Wrapper, text: string, key: string) {
+    for (const k of [' ', key]) {
+      await w.get(`[data-grip][data-rsql="${text}"]`).trigger('keydown', { key: k })
+      await flushPromises()
+    }
+  }
+
+  const THREE = 'verdict==failed,branch==main,branch==dev'
+
+  it('C1 a connector: the verb takes the card\'s own condition, and the opened chip is that one', async () => {
+    const { w, emitted } = await draftHost(THREE)
+    await openCard(w, 1)
+    await press(w, '[data-testid="filter-conn-0"]')
+    expect(expanded(w)).toEqual(['1 branch=main'])
+    await verb(w)
+    expect(emitted.at(-1)).toBe('verdict==failed,branch==dev')
+  })
+
+  it('C1 a connector inside a group', async () => {
+    const { w, emitted } = await draftHost('verdict==failed;(branch==main,branch==dev,branch==qa)')
+    await openCard(w, 2)
+    await press(w, '[data-testid="filter-group"] .tok.conn')
+    expect(expanded(w)).toEqual(['2 branch=dev'])
+    await verb(w)
+    expect(emitted.at(-1)).not.toContain('branch==dev')
+    expect(emitted.at(-1)).toContain('branch==qa')
+  })
+
+  it('C1 a grip\'s move', async () => {
+    const { w, emitted } = await draftHost('verdict==failed;branch==main;branch==dev')
+    await openCard(w, 1)
+    await grip(w, 'branch==dev', 'ArrowLeft')
+    expect(emitted.at(-1), 'the move').toBe('verdict==failed;branch==dev;branch==main')
+    expect(expanded(w)).toEqual(['2 branch=main'])
+    await verb(w)
+    expect(emitted.at(-1)).toBe('verdict==failed;branch==dev')
+  })
+
+  it('C1 Ungroup of a group before it', async () => {
+    const { w, emitted } = await draftHost('(verdict==failed,verdict==broken),branch==dev,os==linux')
+    await openCard(w, 2)
+    await press(w, '[data-testid="filter-ungroup"]')
+    expect(expanded(w)).toEqual(['2 branch=dev'])
+    await verb(w)
+    expect(emitted.at(-1)).toBe('verdict==failed,verdict==broken,os==linux')
+  })
+
+  it('C1 another condition\'s cross', async () => {
+    const { w, emitted } = await draftHost(THREE)
+    await openCard(w, 1)
+    await press(w, '[aria-label="Remove value failed from verdict"]')
+    expect(expanded(w)).toEqual(['0 branch=main'])
+    await verb(w)
+    expect(emitted.at(-1)).toBe('branch==dev')
+  })
+
+  it('C1 Group of two others: the card follows', async () => {
+    const { w, emitted } = await draftHost(THREE)
+    await openCard(w, 2)
+    await fields(w)[0]!.trigger('click', { shiftKey: true })
+    await fields(w)[1]!.trigger('click', { shiftKey: true })
+    await press(w, '[data-testid="filter-group-wrap"]')
+    expect(emitted.at(-1), 'the group').toContain('(')
+    expect(card(w).exists(), 'the card stays').toBe(true)
+    expect(expanded(w)).toEqual(['2 branch=dev'])
+    await verb(w)
+    expect(emitted.at(-1)).not.toContain('branch==dev')
+    expect(emitted.at(-1)).toContain('branch==main')
+  })
+
+  it('C1 after a write of its own that leaves the text as it was, the card still follows', async () => {
+    const { w } = await draftHost('verdict==failed,branch=in=(main,dev),branch==qa')
+    await openCard(w, 1)
+    // "=" over two ticks is written as "in" again
+    w.findComponent(TorFilterValueStep).vm.$emit('set-op', '==')
+    await flushPromises()
+    await press(w, '[data-testid="filter-conn-0"]')
+    expect(card(w).exists(), 'the card stays').toBe(true)
+    expect(expanded(w)).toEqual(['1 branchinmaindev'])
+  })
+
+  it('C2 of two equal conditions the card keeps its own, through an edit beside it and after the first is removed', async () => {
+    const { w, emitted } = await draftHost('branch==main;verdict==failed,branch==main;os==linux')
+    await openCard(w, 2)
+    await press(w, '[data-testid="filter-conn-1"]')
+    expect(expanded(w), 'found again by what it is, never by its text').toEqual(['2 branch=main'])
+    await w.findAll('[aria-label="Remove value main from branch"]')[0]!.trigger('click')
+    await flushPromises()
+    expect(expanded(w)).toEqual(['1 branch=main'])
+    await verb(w)
+    expect(emitted.at(-1)).toBe('verdict==failed;os==linux')
+  })
+
+  it('C3 a value crossed out under its own card: the tick follows, and the next tick does not bring it back', async () => {
+    const { w, emitted } = await draftHost('branch=in=(main,dev)')
+    await openCard(w, 0)
+    expect(ticked(w)).toEqual(['main', 'dev'])
+    await press(w, '[aria-label="Remove value main from branch"]')
+    expect(ticked(w)).toEqual(['dev'])
+    await addFree(w, 'x')
+    expect(emitted.at(-1)).toBe('branch=in=(dev,x)')
+  })
+
+  it('C3 a value edited in place under its own card', async () => {
+    const { w, emitted } = await draftHost('branch==main')
+    await openCard(w, 0)
+    await press(w, '[aria-label="Edit value main of branch"]')
+    const input = w.get('[data-testid="filter-value-edit"]')
+    await input.setValue('qa')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(ticked(w)).toEqual(['qa'])
+    await addFree(w, 'x')
+    expect(emitted.at(-1)).toBe('branch=in=(qa,x)')
+  })
+
+  it('C4 the condition removed by its own cross: the card closes and writes nothing more', async () => {
+    const { w, emitted } = await draftHost(THREE)
+    await openCard(w, 1)
+    await press(w, '[aria-label="Remove value main from branch"]')
+    expect(card(w).exists(), 'no card without its condition').toBe(false)
+    expect(emitted).toEqual(['verdict==failed,branch==dev'])
+  })
+
+  it('C4 the condition removed by its group\'s cross', async () => {
+    const { w, emitted } = await draftHost('(branch==main,branch==dev),os==linux,os==mac')
+    await openCard(w, 0)
+    await press(w, '[aria-label^="Remove group"]')
+    expect(card(w).exists(), 'no card without its condition').toBe(false)
+    expect(emitted).toEqual(['os==linux,os==mac'])
+  })
+
+  it('C4 the filter replaced by the host: the card closes and writes nothing', async () => {
+    const { w, emitted } = await draftHost(THREE)
+    await openCard(w, 1)
+    await w.setProps({ filter: 'os==linux,os==mac' })
+    await flushPromises()
+    expect(card(w).exists(), 'no card without its condition').toBe(false)
+    expect(emitted).toEqual([])
+    expect(expanded(w)).toEqual([])
   })
 })

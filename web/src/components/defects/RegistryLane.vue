@@ -254,8 +254,9 @@ const emit = defineEmits<{
   'chip-clear': []
   /** the structured filter changed (the shell writes ?filter=) */
   'update:filter': [v: string]
-  /** D20: the search word (?q=) changed: the empty state's "Clear the
-   *  filters" clears it through here; both hosts bind it */
+  /** D20: the empty state's "Clear the filters" clears the host's search word
+   *  through here. The report's Defects tab alone binds it; the Defects page
+   *  passes an empty word (an old link's ?q= is a term of its filter) */
   'update:search': [v: string]
   /** R6: the Category quick filter ('' clears) */
   'update:cat': [v: string]

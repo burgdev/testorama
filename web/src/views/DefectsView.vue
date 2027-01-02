@@ -997,9 +997,9 @@ const pagerIndex = computed(() => rows.value.findIndex((r) => r.id === selection
  *  loaded and "+": at least that many */
 const pagerTotal = computed(() => {
   if (walking.value) {
-    const narrowed =
+    const feedsNarrowed =
       chips.value.size > 0 || !!cat.value || match.value === 'override' || !!filter.value
-    if (!narrowed) return { n: walkTotal.value, more: '' }
+    if (!feedsNarrowed) return { n: walkTotal.value, more: '' }
     return { n: rows.value.length, more: '+' }
   }
   return { n: rows.value.length, more: walkFailed.value ? '+' : '' }
