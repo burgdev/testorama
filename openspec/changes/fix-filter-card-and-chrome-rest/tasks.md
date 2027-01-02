@@ -15,9 +15,9 @@ The implementer never commits. `dev lint` and `dev web types` once, at the end o
 
 ## 1. Lot 1: the filter's card, the name, the comment (items 1, 2, 3)
 
-- [ ] 1.1 C1 to C5 red, C6 green; the card follows its condition (R1), reads it again (R2), closes without it (R3).
-- [ ] 1.2 The local renamed (R5); the comment folded (R6).
-- [ ] 1.3 M1 to M6. `filter-field.e2e.ts` and the three `torFilter` unit specs whole.
+- [x] 1.1 C1 to C5 red, C6 green; the card follows its condition (R1), reads it again (R2), closes without it (R3).
+- [x] 1.2 The local renamed (R5); the comment folded (R6).
+- [x] 1.3 M1 to M6. `filter-field.e2e.ts` and the three `torFilter` unit specs whole.
 
 ## 2. Lot 2: the dialog's corners, the base menu, the tag menu (items 4, 5, 8)
 
