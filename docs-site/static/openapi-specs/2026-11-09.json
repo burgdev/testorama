@@ -633,14 +633,39 @@
         "description": "The grouped case×run rail envelope",
         "properties": {
           "base": {
-            "description": "",
+            "description": "the RESOLVED base in full, on every page, whether or not a row of the walk is it; with no visible occurrence rid is empty, at is 0 and the five other texts after resolved are empty",
             "properties": {
+              "at": {
+                "description": "run created, epoch ms",
+                "format": "int64",
+                "type": "integer"
+              },
+              "caseId": {
+                "description": "",
+                "type": "string"
+              },
+              "caseName": {
+                "description": "",
+                "type": "string"
+              },
               "resolved": {
                 "description": "explicit | oldest",
                 "type": "string"
               },
               "rid": {
                 "description": "the RESOLVED base",
+                "type": "string"
+              },
+              "runTitle": {
+                "description": "",
+                "type": "string"
+              },
+              "status": {
+                "description": "status of the result rid names",
+                "type": "string"
+              },
+              "testrunId": {
+                "description": "",
                 "type": "string"
               }
             },
@@ -20694,7 +20719,7 @@
             }
           },
           {
-            "description": "last N runs that executed each case, per-case window (default 20; values over 100 clamp to 100, never silently the default)",
+            "description": "last N runs that executed each case, per-case window (default 30; values over 100 clamp to 100, never silently the default)",
             "in": "query",
             "name": "runs",
             "schema": {

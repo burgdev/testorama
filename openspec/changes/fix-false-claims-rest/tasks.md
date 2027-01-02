@@ -1,8 +1,8 @@
 # Tasks: fix-false-claims-rest
 
 Rulings (R), cells (C) and mutants (M) are in `design.md`. Each cell is written first and seen red at
-the lot's base on its own assertion, then the code. The lots share no file and may run at once; lot 3
-waits for the owner's answer to Q-O1. The change stays open, its deltas unapplied, until the last lot
+the lot's base on its own assertion, then the code. The lots share no file and may run at once; Q-O1,
+which lot 3 waited for, is ruled yes (the owner's advisor, Jan 2). The change stays open, its deltas unapplied, until the last lot
 lands. The implementer never commits. `dev lint` and `dev web types` once, at the end of each lot.
 
 ## 0. The start of each lot
@@ -29,17 +29,17 @@ lands. The implementer never commits. `dev lint` and `dev web types` once, at th
       `list-keys.e2e.ts` green.
 - [x] 2.3 M6 to M13, and M24. `web-performance.e2e.ts`' small-read cells green: one read an arrival with results.
 
-## 3. Lot 3: the base the walk names (items 5, 6), after Q-O1
+## 3. Lot 3: the base the walk names (items 5, 6), Q-O1 ruled yes
 
-- [ ] 3.1 C11 red; the six fields (R7); the schema and the `runs` default in `internal/server/openapi.go`
+- [x] 3.1 C11 red; the six fields (R7); the schema and the `runs` default in `internal/server/openapi.go`
       (R13); `api/openapi-v1.json` regenerated (`dev openapi`), its docs copy recut from it.
-- [ ] 3.2 The fixture gate run as a guard: no golden under `testdata/apiversion/` moves. The boundary
+- [x] 3.2 The fixture gate run as a guard: no golden under `testdata/apiversion/` moves. The boundary
       tests of `case-runs` and the read-only bracket of `TestDefectD0CaseRuns` green.
-- [ ] 3.3 C12, C13 and C14 red; the view reads the base from the answer (R9), no invented status (R10);
+- [x] 3.3 C12, C13 and C14 red; the view reads the base from the answer (R9), no invented status (R10);
       `askBaseRun` and the second read retired.
-- [ ] 3.4 C15 and C16 red; page 1's base (R11), the menu's entry (R12); the head comment of
+- [x] 3.4 C15 and C16 red; page 1's base (R11), the menu's entry (R12); the head comment of
       `compare-base.e2e.ts` tells the new J5.
-- [ ] 3.5 M14 to M22.
+- [x] 3.5 M14 to M22.
 
 ## 4. The gates of each lot
 

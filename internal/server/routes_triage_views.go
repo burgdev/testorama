@@ -325,7 +325,11 @@ func (s *Server) handleDefectCaseRuns(w http.ResponseWriter, r *http.Request) {
 	writeJSONRaw(w, http.StatusOK, map[string]any{
 		"data":  res.Items,
 		"delta": res.Delta,
-		"base":  map[string]any{"rid": res.BaseRID, "resolved": res.BaseResolved},
+		"base": map[string]any{
+			"rid": res.BaseRID, "resolved": res.BaseResolved,
+			"testrunId": res.BaseTestRunID, "runTitle": res.BaseRunTitle, "at": res.BaseAt,
+			"status": res.BaseStatus, "caseId": res.BaseCaseID, "caseName": res.BaseCaseName,
+		},
 		"page":  map[string]any{"limit": res.Limit, "total": res.Total},
 		"links": map[string]any{"next": next},
 	})
