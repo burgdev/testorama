@@ -1,0 +1,7 @@
+# 2027-01-01: fix-touch-rest, lot 3 (pull request #84, the change's last: it archives the change)
+
+- The lot: the quick filter's placeholder reads "Default" (R10); the eight short controls the touch-floors change owed get their 44 px floors (R12 to R14: the Quote tool, the defects toggle, Save draft, Copy fingerprint, the census chips, the case names, the run links, the Regex helper); the owed list is empty (R15); D1 reads the new boxes.
+- Reviews: code FIX-FIRST at 24c524a2 (the owed-list file left out of the first commit: the master's slip, cured at a4101542) then APPROVED; UI FIX-FIRST at 24c524a2 (the Fingerprint label 12 px high; Write/Preview's jump when pressed: cured at b154452d) then APPROVED.
+- Records: `_work/briefs/code-review-fix-touch-rest-lot3.claudework.md`, `ui-review-fix-touch-rest-lot3.claudework.md`, `recheck-fix-touch-rest-lot3.claudework.md`, `recheck-ui-fix-touch-rest-lot3.claudework.md`; the handoffs under the workspace's `_work/`.
+- Queued: the Matrix count race (3 against 2 at mouse 1440); the compare base menu's fixed 420 px height on a 320x568 screen; the History and Matrix menus without shots; `./devtool web journey` not passing `--grep` through; `lane-pr`'s label validated before the push; `lane-release` after a merge needing the Paseo workspace archived first.
+- The change closes here with its three pull requests: #83 (lot 2, the pilot) and this one; lot 1 landed the old way at 28dd5c38.

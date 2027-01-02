@@ -262,6 +262,23 @@ test.beforeAll(async ({ playwright }) => {
   await request.dispose()
 })
 
+/** under a finger a view stands at the control openspec fix-touch-rest's lot 3
+ *  cured, so the pair's shot shows it; a mouse's view stays as it opens (D1).
+ *  ONE box is scrolled, the nearest that scrolls: `scrollIntoView` moves the
+ *  clipping boxes round it too, and the shot then shows the page displaced */
+const standAt = async (page: Page, control: Locator): Promise<void> => {
+  if (!(await page.evaluate(() => matchMedia('(pointer: coarse)').matches))) return
+  await control.evaluate((el) => {
+    let box = el.parentElement
+    while (box && !(/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement
+    const scroller = box ?? document.scrollingElement!
+    const top = box ? box.getBoundingClientRect().top : 0
+    const height = box ? box.clientHeight : innerHeight
+    const r = el.getBoundingClientRect()
+    scroller.scrollTop += r.top - top - (height - r.height) / 2
+  })
+}
+
 const openCase = async (page: Page): Promise<void> => {
   await visit(page, `${HOME}/testcases/${world.caseId}`, page.locator('[data-testid^="result-defect-links-detach-"]'))
 }
@@ -547,6 +564,7 @@ const LOT2_VIEWS: View[] = [
       await p.locator('.rdt-sug .rdt-row:visible').click()
       await expect(p.getByTestId('result-defects-suggestion-detail')).toBeVisible()
       await settle(p, 300)
+      await standAt(p, p.getByTestId('pattern-draft-save'))
     },
   },
   { name: 'external', open: (p) => visit(p, `${TV}/${two.tvRun}/report/external/${two.tvRid}`, p.locator('.ext-open')) },
@@ -781,8 +799,8 @@ const LOT3_VIEWS: View[] = [
   // THE TAB IS THE ONE SWEPT: the runview project's confirmed defect has
   // occurrences, so its Test runs tab is enabled (the touchfloors defect's
   // is not: its page fell back to Overview, and the sweep under this name
-  // read the Overview's verbs, D-4). The tab's own verbs stand on OWED with
-  // their owner; this view measures the page's verbs around them
+  // read the Overview's verbs, D-4). The tab's own verbs are the runs views'
+  // own reading; this view measures the page's verbs around them
   {
     name: 'defect-testruns',
     open: (p) => openDefectTab(p, `/spaces/general/projects/runview/defects/${three.runs}`, 'testruns', 'Test runs', p.getByTestId('runs-tab')),
@@ -858,6 +876,7 @@ const LOT3_VIEWS: View[] = [
       await p.locator('.trow .tcheck label').first().click()
       await expect(p.getByTestId('root-cause-fast-merge')).toBeVisible()
       await settle(p, 300)
+      await standAt(p, p.getByTestId('signature-copy-fingerprint'))
     },
   },
   // the activity feed fails: its line offers Retry (D-5)
@@ -1282,10 +1301,18 @@ const RUNS_VIEWS: View[] = [
       await visit(p, `${RUNVIEW_HOME}/defects?m=${id}&tab=testruns`, p.getByTestId('runs-tab').locator('.r-row'))
     },
   },
-  // the strip alone: its crosses are the lot's (the pattern editor under it is
-  // read by `defect-pattern`, its helper open; closed, the helper's toggle is
-  // short: queued)
+  // the strip alone: its crosses are the lot's
   { name: 'split-strip', scope: '[data-testid="split-pin-strip"]', open: openSplit },
+  // openspec fix-touch-rest, lot 3 (item 6i): the pattern editor with the strip
+  // open, its helper CLOSED: the toggle's band reaches the Replace switch
+  {
+    name: 'split-editor',
+    scope: '[data-testid="pattern-editor"]',
+    open: async (p) => {
+      await openSplit(p)
+      await standAt(p, p.getByTestId('pattern-helper-toggle'))
+    },
+  },
   // the head alone: the Signature tab under it holds a link inside a sentence
   { name: 'confidence', scope: '.dhead', open: openConfidence },
   { name: 'mute-driven', open: openMuteDriven },
@@ -2305,6 +2332,99 @@ test.describe('touch floors, the narrow page', () => {
   }
 })
 
+// openspec fix-touch-rest, R14: the wide census's chips keep their room. The
+// seed draws one line of chips between two lines of text, and a band over text
+// takes no tap, so the sweep reads 44 without the room: the filter's box is read
+test.describe('the wide census, a finger at 1024', () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true })
+
+  test("R14 1024: the census's chips keep their band's room", async ({ page, clean }) => {
+    await openCensus(page)
+    await coarse(page)
+    const box = (await page.locator('.census-filter').boundingBox())!
+    expect(box.height, "a chip's 19, and 13 over and under it").toBe(45)
+    clean('the wide census, its room')
+  })
+})
+
+// openspec fix-touch-rest, lot 3's fix round: the copy row's 44 px keeps its
+// label on the value's line
+test.describe('the Signature tab, a finger at 1440', () => {
+  test.use({ viewport: { width: 1440, height: 900 }, hasTouch: true, isMobile: true })
+
+  test('P1 1440: Fingerprint stands on the line of its hash', async ({ page, clean }) => {
+    await VIEWS.find((v) => v.name === 'defect-twins')!.open(page)
+    await coarse(page)
+    const row = page.locator('.krow', { has: page.getByTestId('signature-copy-fingerprint') })
+    // the top of the first line of text, not of the box round it
+    const textTop = (el: Element): number => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return range.getClientRects()[0]!.top
+    }
+    const label = await row.locator('dt').evaluate(textTop)
+    const hash = await row.locator('dd code').evaluate(textTop)
+    expect(Math.abs(label - hash), `the label's text at ${label}, the hash's at ${hash}`).toBeLessThanOrEqual(4)
+    clean('the Signature tab, its label')
+  })
+})
+
+// openspec fix-touch-rest, lot 3's fix round: Preview removes the tools, and
+// the switch stays under the finger that pressed it
+test.describe('the markdown editor, a finger at 1024', () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true })
+
+  test('P2 1024: Preview stays where it was pressed', async ({ page, clean }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openComments(page)
+    await coarse(page)
+    const preview = page.getByRole('button', { name: 'Preview', exact: true }).first()
+    await preview.scrollIntoViewIfNeeded()
+    const before = (await preview.boundingBox())!.y
+    await preview.tap()
+    await expect(preview).toHaveAttribute('aria-pressed', 'true')
+    await settle(page, 300)
+    const after = (await preview.boundingBox())!.y
+    expect(Math.abs(after - before), `Preview at ${before}, then at ${after}`).toBeLessThanOrEqual(1)
+    clean('the markdown editor, its switch')
+  })
+})
+
+/** D1's figures of openspec fix-touch-rest, lot 3: one a room */
+const LOT3_ROOMS: Record<string, { what: string; read: () => number; px: number }> = {
+  'history-many-defects': {
+    what: 'the height of a History row with chips',
+    read: () => document.querySelector('li.row:has(.row-defects):has(.row-toggle)')!.getBoundingClientRect().height,
+    px: 28,
+  },
+  'defect-twins': {
+    what: 'the height of a twin\'s row with Copy fingerprint',
+    read: () => document.querySelector('[data-testid="signature-copy-fingerprint"]')!.closest('.kcopy-row')!.getBoundingClientRect().height,
+    px: 24,
+  },
+  'milestones-census': {
+    what: 'the height of the census\'s chips',
+    read: () => document.querySelector('.census-filter')!.getBoundingClientRect().height,
+    px: 19,
+  },
+  'result-defects': {
+    what: 'the distance under a draft\'s first line',
+    read: () => {
+      const box = (id: string) => document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect()
+      return box('result-defects-dismiss').top - box('pattern-draft-save').bottom
+    },
+    px: 8,
+  },
+  'split-editor': {
+    what: 'the distance under the Regex helper',
+    read: () => {
+      const helper = document.querySelector('[data-testid="pattern-helper"]')!
+      return helper.nextElementSibling!.getBoundingClientRect().top - helper.getBoundingClientRect().bottom
+    },
+    px: 8,
+  },
+}
+
 test.describe('touch floors, a mouse at 1440', () => {
   test('D1 @pair: no band is drawn and no box differs', async ({ page, clean }) => {
     // lots 2 and 3 add their views; under TOR_TF_PAIRS each one's 1440 shot is kept,
@@ -2316,10 +2436,14 @@ test.describe('touch floors, a mouse at 1440', () => {
     const bands: string[] = []
     const boxes: string[] = []
     const lot2 = LOT2_VIEWS.filter((v) => !v.staged).map((v) => v.name)
-    const lot3 = ['milestones-census', 'case-metadata', 'case-metrics', 'case-comments', 'case-links', 'defect-overview', 'defect-links', 'defect-signature', 'suggestion', 'preferences', 'zen-defects', 'defect-twins', 'defect-pattern-checked', 'suggestion-confirm']
+    const lot3 = ['milestones-census', 'case-metadata', 'case-metrics', 'case-comments', 'case-links', 'defect-overview', 'defect-links', 'defect-signature', 'suggestion', 'preferences', 'zen-defects', 'defect-twins', 'defect-pattern-checked', 'suggestion-confirm', 'split-editor']
     for (const view of VIEWS.filter((v) => ['projects', 'testruns', 'testcase', 'labels', 'about', 'history', ...lot2, ...lot3].includes(v.name))) {
       await view.open(page)
-      if (lot2.includes(view.name) || lot3.includes(view.name)) await keep(page, `d1-${view.name}-1440`)
+      if (lot2.includes(view.name) || lot3.includes(view.name)) {
+        // two sides are two bundles: the rail's build stamp reads as one text
+        if (PAIRS) await page.evaluate(pinStamp)
+        await keep(page, `d1-${view.name}-1440`)
+      }
       expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches), 'the pointer is fine').toBe(true)
       // openspec fix-touch-rest, lot 2: the room above the compare head's first
       // line is a finger's alone. The row's 44 px minimum hides it from the
@@ -2329,6 +2453,10 @@ test.describe('touch floors, a mouse at 1440', () => {
         const back = (await page.locator('.cmv-pane-head .tor-pane-header-verb').first().boundingBox())!
         expect.soft(back.y - head.y, 'D1: the compare head\'s back link under the head\'s top').toBe(8)
       }
+      // openspec fix-touch-rest, lot 3: the rooms of items 6c to 6f and 6i are
+      // a finger's alone. The boxes they size, read at 8c919ec6
+      const room = LOT3_ROOMS[view.name]
+      if (room) expect.soft(await page.evaluate(room.read), `D1: ${room.what}`).toBe(room.px)
       const found = await page.evaluate(() =>
         [...document.querySelectorAll('.tor-hit,.tor-hit-square,.tor-btn,.tor-verb,.tor-copy,.theme-toggle,.user-chip,.brand,.row-toggle')]
           .filter((el) => {
@@ -3582,6 +3710,53 @@ for (const width of PAIRS ? [1023, 1024, 1280, 1440] : []) {
   }
 }
 
+// openspec fix-touch-rest, C10 (R10): an empty default's placeholder is whole
+// in its field, under both pointers, stacked and in the 300 px panel
+
+/** runs in the page: each default field's placeholder, its width in the
+ *  field's own font and the field's content room */
+function readDefaultFields(): { placeholder: string; name: string; needs: number; room: number }[] {
+  const g = document.createElement('canvas').getContext('2d')!
+  return [...document.querySelectorAll<HTMLInputElement>('[data-testid^="settings-var-default-"]')].map((field) => {
+    const s = getComputedStyle(field)
+    g.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`
+    return {
+      placeholder: field.placeholder,
+      name: field.getAttribute('aria-label') ?? '',
+      needs: Math.ceil(g.measureText(field.placeholder).width),
+      room: Math.floor(field.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)),
+    }
+  })
+}
+
+for (const width of [820, 1024, 1440]) {
+  for (const pointer of ['mouse', 'touch'] as const) {
+    test.describe(`an empty default at ${width}, ${pointer}`, () => {
+      test.use({ viewport: { width, height: 1200 }, hasTouch: pointer === 'touch', isMobile: pointer === 'touch' })
+
+      for (const theme of PAIRS ? (['light', 'dark'] as const) : (['light'] as const)) {
+        test(`C10 @pair default ${theme} ${pointer} ${width}`, async ({ page, clean }) => {
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await pinClock(page)
+          await openEdit(page, dash.filtered)
+          const block = page.locator('.f').filter({ has: page.locator('.var-row') })
+          await block.scrollIntoViewIfNeeded()
+          await page.evaluate(pinStamp)
+          const write = await keep(page, `touch-rest-default-${width}-${pointer}-${theme}`, undefined, block)
+          const fields = await page.evaluate(readDefaultFields)
+          write([], fields)
+          expect(fields.map((f) => [f.placeholder, f.name]), 'the placeholder reads "Default", the name stands').toEqual([
+            ['Default', 'Quick filter 1 default'],
+            ['Default', 'Quick filter 2 default'],
+          ])
+          expect(fields.filter((f) => f.needs > f.room), 'the placeholder fits its field').toEqual([])
+          clean(`C10 ${theme} ${pointer} ${width}`)
+        })
+      }
+    })
+  }
+}
+
 // D1: with a mouse no band is drawn and no box differs on the editor's views
 
 /** the editor's own lines, panels and menus beside every control: the tile's
@@ -3728,8 +3903,7 @@ test.describe('the editor, a mouse', () => {
 // and trend links; the Test cases bar's room from 1024 up; the case page's
 // Needs-attention rows; the Milestones table's run links; the report tree's
 // level verbs; the compare bar's chips. K1 reads EVERY wide page with the
-// rail expanded and with it collapsed; the controls lots 3, 4 and 6 still
-// owe stand on the owed list under their names until their lots land (K3).
+// rail expanded and with it collapsed; nothing stands on the owed list (K3).
 
 /** the wide tier's screens (design "How it was measured"): a tablet held
  *  sideways, a tablet upright, a touch laptop */

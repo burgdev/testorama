@@ -1635,5 +1635,14 @@ const splitPhrase = computed(
   .kclaim {
     min-height: 44px;
   }
+  /* openspec fix-touch-rest (item 6e): a copy verb's row likewise, or the
+   * next row's Remove takes the foot of Copy fingerprint's band */
+  .kcopy-row {
+    min-height: 44px;
+    padding-top: 10px;
+  }
+  .krow:has(> .kcopy-row) > dt {
+    padding-top: 11px;
+  }
 }
 </style>

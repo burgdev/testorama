@@ -1628,6 +1628,13 @@ async function clearOverride() {
     row-gap: var(--tor-space-4);
   }
 }
+/* openspec fix-touch-rest (item 6i): the Regex helper's band, closed, needs
+ * room over the Replace switch */
+@media (pointer: coarse) {
+  .pated > .rxh {
+    margin-bottom: var(--tor-space-3);
+  }
+}
 /* fix-touch-floors, lot 3: the editor's other verbs, measured on the
  * defect's Signature tab */
 @media (pointer: coarse) {

@@ -811,6 +811,22 @@ function onKeydown(e: KeyboardEvent) {
     -webkit-mask-composite: source-in;
   }
 }
+/* openspec fix-touch-rest (item 6b): above the phone's tier, where the
+ * toolbar does not scroll, its 44 px tools wrap to a second line rather
+ * than be cut by the bar */
+@media (pointer: coarse) and (min-width: 641px) {
+  .tme-tools {
+    flex-wrap: wrap;
+  }
+}
+/* openspec fix-touch-rest (item 6b): the mode switch keeps to the bar's first
+ * line: Preview removes the tools, and a centred switch would move up */
+@media (hover: none) and (pointer: coarse) and (min-width: 641px) {
+  .tme-mode {
+    align-self: flex-start;
+    margin-top: calc((44px - 38px) / 2);
+  }
+}
 /* fix-touch-floors, lot 3 */
 @media (pointer: coarse) {
   /* the segmented switch: its clip box cut the bands, so it lets them

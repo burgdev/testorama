@@ -1,3 +1,0 @@
-compare-base.e2e.ts
-touch-floors.e2e.ts :: J1 J2 @pair compare-
-touch-floors.e2e.ts :: D1 @pair: no band is drawn

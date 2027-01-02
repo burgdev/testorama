@@ -4728,10 +4728,11 @@ dialog's close, the page head's description button, the zen pill, a toast's clos
 | 3 | Milestones, the test case page, the defect page and sheet (its Test runs tab, the split strip's cross, the confidence link and the driving defect's link are `fix-touch-floors-rest`'s), the list heads, the section strips of Settings and Preferences |
 | `fix-touch-floors-settings` | every section of Settings, at both scopes, and of Preferences |
 | `fix-touch-floors-rest` | the boards, Manage and the editor, at 390, 820 and 1024; the defect's Test runs tab and its page's three controls, at 390 and 820; the filter bar's conditions wherever it renders, at 390 and 820; every wide page at 1024, 1180 and 1440 with touch on, the rail expanded and collapsed |
+| `fix-touch-rest` | from 1024 up with touch on, the rail expanded and collapsed: the compare heads' back links, History's run toggle under defect chips, the comment editor's tools, a suggestion draft's Save, a twin's Copy fingerprint, and the wide census's status chips, case names and run links; at 390 and up, the pattern editor's Regex helper while the split strip is open |
 
 A control still owed by a later lot or a named change SHALL stand on the cell's own
 list with its owner, and a listed control that meets the floor SHALL red the cell, so
-the list only shrinks.
+the list only shrinks. After openspec fix-touch-rest it SHALL hold nothing.
 
 #### Scenario: The sweep of a view
 - **WHEN** a view of a landed lot renders at 390 and at 820 with touch on, at rest and
@@ -4768,6 +4769,16 @@ the list only shrinks.
   its controls is left to them and is no finding; the card's link is walked from a point
   no other control holds; and a link whose row opens the same page is exempt only while
   that row stands 44 px tall or more
+
+#### Scenario: The controls the lists still owed
+- **WHEN** the nine controls of the `fix-touch-rest` line render at 1024, 1180 and 1440 with touch on, the
+  rail expanded and collapsed, the Regex helper at 390 and 820 too
+- **THEN** each answers over 44 px, the comment editor's tools over 44 px of width too, and no point of a
+  neighbour's paint answers to it; the room or the band of any one taken away reds its view, but for the census chips' room, which the seed's one line of chips does not need for a tap: the cell that reads the filter's box reds instead
+
+#### Scenario: The owed list is empty
+- **WHEN** the sweep runs on every view with no control on the owed list
+- **THEN** it is green; a control below the floor reds its view and names itself
 
 ### Requirement: A touch band never takes a neighbour's tap
 

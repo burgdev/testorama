@@ -1,0 +1,6 @@
+touch-floors.e2e.ts :: J1 J2 @pair (mini )?(milestones-census|case-comments|case-comments-reply|history-many-defects|result-defects|defect-twins|split-editor)
+touch-floors.e2e.ts :: D1 @pair: no band is drawn
+touch-floors.e2e.ts :: C10 @pair
+touch-floors.e2e.ts :: R14 1024
+touch-floors.e2e.ts :: P1 1440
+touch-floors.e2e.ts :: P2 1024
