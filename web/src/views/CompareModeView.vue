@@ -386,6 +386,9 @@ const delta = ref<CaseRunsEnvelope['delta'] | null>(null)
 const total = ref(0)
 const resolvedBase = ref('')
 const basePolicy = ref('')
+/** the base as the walk's own answer names it, in a row's shape: it is an
+ *  occurrence of the defect, so a match, and its body is the base's */
+const namedBase = shallowRef<{ row: CaseRunRow; caseId: string; caseName: string } | null>(null)
 const nextCursor = ref('')
 const pinnedBase = ref('')
 const walkLoading = ref(false)
@@ -400,7 +403,7 @@ let walkKey = ''
  *  (fix-reader-visible-defects R6): a new walk starts at page 1, so a base
  *  picked from a later page is not on it. Shallow reactive: the base menu is
  *  computed from it */
-const readRows = shallowReactive(new Map<string, { row: CaseRunRow; caseName: string }>())
+const readRows = shallowReactive(new Map<string, { row: CaseRunRow; caseId: string; caseName: string }>())
 /** whose rows those are */
 let readFor = ''
 /** the pages this walk asked by itself (the bounded auto-walk, below) */
@@ -413,6 +416,7 @@ function resetWalk() {
   total.value = 0
   resolvedBase.value = ''
   basePolicy.value = ''
+  namedBase.value = null
   nextCursor.value = ''
   pinnedBase.value = ''
   loadingMore.value = false
@@ -436,13 +440,19 @@ function landWalk(env: CaseRunsEnvelope, append: boolean) {
     // the walk is back at page 1: a page asked before it would leave a hole
     moreSeq++
     loadingMore.value = false
+    // the base is page 1's: a later page is asked with it pinned, so it
+    // answers "explicit" for a default one
+    const b = env.base
+    resolvedBase.value = b?.rid ?? ''
+    basePolicy.value = b?.resolved ?? ''
+    namedBase.value = b?.testrunId
+      ? { row: { rid: b.rid, testrunId: b.testrunId, runTitle: b.runTitle, at: b.at, status: b.status, match: true, body: 'same' }, caseId: b.caseId, caseName: b.caseName }
+      : null
   }
   groups.value = append ? groups.value.concat(env.data ?? []) : (env.data ?? [])
-  for (const g of env.data ?? []) for (const row of g.runs) readRows.set(row.rid, { row, caseName: g.caseName })
+  for (const g of env.data ?? []) for (const row of g.runs) readRows.set(row.rid, { row, caseId: g.caseId, caseName: g.caseName })
   delta.value = env.delta
   total.value = env.page?.total ?? groups.value.length
-  resolvedBase.value = env.base?.rid ?? ''
-  basePolicy.value = env.base?.resolved ?? ''
   const next = env.links?.next ?? ''
   if (next) {
     const u = new URL(next, window.location.origin)
@@ -514,18 +524,33 @@ const rowByRid = computed(() => {
   for (const r of allRows.value) m.set(r.rid, r)
   return m
 })
-/** a side of the pair: a loaded row, else the one an earlier walk read */
-const rowOf = (rid: string) => rowByRid.value.get(rid) ?? readRows.get(rid)?.row
-const caseNameAt = (rid: string) => caseNameOf(groups.value, rid) || (readRows.get(rid)?.caseName ?? '')
+/** what stands for a result on no loaded row: the walk's own naming of its
+ *  base, newer than anything an earlier walk read, else that walk's row */
+const unloaded = (rid: string) => (namedBase.value?.row.rid === rid ? namedBase.value : readRows.get(rid))
+/** a side of the pair */
+const rowOf = (rid: string) => rowByRid.value.get(rid) ?? unloaded(rid)?.row
+const caseNameAt = (rid: string) => caseNameOf(groups.value, rid) || (unloaded(rid)?.caseName ?? '')
 /** the base menu's entries (fix-reader-visible-defects R4, R5): every match
  *  read for the open defect, those of the loaded pages and those of its
  *  earlier walks, each once, newest first; nothing from memory while the walk
- *  is unread */
+ *  is unread. A base on none of them is listed too, from the walk's answer,
+ *  unless its run and test have an entry (another attempt) */
 const baseOptions = computed(() => {
-  const loaded = groups.value.flatMap((g) => g.runs.map((row) => ({ row, caseName: g.caseName })))
+  const loaded = groups.value.flatMap((g) => g.runs.map((row) => ({ row, caseId: g.caseId, caseName: g.caseName })))
   const held = new Set(loaded.map((o) => o.row.rid))
   const earlier = delta.value ? [...readRows.values()].filter((o) => !held.has(o.row.rid)) : []
-  return [...loaded, ...earlier].filter((o) => o.row.match).sort((a, b) => b.row.at - a.row.at)
+  const found = [...loaded, ...earlier].filter((o) => o.row.match)
+  const named = namedBase.value
+  if (named && !found.some((o) => sameRunAndTest(o, named))) found.push(named)
+  return found.sort((a, b) => b.row.at - a.row.at)
+})
+type BaseOption = { row: CaseRunRow; caseId: string }
+const sameRunAndTest = (a: BaseOption, b: BaseOption) => a.row.testrunId === b.row.testrunId && a.caseId === b.caseId
+/** the entry that stands for the base: its own, else its run and test's */
+const markedBase = computed(() => {
+  const named = namedBase.value
+  if (!named || baseOptions.value.some((o) => o.row.rid === baseRid.value)) return baseRid.value
+  return baseOptions.value.find((o) => sameRunAndTest(o, named))?.row.rid ?? baseRid.value
 })
 
 // --- mode activation ---------------------------------------------------------------------
@@ -872,33 +897,16 @@ const docsError = ref('')
 const docCache = new Map<string, ResultDetail>()
 let pairSeq = 0
 
-/** the run a result is under, as the rail or an earlier walk showed its row */
-const readRun = (rid: string): string | undefined => railRows.value.find((r) => r.rid === rid)?.run ?? readRows.get(rid)?.row.testrunId
-
-/** the default base's run, asked when no page has shown its row */
-const askedBase = shallowRef({ rid: '', run: '' })
+/** the run a result is under, as the rail, the walk's naming of its base or an
+ *  earlier walk has it */
+const readRun = (rid: string): string | undefined => railRows.value.find((r) => r.rid === rid)?.run ?? unloaded(rid)?.row.testrunId
 
 /** '' for a defect's row that nothing has named: no run stands in for it but
  *  the address's own, for the address's own result */
 function runOf(rid: string): string {
-  const read = readRun(rid) ?? (askedBase.value.rid === rid ? askedBase.value.run : undefined)
+  const read = readRun(rid)
   if (read) return read
   return mode.value !== 'defect' || rid === resultParam.value ? runParam.value : ''
-}
-
-/** the default base is the defect's oldest occurrence (the walk's own order),
- *  which can be on no page: a later one, older than its test's run window, an
- *  earlier attempt. The occurrences list names its run */
-async function askBaseRun(rid: string): Promise<string> {
-  const env = await api<{ data: { resultId: string; testrunId: string }[] }>(
-    `/api/v1/projects/${encodeURIComponent(project.value)}/defects/${encodeURIComponent(defectParam.value)}/occurrences`,
-    { params: { order: 'asc', limit: 1 } },
-  )
-  const oldest = env.data[0]
-  // another base on no read row: no document is asked under no run
-  if (oldest?.resultId !== rid) throw new Error()
-  askedBase.value = { rid, run: oldest.testrunId }
-  return oldest.testrunId
 }
 
 async function loadPairDocs() {
@@ -916,7 +924,7 @@ async function loadPairDocs() {
   docsError.value = ''
   docsLoading.value = true
   const load = async (rid: string): Promise<ResultDetail> => {
-    const run = runOf(rid) || (await askBaseRun(rid))
+    const run = runOf(rid)
     const key = `${run}:${rid}`
     const cached = docCache.get(key)
     if (cached) return cached
@@ -937,23 +945,14 @@ async function loadPairDocs() {
   }
 }
 
-watch(
-  // a base's row can land with a later page than the base's name
-  [baseRid, targetRid, () => (mode.value === 'defect' ? readRun(baseRid.value) : undefined)],
-  ([b, t, run], [wasB, wasT]) => {
-    // the row landing matters only while the base's side is still unread
-    if (b === wasB && t === wasT && (!run || baseDoc.value)) return
-    void loadPairDocs()
-  },
-  { immediate: true },
-)
+watch([baseRid, targetRid], () => void loadPairDocs(), { immediate: true })
 
 // --- the PairHeader adapter ------------------------------------------------------------------------
 
 function statusOf(rid: string): string {
   if (mode.value === 'history') return historyRows.value.find((h) => h.id === rid)?.status ?? 'unknown'
   if (mode.value === 'matrix') return variants.value.find((v) => v.rid === rid)?.status ?? 'unknown'
-  return rowOf(rid)?.status ?? 'failed'
+  return rowOf(rid)?.status ?? 'unknown'
 }
 
 function durationOf(rid: string): number {
@@ -1355,7 +1354,7 @@ const baseLabel = computed(() => {
   if (!delta.value) return ''
   const row = rowOf(baseRid.value)
   if (row) return shortId('run', row.testrunId)
-  // a named base on no loaded row is not the oldest one either
+  // a walk that names no base: a named one is not the oldest either
   return basePolicy.value === 'explicit' ? '' : 'oldest'
 })
 
@@ -1501,8 +1500,8 @@ const baseMeta = computed(() => {
                     :key="o.row.rid"
                     type="button"
                     class="cmv-baseopt tor-ring-inset"
-                    :class="{ on: o.row.rid === baseRid }"
-                    :aria-current="o.row.rid === baseRid ? 'true' : undefined"
+                    :class="{ on: o.row.rid === markedBase }"
+                    :aria-current="o.row.rid === markedBase ? 'true' : undefined"
                     :data-testid="`cmp-base-${o.row.rid}`"
                     @click="setBase(o.row.rid)"
                   >

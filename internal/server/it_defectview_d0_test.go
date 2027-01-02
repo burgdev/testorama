@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -725,6 +726,131 @@ func TestDefectD0CaseRuns(t *testing.T) {
 	// Byte-identity modulo the request's own echoed id (the sweep law).
 	if strings.ReplaceAll(string(fRaw), defectID, "dfc_nope") != string(mRaw) {
 		t.Fatalf("foreign vs unknown must be byte-identical: %s vs %s", fRaw, mRaw)
+	}
+}
+
+// TestDefectD0CaseRunsBase (fix-false-claims-rest R7, C11): `base` names
+// the resolved base in full: its testrun, the run's title and creation,
+// the named result's own status and its case, whether or not a row of the
+// walk is that result.
+func TestDefectD0CaseRunsBase(t *testing.T) {
+	t.Parallel()
+	e := newTriageEnv(t, nil, nil)
+	msg := "expected 'OK' got 'CARD_DECLINED'"
+	defectID, ridBase := e.s0SeedDefect(t, "57200000-0000-0000-0000-0000000000c1", "hist-c11",
+		"ShopTests.c11 base", msg, traceDeclined(7), nil)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := e.dbh.Write.ExecContext(context.Background(), e.dbh.Rebind(q), args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var runID, caseID string
+	if err := e.dbh.Read.QueryRow(e.dbh.Rebind(
+		`SELECT testrun_id, case_id FROM test_results WHERE id = ?`), ridBase).Scan(&runID, &caseID); err != nil {
+		t.Fatal(err)
+	}
+	// The run's creation and the occurrence's stamp are told apart: `at`
+	// is the run's.
+	const runAt, occAt = int64(1700000000000), int64(1700000009000)
+	exec(`UPDATE testruns SET title = 'nightly c11', created_at = ? WHERE id = ?`, runAt, runID)
+	exec(`UPDATE defect_occurrences SET created_at = ? WHERE result_id = ?`, occAt, ridBase)
+
+	walk := func(query string) (map[string]any, []any) {
+		t.Helper()
+		code, body := e.get(t, "/api/v1/projects/proj/defects/"+defectID+"/case-runs"+query, nil)
+		if code != 200 {
+			t.Fatalf("case-runs%s: %d %v", query, code, body)
+		}
+		return body["base"].(map[string]any), body["data"].([]any)
+	}
+	rowOf := func(data []any, rid string) (map[string]any, map[string]any) {
+		for _, it := range data {
+			g := it.(map[string]any)
+			for _, r := range g["runs"].([]any) {
+				if row := r.(map[string]any); row["rid"] == rid {
+					return g, row
+				}
+			}
+		}
+		return nil, nil
+	}
+	named := func(label string, base map[string]any, resolved, rid, status string) {
+		t.Helper()
+		want := map[string]any{
+			"rid": rid, "resolved": resolved, "testrunId": runID, "runTitle": "nightly c11",
+			"at": float64(runAt), "status": status, "caseId": caseID, "caseName": "ShopTests.c11 base",
+		}
+		if !reflect.DeepEqual(base, want) {
+			t.Fatalf("%s: base %v, want %v", label, base, want)
+		}
+	}
+
+	// A base on the page: equal to its row and its group.
+	base, data := walk("")
+	named("on the page", base, "oldest", ridBase, "failed")
+	group, row := rowOf(data, ridBase)
+	if row == nil {
+		t.Fatalf("the base must be a row: %v", data)
+	}
+	for _, k := range []string{"testrunId", "runTitle", "at", "status"} {
+		if base[k] != row[k] {
+			t.Fatalf("base %s %v differs from its row's %v", k, base[k], row[k])
+		}
+	}
+	if base["caseId"] != group["caseId"] || base["caseName"] != group["caseName"] {
+		t.Fatalf("base case %v differs from its group %v", base, group)
+	}
+	base, _ = walk("?base=" + ridBase)
+	named("explicit", base, "explicit", ridBase, "failed")
+
+	// A broken base.
+	exec(`UPDATE test_results SET status = 'broken' WHERE id = ?`, ridBase)
+	base, _ = walk("")
+	named("broken", base, "oldest", ridBase, "broken")
+
+	// A base outside the window of `runs`: the case ran since.
+	if code, b := e.upload(t, passedResult("57200000-0000-0000-0000-0000000000c2", "hist-c11", "ShopTests.c11 base")); code != 200 {
+		t.Fatalf("later upload: %d %v", code, b)
+	}
+	for _, q := range []string{"?runs=1", "?runs=1&base=" + ridBase} {
+		base, data = walk(q)
+		if _, row := rowOf(data, ridBase); row != nil {
+			t.Fatalf("%s must leave the base outside the window: %v", q, data)
+		}
+		resolved := "oldest"
+		if strings.Contains(q, "base=") {
+			resolved = "explicit"
+		}
+		named("outside the window "+q, base, resolved, ridBase, "broken")
+	}
+
+	// A default base that is an earlier attempt: its status, not the one
+	// of the attempt the rail shows.
+	const retry = "res_c11retry"
+	exec(`INSERT INTO test_results (rid, id, org_id, testrun_id, project_id, case_id, filename, seq, status,
+	        name, full_name, message, trace, created_at, is_latest)
+	      SELECT rid + 1, ?, org_id, testrun_id, project_id, case_id, filename, seq + 1, 'failed',
+	        name, full_name, message, trace, created_at, 1 FROM test_results WHERE id = ?`, retry, ridBase)
+	exec(`UPDATE test_results SET is_latest = 0 WHERE id = ?`, ridBase)
+	exec(`INSERT INTO defect_occurrences (defect_id, result_id, org_id, project_id, case_id, testrun_id, created_at, link_kind)
+	      SELECT defect_id, ?, org_id, project_id, case_id, testrun_id, ?, 'match'
+	      FROM defect_occurrences WHERE result_id = ?`, retry, occAt+1000, ridBase)
+	base, data = walk("")
+	if _, row := rowOf(data, retry); row == nil || row["status"] != "failed" {
+		t.Fatalf("the rail must show the last attempt: %v", data)
+	}
+	named("an earlier attempt", base, "oldest", ridBase, "broken")
+
+	// No visible occurrence: rid "" and the six fields empty.
+	exec(`UPDATE testruns SET hidden = 1 WHERE id = ?`, runID)
+	base, _ = walk("")
+	empty := map[string]any{
+		"rid": "", "resolved": "oldest", "testrunId": "", "runTitle": "",
+		"at": float64(0), "status": "", "caseId": "", "caseName": "",
+	}
+	if !reflect.DeepEqual(base, empty) {
+		t.Fatalf("no visible occurrence: base %v, want %v", base, empty)
 	}
 }
 

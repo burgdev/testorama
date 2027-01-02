@@ -69,6 +69,16 @@ type CaseRunResult struct {
 	NextCursor   string
 	BaseRID      string
 	BaseResolved string // "explicit" | "oldest"
+	// The resolved base named in full, whether or not a row of the walk
+	// is it: its testrun, the run's title and creation, the named
+	// result's own status, and its case (named as a group is). All empty
+	// with BaseRID "" (fix-false-claims-rest R7).
+	BaseTestRunID string
+	BaseRunTitle  string
+	BaseAt        int64
+	BaseStatus    string
+	BaseCaseID    string
+	BaseCaseName  string
 }
 
 // caseRunsDefault and caseRunsMax bound the per-case run window (?runs=,
@@ -86,7 +96,8 @@ const (
 // compare plane's memory discipline).
 type occBodyRow struct {
 	rid, testRunID, caseID     string
-	at                         int64
+	status, runTitle           string
+	at, runAt                  int64 // at: the occurrence's stamp; runAt: its testrun's creation
 	msgDig, traceDig, otherDig [32]byte
 }
 
@@ -119,11 +130,12 @@ func (s *Service) DefectCaseRuns(ctx context.Context, project, defectID string, 
 	// (manual/custom) are not occurrences on any surface.
 	orows, err := s.db.Read.QueryContext(ctx, s.db.Rebind(
 		`SELECT o.result_id, o.testrun_id, o.case_id, o.created_at,
+		        r.status, COALESCE(l.title,''), l.created_at,
 		        r.message, r.trace, r.name, r.full_name, COALESCE(r.parameters_json,''), COALESCE(r.steps_json,'')
 		 FROM defect_occurrences o
 		 JOIN test_results r ON r.id = o.result_id
-		 WHERE o.defect_id = ? AND o.link_kind = 'match' AND r.hidden = 0
-		   AND NOT EXISTS (SELECT 1 FROM testruns lh WHERE lh.id = o.testrun_id AND lh.hidden = 1)
+		 JOIN testruns l ON l.id = o.testrun_id
+		 WHERE o.defect_id = ? AND o.link_kind = 'match' AND r.hidden = 0 AND l.hidden = 0
 		 ORDER BY o.created_at, o.result_id`), defectID)
 	if err != nil {
 		return nil, fmt.Errorf("case-runs occurrences: %w", err)
@@ -139,6 +151,7 @@ func (s *Service) DefectCaseRuns(ctx context.Context, project, defectID string, 
 		var row occBodyRow
 		var message, trace, name, fullName, params, steps string
 		if err := orows.Scan(&row.rid, &row.testRunID, &row.caseID, &row.at,
+			&row.status, &row.runTitle, &row.runAt,
 			&message, &trace, &name, &fullName, &params, &steps); err != nil {
 			return nil, err
 		}
@@ -204,6 +217,16 @@ func (s *Service) DefectCaseRuns(ctx context.Context, project, defectID string, 
 	if err := crows.Err(); err != nil {
 		return nil, err
 	}
+	// A case is named by its full name; one outside the set by its id.
+	// The groups and the base read it here.
+	nameOf := func(caseID string) string {
+		for _, k := range caseKeys {
+			if k.id == caseID {
+				return k.name
+			}
+		}
+		return caseID
+	}
 	// Byte-wise (name, id) — the SAME comparator the keyset walk pages
 	// with, so SQL collation can never split the two sides.
 	sort.Slice(caseKeys, func(i, j int) bool {
@@ -245,13 +268,7 @@ func (s *Service) DefectCaseRuns(ctx context.Context, project, defectID string, 
 		}
 		g := groups[caseID]
 		if g == nil {
-			name := caseID
-			for _, k := range caseKeys {
-				if k.id == caseID {
-					name = k.name
-				}
-			}
-			g = &CaseRunGroup{CaseID: caseID, CaseName: name, Runs: []CaseRunRow{}}
+			g = &CaseRunGroup{CaseID: caseID, CaseName: nameOf(caseID), Runs: []CaseRunRow{}}
 			groups[caseID] = g
 		}
 		row := CaseRunRow{RID: rid, TestRunID: testRunID, RunTitle: runTitle, At: at, Status: status}
@@ -322,8 +339,13 @@ func (s *Service) DefectCaseRuns(ctx context.Context, project, defectID string, 
 		last := caseKeys[end-1]
 		next = encodeCursorT(fingerprint, last.name, last.id)
 	}
-	return &CaseRunResult{Items: items, Delta: delta, Total: int64(len(caseKeys)),
-		Limit: limit, NextCursor: next, BaseRID: baseRIDOf(baseRow), BaseResolved: resolved}, nil
+	out := &CaseRunResult{Items: items, Delta: delta, Total: int64(len(caseKeys)),
+		Limit: limit, NextCursor: next, BaseRID: baseRIDOf(baseRow), BaseResolved: resolved}
+	if baseRow != nil {
+		out.BaseTestRunID, out.BaseRunTitle, out.BaseAt = baseRow.testRunID, baseRow.runTitle, baseRow.runAt
+		out.BaseStatus, out.BaseCaseID, out.BaseCaseName = baseRow.status, baseRow.caseID, nameOf(baseRow.caseID)
+	}
+	return out, nil
 }
 
 // bodyClassDigests is bodyClass over precomputed part digests (the

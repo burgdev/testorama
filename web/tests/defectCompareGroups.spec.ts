@@ -106,6 +106,18 @@ function sketchGroup(): CaseRunGroup {
   return { caseId: 'case-1', caseName: 'test_issue_1', matches: 2, runs: sketchRuns() }
 }
 
+/** the walk's own naming of its base (openspec fix-false-claims-rest, R7):
+ *  the row's run, status and time, and its test */
+function baseOf(
+  row: Pick<CaseRunRow, 'rid' | 'testrunId' | 'runTitle' | 'at' | 'status'>,
+  resolved: 'oldest' | 'explicit',
+  caseId = 'case-1',
+  caseName = 'test_issue_1',
+): CaseRunsEnvelope['base'] {
+  const { rid, testrunId, runTitle, at, status } = row
+  return { rid, resolved, testrunId, runTitle, at, status, caseId, caseName }
+}
+
 function envelope(groups: CaseRunGroup[], over: Partial<CaseRunsEnvelope> = {}): CaseRunsEnvelope {
   const delta = { matches: 0, failed: 0, broken: 0, passed: 0, skipped: 0, unknown: 0, cases: groups.length, runs: 0 }
   const runSet = new Set<string>()
@@ -119,7 +131,7 @@ function envelope(groups: CaseRunGroup[], over: Partial<CaseRunsEnvelope> = {}):
   return {
     data: groups,
     delta,
-    base: { rid: 'cr-base', resolved: 'explicit' },
+    base: baseOf(sketchRuns()[3]!, 'explicit'),
     page: { limit: 50, total: groups.length },
     links: {},
     ...over,
@@ -1016,14 +1028,14 @@ describe('Set as base walks anew (fix-late-answers-and-order, item 7)', () => {
       releaseLate = () => resolve(envelope([groupOf([late])]))
     })
     const newRead = new Promise<CaseRunsEnvelope>((resolve) => {
-      releaseNew = () => resolve(envelope([sketchGroup()], { base: { rid: 'cr-fail2', resolved: 'explicit' } }))
+      releaseNew = () => resolve(envelope([sketchGroup()], { base: baseOf(sketchRuns()[1]!, 'explicit') }))
     })
     const asked: Record<string, string>[] = []
     const w = await open((params) => {
       asked.push({ ...params })
       if (params.cursor) return lateRead
       if (params.base === 'cr-fail2') return newRead
-      return Promise.resolve(envelope([sketchGroup()], { links: nextPage, base: { rid: 'cr-base', resolved: 'oldest' } }))
+      return Promise.resolve(envelope([sketchGroup()], { links: nextPage, base: baseOf(sketchRuns()[3]!, 'oldest') }))
     })
     expect(value(w)).toBe('RUN-DDDDDDD')
     w.findComponent(CaseRunGroups).vm.$emit('more')
@@ -1064,7 +1076,7 @@ describe('Set as base walks anew (fix-late-answers-and-order, item 7)', () => {
       fail = () => reject(new Error('down'))
     })
     const w = await open((params) =>
-      params.base ? named : Promise.resolve(envelope([sketchGroup()], { base: { rid: 'cr-base', resolved: 'oldest' } })),
+      params.base ? named : Promise.resolve(envelope([sketchGroup()], { base: baseOf(sketchRuns()[3]!, 'oldest') })),
     )
     expect(value(w), 'held').toBe('')
     expect(meta(w).exists(), 'held').toBe(false)
@@ -1095,11 +1107,11 @@ describe('Set as base walks anew (fix-late-answers-and-order, item 7)', () => {
       if (params.base === 'cr-late') {
         return params.cursor
           ? new Promise<CaseRunsEnvelope>(() => {})
-          : Promise.resolve(envelope([sketchGroup()], { base: { rid: 'cr-late', resolved: 'explicit' }, links: nextPage }))
+          : Promise.resolve(envelope([sketchGroup()], { base: baseOf(later, 'explicit', 'case-2', 'test_issue_2'), links: nextPage }))
       }
       return Promise.resolve(params.cursor
         ? envelope([laterGroup])
-        : envelope([sketchGroup()], { links: nextPage, base: { rid: 'cr-base', resolved: 'oldest' } }))
+        : envelope([sketchGroup()], { links: nextPage, base: baseOf(sketchRuns()[3]!, 'oldest') }))
     })
     // the server has no document under an empty run
     const healthy = apiMock.getMockImplementation()!
@@ -1134,12 +1146,12 @@ describe('Set as base walks anew (fix-late-answers-and-order, item 7)', () => {
     const w = await open((params) =>
       // the new base's walk answers with one row the first walk did not hold
       Promise.resolve(params.base
-        ? envelope([groupOf([late])], { base: { rid: 'cr-fail2', resolved: 'explicit' } })
-        : envelope([sketchGroup()], { base: { rid: 'cr-base', resolved: 'oldest' } })),
+        ? envelope([groupOf([late])], { base: baseOf(sketchRuns()[1]!, 'explicit') })
+        : envelope([sketchGroup()], { base: baseOf(sketchRuns()[3]!, 'oldest') })),
     )
     const healthy = apiMock.getMockImplementation()!
     apiMock.mockImplementation((path: string, o?: unknown) => {
-      if (path.endsWith('/defects/d2/case-runs')) return Promise.resolve(envelope([other], { base: { rid: 'cr-other', resolved: 'oldest' } }))
+      if (path.endsWith('/defects/d2/case-runs')) return Promise.resolve(envelope([other], { base: baseOf(other.runs[0]!, 'oldest') }))
       if (path.endsWith('/defects/d2')) return Promise.resolve(detailBody)
       return healthy(path, o)
     })
@@ -1163,7 +1175,7 @@ describe('Set as base walks anew (fix-late-answers-and-order, item 7)', () => {
       const rid = page ? `cr-p${page}` : 'cr-base'
       const env = envelope(
         [{ caseId: `case-p${page}`, caseName: `test_page_${page}`, matches: 1, runs: [{ ...sketchRuns()[3]!, rid }] }],
-        { links: nextPage, base: params.base ? { rid: params.base, resolved: 'explicit' } : { rid: 'cr-base', resolved: 'oldest' } },
+        { links: nextPage, base: baseOf({ ...sketchRuns()[3]!, rid: params.base ?? 'cr-base' }, params.base ? 'explicit' : 'oldest') },
       )
       env.delta = { ...env.delta, matches: 100 }
       return Promise.resolve(env)
@@ -1185,7 +1197,7 @@ describe('Set as base walks anew (fix-late-answers-and-order, item 7)', () => {
       route.query = { defect: 'd1' }
       route.hash = `#${rid}`
       routerPush.mockClear()
-      const w = await open(() => Promise.resolve(envelope([sketchGroup()], { base: { rid: 'cr-base', resolved: 'oldest' } })))
+      const w = await open(() => Promise.resolve(envelope([sketchGroup()], { base: baseOf(sketchRuns()[3]!, 'oldest') })))
       await w.find('[data-testid="crg-chip-matches"]').trigger('click') // Only matches off
       expect(w.find('[data-testid="pair-header"]').exists(), 'the pair stands').toBe(true)
       return { w, swap: w.find('[data-testid="cmp-swap"]') }
@@ -1206,12 +1218,67 @@ describe('Set as base walks anew (fix-late-answers-and-order, item 7)', () => {
     match.w.unmount()
   })
 
-  it('a named base whose row the walk has not loaded: the trigger never says "oldest"', async () => {
+  // openspec fix-false-claims-rest (R9 to R12): the base is the walk's to name
+  /** a base no page of the walk holds: a broken result of another test */
+  const unpaged = {
+    rid: 'cr-elsewhere', testrunId: runId('EEEEEEE'), runTitle: 'Python demo suite #9', at: now - 30 * H,
+    status: 'broken',
+  }
+  const header = (w: VueWrapper) => w.find('[data-testid="pair-header"] .ph-statuses [title^="Base:"]').attributes('title')
+  const current = () => [...document.querySelectorAll('.cmv-basemenu button[aria-current="true"]')].map((b) => b.getAttribute('data-testid'))
+  const asks = (tail: string) => apiMock.mock.calls.map((c) => String(c[0])).filter((p) => p.endsWith(tail))
+
+  it('a named base whose row the walk has not loaded: the trigger names its run, never "oldest"', async () => {
     route.query = { defect: 'd1', base: 'cr-elsewhere' }
-    const w = await open(() => Promise.resolve(envelope([sketchGroup()], { base: { rid: 'cr-elsewhere', resolved: 'explicit' }, links: nextPage })))
+    const w = await open(() => Promise.resolve(envelope([sketchGroup()], { base: baseOf(unpaged, 'explicit', 'case-2', 'test_issue_2'), links: nextPage })))
     expect(rows(w).length, 'the walk answered').toBeGreaterThan(0)
-    expect(value(w)).toBe('')
+    expect(value(w)).toBe('RUN-EEEEEEE')
     expect(meta(w).exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('C14: a broken base on no page reads broken, its test and run from the walk alone', async () => {
+    route.query = { defect: 'd1', base: 'cr-elsewhere' }
+    const w = await open(() => Promise.resolve(envelope([sketchGroup()], { base: baseOf(unpaged, 'explicit', 'case-2', 'test_issue_2') })))
+    expect(header(w)).toBe('Base: broken')
+    expect(w.find('.cmv-pairline-chip.muted').text(), 'the base test is named').toBe('test_issue_2')
+    expect(asks('/document')).toContain(`/api/v1/projects/p1/testruns/${runId('EEEEEEE')}/results/cr-elsewhere/document`)
+    expect(asks('/occurrences'), 'nothing else is asked for its run').toEqual([])
+    w.unmount()
+  })
+
+  it('C15: page 2 answers the pinned base as explicit: "default" stays and Oldest stays marked', async () => {
+    const w = await open((params) => Promise.resolve(params.cursor
+      ? envelope([groupOf([late])], { base: baseOf(sketchRuns()[3]!, 'explicit') })
+      : envelope([sketchGroup()], { links: nextPage, base: baseOf(sketchRuns()[3]!, 'oldest') })))
+    w.findComponent(CaseRunGroups).vm.$emit('more')
+    await settle()
+    expect(w.find('[data-testid="crg-run-cr-late"]').exists(), 'page 2 is in').toBe(true)
+    expect(meta(w).exists() && meta(w).text()).toBe('default')
+    await w.find('[data-testid="cmp-base-trigger"]').trigger('click')
+    expect(option('cmp-base-oldest').classList).toContain('on')
+    w.unmount()
+  })
+
+  it('C16: the menu lists a base on no page, marked, in its place by date', async () => {
+    route.query = { defect: 'd1', base: 'cr-elsewhere' }
+    const w = await open(() => Promise.resolve(envelope([sketchGroup()], { base: baseOf(unpaged, 'explicit', 'case-2', 'test_issue_2') })))
+    await w.find('[data-testid="cmp-base-trigger"]').trigger('click')
+    await flushPromises()
+    expect(listed()).toEqual(['cmp-base-oldest', 'cmp-base-cr-base', 'cmp-base-cr-elsewhere', 'cmp-base-cr-fail2'])
+    expect(current(), 'it alone is marked').toEqual(['cmp-base-cr-elsewhere'])
+    expect(option('cmp-base-cr-elsewhere').textContent).toContain('test_issue_2')
+    expect(option('cmp-base-cr-elsewhere').textContent).toContain('RUN-EEEEEEE')
+    w.unmount()
+  })
+
+  it('C16: a base that is an earlier attempt of a listed run adds no entry: that entry is marked', async () => {
+    const attempt = { ...sketchRuns()[1]!, rid: 'cr-first-try', status: 'broken' }
+    const w = await open(() => Promise.resolve(envelope([sketchGroup()], { base: baseOf(attempt, 'oldest') })))
+    await w.find('[data-testid="cmp-base-trigger"]').trigger('click')
+    await flushPromises()
+    expect(listed()).toEqual(['cmp-base-oldest', 'cmp-base-cr-base', 'cmp-base-cr-fail2'])
+    expect(current()).toEqual(['cmp-base-cr-fail2'])
     w.unmount()
   })
 })
@@ -1335,7 +1402,9 @@ describe('the base menu opens at its mark (fix-touch-rest)', () => {
   })
 
   it('a base on no entry marks nothing and the menu stays at its top', async () => {
-    const w = await mountView([envelope([sketchGroup()], { base: { rid: 'cr-elsewhere', resolved: 'explicit' } })])
+    // a defect with no visible occurrence: the walk names no base
+    const none = { rid: '', testrunId: '', runTitle: '', at: 0, status: '' }
+    const w = await mountView([envelope([sketchGroup()], { base: baseOf(none, 'oldest', '', '') })])
     await openMenu(w)
     expect(current()).toEqual([])
     expect(writes).toEqual([])

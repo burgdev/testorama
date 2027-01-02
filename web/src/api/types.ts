@@ -795,11 +795,24 @@ export interface CaseRunDelta {
 /** GET defects/{id}/case-runs envelope: groups + the whole-set delta +
  * the RESOLVED base (explicit | oldest — the endpoint stays
  * authoritative, the view never derives a base client-side) + the
- * keyset next link (which pins ?base= on page 2+) */
+ * keyset next link (which pins ?base= on page 2+, so a later page
+ * answers "explicit") */
 export interface CaseRunsEnvelope {
   data: CaseRunGroup[]
   delta: CaseRunDelta
-  base: { rid: string; resolved: string }
+  /** the base named in full, whether or not a row of the walk is it: its
+   * testrun, the run's title and creation, its own status and its test.
+   * With no visible occurrence `rid` is '' and the six are '' and 0 */
+  base: {
+    rid: string
+    resolved: string
+    testrunId: string
+    runTitle: string
+    at: number
+    status: string
+    caseId: string
+    caseName: string
+  }
   page?: { limit: number; total: number }
   links?: { next?: string }
 }

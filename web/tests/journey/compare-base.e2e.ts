@@ -35,9 +35,17 @@
  * the rail's own two axe findings (RAIL_OWN_AXE, below): they name those
  * and assert every other finding absent.
  * J4: the passed run as target: Swap is disabled and says why.
- * J5: page 2 held from the open: the default base is on no page read, its run
- * is read from the defect's occurrences and the pair stands (openspec
- * fix-ci-red-shards-2).
+ * J5: page 2 held from the open: the default base is on no page read, and the
+ * walk's answer names it (openspec fix-false-claims-rest, C12): the header
+ * names both tests and says what it says with the page in, the trigger its run
+ * and "default", the menu lists it; no read of the defect's occurrences. As
+ * Diff and as Side by side.
+ *
+ * THE BASE ON NO PAGE (the same change, C13): `zz-compare-base-window` and
+ * `zz-compare-base-broken`, one test failing (broken in the second) in the
+ * first of 31 runs and in the last, passing between: the walk shows a test's
+ * last 30 runs, so a base named at the first run is on no page for good. The
+ * diff stands, Side by side draws it, the menu lists it.
  *
  * THE BASE MENU AND THE HEAD (openspec fix-touch-rest, lot 2), each shot
  * before it asserts, in both themes when shots are kept:
@@ -89,6 +97,8 @@ interface PagedRow extends Row {
 }
 interface Paged {
   defect: string
+  /** the default base: the oldest occurrence, on page 2 */
+  oldest: PagedRow
   /** an occurrence the walk's first page does not hold */
   later: PagedRow
   /** the linked test's passing run */
@@ -149,6 +159,7 @@ async function seedPages(api: APIRequestContext): Promise<void> {
   expect(second.map((r) => r.rid), 'the default base is on page 2').toContain(oldest)
   paged = {
     defect: defect!,
+    oldest: second.find((r) => r.rid === oldest)!,
     later: second.find((r) => r.match && r.rid !== oldest)!,
     passed: [...first, ...second].find((r) => r.status === 'passed')!,
   }
@@ -189,6 +200,74 @@ async function seed(api: APIRequestContext): Promise<void> {
     }, { message: 'every run is an occurrence', timeout: 20_000 })
     .toBe(RUNS)
   world = { defect, rows: rows.sort((a, b) => a.at - b.at) }
+}
+
+/** a base on no page: its test ran in 30 newer runs (the walk's window) */
+const WINDOWED = [
+  { project: 'zz-compare-base-window', status: 'failed' },
+  { project: 'zz-compare-base-broken', status: 'broken' },
+] as const
+const WINDOW_RUNS = 31
+interface Windowed {
+  defect: string
+  base: { rid: string; testrunId: string }
+}
+const windowed: Record<string, Windowed> = {}
+
+async function seedWindow(api: APIRequestContext, project: string, status: 'failed' | 'broken'): Promise<void> {
+  const made = await api.post('/api/v1/projects', { data: { name: project } })
+  expect([201, 409], `project ${project}`).toContain(made.status())
+  const path = `/api/v1/projects/${project}`
+  const start = Date.UTC(2026, 11, 23)
+  const run = async (n: number) => {
+    const ref = `${project}#${n}`
+    const res = await api.post(`${path}/testruns`, { data: { external_ref: ref, title: ref } })
+    expect(res.ok(), `testrun ${ref}`).toBe(true)
+    const body = (await res.json()) as { data?: { id: string }; id?: string }
+    const id = (body.data?.id ?? body.id)!
+    if (res.status() !== 201) return
+    const failing = n === 1 || n === WINDOW_RUNS
+    const posted = await api.post(`${path}/testruns/${id}/results`, {
+      data: [{
+        uuid: ref, historyId: 'h-compare-window', name: 'refunds a card', fullName: 'shop.refunds',
+        status: failing ? status : 'passed', stage: 'finished', start: start + n * 60_000, stop: start + n * 60_000 + 400,
+        ...(failing ? { statusDetails: { message: 'RefundError: the card was not refunded' } } : {}),
+      }],
+    })
+    expect(posted.ok(), `results of ${ref}`).toBe(true)
+    const done = await api.post(`${path}/testruns/${id}/finish`, { data: { finish_reason: 'explicit' } })
+    expect(done.ok(), `finish ${ref}`).toBe(true)
+  }
+  const get = async <T>(url: string) => (await (await api.get(url)).json()) as T
+  await run(1)
+  let defect = (await get<{ data?: { id: string }[] }>(`${path}/defects?limit=1&state=open`)).data?.[0]?.id
+  if (!defect) {
+    let suggestion = ''
+    await expect
+      .poll(async () => {
+        suggestion = (await get<{ data?: { id: string }[] }>(`${path}/triage/queue?limit=1`)).data?.[0]?.id ?? ''
+        return suggestion
+      }, { message: 'the failure is suggested', timeout: 20_000 })
+      .not.toBe('')
+    const confirmed = await api.post(`${path}/triage/queue/${suggestion}/confirm`, { data: {} })
+    expect(confirmed.ok(), 'the suggestion is confirmed').toBe(true)
+    defect = ((await confirmed.json()) as { data: { defectId: string } }).data.defectId
+  }
+  for (let n = 2; n <= WINDOW_RUNS; n++) await run(n)
+  interface Walk { data?: { runs: Row[] }[]; base?: { rid: string; testrunId?: string } }
+  let walk: Walk = {}
+  await expect
+    .poll(async () => {
+      walk = await get<Walk>(`${path}/defects/${defect}/case-runs`)
+      return (walk.data ?? []).flatMap((g) => g.runs).filter((r) => r.match).length
+    }, { message: 'the last run is an occurrence', timeout: 20_000 })
+    .toBe(1)
+  const rid = walk.base!.rid
+  expect((walk.data ?? []).flatMap((g) => g.runs).map((r) => r.rid), 'the base is on no row of the walk').not.toContain(rid)
+  // its run, read where every side of a pair reads it: the occurrences
+  const occurrences = await get<{ data: { resultId: string; testrunId: string }[] }>(`${path}/defects/${defect}/occurrences?order=asc&limit=1`)
+  expect(occurrences.data[0]!.resultId, 'the base is the oldest occurrence').toBe(rid)
+  windowed[project] = { defect: defect!, base: { rid, testrunId: occurrences.data[0]!.testrunId } }
 }
 
 const HEAD = 'zz-compare-base-heads'
@@ -252,6 +331,7 @@ test.beforeAll(async ({ playwright }) => {
   await seed(api)
   await seedPages(api)
   await seedHead(api)
+  for (const w of WINDOWED) await seedWindow(api, w.project, w.status)
   await api.dispose()
 })
 
@@ -304,7 +384,7 @@ async function shot(page: Page, name: string, railOwn = false): Promise<void> {
     .flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ').replace(/\[data-v-[^\]]*\]/g, '')}`))
   const own = lines.filter((line) => RAIL_OWN_AXE.has(line))
   console.log(`axe ${name}: the rail's own ${JSON.stringify(own)}`)
-  expect(lines.filter((line) => !RAIL_OWN_AXE.has(line)), `${name}: axe`).toEqual([])
+  expect.soft(lines.filter((line) => !RAIL_OWN_AXE.has(line)), `${name}: axe`).toEqual([])
 }
 
 /** J2 past its arrival: soft, so that a side of a pair takes every shot
@@ -353,6 +433,25 @@ async function openPaged(page: Page, arrival = ''): Promise<void> {
   // the arrival shot, inside the condition, before any assertion of the pair
   if (arrival) await shot(page, arrival, true)
   await expect(page.getByTestId('pair-diff-pane')).toContainText('ConnectionError')
+}
+
+/** the two views of a state, then its menu: each opened, shot on arrival
+ *  INSIDE the condition and only then asserted */
+async function inEachView(page: Page, url: string, name: string, tag: string, railOwn: boolean, asserts: (view: 'diff' | 'dual') => Promise<void>): Promise<void> {
+  for (const view of ['diff', 'dual'] as const) {
+    await page.goto(view === 'dual' ? `${url}&mode=dual` : url)
+    await appReady(page)
+    await expect(page.getByTestId('pair-header')).toBeVisible()
+    await shot(page, `${name}-${view}-${tag}`, railOwn)
+    await asserts(view)
+  }
+}
+
+/** the base menu of a state, shot open */
+async function openMenuShot(page: Page, name: string, tag: string, railOwn: boolean): Promise<void> {
+  await page.getByTestId('cmp-base-trigger').click()
+  await expect(page.getByTestId('cmp-base-menu')).toBeVisible()
+  await shot(page, `${name}-menu-${tag}`, railOwn)
 }
 
 for (const p of POSES) {
@@ -461,13 +560,24 @@ for (const p of POSES) {
       await soft.poll(() => baseEntries(page), { message: `${where}: with page 2 in` }).toEqual(atRest)
       await page.keyboard.press('Escape')
       await soft(page.getByTestId('cmp-base-menu')).toBeHidden()
-      // the same address opened afresh: a named base on page 2, read when its
-      // page lands
+      // the same address opened afresh, its page 2 held: the walk names the
+      // base, so the pair stands before the page that holds its row
+      let releaseAgain!: () => void
+      const again = new Promise<void>((r) => (releaseAgain = r))
+      await page.route(
+        (url) => url.pathname.endsWith('/case-runs') && url.searchParams.has('cursor') && url.searchParams.get('base') === later.rid,
+        async (route) => {
+          await again
+          await route.continue().catch(() => {})
+        },
+      )
       await page.reload()
       await appReady(page)
-      await expect(page.getByTestId('crg-more-row')).toHaveCount(0)
       await soft(page.getByTestId('pair-diff-pane'), `${where}: opened afresh, the pair stands`).toContainText('ConnectionError')
+      await soft(page.getByTestId('crg-more-row'), `${where}: before page 2 is in`).toHaveCount(1)
       await soft(trigger.locator('.bt-value')).toHaveText(shortRun(later.testrunId))
+      releaseAgain()
+      await expect(page.getByTestId('crg-more-row')).toHaveCount(0)
       expect.soft(asked.filter((a) => a.includes('/testruns//')), `${where}: opened afresh, no document under no run`).toEqual([])
       clean(where)
     })
@@ -489,9 +599,12 @@ for (const p of POSES) {
       clean(where)
     })
 
-    test('J5: page 2 held from the open: the default base is on no page read, and the pair stands', async ({ page, clean }) => {
-      test.setTimeout(90_000)
+    test('J5 C12 @walkbase: page 2 held from the open: the walk names the default base', async ({ page, clean }) => {
+      test.setTimeout(180_000)
       const where = `J5 ${p.tag}`
+      const oldest = paged.oldest
+      const asked: string[] = []
+      page.on('request', (r) => asked.push(new URL(r.url()).pathname))
       let release!: () => void
       const gate = new Promise<void>((r) => (release = r))
       let held = 0
@@ -503,16 +616,65 @@ for (const p of POSES) {
           await route.continue().catch(() => {})
         },
       )
-      await page.goto(`/projects/${PAGES}/compare/defect?defect=${paged.defect}`)
-      await appReady(page)
-      await soft.poll(() => held, { message: `${where}: the walk's page 2 is held` }).toBe(1)
-      await soft(page.getByTestId('pair-diff-pane'), `${where}: the pair stands`).toContainText('ConnectionError')
-      await soft(page.getByTestId('cmp-pair-error'), `${where}: no failed side`).toHaveCount(0)
-      await soft(page.getByTestId('crg-more-row'), `${where}: page 2 is not in`).toHaveCount(1)
-      await shot(page, `unread-base-${p.tag}`, true)
+      const trigger = page.getByTestId('cmp-base-trigger')
+      const header = page.getByTestId('pair-header')
+      const url = `/projects/${PAGES}/compare/defect?defect=${paged.defect}`
+      await inEachView(page, url, 'unread-base', p.tag, true, async (view) => {
+        const at = `${where} ${view}`
+        await soft.poll(() => held, { message: `${at}: the walk's page 2 is held` }).toBeGreaterThan(0)
+        await soft(page.getByTestId('crg-more-row'), `${at}: page 2 is not in`).toHaveCount(1)
+        await soft(header.locator('[title^="Base:"]'), `${at}: the base's status`).toHaveAttribute('title', 'Base: failed')
+        await soft(header, `${at}: the transition`).toContainText('Content changed')
+        await soft(page.locator('.cmv-pairline-chip.muted').first(), `${at}: the base's test`).toHaveText(oldest.caseName)
+        await soft(page.locator('.cmv-pairline-chip', { hasText: '→' }), `${at}: both tests`).toHaveCount(1)
+        await soft(trigger.locator('.bt-value'), `${at}: the trigger names its run`).toHaveText(shortRun(oldest.testrunId))
+        await soft(trigger.locator('.bt-meta'), `${at}: and "default"`).toHaveText('default')
+        if (view === 'diff') {
+          await soft(page.getByTestId('pair-diff-pane'), `${at}: the pair stands`).toContainText('ConnectionError')
+          await soft(page.getByTestId('cmp-pair-error'), `${at}: no failed side`).toHaveCount(0)
+        } else {
+          await soft(page.getByTestId('dual-col-base'), `${at}: the base's column`).toContainText('ConnectionError')
+          await soft(page.getByTestId('pane-empty-base'), `${at}: not "Select a test"`).toHaveCount(0)
+        }
+      })
+      await openMenuShot(page, 'unread-base', p.tag, true)
+      await soft(page.getByTestId(`cmp-base-${oldest.rid}`), `${where}: the menu lists the base, marked`).toHaveAttribute('aria-current', 'true')
+      await soft(page.getByTestId('cmp-base-oldest'), `${where}: the default stays marked`).toHaveClass(/\bon\b/)
+      expect.soft(asked.filter((a) => a.endsWith('/occurrences')), `${where}: no read of the occurrences`).toEqual([])
+      expect.soft(asked.filter((a) => a.includes('/testruns//')), `${where}: no document under no run`).toEqual([])
       release()
       clean(where)
     })
+
+    for (const w of WINDOWED) {
+      test(`C13 @walkbase: a ${w.status} base older than its test's 30 runs, named`, async ({ page, clean }) => {
+        test.setTimeout(180_000)
+        const where = `C13 ${w.status} ${p.tag}`
+        const { defect, base } = windowed[w.project]!
+        const asked: string[] = []
+        page.on('request', (r) => asked.push(new URL(r.url()).pathname))
+        const trigger = page.getByTestId('cmp-base-trigger')
+        const header = page.getByTestId('pair-header')
+        const name = w.status === 'broken' ? 'broken-base' : 'named-base'
+        await inEachView(page, `/projects/${w.project}/compare/defect?defect=${defect}&base=${base.rid}`, name, p.tag, false, async (view) => {
+          const at = `${where} ${view}`
+          await soft(header.locator('[title^="Base:"]'), `${at}: the base's status`).toHaveAttribute('title', `Base: ${w.status}`)
+          await soft(page.locator('.cmv-pairline-chip.muted').first(), `${at}: the base's test`).toHaveText('shop.refunds')
+          await soft(trigger.locator('.bt-value'), `${at}: the trigger names its run`).toHaveText(shortRun(base.testrunId))
+          if (view === 'diff') {
+            await soft(page.getByTestId('pair-diff-pane'), `${at}: the diff stands`).toContainText('RefundError')
+            await soft(page.getByTestId('cmp-pair-error'), `${at}: no failed side`).toHaveCount(0)
+          } else {
+            await soft(page.getByTestId('dual-col-base'), `${at}: the base's column`).toContainText('RefundError')
+            await soft(page.getByTestId('pane-empty-base'), `${at}: not "Select a test"`).toHaveCount(0)
+          }
+        })
+        await openMenuShot(page, name, p.tag, false)
+        await soft(page.getByTestId(`cmp-base-${base.rid}`), `${where}: the menu lists the base, marked`).toHaveAttribute('aria-current', 'true')
+        expect.soft(asked.filter((a) => a.includes('/testruns//')), `${where}: no document under no run`).toEqual([])
+        clean(where)
+      })
+    }
   })
 }
 
