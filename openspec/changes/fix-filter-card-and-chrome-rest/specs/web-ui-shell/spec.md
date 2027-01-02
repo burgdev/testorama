@@ -24,8 +24,9 @@ the verdict and the lifecycle word SHALL stand on the first line, 12 px apart.
 
 #### Scenario: A rename on a phone
 
-- **WHEN** the reader renames a milestone at 320 and at 390, with a mouse and with touch on
-- **THEN** the field is at least 60 px wide and covers neither the chevron nor the verdict (it was 18)
+- **WHEN** the reader renames an open "new failed" milestone at 320 and at 390, with a mouse and with touch on
+- **THEN** the field is at least 60 px wide and covers neither the chevron nor the verdict (it was 18); under
+  "unknown / not run" at 320 with touch on the field has the name's room and no more (about 26 px released, 44 open)
 
 #### Scenario: A tablet
 

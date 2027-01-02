@@ -150,8 +150,8 @@ menu on line 1. The name alone gives way. Under a finger the chevron and the men
 | 820 touch | whole; 12 px between the verdict and the word | the same |
 
 The same line squeezes the rename field: at 320 and at 390, under both pointers, the field is **18 px** wide, the
-"old name keeps resolving" hint beside it running on under the verdict and past the row. After: 68 at 320 touch,
-108 at 320 mouse, 138 at 390 touch, 178 at 390 mouse, the hint on line 2.
+"old name keeps resolving" hint beside it running on under the verdict and past the row. After, on the open "new
+failed" row: 92 at 320 touch, 132 at 320 mouse, 162 at 390 touch, 202 at 390 mouse, the hint on line 2.
 
 - **R11. At 640 and below the lifecycle word, and while renaming the hint, stand on line 2 before the counts.**
   Line 1 keeps the name, the verdict and the menu. From 641 up the row is unchanged.

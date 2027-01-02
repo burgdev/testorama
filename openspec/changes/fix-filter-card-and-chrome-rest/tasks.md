@@ -37,7 +37,8 @@ The implementer never commits. `dev lint` and `dev web types` once, at the end o
 - [x] 3.3 The guide's `TorListRow` page names the phone row of Milestones.
 - [x] 3.4 M16 to M20. `milestones.spec.ts` and `ds-milestones-list.e2e.ts` whole; of the floors' sweep the
       milestones views at every width, in both themes and with both rails. At 320 with touch on, the verbs of a
-      "manual" row (the chevron, the menu, "N runs") measured once, 44 each, the figures in the handoff.
+      "manual" row (the chevron, the menu, "N runs") measured once: the chevron and the menu 44 x 44, "N runs"
+      44 tall and as wide as its text (34 for "2 runs"), the figures in the handoff.
 
 ## 4. The gates of each lot
 
